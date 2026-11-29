@@ -11,6 +11,7 @@ mod paint;
 mod pointer;
 mod reveal;
 mod ruler;
+mod smart_type_popup;
 mod text;
 pub(crate) mod zoom_scroll;
 
@@ -23,4 +24,5 @@ pub(crate) use self::note_overlay::{
     navigate, navigation_enabled, ordered_note_ids, NoteNavigationDirection,
 };
 pub(crate) use self::ruler::RulerState;
+pub(crate) use self::smart_type_popup::SmartTypePopupState;
 pub(super) use crate::app::ScriptCraftApp;

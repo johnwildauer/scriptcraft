@@ -476,6 +476,35 @@ fn project_font_signature(
             }
         }
     }
+    let continuation = project.dialogue_continuation();
+    let marker_typography = continuation.marker_typography();
+    let marker_style = marker_typography.style();
+    let marker_all_caps = marker_style.map_or(
+        true,
+        |style| style.split('+').any(|token| token == "AllCaps"),
+    );
+    let bottom_marker = continuation.dialogue_bottom_marker_text();
+    let top_marker = continuation.dialogue_top_marker_text();
+    if bottom_marker.is_some() || top_marker.is_some() {
+        if let Some(family) = marker_typography.font_family() {
+            insert_bounded_family(&mut families, family.to_owned())?;
+        }
+        if let Some(bottom_marker) = bottom_marker.as_deref() {
+            collect_text_scalars(&mut scalars, bottom_marker, marker_all_caps)?;
+        }
+        if let Some(top_marker) = top_marker.as_deref() {
+            collect_text_scalars(&mut scalars, top_marker, marker_all_caps)?;
+        }
+    }
+    if continuation.automatic_character_continueds()
+        && !continuation.dialogue_top().trim().is_empty()
+    {
+        let mut suffix = String::from(" ");
+        suffix.push_str(continuation.dialogue_top());
+        // Include required uppercase expansions for any effective Character
+        // style without deriving or publishing relationships in font prep.
+        collect_text_scalars(&mut scalars, &suffix, true)?;
+    }
     scalars.insert('\u{fffd}');
     if scalars.len() > MAX_DOCUMENT_FONT_SCALARS {
         return Err(FontPreparationError::bounded("scalar-repertoire-limit"));

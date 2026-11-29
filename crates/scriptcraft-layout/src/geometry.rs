@@ -86,6 +86,9 @@ pub struct LayoutLine {
     pub display_source_map: Arc<[DisplaySourceSegment]>,
     /// Per-run display and canonical geometry derived from resolved typography.
     pub spans: Arc<[PositionedStyledSpan]>,
+    /// Source-less generated inline fragments. Authored interaction continues
+    /// to use only this line's canonical source maps and spans.
+    pub generated_inline_fragments: Arc<[GeneratedInlineFragment]>,
     /// Effective paragraph alignment before alignment shifts the line geometry.
     pub alignment: ParagraphAlignment,
     /// Left anchor before alignment shifts the line; includes a first-visual-line indent.
@@ -131,6 +134,148 @@ pub struct PositionedStyledSpan {
     pub strikethrough_geometry: Option<ScaledDecorationGeometry>,
 }
 
+/// The existing canonical source paragraph associated with generated geometry
+/// for invalidation. This references an authored ID; it is not generated or a
+/// canonical owner for the generated text itself.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GeneratedSourceOwner {
+    pub id: StableId,
+}
+
+/// Generated content categories supported by dialogue pagination consumers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GeneratedContentKind {
+    AutomaticCharacterContinuation,
+    DialogueBottomMarker,
+    DialogueTopMarker,
+}
+
+/// Deterministic tie-breaker among generated objects on one page/line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GeneratedVisualOrder(pub u32);
+
+/// A measured styled span with no semantic source range or source map.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasuredStyledSpan {
+    pub display_text: Arc<str>,
+    pub resolved_text_style: scriptcraft_model::typography::EffectiveTextStyle,
+    pub geometry: FixedRect,
+    /// One fixed-point x offset for every displayed-character boundary.
+    pub display_boundary_offsets: Arc<[FixedPoint]>,
+    pub underline: bool,
+    pub strikethrough: bool,
+    pub underline_geometry: Option<ScaledDecorationGeometry>,
+    pub strikethrough_geometry: Option<ScaledDecorationGeometry>,
+}
+
+/// One measured visual line, common to source-less generated geometry only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasuredTextLine {
+    pub display_text: Arc<str>,
+    pub spans: Arc<[MeasuredStyledSpan]>,
+    pub alignment: ParagraphAlignment,
+    pub geometry: FixedRect,
+    pub paragraph_bounds: FixedRect,
+    pub vertical_metrics: LineVerticalMetrics,
+}
+
+impl MeasuredTextLine {
+    pub fn baseline_y(&self) -> FixedPoint {
+        FixedPoint::from_raw(
+            self.geometry.y.raw().saturating_add(self.vertical_metrics.baseline_offset.raw()),
+        )
+    }
+
+    /// Translate measured text vertically without inventing source geometry.
+    pub fn translated_y(&self, delta: FixedPoint) -> Self {
+        let mut line = self.clone();
+        line.geometry.y = FixedPoint::from_raw(line.geometry.y.raw().saturating_add(delta.raw()));
+        line.paragraph_bounds.y =
+            FixedPoint::from_raw(line.paragraph_bounds.y.raw().saturating_add(delta.raw()));
+        let mut spans = line.spans.to_vec();
+        for span in &mut spans {
+            span.geometry.y = FixedPoint::from_raw(span.geometry.y.raw().saturating_add(delta.raw()));
+        }
+        line.spans = spans.into();
+        line
+    }
+}
+
+/// Complete measured generated paragraph. Empty/Unicode-whitespace-only input
+/// is represented by `None` from preparation and therefore occupies no row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasuredGeneratedText {
+    pub text: Arc<str>,
+    pub lines: Arc<[MeasuredTextLine]>,
+    pub bounds: FixedRect,
+}
+
+/// Generated inline fragment tied to an associated source owner for
+/// invalidation, but deliberately carrying no editable source range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedInlineFragment {
+    pub kind: GeneratedContentKind,
+    pub source_owner: GeneratedSourceOwner,
+    pub visual_order: GeneratedVisualOrder,
+    pub line: MeasuredTextLine,
+}
+
+impl GeneratedInlineFragment {
+    pub fn translated(&self, delta_x: FixedPoint, delta_y: FixedPoint) -> Self {
+        let mut fragment = self.clone();
+        fragment.line = fragment.line.translated_y(delta_y);
+        fragment.line.geometry.x =
+            FixedPoint::from_raw(fragment.line.geometry.x.raw().saturating_add(delta_x.raw()));
+        let mut spans = fragment.line.spans.to_vec();
+        for span in &mut spans {
+            span.geometry.x = FixedPoint::from_raw(span.geometry.x.raw().saturating_add(delta_x.raw()));
+        }
+        fragment.line.spans = spans.into();
+        fragment
+    }
+}
+
+/// A source-less generated paragraph row; a wrapped row may contain several
+/// measured visual lines but never creates empty authored source lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedRow {
+    pub kind: GeneratedContentKind,
+    pub source_owner: GeneratedSourceOwner,
+    pub visual_order: GeneratedVisualOrder,
+    pub measured: MeasuredGeneratedText,
+}
+
+impl GeneratedRow {
+    pub fn translated_y(&self, delta: FixedPoint) -> Self {
+        let mut row = self.clone();
+        let mut lines = row.measured.lines.to_vec();
+        for line in &mut lines {
+            *line = line.translated_y(delta);
+        }
+        row.measured.lines = lines.into();
+        row.measured.bounds.y =
+            FixedPoint::from_raw(row.measured.bounds.y.raw().saturating_add(delta.raw()));
+        row
+    }
+}
+
+/// Borrowed generated visual item. This traversal is intentionally distinct
+/// from authored line/caret/selection traversal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeneratedVisualItemRef<'a> {
+    Inline(&'a GeneratedInlineFragment),
+    Row(&'a GeneratedRow),
+}
+
+impl GeneratedVisualItemRef<'_> {
+    fn key(self) -> (i64, GeneratedVisualOrder, u8) {
+        match self {
+            Self::Inline(fragment) => (fragment.line.geometry.y.raw(), fragment.visual_order, 0),
+            Self::Row(row) => (row.measured.bounds.y.raw(), row.visual_order, 1),
+        }
+    }
+}
+
 /// A borrowed core line selected by an immutable location query.
 ///
 /// The page index is the line's owning page in `ScreenplayLayout::pages`; no
@@ -156,10 +301,26 @@ pub struct LayoutPage {
     pub bounds: Rect,
     pub content_bounds: Rect,
     pub lines: Vec<LayoutLine>,
+    /// Generated page rows, kept outside authored source lines and indexes.
+    pub generated_rows: Vec<GeneratedRow>,
     pub occupied_lines: u32,
     /// The top of the next line box. On a fresh page this is TopMargin; after
     /// placement it advances by the preceding line's effective leading.
     pub(super) next_line_top: FixedPoint,
+}
+
+impl LayoutPage {
+    /// Deterministic page visual order, separate from authored interaction order.
+    pub fn generated_visual_order(&self) -> Vec<GeneratedVisualItemRef<'_>> {
+        let mut items = self
+            .lines
+            .iter()
+            .flat_map(|line| line.generated_inline_fragments.iter().map(GeneratedVisualItemRef::Inline))
+            .chain(self.generated_rows.iter().map(GeneratedVisualItemRef::Row))
+            .collect::<Vec<_>>();
+        items.sort_by_key(|item| item.key());
+        items
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +364,8 @@ pub enum LayoutErrorKind {
     UnsupportedDocumentLeading,
     InvalidEffectiveLeading,
     InvalidSpaceBefore,
+    InvalidGeneratedText,
+    GeneratedLineLimitExceeded,
 }
 
 impl From<ModelError> for LayoutError {

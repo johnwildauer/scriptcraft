@@ -48,6 +48,12 @@ impl EditingSession {
         super::beat_board::validate_beat_selection(&snapshot.project, &snapshot.beat_selection)?;
         let snapshot_note_selection = self.history_note_selections.last().cloned().unwrap_or_default();
         super::script_notes::validate_script_note_selection(&snapshot.project, &snapshot_note_selection)?;
+        let continuation_changed = self.project.dialogue_continuation()
+            != snapshot.project.dialogue_continuation();
+        self.smart_type_projection
+            .note_project_change(&self.project, &snapshot.project, None);
+        self.speech_relationship_projection
+            .note_project_change(&self.project, &snapshot.project);
         let current = Snapshot {
             project: self.project.clone(),
             selection: self.selection,
@@ -67,6 +73,9 @@ impl EditingSession {
         self.redo.push(current);
         self.redo_note_selections.push(self.script_note_selection.clone());
         self.project = snapshot.project;
+        if continuation_changed {
+            self.dialogue_continuation_generation = self.dialogue_continuation_generation.wrapping_add(1);
+        }
         self.refresh_layout_inputs_from_project();
         self.selection = snapshot.selection;
         self.title_selection = snapshot.title_selection;
@@ -102,6 +111,12 @@ impl EditingSession {
         super::beat_board::validate_beat_selection(&snapshot.project, &snapshot.beat_selection)?;
         let snapshot_note_selection = self.redo_note_selections.last().cloned().unwrap_or_default();
         super::script_notes::validate_script_note_selection(&snapshot.project, &snapshot_note_selection)?;
+        let continuation_changed = self.project.dialogue_continuation()
+            != snapshot.project.dialogue_continuation();
+        self.smart_type_projection
+            .note_project_change(&self.project, &snapshot.project, None);
+        self.speech_relationship_projection
+            .note_project_change(&self.project, &snapshot.project);
         let current = Snapshot {
             project: self.project.clone(),
             selection: self.selection,
@@ -122,6 +137,9 @@ impl EditingSession {
         self.push_history(current);
         self.redo_note_selections = remaining_redo_note_selections;
         self.project = snapshot.project;
+        if continuation_changed {
+            self.dialogue_continuation_generation = self.dialogue_continuation_generation.wrapping_add(1);
+        }
         self.refresh_layout_inputs_from_project();
         self.selection = snapshot.selection;
         self.title_selection = snapshot.title_selection;

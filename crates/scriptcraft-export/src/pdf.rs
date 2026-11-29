@@ -11,16 +11,16 @@ use crate::{
     ExportError, PdfFontPayload,
 };
 use scriptcraft_layout::{
-    LayoutComposition, LayoutEnvironment, LayoutLine, LayoutPage, PositionedStyledSpan,
-    ScreenplayLayout,
+    FixedRect, GeneratedVisualItemRef, LayoutComposition, LayoutEnvironment, LayoutLine,
+    LayoutPage, MeasuredStyledSpan, MeasuredTextLine, PositionedStyledSpan, ScreenplayLayout,
 };
 use scriptcraft_model::{
     formatting::{FixedPoint, SourceLayoutSettings},
     layout_inputs::LayoutInputs,
     project::Project,
     typography::{
-        EffectiveTextColor, FontResolutionKind, ResolvedFontId, ResolvedFontSourceKind,
-        ScaledDecorationGeometry,
+        EffectiveTextColor, EffectiveTextStyle, FontResolutionKind, ResolvedFontId,
+        ResolvedFontSourceKind, ScaledDecorationGeometry,
     },
 };
 use std::collections::BTreeMap;
@@ -220,6 +220,21 @@ struct PdfFontResource {
     object_id: PdfObjectId,
 }
 
+type HostFallbackCandidates =
+    BTreeMap<ResolvedFontId, Vec<(FontResolutionKind, PdfBase14Family, bool, bool)>>;
+
+enum PdfPageVisual<'a> {
+    Authored(&'a LayoutLine),
+    Generated(&'a MeasuredTextLine),
+}
+
+struct PdfPageVisualItem<'a> {
+    y: i64,
+    layer: u8,
+    sequence: usize,
+    visual: PdfPageVisual<'a>,
+}
+
 impl Default for PdfExportOptions {
     fn default() -> Self {
         Self {
@@ -306,52 +321,53 @@ pub fn export_pdf_with_layout_inputs_and_options(
     let mut report = PdfTypographyReport::default();
     let mut packaged_scalars = BTreeMap::<ResolvedFontId, std::collections::BTreeSet<char>>::new();
     let mut host_scalars = BTreeMap::<ResolvedFontId, std::collections::BTreeSet<char>>::new();
-    let mut host_fallback_candidates = BTreeMap::<
-        ResolvedFontId,
-        Vec<(FontResolutionKind, PdfBase14Family, bool, bool)>,
-    >::new();
+    let mut host_fallback_candidates = HostFallbackCandidates::new();
     for page in &layout.pages {
         for line in &page.lines {
             for span in line.spans.iter() {
-                let style = &span.resolved_text_style;
-                if style.hidden_text || span.display_text.is_empty() {
-                    continue;
+                collect_pdf_span_faces(
+                    &span.display_text,
+                    &span.resolved_text_style,
+                    environment,
+                    font_payload,
+                    &mut packaged_scalars,
+                    &mut host_scalars,
+                    &mut host_fallback_candidates,
+                    &mut report,
+                )?;
+            }
+        }
+        for item in page.generated_visual_order() {
+            match item {
+                GeneratedVisualItemRef::Inline(fragment) => {
+                    for span in fragment.line.spans.iter() {
+                        collect_pdf_span_faces(
+                            &span.display_text,
+                            &span.resolved_text_style,
+                            environment,
+                            font_payload,
+                            &mut packaged_scalars,
+                            &mut host_scalars,
+                            &mut host_fallback_candidates,
+                            &mut report,
+                        )?;
+                    }
                 }
-                let face = environment
-                    .fonts
-                    .require_face(&style.resolved_font_id)
-                    .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
-                font_payload.require_coherent_face(&style.resolved_font_id, face)?;
-                if face.source_kind == ResolvedFontSourceKind::Bundled {
-                    packaged_scalars
-                        .entry(style.resolved_font_id.clone())
-                        .or_default()
-                        .extend(span.display_text.chars());
-                } else {
-                    let requested = environment
-                        .fonts
-                        .resolution_for(&style.declared_family)
-                        .ok_or(ExportError::InvalidTypographyEnvironment)?;
-                    let resource_family = match requested.kind {
-                        FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
-                            PdfBase14Family::Courier
+                GeneratedVisualItemRef::Row(row) => {
+                    for line in row.measured.lines.iter() {
+                        for span in line.spans.iter() {
+                            collect_pdf_span_faces(
+                                &span.display_text,
+                                &span.resolved_text_style,
+                                environment,
+                                font_payload,
+                                &mut packaged_scalars,
+                                &mut host_scalars,
+                                &mut host_fallback_candidates,
+                                &mut report,
+                            )?;
                         }
-                        FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
-                            PdfBase14Family::Helvetica
-                        }
-                        FontResolutionKind::NearestSerif => PdfBase14Family::Times,
-                    };
-                    host_scalars
-                        .entry(style.resolved_font_id.clone())
-                        .or_default()
-                        .extend(span.display_text.chars());
-                    host_fallback_candidates
-                        .entry(style.resolved_font_id.clone())
-                        .or_default()
-                        .push((requested.kind, resource_family, style.bold, style.italic));
-                }
-                if matches!(style.color, EffectiveTextColor::UnsupportedExplicit) {
-                    report.record(PdfFallbackKind::UnsupportedExplicitColor);
+                    }
                 }
             }
         }
@@ -517,6 +533,58 @@ pub fn export_pdf_with_layout_inputs_and_options(
     })
 }
 
+fn collect_pdf_span_faces(
+    text: &str,
+    style: &EffectiveTextStyle,
+    environment: &LayoutEnvironment,
+    font_payload: &PdfFontPayload,
+    packaged_scalars: &mut BTreeMap<ResolvedFontId, std::collections::BTreeSet<char>>,
+    host_scalars: &mut BTreeMap<ResolvedFontId, std::collections::BTreeSet<char>>,
+    host_fallback_candidates: &mut HostFallbackCandidates,
+    report: &mut PdfTypographyReport,
+) -> Result<(), ExportError> {
+    if style.hidden_text || text.is_empty() {
+        return Ok(());
+    }
+    let face = environment
+        .fonts
+        .require_face(&style.resolved_font_id)
+        .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
+    font_payload.require_coherent_face(&style.resolved_font_id, face)?;
+    if face.source_kind == ResolvedFontSourceKind::Bundled {
+        packaged_scalars
+            .entry(style.resolved_font_id.clone())
+            .or_default()
+            .extend(text.chars());
+    } else {
+        let requested = environment
+            .fonts
+            .resolution_for(&style.declared_family)
+            .ok_or(ExportError::InvalidTypographyEnvironment)?;
+        let resource_family = match requested.kind {
+            FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
+                PdfBase14Family::Courier
+            }
+            FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
+                PdfBase14Family::Helvetica
+            }
+            FontResolutionKind::NearestSerif => PdfBase14Family::Times,
+        };
+        host_scalars
+            .entry(style.resolved_font_id.clone())
+            .or_default()
+            .extend(text.chars());
+        host_fallback_candidates
+            .entry(style.resolved_font_id.clone())
+            .or_default()
+            .push((requested.kind, resource_family, style.bold, style.italic));
+    }
+    if matches!(style.color, EffectiveTextColor::UnsupportedExplicit) {
+        report.record(PdfFallbackKind::UnsupportedExplicitColor);
+    }
+    Ok(())
+}
+
 fn page_content(
     page: &LayoutPage,
     paper_height: u32,
@@ -527,134 +595,214 @@ fn page_content(
     report: &mut PdfTypographyReport,
 ) -> Result<Vec<u8>, ExportError> {
     let mut output = String::new();
-    for line in &page.lines {
-        let baseline_pdf_y = pdf_baseline_y(paper_height, line)?;
-        for span in line.spans.iter() {
-            let style = &span.resolved_text_style;
-            if style.hidden_text {
-                continue;
-            }
-            validate_span_geometry(line, span)?;
-            validate_scalar_boundaries(span)?;
-            if span.display_text.is_empty() {
-                continue;
-            }
-            let x = span.geometry.x;
-            let y = baseline_pdf_y;
-            let face = environment
-                .fonts
-                .require_face(&style.resolved_font_id)
-                .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
-            font_payload.require_coherent_face(&style.resolved_font_id, face)?;
-            let font_key = if plans.contains_key(&style.resolved_font_id) {
-                PdfFontKey::Embedded(style.resolved_font_id.clone())
-            } else {
-                let resolution = environment
-                    .fonts
-                    .resolution_for(&style.declared_family)
-                    .ok_or(ExportError::InvalidTypographyEnvironment)?;
-                let resource_family = match resolution.kind {
-                    FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
-                        PdfBase14Family::Courier
+    for item in page_visual_items(page) {
+        match item.visual {
+            PdfPageVisual::Authored(line) => {
+                let baseline = pdf_baseline_y(paper_height, line)?;
+                for span in line.spans.iter() {
+                    if span.resolved_text_style.hidden_text {
+                        continue;
                     }
-                    FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
-                        PdfBase14Family::Helvetica
-                    }
-                    FontResolutionKind::NearestSerif => PdfBase14Family::Times,
-                };
-                report.record(PdfFallbackKind::Base14FontSubstitution {
-                    requested: resolution.kind,
-                    resource: resource_family,
-                });
-                PdfFontKey::Base14(resource_family, style.bold, style.italic)
-            };
-            let resource = fonts
-                .get(&font_key)
-                .ok_or(ExportError::InvalidTypographyEnvironment)?;
-            let resource_name = resource_name(resource.name_index);
-            let (red, green, blue) = match style.color {
-                EffectiveTextColor::ExplicitRgb8 { red, green, blue } => (red, green, blue),
-                EffectiveTextColor::ThemeDefault | EffectiveTextColor::UnsupportedExplicit => {
-                    (0, 0, 0)
-                }
-            };
-            let (red, green, blue) = (pdf_color(red), pdf_color(green), pdf_color(blue));
-            let font_size = style.size.decimal_string();
-            for (index, character) in span.display_text.chars().enumerate() {
-                let boundary = span
-                    .display_boundary_offsets
-                    .get(index)
-                    .ok_or(ExportError::InvalidLayoutGeometry)?;
-                let glyph_x = FixedPoint::from_raw(
-                    x.raw()
-                        .checked_add(boundary.raw())
-                        .ok_or(ExportError::InvalidLayoutGeometry)?,
-                );
-                if let PdfFontKey::Embedded(id) = &font_key {
-                    let plan = plans.get(id).ok_or(ExportError::InvalidPdfFontPayload)?;
-                    let cid = plan
-                        .cids
-                        .get(&character)
-                        .ok_or(ExportError::InvalidPdfFontPayload)?;
-                    if plan.missing_scalars.contains(&character) {
-                        report.record(PdfFallbackKind::MissingGlyph);
-                    }
-                    append_content(&mut output, &format!(
-                        "BT {red} {green} {blue} rg /{resource_name} {font_size} Tf 1 0 0 1 {} {} Tm <{cid:04X}> Tj ET\n",
-                        glyph_x.decimal_string(),
-                        y.decimal_string(),
-                    ))?;
-                } else {
-                    let pdf_character = if character.is_ascii() && !character.is_ascii_control() {
-                        character
-                    } else {
-                        report.record(PdfFallbackKind::UnsupportedScalarSubstitution);
-                        '?'
-                    };
-                    append_content(&mut output, &format!(
-                        "BT {red} {green} {blue} rg /{resource_name} {font_size} Tf 1 0 0 1 {} {} Tm ({}) Tj ET\n",
-                        glyph_x.decimal_string(),
-                        y.decimal_string(),
-                        pdf_escape_character(pdf_character),
-                    ))?;
+                    validate_span_geometry(line, span)?;
+                    validate_scalar_boundaries(span)?;
+                    append_pdf_span_content(
+                        &mut output,
+                        &span.display_text,
+                        &span.resolved_text_style,
+                        span.geometry,
+                        &span.display_boundary_offsets,
+                        span.underline_geometry,
+                        span.strikethrough_geometry,
+                        baseline,
+                        fonts,
+                        plans,
+                        environment,
+                        font_payload,
+                        report,
+                    )?;
                 }
             }
-
-            if span.geometry.width.raw() == 0 {
-                continue;
-            }
-            let right = FixedPoint::from_raw(
-                x.raw()
-                    .checked_add(span.geometry.width.raw())
-                    .ok_or(ExportError::InvalidLayoutGeometry)?,
-            );
-            if let Some(geometry) = span.underline_geometry {
-                append_decoration_rect(
-                    &mut output,
-                    x,
-                    right,
-                    y,
-                    geometry,
-                    &red,
-                    &green,
-                    &blue,
-                )?;
-            }
-            if let Some(geometry) = span.strikethrough_geometry {
-                append_decoration_rect(
-                    &mut output,
-                    x,
-                    right,
-                    y,
-                    geometry,
-                    &red,
-                    &green,
-                    &blue,
-                )?;
+            PdfPageVisual::Generated(line) => {
+                let baseline = pdf_measured_baseline_y(paper_height, line)?;
+                for span in line.spans.iter() {
+                    if span.resolved_text_style.hidden_text {
+                        continue;
+                    }
+                    validate_measured_span_geometry(line, span)?;
+                    validate_measured_scalar_boundaries(span)?;
+                    append_pdf_span_content(
+                        &mut output,
+                        &span.display_text,
+                        &span.resolved_text_style,
+                        span.geometry,
+                        &span.display_boundary_offsets,
+                        span.underline_geometry,
+                        span.strikethrough_geometry,
+                        baseline,
+                        fonts,
+                        plans,
+                        environment,
+                        font_payload,
+                        report,
+                    )?;
+                }
             }
         }
     }
     Ok(output.into_bytes())
+}
+
+fn page_visual_items(page: &LayoutPage) -> Vec<PdfPageVisualItem<'_>> {
+    let mut items = page
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(sequence, line)| PdfPageVisualItem {
+            y: line.geometry.y.raw(),
+            layer: 0,
+            sequence,
+            visual: PdfPageVisual::Authored(line),
+        })
+        .collect::<Vec<_>>();
+    let mut generated_sequence = 0usize;
+    for item in page.generated_visual_order() {
+        match item {
+            GeneratedVisualItemRef::Inline(fragment) => {
+                items.push(PdfPageVisualItem {
+                    y: fragment.line.geometry.y.raw(),
+                    layer: 1,
+                    sequence: generated_sequence,
+                    visual: PdfPageVisual::Generated(&fragment.line),
+                });
+                generated_sequence = generated_sequence.saturating_add(1);
+            }
+            GeneratedVisualItemRef::Row(row) => {
+                for line in row.measured.lines.iter() {
+                    items.push(PdfPageVisualItem {
+                        y: line.geometry.y.raw(),
+                        layer: 2,
+                        sequence: generated_sequence,
+                        visual: PdfPageVisual::Generated(line),
+                    });
+                    generated_sequence = generated_sequence.saturating_add(1);
+                }
+            }
+        }
+    }
+    items.sort_by_key(|item| (item.y, item.layer, item.sequence));
+    items
+}
+
+fn append_pdf_span_content(
+    output: &mut String,
+    text: &str,
+    style: &EffectiveTextStyle,
+    geometry: FixedRect,
+    display_boundary_offsets: &[FixedPoint],
+    underline_geometry: Option<ScaledDecorationGeometry>,
+    strikethrough_geometry: Option<ScaledDecorationGeometry>,
+    baseline: FixedPoint,
+    fonts: &BTreeMap<PdfFontKey, PdfFontResource>,
+    plans: &BTreeMap<ResolvedFontId, CompleteFontPlan>,
+    environment: &LayoutEnvironment,
+    font_payload: &PdfFontPayload,
+    report: &mut PdfTypographyReport,
+) -> Result<(), ExportError> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    let x = geometry.x;
+    let face = environment
+        .fonts
+        .require_face(&style.resolved_font_id)
+        .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
+    font_payload.require_coherent_face(&style.resolved_font_id, face)?;
+    let font_key = if plans.contains_key(&style.resolved_font_id) {
+        PdfFontKey::Embedded(style.resolved_font_id.clone())
+    } else {
+        let resolution = environment
+            .fonts
+            .resolution_for(&style.declared_family)
+            .ok_or(ExportError::InvalidTypographyEnvironment)?;
+        let resource_family = match resolution.kind {
+            FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
+                PdfBase14Family::Courier
+            }
+            FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
+                PdfBase14Family::Helvetica
+            }
+            FontResolutionKind::NearestSerif => PdfBase14Family::Times,
+        };
+        report.record(PdfFallbackKind::Base14FontSubstitution {
+            requested: resolution.kind,
+            resource: resource_family,
+        });
+        PdfFontKey::Base14(resource_family, style.bold, style.italic)
+    };
+    let resource = fonts
+        .get(&font_key)
+        .ok_or(ExportError::InvalidTypographyEnvironment)?;
+    let resource_name = resource_name(resource.name_index);
+    let (red, green, blue) = match style.color {
+        EffectiveTextColor::ExplicitRgb8 { red, green, blue } => (red, green, blue),
+        EffectiveTextColor::ThemeDefault | EffectiveTextColor::UnsupportedExplicit => (0, 0, 0),
+    };
+    let (red, green, blue) = (pdf_color(red), pdf_color(green), pdf_color(blue));
+    let font_size = style.size.decimal_string();
+    for (index, character) in text.chars().enumerate() {
+        let boundary = display_boundary_offsets
+            .get(index)
+            .ok_or(ExportError::InvalidLayoutGeometry)?;
+        let glyph_x = FixedPoint::from_raw(
+            x.raw()
+                .checked_add(boundary.raw())
+                .ok_or(ExportError::InvalidLayoutGeometry)?,
+        );
+        if let PdfFontKey::Embedded(id) = &font_key {
+            let plan = plans.get(id).ok_or(ExportError::InvalidPdfFontPayload)?;
+            let cid = plan
+                .cids
+                .get(&character)
+                .ok_or(ExportError::InvalidPdfFontPayload)?;
+            if plan.missing_scalars.contains(&character) {
+                report.record(PdfFallbackKind::MissingGlyph);
+            }
+            append_content(output, &format!(
+                "BT {red} {green} {blue} rg /{resource_name} {font_size} Tf 1 0 0 1 {} {} Tm <{cid:04X}> Tj ET\n",
+                glyph_x.decimal_string(),
+                baseline.decimal_string(),
+            ))?;
+        } else {
+            let pdf_character = if character.is_ascii() && !character.is_ascii_control() {
+                character
+            } else {
+                report.record(PdfFallbackKind::UnsupportedScalarSubstitution);
+                '?'
+            };
+            append_content(output, &format!(
+                "BT {red} {green} {blue} rg /{resource_name} {font_size} Tf 1 0 0 1 {} {} Tm ({}) Tj ET\n",
+                glyph_x.decimal_string(),
+                baseline.decimal_string(),
+                pdf_escape_character(pdf_character),
+            ))?;
+        }
+    }
+
+    if geometry.width.raw() == 0 {
+        return Ok(());
+    }
+    let right = FixedPoint::from_raw(
+        x.raw()
+            .checked_add(geometry.width.raw())
+            .ok_or(ExportError::InvalidLayoutGeometry)?,
+    );
+    if let Some(decoration) = underline_geometry {
+        append_decoration_rect(output, x, right, baseline, decoration, &red, &green, &blue)?;
+    }
+    if let Some(decoration) = strikethrough_geometry {
+        append_decoration_rect(output, x, right, baseline, decoration, &red, &green, &blue)?;
+    }
+    Ok(())
 }
 
 fn append_content(output: &mut String, text: &str) -> Result<(), ExportError> {
@@ -748,9 +896,60 @@ fn pdf_baseline_y(paper_height: u32, line: &LayoutLine) -> Result<FixedPoint, Ex
         .ok_or(ExportError::InvalidLayoutGeometry)
 }
 
+fn pdf_measured_baseline_y(
+    paper_height: u32,
+    line: &MeasuredTextLine,
+) -> Result<FixedPoint, ExportError> {
+    let baseline = line.baseline_y();
+    let checked_baseline = line
+        .geometry
+        .y
+        .raw()
+        .checked_add(line.vertical_metrics.baseline_offset.raw())
+        .ok_or(ExportError::InvalidLayoutGeometry)?;
+    if line.vertical_metrics.leading.raw() <= 0
+        || line.geometry.height != line.vertical_metrics.leading
+        || line.paragraph_bounds.y != line.geometry.y
+        || line.paragraph_bounds.height != line.geometry.height
+        || line.geometry.width.raw() < 0
+        || checked_baseline != baseline.raw()
+    {
+        return Err(ExportError::InvalidLayoutGeometry);
+    }
+    let paper_height_raw = i64::from(paper_height)
+        .checked_mul(FixedPoint::SCALE)
+        .ok_or(ExportError::InvalidLayoutGeometry)?;
+    paper_height_raw
+        .checked_sub(baseline.raw())
+        .map(FixedPoint::from_raw)
+        .ok_or(ExportError::InvalidLayoutGeometry)
+}
+
 fn validate_span_geometry(
     line: &LayoutLine,
     span: &PositionedStyledSpan,
+) -> Result<(), ExportError> {
+    if span.geometry.y != line.geometry.y
+        || span.geometry.height != line.vertical_metrics.leading
+        || span.geometry.height != line.geometry.height
+        || span.geometry.width.raw() < 0
+        || span.underline != span.underline_geometry.is_some()
+        || span.strikethrough != span.strikethrough_geometry.is_some()
+        || span
+            .underline_geometry
+            .map_or(false, |geometry| geometry.font_top.raw() <= geometry.font_bottom.raw())
+        || span.strikethrough_geometry.map_or(false, |geometry| {
+            geometry.font_top.raw() <= geometry.font_bottom.raw()
+        })
+    {
+        return Err(ExportError::InvalidLayoutGeometry);
+    }
+    Ok(())
+}
+
+fn validate_measured_span_geometry(
+    line: &MeasuredTextLine,
+    span: &MeasuredStyledSpan,
 ) -> Result<(), ExportError> {
     if span.geometry.y != line.geometry.y
         || span.geometry.height != line.vertical_metrics.leading
@@ -785,6 +984,29 @@ fn validate_scalar_boundaries(span: &PositionedStyledSpan) -> Result<(), ExportE
             .display_boundary_offsets
             .last()
             .map_or(true, |offset| offset.raw() != span.geometry.width.raw())
+        || span
+            .display_boundary_offsets
+            .windows(2)
+            .any(|pair| pair[0].raw() > pair[1].raw())
+    {
+        return Err(ExportError::InvalidLayoutGeometry);
+    }
+    Ok(())
+}
+
+fn validate_measured_scalar_boundaries(span: &MeasuredStyledSpan) -> Result<(), ExportError> {
+    let scalar_count = span.display_text.chars().count();
+    let expected_len = scalar_count
+        .checked_add(1)
+        .ok_or(ExportError::InvalidLayoutGeometry)?;
+    if span.display_boundary_offsets.len() != expected_len
+        || span
+            .display_boundary_offsets
+            .first()
+            .map_or(true, |offset| offset.raw() != 0)
+        || span.display_boundary_offsets.last().map_or(true, |offset| {
+            offset.raw() != span.geometry.width.raw()
+        })
         || span
             .display_boundary_offsets
             .windows(2)

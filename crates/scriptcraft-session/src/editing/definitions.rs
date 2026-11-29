@@ -184,6 +184,10 @@ impl EditingSession {
             body_typing_formatting: self.body_typing_formatting,
             generated_parentheticals: self.generated_parentheticals.clone(),
         });
+        self.smart_type_projection
+            .note_project_change(&self.project, &project, None);
+        self.speech_relationship_projection
+            .note_project_change(&self.project, &project);
         self.project = project;
         self.generated_parentheticals = generated;
         self.redo.clear();

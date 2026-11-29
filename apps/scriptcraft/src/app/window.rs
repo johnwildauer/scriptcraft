@@ -119,6 +119,8 @@ impl ScriptCraftApp {
         let availability = self.app_command_availability();
         if !self.replacement_open_pending()
             && !self.element_windows.owns_input()
+            && !self.smart_type_lists_open
+            && !self.dialogue_continuation_window_open
             && replacement_resume_focus_allowed(
                 availability.modal_blocked,
                 availability.native_output_active,

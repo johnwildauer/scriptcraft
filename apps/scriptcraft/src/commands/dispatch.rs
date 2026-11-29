@@ -70,6 +70,10 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::FormatElementsClose => Command::FormatElementsClose,
         CommandId::FormatTemplateSelectorOpen => Command::FormatTemplateSelectorOpen,
         CommandId::FormatTemplateSelectorCancel => Command::FormatTemplateSelectorCancel,
+        CommandId::DocumentSmartTypeOpen => Command::DocumentSmartTypeOpen,
+        CommandId::DocumentSmartTypeClose => Command::DocumentSmartTypeClose,
+        CommandId::DocumentMoresContinuedsOpen => Command::DocumentMoresContinuedsOpen,
+        CommandId::DocumentMoresContinuedsClose => Command::DocumentMoresContinuedsClose,
         CommandId::ScriptNoteCreate => Command::ScriptNoteCreate {
             input: ScriptNoteCreateValue {
                 color: None,
@@ -185,6 +189,21 @@ impl ScriptCraftApp {
         self.flush_pending_diagnostic_commands(ctx);
         let mut command = invocation.command.clone();
         let mut note_ids_before_create = None;
+        if matches!(&command, Command::EditorSmartTypeAccept { .. })
+            && !self.smart_type_popup_document_identity.as_ref().is_some_and(|identity| {
+                std::sync::Arc::ptr_eq(identity, self.session.project().layout_identity())
+            })
+        {
+            self.dismiss_smart_type_popup();
+            ctx.request_repaint();
+            return DesktopCommandResult {
+                command: command_id,
+                origin,
+                outcome: DesktopCommandOutcome::Unavailable(
+                    super::DesktopUnavailableReason::Selection,
+                ),
+            };
+        }
         let activation_availability = self.command_dispatch_availability(&command);
         if matches!(command, Command::ScriptNoteCreate { .. })
             && activation_availability.is_enabled(CommandId::ScriptNoteCreate)
@@ -438,6 +457,16 @@ impl ScriptCraftApp {
             | Command::ScriptNoteRunFormattingSet { .. }) => self.dispatch_editing_command(command, ctx),
             command @ (Command::ScriptNotePresent { .. } | Command::ScriptNoteDismiss) => {
                 self.dispatch_script_note_host_command(command, ctx)
+            }
+            command @ (Command::DocumentSmartTypeOpen
+            | Command::DocumentSmartTypeClose
+            | Command::EditorSmartTypeAccept { .. }) => {
+                self.dispatch_smart_type_command(command, ctx)
+            }
+            command @ (Command::DocumentMoresContinuedsOpen
+            | Command::DocumentMoresContinuedsClose
+            | Command::DocumentDialogueBreaksSet { .. }) => {
+                self.dispatch_dialogue_continuation_command(command, ctx)
             }
             command @ (Command::EditorSelectionPointer { .. }
             | Command::EditorNavigationHorizontal { .. }

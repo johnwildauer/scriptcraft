@@ -30,6 +30,7 @@ struct ElementWrapContext {
     layout_environment: LayoutEnvironment,
     runs: Arc<[TextRun]>,
     atomic_ranges: Arc<[std::ops::Range<usize>]>,
+    generated_suffix: Option<Arc<str>>,
 }
 
 #[derive(Clone)]
@@ -45,6 +46,7 @@ struct ElementWrapIdentity<'a> {
     layout_environment: &'a LayoutEnvironment,
     runs: &'a [TextRun],
     atomic_ranges: &'a [std::ops::Range<usize>],
+    generated_suffix: Option<&'a str>,
 }
 
 impl ElementWrapContext {
@@ -61,6 +63,7 @@ impl ElementWrapContext {
             layout_environment: identity.layout_environment.clone(),
             runs: Arc::from(identity.runs),
             atomic_ranges: Arc::from(identity.atomic_ranges),
+            generated_suffix: identity.generated_suffix.map(Arc::from),
         }
     }
 
@@ -76,6 +79,7 @@ impl ElementWrapContext {
             && self.layout_environment == *identity.layout_environment
             && self.runs.as_ref() == identity.runs
             && self.atomic_ranges.as_ref() == identity.atomic_ranges
+            && self.generated_suffix.as_deref() == identity.generated_suffix
     }
 
     fn heap_bytes(&self) -> usize {
@@ -101,7 +105,8 @@ impl ElementWrapContext {
                 self.atomic_ranges
                     .len()
                     .saturating_mul(std::mem::size_of::<std::ops::Range<usize>>()),
-            );
+            )
+            .saturating_add(self.generated_suffix.as_ref().map_or(0, |text| text.len()));
         for run in self.runs.iter() {
             total = total
                 .saturating_add(std::mem::size_of::<TextRun>())
@@ -204,6 +209,7 @@ impl ElementWrapCache {
             range.start.hash(&mut hasher);
             range.end.hash(&mut hasher);
         }
+        identity.generated_suffix.hash(&mut hasher);
         text.hash(&mut hasher);
         hasher.finish()
     }
@@ -223,6 +229,7 @@ impl ElementWrapCache {
         title_page: bool,
         geometry_mode: EffectiveGeometryMode,
         layout_environment: &LayoutEnvironment,
+        generated_suffix: Option<&str>,
         diagnostics: Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<Vec<WrappedLine>, crate::geometry::LayoutError> {
         if self.layout_environment.as_deref() != Some(layout_environment) {
@@ -242,6 +249,7 @@ impl ElementWrapCache {
             layout_environment,
             runs,
             atomic_ranges: &[],
+            generated_suffix,
         };
         let fingerprint = self.fingerprint(&identity, text);
         if let Some(entry) = self.buckets.get_mut(&fingerprint).and_then(|bucket| {

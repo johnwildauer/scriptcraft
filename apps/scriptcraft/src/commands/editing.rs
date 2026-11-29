@@ -344,7 +344,15 @@ impl ScriptCraftApp {
             }
             CommandOutcome::NoOp => {}
             CommandOutcome::Unavailable(_) | CommandOutcome::Rejected(_) => {}
-            CommandOutcome::Failed(error) => self.show_edit_error(error.clone()),
+            CommandOutcome::Failed(error)
+                if !matches!(
+                    (command, error),
+                    (
+                        Command::EditorSmartTypeAccept { .. },
+                        scriptcraft_session::editing::EditError::SmartTypeCompletionRejected
+                    )
+                ) => self.show_edit_error(error.clone()),
+            CommandOutcome::Failed(_) => {}
             // Apply Template has its own bounded inline selector error path and
             // is normally routed by `dispatch_elements_command`.
             CommandOutcome::ApplyTemplateFailed(_) => {}

@@ -130,16 +130,19 @@ impl ScriptCraftApp {
                 self.session.project(),
                 self.active_body_dual_dialogue_group.clone(),
             );
+            let continuation_snapshot = self.session.current_speech_relationship_projection();
             if let Some(diagnostics) = build_diagnostics.as_mut() {
-                cache.get_or_build_body_editor_for_session_with_environment_and_diagnostics(
+                cache.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment_and_diagnostics(
                     &self.session,
+                    &continuation_snapshot,
                     &presentation,
                     &layout_environment,
                     diagnostics,
                 )?
             } else {
-                cache.get_or_build_body_editor_for_session_with_environment(
+                cache.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment(
                     &self.session,
+                    &continuation_snapshot,
                     &presentation,
                     &layout_environment,
                 )?

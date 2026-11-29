@@ -79,6 +79,8 @@ impl EditingSession {
         self.deferred_derived_scenes.clear();
         self.failed_derived_complete = false;
         self.failed_derived_scenes.clear();
+        self.speech_relationship_projection
+            .reset_for_replacement(&self.project);
     }
 
     /// Returns value-free derived-work state without disclosing document or

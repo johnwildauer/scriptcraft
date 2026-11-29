@@ -258,6 +258,8 @@ fn session_activation_failure_code(
         EditError::TextTooLong => "EDIT_TEXT_LIMIT",
         EditError::TooManyElements => "EDIT_ELEMENT_LIMIT",
         EditError::InlineAltsRoleChange => "EDIT_INLINE_ALTS_ROLE_CHANGE",
+        EditError::SmartTypeCompletionRejected => "EDIT_SMARTTYPE_COMPLETION_REJECTED",
+        EditError::DialogueContinuationSettingsRejected => "EDIT_DIALOGUE_SETTINGS_REJECTED",
         EditError::Preservation(_) => "EDIT_PRESERVATION_CONSTRAINT",
         EditError::InvalidDefinitionCandidate => "EDIT_INVALID_DEFINITION_CANDIDATE",
         EditError::CastList(_) => "EDIT_CAST_LIST_CONSTRAINT",
@@ -645,6 +647,21 @@ impl ScriptCraftApp {
         self.active_body_dual_dialogue_group = None;
         self.surface_focused = false;
         self.session = replacement;
+        self.smart_type_lists_native_close_pending = self.smart_type_lists_open;
+        self.smart_type_lists_open = false;
+        self.smart_type_lists_focus_requested = false;
+        self.smart_type_lists_category = scriptcraft_model::SmartTypeCategory::Characters;
+        self.smart_type_lists_selected_value = None;
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::SmartTypeLists);
+        self.smart_type_popup_document_identity = None;
+        self.smart_type_popup_state.reset();
+        self.dialogue_continuation_native_close_pending = self.dialogue_continuation_window_open;
+        self.dialogue_continuation_window_open = false;
+        self.dialogue_continuation_focus_requested = false;
+        self.dialogue_continuation_draft = None;
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::DialogueContinuation);
         self.reset_body_auto_scroll();
         self.reset_title_auto_scroll();
         self.beat_auto_scroll.reset();
@@ -691,6 +708,8 @@ impl ScriptCraftApp {
         self.pending_window_restore = window_state;
         self.pending_fdx_open = None;
         self.synchronize_cast_list_scheduler(Instant::now());
+        self.synchronize_smart_type_scheduler(Instant::now());
+        self.synchronize_speech_relationship_scheduler(Instant::now());
         self.page_geometry.reset_for_document_replacement();
         self.title_view
             .page_geometry

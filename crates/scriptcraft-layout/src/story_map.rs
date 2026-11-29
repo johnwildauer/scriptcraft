@@ -318,13 +318,51 @@ pub fn project_story_map(
                 .raw()
                 .checked_add(located.line.geometry.height.raw())
                 .ok_or(StoryMapProjectionError::InvalidGeometry)?;
-            line_page_position(
-                located,
+            page_position(
+                located.page_index,
                 FixedPoint::from_raw(bottom_raw),
                 &layout.layout_environment.page,
             )
         })
         .transpose()?;
+    let generated_body_bottom = layout
+        .pages
+        .iter()
+        .enumerate()
+        .filter(|(_, page)| !page.title_page)
+        .try_fold(None, |maximum, (page_index, page)| {
+            let mut maximum = maximum;
+            for item in page.generated_visual_order() {
+                let (y, height) = match item {
+                    crate::GeneratedVisualItemRef::Inline(fragment) => (
+                        fragment.line.geometry.y,
+                        fragment.line.geometry.height,
+                    ),
+                    crate::GeneratedVisualItemRef::Row(row) => (
+                        row.measured.bounds.y,
+                        row.measured.bounds.height,
+                    ),
+                };
+                if height.raw() <= 0 {
+                    return Err(StoryMapProjectionError::InvalidGeometry);
+                }
+                let bottom_raw = y
+                    .raw()
+                    .checked_add(height.raw())
+                    .ok_or(StoryMapProjectionError::InvalidGeometry)?;
+                let position = page_position(
+                    page_index,
+                    FixedPoint::from_raw(bottom_raw),
+                    &layout.layout_environment.page,
+                )?;
+                maximum = Some(maximum.map_or(position, |current: f64| current.max(position)));
+            }
+            Ok::<_, StoryMapProjectionError>(maximum)
+        })?;
+    let final_body_line_bottom = match (final_body_line_bottom, generated_body_bottom) {
+        (Some(source), Some(generated)) => Some(source.max(generated)),
+        (source, generated) => source.or(generated),
+    };
     if !scene_indexes.is_empty() && final_body_line_bottom.is_none() {
         return Err(StoryMapProjectionError::InvalidGeometry);
     }
@@ -337,8 +375,8 @@ pub fn project_story_map(
         if !is_body_line(layout, located) {
             return Err(StoryMapProjectionError::InvalidGeometry);
         }
-        scene_starts.push(line_page_position(
-            located,
+        scene_starts.push(page_position(
+            located.page_index,
             located.line.geometry.y,
             &layout.layout_environment.page,
         )?);
@@ -397,8 +435,8 @@ pub fn project_story_map(
         .ok()
         .filter(|located| is_body_line(layout, *located))
         .and_then(|located| {
-            line_page_position(
-                located,
+            page_position(
+                located.page_index,
                 located.line.geometry.y,
                 &layout.layout_environment.page,
             )
@@ -431,12 +469,12 @@ fn is_body_line(layout: &ScreenplayLayout, located: LocatedLayoutLine<'_>) -> bo
             .is_some_and(|page| !page.title_page)
 }
 
-fn line_page_position(
-    located: LocatedLayoutLine<'_>,
+fn page_position(
+    page_index: usize,
     y: FixedPoint,
     inputs: &PageLayoutInputs,
 ) -> Result<f64, StoryMapProjectionError> {
-    let page = u64::try_from(located.page_index)
+    let page = u64::try_from(page_index)
         .map_err(|_| StoryMapProjectionError::InvalidGeometry)?;
     // All valid Story Map documents are far below f64's exact-integer limit;
     // reject rather than silently lose a page index if an invalid layout arrives.

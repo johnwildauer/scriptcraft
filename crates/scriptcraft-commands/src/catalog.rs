@@ -31,7 +31,7 @@ const fn descriptor(
 }
 
 /// Authoritative discovery catalog; disabled placeholders are deliberately absent.
-pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 92] = [
+pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 98] = [
     descriptor(CommandId::FileNew, "file", "none"),
     descriptor(CommandId::FileOpenRequest, "file", "none"),
     descriptor(CommandId::FileOpen, "file", "path: document_path"),
@@ -280,6 +280,12 @@ pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 92] = [
         "story-map",
         "target_pages: whole pages, 1..=10000",
     ),
+    descriptor(CommandId::DocumentSmartTypeOpen, "document", "none; host effect opens SmartType Lists"),
+    descriptor(CommandId::DocumentSmartTypeClose, "document", "none; host effect closes SmartType Lists"),
+    descriptor(CommandId::EditorSmartTypeAccept, "editor", "request: bounded source-aware SmartType acceptance evidence; semantic session edit"),
+    descriptor(CommandId::DocumentMoresContinuedsOpen, "document", "none; host effect opens dialogue continuation settings"),
+    descriptor(CommandId::DocumentMoresContinuedsClose, "document", "none; host effect closes dialogue continuation settings"),
+    descriptor(CommandId::DocumentDialogueBreaksSet, "document", "request: expected and updated bounded five-field dialogue settings; semantic session edit"),
 ];
 
 pub fn descriptor_for(id: CommandId) -> Option<&'static CommandDescriptor> {

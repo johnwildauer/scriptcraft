@@ -5,6 +5,345 @@ use scriptcraft_model::{
     ModelError,
 };
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
+use std::sync::Arc;
+
+/// Closed command-boundary representation of a SmartType category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmartTypeCategoryValue {
+    Characters,
+    Extensions,
+    SceneIntros,
+    Locations,
+    Times,
+    Transitions,
+}
+
+impl SmartTypeCategoryValue {
+    pub const fn as_core(self) -> scriptcraft_model::SmartTypeCategory {
+        match self {
+            Self::Characters => scriptcraft_model::SmartTypeCategory::Characters,
+            Self::Extensions => scriptcraft_model::SmartTypeCategory::Extensions,
+            Self::SceneIntros => scriptcraft_model::SmartTypeCategory::SceneIntros,
+            Self::Locations => scriptcraft_model::SmartTypeCategory::Locations,
+            Self::Times => scriptcraft_model::SmartTypeCategory::Times,
+            Self::Transitions => scriptcraft_model::SmartTypeCategory::Transitions,
+        }
+    }
+
+    pub const fn from_core(value: scriptcraft_model::SmartTypeCategory) -> Self {
+        match value {
+            scriptcraft_model::SmartTypeCategory::Characters => Self::Characters,
+            scriptcraft_model::SmartTypeCategory::Extensions => Self::Extensions,
+            scriptcraft_model::SmartTypeCategory::SceneIntros => Self::SceneIntros,
+            scriptcraft_model::SmartTypeCategory::Locations => Self::Locations,
+            scriptcraft_model::SmartTypeCategory::Times => Self::Times,
+            scriptcraft_model::SmartTypeCategory::Transitions => Self::Transitions,
+        }
+    }
+}
+
+/// Stable Body-owner identity accepted by a SmartType completion command.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SmartTypeOwnerIdValue(scriptcraft_model::StableId);
+
+impl SmartTypeOwnerIdValue {
+    pub fn new(value: impl Into<String>) -> Result<Self, scriptcraft_model::ModelError> {
+        scriptcraft_model::StableId::new(value).map(Self)
+    }
+
+    pub fn from_core(value: scriptcraft_model::StableId) -> Self {
+        Self(value)
+    }
+
+    pub fn as_core(&self) -> &scriptcraft_model::StableId {
+        &self.0
+    }
+}
+
+impl Serialize for SmartTypeOwnerIdValue {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for SmartTypeOwnerIdValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?)
+            .map_err(|_| de::Error::custom("invalid SmartType owner ID"))
+    }
+}
+
+/// Strict, bounded semantic evidence carried by `editor.smarttype.accept`.
+/// The host supplies the clone-stable identity at execution; it is never put on
+/// the wire or represented by a GUI pointer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SmartTypeAcceptanceValue {
+    expected_mutation_token: u64,
+    expected_projection_generation: u64,
+    expected_owner_id: SmartTypeOwnerIdValue,
+    expected_owner_text: String,
+    expected_caret_offset: u32,
+    component_start: u32,
+    component_end: u32,
+    category: SmartTypeCategoryValue,
+    selected_item: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSmartTypeAcceptanceValue {
+    expected_mutation_token: u64,
+    expected_projection_generation: u64,
+    expected_owner_id: SmartTypeOwnerIdValue,
+    expected_owner_text: String,
+    expected_caret_offset: u32,
+    component_start: u32,
+    component_end: u32,
+    category: SmartTypeCategoryValue,
+    selected_item: String,
+}
+
+impl SmartTypeAcceptanceValue {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        expected_mutation_token: u64,
+        expected_projection_generation: u64,
+        expected_owner_id: SmartTypeOwnerIdValue,
+        expected_owner_text: String,
+        expected_caret_offset: u32,
+        component_start: u32,
+        component_end: u32,
+        category: SmartTypeCategoryValue,
+        selected_item: String,
+    ) -> Result<Self, InvalidSmartTypeAcceptance> {
+        let value = Self {
+            expected_mutation_token,
+            expected_projection_generation,
+            expected_owner_id,
+            expected_owner_text,
+            expected_caret_offset,
+            component_start,
+            component_end,
+            category,
+            selected_item,
+        };
+        if value.expected_owner_text.len() > scriptcraft_model::MAX_TEXT_BYTES
+            || value.selected_item.len() > scriptcraft_model::MAX_SMARTTYPE_ENTRY_BYTES
+            || value.expected_owner_text.chars().any(|character| matches!(character, '\n' | '\r'))
+            || value.selected_item.chars().any(|character| matches!(character, '\n' | '\r'))
+            || value.component_start > value.component_end
+            || value.component_end != value.expected_caret_offset
+            || value.expected_caret_offset as usize > value.expected_owner_text.len()
+            || !value.expected_owner_text.is_char_boundary(value.component_start as usize)
+            || !value.expected_owner_text.is_char_boundary(value.component_end as usize)
+        {
+            return Err(InvalidSmartTypeAcceptance);
+        }
+        Ok(value)
+    }
+
+    pub const fn expected_mutation_token(&self) -> u64 { self.expected_mutation_token }
+    pub const fn expected_projection_generation(&self) -> u64 { self.expected_projection_generation }
+    pub fn expected_owner_id(&self) -> &scriptcraft_model::StableId { self.expected_owner_id.as_core() }
+    pub fn expected_owner_text(&self) -> &str { &self.expected_owner_text }
+    pub const fn expected_caret_offset(&self) -> u32 { self.expected_caret_offset }
+    pub const fn component_range(&self) -> std::ops::Range<u32> { self.component_start..self.component_end }
+    pub const fn category(&self) -> SmartTypeCategoryValue { self.category }
+    pub fn selected_item(&self) -> &str { &self.selected_item }
+
+    pub fn to_session_request(
+        &self,
+        document_identity: Arc<()>,
+    ) -> Result<scriptcraft_session::editing::SmartTypeAcceptanceRequest, scriptcraft_session::editing::EditError> {
+        scriptcraft_session::editing::SmartTypeAcceptanceRequest::new(
+            document_identity,
+            self.expected_mutation_token,
+            self.expected_projection_generation,
+            self.expected_owner_id.as_core().clone(),
+            self.expected_owner_text.clone(),
+            self.expected_caret_offset as usize,
+            self.component_start as usize..self.component_end as usize,
+            self.category.as_core(),
+            self.selected_item.clone(),
+        )
+    }
+
+    pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
+        let mut owners = project
+            .elements
+            .iter()
+            .filter(|owner| &owner.id == self.expected_owner_id.as_core());
+        owners
+            .next()
+            .is_some_and(|owner| owner.text == self.expected_owner_text)
+            && owners.next().is_none()
+    }
+}
+
+impl<'de> Deserialize<'de> for SmartTypeAcceptanceValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawSmartTypeAcceptanceValue::deserialize(deserializer)?;
+        Self::new(
+            raw.expected_mutation_token,
+            raw.expected_projection_generation,
+            raw.expected_owner_id,
+            raw.expected_owner_text,
+            raw.expected_caret_offset,
+            raw.component_start,
+            raw.component_end,
+            raw.category,
+            raw.selected_item,
+        )
+        .map_err(de::Error::custom)
+    }
+}
+
+/// Bounded complete value for the five editable dialogue-continuation fields.
+/// Marker typography is intentionally absent and remains Project-owned/read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DialogueContinuationSettingsValue {
+    automatic_character_continueds: bool,
+    bottom_of_page: bool,
+    top_of_next: bool,
+    dialogue_bottom: String,
+    dialogue_top: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDialogueContinuationSettingsValue {
+    automatic_character_continueds: bool,
+    bottom_of_page: bool,
+    top_of_next: bool,
+    dialogue_bottom: String,
+    dialogue_top: String,
+}
+
+impl DialogueContinuationSettingsValue {
+    pub fn new(
+        automatic_character_continueds: bool,
+        bottom_of_page: bool,
+        top_of_next: bool,
+        dialogue_bottom: String,
+        dialogue_top: String,
+    ) -> Result<Self, InvalidDialogueContinuationSettingsValue> {
+        let value = Self {
+            automatic_character_continueds,
+            bottom_of_page,
+            top_of_next,
+            dialogue_bottom,
+            dialogue_top,
+        };
+        value.validate()?;
+        Ok(value)
+    }
+
+    pub fn from_core(value: &scriptcraft_model::DialogueContinuationSettings) -> Self {
+        Self {
+            automatic_character_continueds: value.automatic_character_continueds(),
+            bottom_of_page: value.bottom_of_page(),
+            top_of_next: value.top_of_next(),
+            dialogue_bottom: value.dialogue_bottom().to_owned(),
+            dialogue_top: value.dialogue_top().to_owned(),
+        }
+    }
+
+    pub const fn automatic_character_continueds(&self) -> bool { self.automatic_character_continueds }
+    pub const fn bottom_of_page(&self) -> bool { self.bottom_of_page }
+    pub const fn top_of_next(&self) -> bool { self.top_of_next }
+    pub fn dialogue_bottom(&self) -> &str { &self.dialogue_bottom }
+    pub fn dialogue_top(&self) -> &str { &self.dialogue_top }
+
+    pub fn validate(&self) -> Result<(), InvalidDialogueContinuationSettingsValue> {
+        scriptcraft_model::DialogueContinuationSettings::new(
+            self.automatic_character_continueds,
+            self.bottom_of_page,
+            self.top_of_next,
+            self.dialogue_bottom.clone(),
+            self.dialogue_top.clone(),
+            scriptcraft_model::DialogueMarkerTypography::default(),
+        )
+        .map(|_| ())
+        .map_err(|_| InvalidDialogueContinuationSettingsValue)
+    }
+
+    fn to_session_values(&self) -> Result<scriptcraft_session::editing::DialogueContinuationSettingsValues, scriptcraft_model::ModelError> {
+        scriptcraft_session::editing::DialogueContinuationSettingsValues::new(
+            self.automatic_character_continueds,
+            self.bottom_of_page,
+            self.top_of_next,
+            self.dialogue_bottom.clone(),
+            self.dialogue_top.clone(),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for DialogueContinuationSettingsValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawDialogueContinuationSettingsValue::deserialize(deserializer)?;
+        Self::new(raw.automatic_character_continueds, raw.bottom_of_page, raw.top_of_next,
+            raw.dialogue_bottom, raw.dialogue_top).map_err(de::Error::custom)
+    }
+}
+
+/// Expected settings plus a complete replacement, so stale drafts cannot apply
+/// over a newer settings value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DialogueContinuationSettingsSetValue {
+    expected: DialogueContinuationSettingsValue,
+    updated: DialogueContinuationSettingsValue,
+}
+
+impl DialogueContinuationSettingsSetValue {
+    pub fn new(
+        expected: DialogueContinuationSettingsValue,
+        updated: DialogueContinuationSettingsValue,
+    ) -> Self { Self { expected, updated } }
+
+    pub fn expected(&self) -> &DialogueContinuationSettingsValue { &self.expected }
+    pub fn updated(&self) -> &DialogueContinuationSettingsValue { &self.updated }
+
+    pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
+        self.expected == DialogueContinuationSettingsValue::from_core(project.dialogue_continuation())
+    }
+
+    pub fn to_session_request(
+        &self,
+        document_identity: Arc<()>,
+    ) -> Result<scriptcraft_session::editing::DialogueContinuationSettingsRequest, scriptcraft_model::ModelError> {
+        Ok(scriptcraft_session::editing::DialogueContinuationSettingsRequest::new(
+            document_identity,
+            self.expected.to_session_values()?,
+            self.updated.to_session_values()?,
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidDialogueContinuationSettingsValue;
+
+impl std::fmt::Display for InvalidDialogueContinuationSettingsValue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("dialogue continuation settings value is invalid or exceeds its bound")
+    }
+}
+
+impl std::error::Error for InvalidDialogueContinuationSettingsValue {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidSmartTypeAcceptance;
+
+impl std::fmt::Display for InvalidSmartTypeAcceptance {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SmartType acceptance evidence is outside its bounds")
+    }
+}
+
+impl std::error::Error for InvalidSmartTypeAcceptance {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BeatCardIdValue(scriptcraft_model::StableId);

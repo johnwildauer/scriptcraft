@@ -188,6 +188,16 @@ impl CommandEnvelope {
             }
             .validate_for_surface(project, *surface)
             .map_err(EnvelopeError::InvalidSelection),
+            Command::EditorSmartTypeAccept { request }
+                if !request.validate_for_project(project) =>
+            {
+                Err(EnvelopeError::InvalidSmartTypeAcceptance)
+            }
+            Command::DocumentDialogueBreaksSet { request }
+                if !request.validate_for_project(project) =>
+            {
+                Err(EnvelopeError::InvalidDialogueContinuationSettings)
+            }
             _ => Ok(()),
         }
     }
@@ -427,7 +437,10 @@ impl RawCommand {
     fn into_command(self, version: u16) -> Result<Command, String> {
         if matches!(self.id.as_str(), "editor.run-formatting.set" | "editor.paragraph-formatting.set"
             | "beat-board.card.create" | "beat-board.card.activate" | "beat-board.card.geometry.set" | "beat-board.selection.set"
-            | "story-map.beat.placement.set" | "story-map.target.set")
+            | "story-map.beat.placement.set" | "story-map.target.set"
+            | "document.smarttype.open" | "document.smarttype.close" | "editor.smarttype.accept"
+            | "document.mores-continueds.open" | "document.mores-continueds.close"
+            | "document.dialogue-breaks.set")
             && version != COMMAND_WIRE_VERSION
         {
             return Err("this command requires wire version 2".to_owned());
@@ -561,6 +574,8 @@ pub enum EnvelopeError {
     /// The exact command target is absent from the current project registry.
     InvalidElementTarget,
     InvalidSelection(SelectionError),
+    InvalidSmartTypeAcceptance,
+    InvalidDialogueContinuationSettings,
 }
 
 impl fmt::Display for EnvelopeError {
@@ -575,6 +590,12 @@ impl fmt::Display for EnvelopeError {
             }
             Self::InvalidSelection(error) => {
                 write!(formatter, "invalid command selection: {error}")
+            }
+            Self::InvalidSmartTypeAcceptance => {
+                formatter.write_str("SmartType acceptance does not identify the current Body owner")
+            }
+            Self::InvalidDialogueContinuationSettings => {
+                formatter.write_str("dialogue settings request does not match the current Project settings")
             }
         }
     }

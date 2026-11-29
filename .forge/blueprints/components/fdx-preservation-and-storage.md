@@ -183,6 +183,16 @@ FDX edit-time source synchronization and writer-time reconciliation accept canon
 
 Writer and native storage serialize and compare the same detached normalized Project candidate. Existing semantic reread, identity-set, normalized source-tree, unrelated root/board, destination conflict, flush/sync, and atomic-publication gates remain strict and consume that candidate. Repeated managed paragraph IDs are retained per occurrence without rewriting; unique session-local IDs remain distinct, and any foreign-ID-only mapping that is ambiguous fails at the operation/rebase boundary rather than rejecting Open. Duplicate tolerance does not extend to non-paragraph identity domains.
 
+## SmartType import and output projection
+
+The common bounded reader installs Project-owned effective SmartType values from the first direct root-namespace SmartType container and the first exact same-namespace supported category child; later duplicates and foreign lookalikes remain preserved and inert. Missing values use the packaged Screenplay defaults, while explicitly empty categories and separators remain empty. A malformed or over-bound present category is unavailable with no effective entries rather than being replaced by defaults; unsupported source remains retained. Scene Intro and Time separator usability also gates the corresponding parser context. New/open use the common reader and retain the selected template's actual values; Apply Template remains definition-only.
+
+Source-backed output leaves the SmartType source region unchanged, including stored Characters/Locations; Save does not rebuild native lists from live Body content. Preservation-free output emits the current effective supported presets and separators, with unavailable categories emitted empty. Writer and session save reread compare effective SmartType semantics separately from availability/provenance metadata and retain the existing strict candidate, source, and publication gates. Import/projection and aggregate text budgets remain bounded; interpretation does not grant source rewrite permission.
+
+## Dialogue continuation settings projection
+
+The common reader installs bounded effective dialogue settings from the first direct root-namespace `MoresAndContinueds` and its first supported same-namespace `DialogueBreaks`; later duplicates remain retained and inert. Missing fields use the packaged Screenplay defaults, malformed flags resolve off, and unusable marker literals remain unavailable without replacing the retained source. Marker typography is projected field-locally and remains read-only. Source-backed edits stage reconciliation of only the five owned dialogue attributes; marker FontSpec, SceneBreaks, unrelated attributes/children, duplicates, unknown data, and original bytes remain untouched. Incompatible winning source is not replaced destructively. Preservation-free generation emits the current effective settings. Writer and session reread compare the effective semantic result through the existing detached candidate and strict verification path; generated visual markers and suffixes are never serialized as screenplay paragraphs or runs.
+
 ## Decisions
 
 - Preserve the source tree alongside narrowly managed semantic projections; unsupported data remains opaque rather than being guessed at or discarded.

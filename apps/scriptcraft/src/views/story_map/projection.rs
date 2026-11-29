@@ -2,10 +2,11 @@
 
 use scriptcraft_layout::StoryMapProjection;
 use scriptcraft_model::{
+    dialogue_continuation::DialogueContinuationSettings,
     dual_dialogue::DualDialogueGroup,
     formatting::{SourceLayoutSettings, SourceParagraphOverrides},
-    BodyOwner, DocumentElementDefinitions, DocumentPageLayout, LayoutInputs, Position, Project,
-    StableId,
+    typography::DocumentFontEnvironment, BodyOwner, DocumentElementDefinitions,
+    DocumentPageLayout, LayoutInputs, Position, Project, StableId,
 };
 use std::{sync::Arc, time::{Duration, Instant}};
 
@@ -22,6 +23,8 @@ pub(super) struct ProjectionInputs {
     body_owners: Vec<BodyOwnerStamp>,
     body_focus: Position,
     layout_inputs: LayoutInputs,
+    dialogue_continuation: DialogueContinuationSettings,
+    font_environment: Option<Arc<DocumentFontEnvironment>>,
     page_layout: DocumentPageLayout,
     source_layout_settings: Option<SourceLayoutSettings>,
     definitions: DocumentElementDefinitions,
@@ -38,12 +41,15 @@ impl ProjectionInputs {
         layout_inputs: &LayoutInputs,
         body_focus: Position,
         active_body_group: Option<StableId>,
+        font_environment: Option<Arc<DocumentFontEnvironment>>,
     ) -> Self {
         Self {
             document_identity: project.layout_identity().clone(),
             body_owners: body_owner_stamps(&project.elements),
             body_focus,
             layout_inputs: layout_inputs.clone(),
+            dialogue_continuation: project.dialogue_continuation().clone(),
+            font_environment,
             page_layout: project.page_layout().clone(),
             source_layout_settings: project
                 .preservation
@@ -63,6 +69,8 @@ impl ProjectionInputs {
             && self.body_owners == other.body_owners
             && self.body_focus == other.body_focus
             && self.layout_inputs == other.layout_inputs
+            && self.dialogue_continuation == other.dialogue_continuation
+            && self.font_environment == other.font_environment
             && self.page_layout == other.page_layout
             && self.source_layout_settings == other.source_layout_settings
             && self.definitions == other.definitions
@@ -148,6 +156,7 @@ impl StoryMapProjectionState {
         layout_inputs: &LayoutInputs,
         body_focus: Position,
         active_body_group: Option<StableId>,
+        font_environment: Option<Arc<DocumentFontEnvironment>>,
         revision: u64,
         mutation_token: u64,
         visible: bool,
@@ -175,9 +184,15 @@ impl StoryMapProjectionState {
         let cheap_body_changed = self.observed_inputs.as_ref().is_none_or(|previous| {
             !body_owners_match(&previous.body_owners, &project.elements)
         });
+        let derived_input_changed = self.observed_inputs.as_ref().is_none_or(|previous| {
+            previous.layout_inputs != *layout_inputs
+                || previous.dialogue_continuation != *project.dialogue_continuation()
+                || previous.font_environment != font_environment
+        });
         let hint_changed = identity_changed
             || focus_or_group_changed
             || cheap_body_changed
+            || derived_input_changed
             || self.observed_revision != Some(revision)
             || self.observed_mutation_token != Some(mutation_token);
         if hint_changed {
@@ -186,6 +201,7 @@ impl StoryMapProjectionState {
                 layout_inputs,
                 body_focus,
                 active_body_group,
+                font_environment,
             ));
             let relevant_change = self
                 .observed_inputs

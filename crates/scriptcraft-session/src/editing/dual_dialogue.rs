@@ -110,6 +110,10 @@ impl EditingSession {
             generated_parentheticals: self.generated_parentheticals.clone(),
         };
         self.push_history(snapshot);
+        self.smart_type_projection
+            .note_project_change(&self.project, &project, None);
+        self.speech_relationship_projection
+            .note_project_change(&self.project, &project);
         self.project = project;
         self.redo.clear();
         self.revision = self.revision.saturating_add(1);

@@ -129,6 +129,19 @@ impl ScriptCraftApp {
         ctx: &egui::Context,
     ) {
         if root_close_cleanup_allowed(decision) {
+            crate::widgets::smart_type_lists::send_close(ctx);
+            self.smart_type_lists_open = false;
+            self.smart_type_lists_focus_requested = false;
+            self.smart_type_lists_native_close_pending = false;
+            crate::widgets::dialogue_continuation_settings::send_close(ctx);
+            self.dialogue_continuation_window_open = false;
+            self.dialogue_continuation_focus_requested = false;
+            self.dialogue_continuation_native_close_pending = false;
+            self.dialogue_continuation_draft = None;
+            self.appearance_applications
+                .clear(crate::chrome::theme::AppearanceContext::SmartTypeLists);
+            self.appearance_applications
+                .clear(crate::chrome::theme::AppearanceContext::DialogueContinuation);
             crate::widgets::elements::selector::send_close(ctx);
             crate::widgets::elements::inspector::send_close(ctx);
             self.appearance_applications

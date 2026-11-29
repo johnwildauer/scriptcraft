@@ -385,6 +385,8 @@ struct LayoutBuildStageSample {
     other_nanos: u128,
     prepared_hits: u64,
     prepared_misses: u64,
+    speech_marker_limitations: u32,
+    oversized_dual_marker_limitations: u32,
 }
 
 impl From<&LayoutBuildDiagnostics> for LayoutBuildStageSample {
@@ -405,6 +407,8 @@ impl From<&LayoutBuildDiagnostics> for LayoutBuildStageSample {
             other_nanos: observation.whole_build_nanos.saturating_sub(nonoverlap),
             prepared_hits: observation.prepared_hits,
             prepared_misses: observation.prepared_misses,
+            speech_marker_limitations: observation.speech_marker_limitations,
+            oversized_dual_marker_limitations: observation.oversized_dual_marker_limitations,
         }
     }
 }
@@ -1050,8 +1054,12 @@ impl ResponsivenessDiagnostics {
         let other = format_optional_summary(samples.summary(|sample| Some(sample.other_nanos)));
         let hits = samples.total(|sample| sample.prepared_hits);
         let misses = samples.total(|sample| sample.prepared_misses);
+        let speech_marker_limitations =
+            samples.total(|sample| u64::from(sample.speech_marker_limitations));
+        let oversized_dual_marker_limitations =
+            samples.total(|sample| u64::from(sample.oversized_dual_marker_limitations));
         format!(
-            "Layout build detail ms avg/p95/max | Prep/lookup {lookup} h/m {hits}/{misses} | Miss prep {miss} | Placement {placement} | Rebase nested {rebase} | Indexes {indexes} | Sort nested {sort} | Other {other}"
+            "Layout build detail ms avg/p95/max | Prep/lookup {lookup} h/m {hits}/{misses} | Miss prep {miss} | Placement {placement} | Rebase nested {rebase} | Indexes {indexes} | Sort nested {sort} | Other {other} | speech-marker-limitations {speech_marker_limitations} | oversized-dual-marker-limitations {oversized_dual_marker_limitations}"
         )
     }
 

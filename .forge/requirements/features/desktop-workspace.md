@@ -202,6 +202,14 @@ The Body Size menu provides an Element Default action before the existing numeri
 
 For an acknowledged replacement Open failure, the parent is the sole native-dialog owner; the replacement child reports the existing terminal handoff and bounded development diagnostic without showing a second native dialog. Direct cold-start and independent-child failures retain child-local native reporting. This does not change migration, dirty-document, or replacement acknowledgement rules.
 
+### SmartType Lists
+
+- **AC-WRITING-011.15 — Read-only SmartType Lists:** Document → SmartType opens one read-only document Lists window with Characters, Extensions, Scene Intros, Locations, Times, and Transitions in that order. Characters and Locations show the current Body-derived projection; the other categories show current effective document presets, with the literal Scene Intro and Time separators where applicable. Empty and unavailable categories are represented without substituting stale stored Characters/Locations. The selected value is read-only and the window has a Close action; preset editing, rebuilding, sorting, and reordering controls are absent. Opening, closing, category/value selection, scrolling, and projection refresh do not change document content, settings, history, or dirty state.
+
+### Dialogue continuation settings
+
+- **AC-WRITING-011.16 — Mores and Continueds:** Document → Mores and Continueds opens one focused settings window for Automatic Character continueds, Bottom of page, Top of next page, and their two literal marker strings. Editing the lower string also changes the first component of the combined top row; the lower-row toggle controls only the lower row, and the top-row toggle controls the full top combination. The imported marker font is preserved and not editable; Scene Breaks remains outside this window. The window edits a detached draft and submits one atomic document operation on OK. Cancel, Escape, title close, and Close discard the draft. Invalid, stale, or unsupported edits do not publish; an effective no-op creates no document change. Unavailable imported marker values require explicit replacement before they can be overwritten.
+
 ## Constraints
 
 - Status, menu, timer, and focus-mode state are desktop presentation or per-window state, not screenplay semantics. Toolbar item presentation remains built in, while its selected global item order and membership, Appearance choice, and ruler-visibility preference are persisted separately and remain outside screenplay semantics.

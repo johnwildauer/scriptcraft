@@ -396,6 +396,16 @@ impl EditingSession {
                 PendingDerivedInvalidation::None => {}
             }
             let publication_started = capture_diagnostics.then(Instant::now);
+            let precise_smart_type_owner = (!structural
+                && scope_start.element == scope_end.element)
+                .then_some(scope_start.element);
+            self.smart_type_projection.note_project_change(
+                &self.project,
+                &project,
+                precise_smart_type_owner,
+            );
+            self.speech_relationship_projection
+                .note_project_change(&self.project, &project);
             let replaced_project = std::mem::replace(&mut self.project, project);
             self.push_history(Snapshot {
                 project: replaced_project,

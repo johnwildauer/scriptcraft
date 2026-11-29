@@ -20,7 +20,10 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Stroke, Vec2};
 use scriptcraft_commands::{Command, EditorSurface, ScriptViewMode};
-use scriptcraft_layout::{Caret, FixedRect, LayoutLine, PositionedStyledSpan, ScreenplayLayout};
+use scriptcraft_layout::{
+    Caret, FixedRect, GeneratedVisualItemRef, LayoutLine, MeasuredTextLine,
+    PositionedStyledSpan, ScreenplayLayout,
+};
 use scriptcraft_session::editing::{Position, Selection};
 use std::time::Instant;
 
@@ -506,6 +509,33 @@ impl ScriptCraftApp {
         if surface == EditorSurface::Body
             && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
         {
+            for item in layout.pages[page_index].generated_visual_order() {
+                match item {
+                    GeneratedVisualItemRef::Inline(fragment) => self.paint_generated_line(
+                        &painter,
+                        presented_page,
+                        scale,
+                        &fragment.line,
+                        palette,
+                    ),
+                    GeneratedVisualItemRef::Row(row) => {
+                        for line in row.measured.lines.iter() {
+                            self.paint_generated_line(
+                                &painter,
+                                presented_page,
+                                scale,
+                                line,
+                                palette,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        if surface == EditorSurface::Body
+            && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
+        {
             paint_markers(
                 &painter,
                 page_rect,
@@ -653,6 +683,159 @@ impl ScriptCraftApp {
             .performance
             .paint_nanos
             .saturating_add(paint_started.elapsed().as_nanos());
+    }
+
+    fn paint_generated_line(
+        &mut self,
+        page_painter: &egui::Painter,
+        presented_page: PresentedPage,
+        scale: f32,
+        line: &MeasuredTextLine,
+        palette: crate::chrome::theme::PagePalette,
+    ) {
+        let projection = match presentation_geometry::project_generated_line(line, scale) {
+            Ok(projection) => projection,
+            Err(presentation_geometry::PresentationProjectionError::InvalidVerticalGeometry) => {
+                self.post_typography_diagnostic_once(
+                    "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
+                    "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: generated line projection unavailable",
+                );
+                return;
+            }
+            Err(presentation_geometry::PresentationProjectionError::InvalidDecorationGeometry) => {
+                self.post_typography_diagnostic_once(
+                    "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID:",
+                    "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID: generated decoration projection unavailable",
+                );
+                return;
+            }
+            Err(_) => {
+                self.post_typography_diagnostic_once(
+                    "TYPOGRAPHY_PROJECTION_UNAVAILABLE:",
+                    "TYPOGRAPHY_PROJECTION_UNAVAILABLE: generated measured geometry was not painted",
+                );
+                return;
+            }
+        };
+        if projection.natural_extent_exceeds_line_box {
+            add_performance_counter(
+                &mut self.performance.natural_extent_exceeds_line_box,
+                1,
+            );
+        }
+        let page_origin = page_local_screen_origin(
+            presented_page,
+            scale,
+        );
+        let page_rect = presented_page.rect;
+        let metric_cull_bounds = projection
+            .metric_cull_bounds
+            .translate(page_origin.to_vec2());
+        if !metric_cull_bounds.intersects(page_painter.clip_rect()) {
+            return;
+        }
+        let glyph_clip = egui::Rect::from_min_max(
+            egui::pos2(
+                page_origin.x + projection.horizontal_clip_x[0],
+                page_rect.top(),
+            ),
+            egui::pos2(
+                page_origin.x + projection.horizontal_clip_x[1],
+                page_rect.bottom(),
+            ),
+        )
+        .intersect(page_painter.clip_rect());
+        let line_painter = page_painter.with_clip_rect(glyph_clip);
+        let line_top_screen = page_origin.y + projection.line_box_top;
+        let Some(prepared_fonts) = self.prepared_document_fonts.clone() else {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_FACE_UNAVAILABLE:",
+                "TYPOGRAPHY_FACE_UNAVAILABLE: prepared font environment missing for generated text",
+            );
+            return;
+        };
+        let resolved = projection
+            .spans
+            .iter()
+            .map(|span| {
+                resolve_span_paint(
+                    &span.core.resolved_text_style,
+                    span.core.resolved_text_style.size.to_points_f32() * scale,
+                    palette,
+                    &prepared_fonts,
+                )
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(resolved) = resolved else {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_FACE_UNAVAILABLE:",
+                "TYPOGRAPHY_FACE_UNAVAILABLE: prepared resolved face missing for generated text",
+            );
+            return;
+        };
+        if resolved.iter().any(|paint| paint.unsupported_color) {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_COLOR_FALLBACK:",
+                "TYPOGRAPHY_COLOR_FALLBACK: generated text uses the theme text palette",
+            );
+        }
+        for (span, resolved) in projection.spans.iter().zip(&resolved) {
+            let span_origin = egui::pos2(
+                page_rect.left() + span.origin_x,
+                line_top_screen,
+            );
+            let galley = match presentation_geometry::canonical_singleline_galley(
+                &line_painter,
+                &span.core.display_text,
+                &resolved.font,
+                &span.display_boundary_offsets,
+                resolved.color,
+                projection.line_box_height,
+                projection.baseline_y - projection.line_box_top,
+            ) {
+                Ok(galley) => galley,
+                Err(presentation_geometry::CanonicalGalleyError::InvalidVerticalGeometry) => {
+                    self.post_typography_diagnostic_once(
+                        "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
+                        "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: generated galley baseline was not painted",
+                    );
+                    continue;
+                }
+                Err(_) => {
+                    self.post_typography_diagnostic_once(
+                        "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED:",
+                        "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED: generated glyph topology was not painted",
+                    );
+                    continue;
+                }
+            };
+            self.performance.galleys_built = self.performance.galleys_built.saturating_add(1);
+            line_painter.galley(span_origin, galley, resolved.color);
+            for geometry in [
+                span.core.underline_geometry,
+                span.core.strikethrough_geometry,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let font_top = geometry.font_top.to_points_f32() * scale;
+                let font_bottom = geometry.font_bottom.to_points_f32() * scale;
+                let decoration = egui::Rect::from_min_max(
+                    egui::pos2(span.origin_x, projection.baseline_y - font_top),
+                    egui::pos2(
+                        span.origin_x + span.advance,
+                        projection.baseline_y - font_bottom,
+                    ),
+                );
+                if decoration.width() > 0.0 && decoration.height() > 0.0 {
+                    line_painter.rect_filled(
+                        decoration.translate(page_origin.to_vec2()),
+                        0.0,
+                        resolved.color,
+                    );
+                }
+            }
+        }
     }
 }
 

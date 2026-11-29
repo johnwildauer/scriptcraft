@@ -135,6 +135,8 @@ fn session_error_category(error: &EditError) -> &'static str {
         EditError::TextTooLong => "text size limit",
         EditError::TooManyElements => "element count limit",
         EditError::InlineAltsRoleChange => "inline Alts role constraint",
+        EditError::SmartTypeCompletionRejected => "stale SmartType completion request",
+        EditError::DialogueContinuationSettingsRejected => "stale or unsupported dialogue-settings edit",
         EditError::Preservation(_) => "source preservation constraint",
         EditError::InvalidDefinitionCandidate => "invalid definition replacement candidate",
         EditError::CastList(_) => "cast-list reconciliation constraint",

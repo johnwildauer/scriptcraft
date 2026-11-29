@@ -10,7 +10,11 @@ use scriptcraft_model::{
         DocumentFontEnvironment, EffectiveTextStyle as ResolvedTextStyle, FaceStyle,
         LeadingResolverKind,
     },
-    ElementDefinition, ElementTypeKey, ModelError, Project, StableId, TextRun, TitlePageParagraph,
+    ElementDefinition, ElementTypeKey, ModelError, Project, SpeechRelationshipProjection,
+    StableId, TextRun, TitlePageParagraph,
+};
+use scriptcraft_session::editing::{
+    SpeechRelationshipSnapshot, SpeechRelationshipSnapshotState,
 };
 use std::{
     hash::{Hash, Hasher},
@@ -220,6 +224,79 @@ impl LayoutComposition {
     }
 }
 
+/// The full relationship dependency accepted by one layout request. Generic
+/// and immutable-output requests use `Fresh`; Body editor requests retain the
+/// validated snapshot generation/state so pending-safe slices cannot alias a
+/// different projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContinuationLayoutInput {
+    pub(super) projection: Option<SpeechRelationshipProjection>,
+    pub(super) state: ContinuationProjectionState,
+    pub(super) generation: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ContinuationProjectionState {
+    Fresh,
+    Current,
+    PendingSafe,
+    Failed,
+}
+
+impl ContinuationLayoutInput {
+    pub(crate) const fn unaffected() -> Self {
+        Self {
+            projection: None,
+            state: ContinuationProjectionState::Fresh,
+            generation: 0,
+        }
+    }
+
+    pub fn fresh(project: &Project) -> Result<Self, LayoutError> {
+        let projection = scriptcraft_model::derive_speech_relationships(project).map_err(|_| {
+            LayoutError {
+                kind: LayoutErrorKind::NoGeometry,
+            }
+        })?;
+        Ok(Self {
+            projection: Some(projection),
+            state: ContinuationProjectionState::Fresh,
+            generation: 0,
+        })
+    }
+
+    pub fn from_snapshot(
+        project: &Project,
+        snapshot: &SpeechRelationshipSnapshot,
+    ) -> Self {
+        let belongs = snapshot.belongs_to(project);
+        let state = if !belongs {
+            ContinuationProjectionState::Failed
+        } else {
+            match snapshot.state() {
+                SpeechRelationshipSnapshotState::Current => ContinuationProjectionState::Current,
+                SpeechRelationshipSnapshotState::PendingSafe => {
+                    ContinuationProjectionState::PendingSafe
+                }
+                SpeechRelationshipSnapshotState::Failed => ContinuationProjectionState::Failed,
+            }
+        };
+        let projection = belongs
+            .then(|| {
+                (state != ContinuationProjectionState::Failed)
+                    .then(|| snapshot.projection().cloned())
+                    .flatten()
+            })
+            .flatten()
+            .filter(|projection| projection.belongs_to(project));
+        Self {
+            projection,
+            state,
+            generation: if belongs { snapshot.generation() } else { 0 },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LayoutPurpose {
     Editor,
@@ -332,6 +409,65 @@ pub fn resolve_effective_run_text_style(
 ) -> Result<ResolvedTextStyle, LayoutError> {
     let base = resolve_effective_text_style(project, element_key, environment)?;
     resolve_one_run_style(base, run, &environment.fonts)
+}
+
+/// Resolve preserved marker typography against the requested marker font
+/// environment, falling back field-by-field to the owning Character style.
+/// The cue's current run overlays are applied by callers when inline suffixes
+/// use cue typography; page markers use this independent imported FontSpec.
+pub fn resolve_effective_marker_text_style(
+    project: &Project,
+    cue_key: &ElementTypeKey,
+    environment: &LayoutEnvironment,
+) -> Result<ResolvedTextStyle, LayoutError> {
+    let base = resolve_effective_text_style(project, cue_key, environment)?;
+    let typography = project.dialogue_continuation().marker_typography();
+    let family = typography
+        .font_family()
+        .unwrap_or(base.declared_family.as_str())
+        .to_owned();
+    let (bold, italic, underline, all_caps, hidden_text) = match typography.style() {
+        None => (base.bold, base.italic, base.underline, base.all_caps, base.hidden_text),
+        Some(style) => {
+            let mut bold = false;
+            let mut italic = false;
+            let mut underline = false;
+            let mut all_caps = false;
+            let mut hidden_text = false;
+            for token in style.split('+') {
+                match token {
+                    "Bold" => bold = true,
+                    "Italic" => italic = true,
+                    "Underline" => underline = true,
+                    "AllCaps" => all_caps = true,
+                    "HiddenText" => hidden_text = true,
+                    _ => {}
+                }
+            }
+            (bold, italic, underline, all_caps, hidden_text)
+        }
+    };
+    let requested_style = FaceStyle::from_flags(bold, italic);
+    let preferred_style = FaceStyle::from_flags(base.bold, base.italic);
+    let id = environment
+        .fonts
+        .resolve_face_id(&family, requested_style, Some(preferred_style))?
+        .clone();
+    let size = typography
+        .size()
+        .map(|size| FixedPoint::from_points(i64::from(size)))
+        .unwrap_or(base.size);
+    Ok(ResolvedTextStyle::new(
+        family,
+        base.source_color,
+        id,
+        size,
+        bold,
+        italic,
+        underline,
+        all_caps,
+        hidden_text,
+    )?)
 }
 
 /// Resolve a typed title from its exact current definition. Type-less titles
@@ -700,17 +836,32 @@ pub(super) fn resolve_line_vertical_metrics(
     environment: &LayoutEnvironment,
     paragraph: EffectiveParagraph,
 ) -> Result<LineVerticalMetrics, LayoutError> {
+    resolve_line_vertical_metrics_for_styles(
+        base,
+        scalars.iter().map(|scalar| &scalar.text_style),
+        environment,
+        paragraph,
+    )
+}
+
+pub(super) fn resolve_line_vertical_metrics_for_styles<'a>(
+    base: &'a ResolvedTextStyle,
+    styles: impl IntoIterator<Item = &'a ResolvedTextStyle>,
+    environment: &LayoutEnvironment,
+    paragraph: EffectiveParagraph,
+) -> Result<LineVerticalMetrics, LayoutError> {
     let document_leading_adjustment = resolve_document_leading_adjustment(environment)?;
     let mut ordinary_leading = resolve_style_ordinary_leading(base, environment)?;
     let mut natural_ascent = FixedPoint::from_raw(i64::MIN);
     let mut natural_descent = FixedPoint::from_raw(i64::MAX);
     let mut participants: Vec<&ResolvedTextStyle> = Vec::new();
-    if scalars.is_empty() {
+    let styles = styles.into_iter().collect::<Vec<_>>();
+    if styles.is_empty() {
         participants.push(base);
     } else {
-        for scalar in scalars {
-            if !participants.contains(&&scalar.text_style) {
-                participants.push(&scalar.text_style);
+        for style in styles {
+            if !participants.contains(&style) {
+                participants.push(style);
             }
         }
     }

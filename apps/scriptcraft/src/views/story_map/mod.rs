@@ -133,11 +133,16 @@ impl ScriptCraftApp {
             self.beat_drag_coordinator.source_removed(crate::views::beat_drag::BeatDragSource::BeatBoard);
         }
         let visible = self.app_command_projection().story_map_visible;
+        let font_environment = self
+            .prepared_document_fonts
+            .as_ref()
+            .map(|prepared| Arc::clone(&prepared.environment));
         self.story_map_projection.observe(
             self.session.project(),
             self.session.layout_inputs(),
             self.session.selection().focus,
             self.active_body_dual_dialogue_group.clone(),
+            font_environment,
             self.session.revision(),
             self.session.mutation_token(),
             visible,
@@ -629,6 +634,8 @@ impl ScriptCraftApp {
 
     pub(crate) fn story_map_preview_input_blocked(&self, ctx: &egui::Context) -> bool {
         self.element_windows.owns_input()
+            || self.smart_type_lists_open
+            || self.dialogue_continuation_window_open
             || self.pending_fdx_open.is_some()
             || self.replacement_open_pending()
             || self.native_output_modal_active
@@ -732,6 +739,9 @@ impl ScriptCraftApp {
                                 self.session.layout_inputs(),
                                 focus,
                                 self.active_body_dual_dialogue_group.clone(),
+                                self.prepared_document_fonts
+                                    .as_ref()
+                                    .map(|prepared| Arc::clone(&prepared.environment)),
                             );
                             let installed = self.story_map_projection.complete_success(
                                 snapshot,

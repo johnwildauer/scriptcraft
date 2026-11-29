@@ -83,6 +83,7 @@ pub(crate) enum NativeOperationResources {
         panel: Option<Retained<NSSavePanel>>,
         accessory: Option<Retained<NSButton>>,
         continuation: NativeFilePanelContinuation,
+        pdf_snapshot: Option<crate::documents::print::PrintCompositionSnapshot>,
     },
     PrintPanel(Option<crate::platform::macos::macos_print_dialog::PrintPanelResources>),
     PrintDelivery {
@@ -196,6 +197,22 @@ impl NativeOperationCoordinator {
         &mut self,
         request: NativeFilePanelRequest<'_>,
     ) -> Result<(), NativeOperationStartError> {
+        self.present_file_panel_with_pdf_snapshot(request, None)
+    }
+
+    pub(crate) fn present_pdf_export_file_panel(
+        &mut self,
+        request: NativeFilePanelRequest<'_>,
+        snapshot: crate::documents::print::PrintCompositionSnapshot,
+    ) -> Result<(), NativeOperationStartError> {
+        self.present_file_panel_with_pdf_snapshot(request, Some(snapshot))
+    }
+
+    fn present_file_panel_with_pdf_snapshot(
+        &mut self,
+        request: NativeFilePanelRequest<'_>,
+        pdf_snapshot: Option<crate::documents::print::PrintCompositionSnapshot>,
+    ) -> Result<(), NativeOperationStartError> {
         let Some(owner) = self.owner.as_ref().cloned() else {
             return Err(NativeOperationStartError::OwnerUnavailable);
         };
@@ -259,6 +276,7 @@ impl NativeOperationCoordinator {
                 panel: Some(panel.clone()),
                 accessory,
                 continuation: request.continuation,
+                pdf_snapshot,
             },
         )?;
         let completion: RcBlock<dyn Fn(NSModalResponse)> = RcBlock::new(move |response: NSModalResponse| {
@@ -460,11 +478,16 @@ impl NativeOperationCoordinator {
 impl CompletedNativeOperation {
     pub(crate) fn take_file_panel_selection(
         &mut self,
-    ) -> Option<(NativeFilePanelContinuation, NativeFilePanelSelection)> {
+    ) -> Option<(
+        NativeFilePanelContinuation,
+        NativeFilePanelSelection,
+        Option<crate::documents::print::PrintCompositionSnapshot>,
+    )> {
         let NativeOperationResources::FilePanel {
             panel,
             accessory,
             continuation,
+            pdf_snapshot,
         } = &mut self.operation.resources
         else {
             return None;
@@ -494,7 +517,7 @@ impl CompletedNativeOperation {
             )
             | NativeOperationOutcome::PrintDelivered(_) => NativeFilePanelSelection::Failed,
         };
-        Some((*continuation, result))
+        Some((*continuation, result, pdf_snapshot.take()))
     }
 
     pub(crate) fn take_print_panel_completion(

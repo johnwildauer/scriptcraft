@@ -189,16 +189,28 @@ impl ScriptCraftApp {
             use crate::platform::macos::macos_native_dialogs::{
                 NativeFilePanelContinuation, NativeFilePanelRequest,
             };
+            let snapshot = match self.output_pdf_snapshot() {
+                Ok(snapshot) => snapshot,
+                Err(_) => {
+                    self.show_error(
+                        "PDF_EXPORT_TYPOGRAPHY_UNAVAILABLE: resolved typography environment could not be prepared; screenplay unchanged; no complete export produced",
+                    );
+                    return;
+                }
+            };
             let default_filename = pdf_export_filename(self.native_path.as_deref());
             if self
                 .native_operation_coordinator
-                .present_file_panel(NativeFilePanelRequest {
-                    continuation: NativeFilePanelContinuation::PdfExport,
-                    title: "Save As PDF",
-                    default_filename: &default_filename,
-                    allowed_extensions: &["pdf"],
-                    include_title_page: true,
-                })
+                .present_pdf_export_file_panel(
+                    NativeFilePanelRequest {
+                        continuation: NativeFilePanelContinuation::PdfExport,
+                        title: "Save As PDF",
+                        default_filename: &default_filename,
+                        allowed_extensions: &["pdf"],
+                        include_title_page: true,
+                    },
+                    snapshot,
+                )
                 .is_err()
             {
                 self.finish_pdf_export(pdf::PdfExportPickerResult::Error(
@@ -239,16 +251,28 @@ impl ScriptCraftApp {
             use crate::platform::macos::macos_native_dialogs::{
                 NativeFilePanelContinuation, NativeFilePanelRequest,
             };
+            let snapshot = match self.output_pdf_snapshot() {
+                Ok(snapshot) => snapshot,
+                Err(_) => {
+                    self.show_error(
+                        "PDF_EXPORT_TYPOGRAPHY_UNAVAILABLE: resolved typography environment could not be prepared; screenplay unchanged; no complete export produced",
+                    );
+                    return;
+                }
+            };
             let default_filename = pdf_export_filename(self.native_path.as_deref());
             if self
                 .native_operation_coordinator
-                .present_file_panel(NativeFilePanelRequest {
-                    continuation: NativeFilePanelContinuation::PdfExportWithOptions(options),
-                    title: "Save As PDF",
-                    default_filename: &default_filename,
-                    allowed_extensions: &["pdf"],
-                    include_title_page: false,
-                })
+                .present_pdf_export_file_panel(
+                    NativeFilePanelRequest {
+                        continuation: NativeFilePanelContinuation::PdfExportWithOptions(options),
+                        title: "Save As PDF",
+                        default_filename: &default_filename,
+                        allowed_extensions: &["pdf"],
+                        include_title_page: false,
+                    },
+                    snapshot,
+                )
                 .is_err()
             {
                 self.finish_pdf_export(pdf::PdfExportPickerResult::Error(
@@ -276,8 +300,28 @@ impl ScriptCraftApp {
     }
 
     pub(crate) fn finish_pdf_export(&mut self, picker_result: pdf::PdfExportPickerResult) {
+        self.finish_pdf_export_with_optional_snapshot(picker_result, None);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn finish_pdf_export_with_snapshot(
+        &mut self,
+        picker_result: pdf::PdfExportPickerResult,
+        snapshot: print::PrintCompositionSnapshot,
+    ) {
+        self.finish_pdf_export_with_optional_snapshot(picker_result, Some(snapshot));
+    }
+
+    fn finish_pdf_export_with_optional_snapshot(
+        &mut self,
+        picker_result: pdf::PdfExportPickerResult,
+        snapshot: Option<print::PrintCompositionSnapshot>,
+    ) {
         match export_pdf_to_selected_path(picker_result, &StdFileSystem, |selected_options| {
-            self.build_pdf_with_options(selected_options)
+            match snapshot {
+                Some(snapshot) => snapshot.build_pdf_export(selected_options),
+                None => self.build_pdf_with_options(selected_options),
+            }
         }) {
             Ok(None) => {}
             Ok(Some(report)) if report.is_empty() => self.clear_error(),
@@ -374,6 +418,20 @@ impl ScriptCraftApp {
         let environment = self.layout_environment_from_prepared(&prepared);
         let payload = Self::pdf_font_payload_from_prepared(&prepared)?;
         Ok((environment, payload))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn output_pdf_snapshot(
+        &mut self,
+    ) -> Result<print::PrintCompositionSnapshot, exports::ExportError> {
+        let (environment, font_payload) = self.output_pdf_inputs()?;
+        Ok(print::PrintCompositionSnapshot::capture(
+            self.session.project(),
+            self.session.layout_inputs(),
+            &environment,
+            font_payload,
+            self.native_path.as_deref(),
+        ))
     }
 
     fn output_prepared_document_fonts(

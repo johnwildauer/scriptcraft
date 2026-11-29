@@ -4,8 +4,8 @@ mod wrap;
 use crate::{
     geometry::{LayoutError, LayoutErrorKind, ScreenplayLayout},
     inputs::{
-        BodyEditorPresentation, EffectiveGeometryMode, EffectiveParagraph, LayoutComposition,
-        LayoutEnvironment, LayoutPurpose,
+        BodyEditorPresentation, ContinuationLayoutInput, EffectiveGeometryMode,
+        EffectiveParagraph, LayoutComposition, LayoutEnvironment, LayoutPurpose,
     },
 };
 use scriptcraft_model::formatting::{FixedPoint, SourceLayoutSettings};
@@ -59,6 +59,10 @@ pub struct LayoutBuildDiagnostics {
     /// Ordinary, Title, dual-dialogue, and oversized placement/reflow work.
     /// Prepared line/span rebase is nested and is not additive with this total.
     pub placement_nanos: u128,
+    /// Speech breaks whose marker rows were suppressed to guarantee source progress.
+    pub speech_marker_limitations: u32,
+    /// Active dual blocks actually spilled while either marker mode was enabled.
+    pub oversized_dual_marker_limitations: u32,
     pub rebase_nanos: u128,
     /// Complete interaction-index construction. Body Y-order/sort is nested.
     pub interaction_index_nanos: u128,
@@ -105,6 +109,7 @@ impl ElementWrapCache {
         title_page: bool,
         geometry_mode: EffectiveGeometryMode,
         layout_environment: &LayoutEnvironment,
+        generated_suffix: Option<&str>,
         diagnostics: Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<Vec<crate::wrap::WrappedLine>, LayoutError> {
         self.inner.wrap_resolved(
@@ -120,6 +125,7 @@ impl ElementWrapCache {
             title_page,
             geometry_mode,
             layout_environment,
+            generated_suffix,
             diagnostics,
         )
     }
@@ -168,6 +174,8 @@ pub struct LayoutCache {
     purpose: Option<LayoutPurpose>,
     composition: Option<LayoutComposition>,
     body_presentation: Option<BodyEditorPresentation>,
+    continuation_input: Option<ContinuationLayoutInput>,
+    dialogue_continuation: Option<scriptcraft_model::DialogueContinuationSettings>,
     project_layout_signature: Option<u64>,
     semantic_project: Option<SemanticProjectLayoutSnapshot>,
     definition_registry: Option<Vec<ElementDefinition>>,
@@ -185,6 +193,7 @@ struct SemanticProjectLayoutSnapshot {
     dual_dialogue_groups: Vec<DualDialogueGroup>,
     dual_dialogue_paragraph_overrides:
         std::collections::BTreeMap<StableId, SourceParagraphOverrides>,
+    dialogue_continuation: scriptcraft_model::DialogueContinuationSettings,
 }
 
 impl SemanticProjectLayoutSnapshot {
@@ -195,6 +204,7 @@ impl SemanticProjectLayoutSnapshot {
             direct_paragraph_overrides: project.direct_paragraph_overrides.clone(),
             dual_dialogue_groups: project.dual_dialogue_groups.clone(),
             dual_dialogue_paragraph_overrides: project.dual_dialogue_paragraph_overrides.clone(),
+            dialogue_continuation: project.dialogue_continuation().clone(),
         }
     }
 
@@ -204,6 +214,7 @@ impl SemanticProjectLayoutSnapshot {
             && self.direct_paragraph_overrides == project.direct_paragraph_overrides
             && self.dual_dialogue_groups == project.dual_dialogue_groups
             && self.dual_dialogue_paragraph_overrides == project.dual_dialogue_paragraph_overrides
+            && self.dialogue_continuation == *project.dialogue_continuation()
     }
 }
 
@@ -228,6 +239,7 @@ impl LayoutCache {
             false,
             BodyEditorPresentation::default(),
             environment,
+            None,
         )
     }
 
@@ -251,6 +263,7 @@ impl LayoutCache {
             false,
             BodyEditorPresentation::default(),
             environment,
+            None,
         )
     }
 
@@ -258,6 +271,22 @@ impl LayoutCache {
     pub fn get_or_build_body_editor_for_session_with_environment(
         &mut self,
         session: &EditingSession,
+        presentation: &BodyEditorPresentation,
+        environment: &LayoutEnvironment,
+    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
+        let snapshot = session.current_speech_relationship_projection();
+        self.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment(
+            session,
+            &snapshot,
+            presentation,
+            environment,
+        )
+    }
+
+    pub fn get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment(
+        &mut self,
+        session: &EditingSession,
+        snapshot: &scriptcraft_session::editing::SpeechRelationshipSnapshot,
         presentation: &BodyEditorPresentation,
         environment: &LayoutEnvironment,
     ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
@@ -271,12 +300,32 @@ impl LayoutCache {
             true,
             presentation.clone(),
             environment,
+            Some(ContinuationLayoutInput::from_snapshot(session.project(), snapshot)),
         )
     }
 
     pub fn get_or_build_body_editor_for_session_with_environment_and_diagnostics(
         &mut self,
         session: &EditingSession,
+        presentation: &BodyEditorPresentation,
+        environment: &LayoutEnvironment,
+        diagnostics: &mut LayoutBuildDiagnostics,
+    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
+        *diagnostics = LayoutBuildDiagnostics::default();
+        let snapshot = session.current_speech_relationship_projection();
+        self.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment_and_diagnostics(
+            session,
+            &snapshot,
+            presentation,
+            environment,
+            diagnostics,
+        )
+    }
+
+    pub fn get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment_and_diagnostics(
+        &mut self,
+        session: &EditingSession,
+        snapshot: &scriptcraft_session::editing::SpeechRelationshipSnapshot,
         presentation: &BodyEditorPresentation,
         environment: &LayoutEnvironment,
         diagnostics: &mut LayoutBuildDiagnostics,
@@ -292,6 +341,7 @@ impl LayoutCache {
             true,
             presentation.clone(),
             environment,
+            Some(ContinuationLayoutInput::from_snapshot(session.project(), snapshot)),
         )
     }
 
@@ -310,6 +360,7 @@ impl LayoutCache {
             true,
             BodyEditorPresentation::default(),
             environment,
+            None,
         )
     }
 
@@ -330,6 +381,7 @@ impl LayoutCache {
             true,
             BodyEditorPresentation::default(),
             environment,
+            None,
         )
     }
 
@@ -344,6 +396,7 @@ impl LayoutCache {
         validated_session: bool,
         body_presentation: BodyEditorPresentation,
         layout_environment: &LayoutEnvironment,
+        continuation_input: Option<ContinuationLayoutInput>,
     ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
         let whole_build_started = diagnostics.as_ref().map(|_| Instant::now());
         if let Some(diagnostics) = diagnostics.as_deref_mut() {
@@ -372,6 +425,8 @@ impl LayoutCache {
             self.purpose = None;
             self.composition = None;
             self.body_presentation = None;
+            self.continuation_input = None;
+            self.dialogue_continuation = None;
             self.project_layout_signature = None;
             self.semantic_project = None;
             self.definition_registry = None;
@@ -411,6 +466,14 @@ impl LayoutCache {
             .as_ref()
             .is_some_and(|cached| cached == &source_settings);
         let page_inputs = inputs.page_only();
+        let continuation_input = match continuation_input {
+            Some(input) => input,
+            None if composition == LayoutComposition::TitlePageEditor => {
+                ContinuationLayoutInput::unaffected()
+            }
+            None => ContinuationLayoutInput::fresh(project)?,
+        };
+        let dialogue_continuation = project.dialogue_continuation().clone();
         let cache_keys_match = self.revision == Some(revision)
             && self.inputs.as_ref() == Some(&page_inputs)
             && source_settings_match
@@ -419,7 +482,9 @@ impl LayoutCache {
             && same_document
             && self.purpose == Some(purpose)
             && self.composition == Some(composition)
-            && self.body_presentation.as_ref() == Some(&body_presentation);
+            && self.body_presentation.as_ref() == Some(&body_presentation)
+            && self.continuation_input.as_ref() == Some(&continuation_input)
+            && self.dialogue_continuation.as_ref() == Some(&dialogue_continuation);
         let mut project_layout_signature = None;
         if cache_keys_match {
             if validated_session {
@@ -475,6 +540,7 @@ impl LayoutCache {
                 true,
                 &body_presentation,
                 layout_environment.clone(),
+                continuation_input.clone(),
             ) {
             Ok(layout) => Arc::new(layout),
             Err(error) => {
@@ -494,6 +560,8 @@ impl LayoutCache {
         self.purpose = Some(purpose);
         self.composition = Some(composition);
         self.body_presentation = Some(body_presentation);
+        self.continuation_input = Some(continuation_input);
+        self.dialogue_continuation = Some(dialogue_continuation);
         self.project_layout_signature = project_layout_signature;
         self.semantic_project = Some(SemanticProjectLayoutSnapshot::from_project(project));
         self.definition_registry = Some(current_definitions);
@@ -523,12 +591,13 @@ fn layout_with_current_font_size(
 fn semantic_project_layout_signature(project: &Project) -> u64 {
     let mut signature_hasher = std::collections::hash_map::DefaultHasher::new();
     format!(
-        "{:?}{:?}{:?}{:?}{:?}{:?}",
+        "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
         project.elements,
         project.title_page,
         project.direct_paragraph_overrides,
         project.dual_dialogue_groups,
         project.dual_dialogue_paragraph_overrides,
+        project.dialogue_continuation(),
         project.element_definitions(),
     )
     .hash(&mut signature_hasher);

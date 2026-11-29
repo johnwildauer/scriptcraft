@@ -229,6 +229,16 @@ The integrated menu contract connects dynamic Change Element To, adjacent-preset
 - Confine host objects, GUI coordinates, native callbacks, and platform APIs to the desktop adapter boundary.
 - Make the command dispatcher the bridge from presentation to semantic actions; keep painting and adapter bookkeeping out of document command state.
 
+### SmartType popup and Lists adapter
+
+The Body popup is transient app presentation bound to the current document and eligible canonical component. It consumes current Session suggestions and parser ranges; the typed `editor.smarttype.accept` path submits explicit acceptance once, with no preceding selection command. Native menu, modal, focus, and IME ownership remain ahead of popup keys, and popup hit ownership prevents pointer input from reaching Body selection. The popup is list-only; it does not paint ghost text or rewrite canonical text while choices are displayed.
+
+The read-only Lists viewport is opened and closed through `document.smarttype.open` and `document.smarttype.close`. Its transient category/value state reads Characters/Locations from the current disposable Session projection and other categories/separators from the active Project. Window interaction and quiet projection refresh are presentation-only. While Lists owns input, Body editing and the completion popup are suppressed; successful document activation resets and closes the viewport through the existing lifecycle path, while failed activation preserves prior state.
+
+### Dialogue continuation settings adapter
+
+The Mores and Continueds window owns a document-identity-bound draft, raw field buffers, validation feedback and transient viewport state. It edits only the three dialogue flags and two literal strings through the typed settings command; marker typography and Scene Breaks remain outside the editor. OK submits one candidate through the session transaction, while Cancel/close discard the draft. Existing modal, replacement and native-output availability gates remain authoritative, and document activation/root-close cleanup follows the ordinary window lifecycle. This adapter adds no second Project, session, save path or native preservation editor.
+
 ### WO-009 Beat text desktop adapter
 
 Beat text focus is held in Beat-specific transient state, never in Script's `surface_focused` or IME fields. The root must be Beat Board and current modal, replacement, native-output, menu, and element-window ownership must permit input. An unselected card is first selected/raised; a later Title/Body hit enters Text selection. Card margins, empty board, root/document changes, Escape, and focus loss release text focus and reset title/body offsets and IME preedit. Restore-focus returns to the Beat viewport when Beat Text was the active root editor; Card/None selection never owns text insertion, text clipboard operations, or global Delete.

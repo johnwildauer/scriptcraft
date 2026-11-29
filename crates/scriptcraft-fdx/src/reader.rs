@@ -177,6 +177,14 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
     let page_layout = raw_root_page_layout(root);
     let mut project = Project::empty_projection_with_page_layout(page_layout)
         .map_err(map_model_error)?;
+    project
+        .replace_smart_type(crate::smart_type::import_smart_type(root, root_namespace)?)
+        .map_err(map_model_error)?;
+    project
+        .replace_dialogue_continuation(
+            crate::smart_type::import_dialogue_continuation(root, root_namespace)?,
+        )
+        .map_err(map_model_error)?;
     crate::element_settings_import::complete_document_definitions(
         root,
         &imported_element_settings,

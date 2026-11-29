@@ -238,7 +238,10 @@ impl ScriptCraftApp {
         {
             return;
         }
-        if self.element_windows.owns_input() || self.replacement_open_pending() {
+        if self.element_windows.owns_input()
+            || self.smart_type_lists_open
+            || self.replacement_open_pending()
+        {
             return;
         }
         let availability = self.app_command_availability();
@@ -264,7 +267,10 @@ impl ScriptCraftApp {
         requested_surface: Option<EditorSurface>,
         ctx: &eframe::egui::Context,
     ) {
-        if self.element_windows.owns_input() || self.replacement_open_pending() {
+        if self.element_windows.owns_input()
+            || self.smart_type_lists_open
+            || self.replacement_open_pending()
+        {
             return;
         }
         let availability = self.app_command_availability();

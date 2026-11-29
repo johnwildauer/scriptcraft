@@ -28,13 +28,30 @@ use crate::{
 use eframe::egui;
 use scriptcraft_commands::{Command, DiagnosticMessage, EditorSurface, ScriptViewMode};
 use scriptcraft_layout::{LayoutCache, ScreenplayLayout};
-use scriptcraft_model::{Project, StableId};
+use scriptcraft_model::{Project, SmartTypeCategory, StableId};
 use scriptcraft_session::editing::{EditPolicy, EditingSession, Position};
 use scriptcraft_session::storage::FdxBaseline;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+
+/// Desktop-owned editable draft. Its identity and expected source values keep a
+/// later settings-window submission bound to the Project it was opened for.
+#[derive(Debug, Clone)]
+pub(crate) struct DialogueContinuationSettingsDraft {
+    pub(crate) document_identity: std::sync::Arc<()>,
+    pub(crate) expected: scriptcraft_commands::DialogueContinuationSettingsValue,
+    pub(crate) updated: scriptcraft_commands::DialogueContinuationSettingsValue,
+    pub(crate) automatic_character_continueds: bool,
+    pub(crate) bottom_of_page: bool,
+    pub(crate) top_of_next: bool,
+    pub(crate) dialogue_bottom: String,
+    pub(crate) dialogue_top: String,
+    pub(crate) dialogue_bottom_touched: bool,
+    pub(crate) dialogue_top_touched: bool,
+    pub(crate) error: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum RootDocumentView {
@@ -147,6 +164,27 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) timer_clock_origin: Instant,
     pub(crate) next_cast_list_refresh: Option<Instant>,
     pub(crate) observed_cast_list_mutation_token: u64,
+    pub(crate) next_smart_type_refresh: Option<Instant>,
+    pub(crate) observed_smart_type_generation: u64,
+    pub(crate) observed_smart_type_document_identity: Option<std::sync::Arc<()>>,
+    pub(crate) next_speech_relationship_refresh: Option<Instant>,
+    pub(crate) observed_speech_relationship_generation: u64,
+    pub(crate) observed_speech_relationship_document_identity: Option<std::sync::Arc<()>>,
+    /// Desktop-only Lists visibility and popup document guard. Neither value is
+    /// part of the Project, Session history, or command payload identity.
+    pub(crate) smart_type_lists_open: bool,
+    pub(crate) smart_type_lists_category: SmartTypeCategory,
+    pub(crate) smart_type_lists_selected_value: Option<String>,
+    pub(crate) smart_type_lists_focus_requested: bool,
+    pub(crate) smart_type_lists_native_close_pending: bool,
+    pub(crate) smart_type_lists_return_surface: EditorSurface,
+    pub(crate) smart_type_popup_document_identity: Option<std::sync::Arc<()>>,
+    pub(crate) smart_type_popup_state: crate::views::script::SmartTypePopupState,
+    pub(crate) dialogue_continuation_window_open: bool,
+    pub(crate) dialogue_continuation_focus_requested: bool,
+    pub(crate) dialogue_continuation_native_close_pending: bool,
+    pub(crate) dialogue_continuation_return_surface: EditorSurface,
+    pub(crate) dialogue_continuation_draft: Option<DialogueContinuationSettingsDraft>,
     pub(crate) notification_sink: sprint_timer::notifications::NativeNotificationSink,
     pub(crate) notification_results:
         Receiver<(u64, sprint_timer::notifications::NotificationResult)>,
@@ -274,6 +312,16 @@ impl ScriptCraftApp {
             replacement_transport::event_channel();
         let observed_cast_list_mutation_token = session.mutation_token();
         let next_cast_list_refresh = Some(Instant::now());
+        let observed_smart_type_generation =
+            session.smart_type_projection_work_summary().generation;
+        let observed_smart_type_document_identity =
+            Some(session.project().layout_identity().clone());
+        let next_smart_type_refresh = Some(Instant::now());
+        let observed_speech_relationship_generation =
+            session.speech_relationship_projection_work_summary().generation;
+        let observed_speech_relationship_document_identity =
+            Some(session.project().layout_identity().clone());
+        let next_speech_relationship_refresh = Some(Instant::now());
         Ok(Self {
             session,
             invisibles,
@@ -330,6 +378,25 @@ impl ScriptCraftApp {
             timer_clock_origin: Instant::now(),
             next_cast_list_refresh,
             observed_cast_list_mutation_token,
+            next_smart_type_refresh,
+            observed_smart_type_generation,
+            observed_smart_type_document_identity,
+            next_speech_relationship_refresh,
+            observed_speech_relationship_generation,
+            observed_speech_relationship_document_identity,
+            smart_type_lists_open: false,
+            smart_type_lists_category: SmartTypeCategory::Characters,
+            smart_type_lists_selected_value: None,
+            smart_type_lists_focus_requested: false,
+            smart_type_lists_native_close_pending: false,
+            smart_type_lists_return_surface: EditorSurface::Body,
+            smart_type_popup_document_identity: None,
+            smart_type_popup_state: crate::views::script::SmartTypePopupState::default(),
+            dialogue_continuation_window_open: false,
+            dialogue_continuation_focus_requested: false,
+            dialogue_continuation_native_close_pending: false,
+            dialogue_continuation_return_surface: EditorSurface::Body,
+            dialogue_continuation_draft: None,
             notification_sink,
             notification_results,
             replacement_open_event_sender,
@@ -411,5 +478,18 @@ impl ScriptCraftApp {
 impl ScriptCraftApp {
     pub(crate) fn timer_now(&self) -> Duration {
         self.timer_clock_origin.elapsed()
+    }
+
+    /// Binds the transient completion surface to the exact active Project.
+    /// WO-008 calls this when publishing a popup; acceptance rechecks it before
+    /// passing the payload to the semantic Session executor.
+    pub(crate) fn bind_smart_type_popup_to_current_document(&mut self) {
+        self.smart_type_popup_document_identity =
+            Some(std::sync::Arc::clone(self.session.project().layout_identity()));
+    }
+
+    pub(crate) fn dismiss_smart_type_popup(&mut self) {
+        self.smart_type_popup_document_identity = None;
+        self.smart_type_popup_state.clear_hit_rect();
     }
 }

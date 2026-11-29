@@ -493,6 +493,8 @@ pub(crate) fn validate_document_page_layout(
 impl Project {
     pub fn validate(&self) -> Result<(), ModelError> {
         validate_document_page_layout(self.page_layout())?;
+        self.smart_type().validate()?;
+        self.dialogue_continuation().validate()?;
         if self.elements.len() > MAX_ELEMENTS || self.title_page.len() > MAX_ELEMENTS {
             return Err(ModelError::TooManyElements);
         }
@@ -656,6 +658,10 @@ impl Project {
             || self.direct_paragraph_overrides != baseline.direct_paragraph_overrides
             || self.element_definitions() != baseline.element_definitions()
             || self.page_layout() != baseline.page_layout()
+            || !self.smart_type().same_projection_as(baseline.smart_type())
+            || !self
+                .dialogue_continuation()
+                .same_projection_as(baseline.dialogue_continuation())
             || self.beat_board() != baseline.beat_board()
             || self.script_notes() != baseline.script_notes()
             || !Arc::ptr_eq(&self.layout_identity, &baseline.layout_identity)

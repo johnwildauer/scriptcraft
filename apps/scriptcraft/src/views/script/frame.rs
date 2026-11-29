@@ -11,6 +11,8 @@ use std::time::Instant;
 use super::page_policy::{
     presented_page_policy, resolve_presentation_mode, viewport_paint_page_range,
 };
+use super::caret::{viewport_caret_rect, CaretPresentation};
+use super::smart_type_popup::popup_pointer_owns;
 use super::alt_dialogue_overlay::{
     hovered_control as hovered_alt_control_at, project_visible_controls as project_alt_controls,
     AltOverlayAction, AltOverlayGeometry,
@@ -549,7 +551,9 @@ impl ScriptCraftApp {
         if surface == EditorSurface::Body {
             self.script_note_workspace.marker_anchor = None;
         }
-        let element_windows_own_input = self.element_windows.owns_input();
+        let element_windows_own_input = self.element_windows.owns_input()
+            || self.smart_type_lists_open
+            || self.dialogue_continuation_window_open;
         let presentation_mode = resolve_presentation_mode(surface, || self.script_view_mode);
         let layout = match self.layout_for_render(surface) {
             Ok(layout) => layout,
@@ -617,6 +621,8 @@ impl ScriptCraftApp {
         let mut hovered_note_marker: Option<NoteLineKey> = None;
         let mut frame_alt_controls = Vec::<AltOverlayGeometry>::new();
         let mut hovered_alt_control: Option<AltOverlayAction> = None;
+        let mut popup_hit_rect = None;
+        let mut popup_editor_bounds = None;
         let reveal_intent = self.reveal_intent;
         let pending_zoom_anchor = self.pending_zoom_anchor;
         let zoom_compensation_offset = pending_zoom_anchor.and_then(|anchor| {
@@ -702,6 +708,7 @@ impl ScriptCraftApp {
                         .interaction_rect
                         .intersect(publication.clip)
                         .contains(point)
+                        && !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(point))
                 })
             })
             && ui.ctx().input(|input| {
@@ -717,13 +724,15 @@ impl ScriptCraftApp {
                         button,
                         pressed: true,
                         ..
-                    } if *button == egui::PointerButton::Secondary
+                    } if !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(*pos))
+                        && *button == egui::PointerButton::Secondary
                         && self.page_auto_scroll(surface).contains_body_region(*pos) => true,
                     egui::Event::PointerButton {
                         pos,
                         pressed: true,
                         ..
-                    } => self.page_auto_scroll(surface).higher_priority_overlay_at(*pos),
+                    } => !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(*pos))
+                        && self.page_auto_scroll(surface).higher_priority_overlay_at(*pos),
                     _ => false,
                 })
             });
@@ -823,6 +832,7 @@ impl ScriptCraftApp {
             // Allocate every page row to preserve full scroll extent and source geometry;
             // page painting is a separate viewport-bounded pass below.
             let editor_clip = ui.clip_rect();
+            popup_editor_bounds = Some(editor_clip.intersect(ui.ctx().content_rect()));
             let vertical_item_spacing = ui.spacing().item_spacing.y;
             if presentation_mode == ScriptViewMode::Speed {
                 // Only page-row allocation uses this local Ui style; restore it
@@ -982,6 +992,24 @@ impl ScriptCraftApp {
                 &frame_projections,
                 scale,
             );
+            if surface == EditorSurface::Body
+                && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
+            {
+                let popup_anchor = caret_page_index
+                    .zip(caret_geometry)
+                    .and_then(|(page_index, caret)| {
+                        presented_pages.get(page_index).map(|page| {
+                            viewport_caret_rect(caret, *page, scale).visual_rect
+                        })
+                    });
+                if let (Some(anchor), Some(bounds)) = (popup_anchor, popup_editor_bounds) {
+                    popup_hit_rect = self.paint_smart_type_popup(ui.ctx(), anchor, bounds);
+                } else {
+                    self.dismiss_smart_type_popup_anchor_missing();
+                }
+            } else {
+                self.reset_smart_type_popup_context();
+            }
             let caret_paint_page_index = (selection.anchor == selection.focus)
                 .then_some(caret_page_index)
                 .flatten();
@@ -1172,10 +1200,17 @@ impl ScriptCraftApp {
                 &frame_note_markers,
                 &frame_alt_controls,
                 page_auto_frame.owned_input || page_auto_was_active,
+                popup_hit_rect,
             );
             if surface == EditorSurface::Body
                 && !secondary_on_note_marker
                 && !secondary_on_alt_control
+                && !popup_pointer_owns(
+                    popup_hit_rect,
+                    response
+                        .interact_pointer_pos()
+                        .or_else(|| ui.input(|input| input.pointer.press_origin())),
+                )
             {
                 self.show_body_context_menu(&response, ui.ctx());
             }

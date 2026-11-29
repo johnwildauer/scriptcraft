@@ -24,6 +24,10 @@ pub use values::{
     ScriptNoteFieldValue, ScriptNoteSelectionValue, ScriptNoteTextOperationValue,
     ScriptNoteTextEditValue, ScriptNoteNavigationValue, ScriptNotePresentValue,
     InvalidScriptNoteTimestamp, MAX_SCRIPT_NOTE_TYPE_BYTES, MAX_SCRIPT_NOTE_TEXT_BYTES,
+    SmartTypeCategoryValue, SmartTypeOwnerIdValue, SmartTypeAcceptanceValue,
+    DialogueContinuationSettingsValue, DialogueContinuationSettingsSetValue,
+    InvalidDialogueContinuationSettingsValue,
+    InvalidSmartTypeAcceptance,
 };
 
 mod conversions;

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::{
     beat_board::BeatBoard,
     dual_dialogue::DualDialogueGroup,
+    dialogue_continuation::DialogueContinuationSettings,
     element::{body_owners_equal, BodyOwner},
     element_definitions::DocumentElementDefinitions,
     element_semantics::{BehaviorTargetResolution, ElementSemantics, ParagraphBehaviorKey},
@@ -14,6 +15,7 @@ use crate::{
     layout_inputs::DocumentPageLayout,
     preservation::PreservationState,
     script_notes::ScriptNotes,
+    smart_type::SmartTypeSettings,
     story_map::StoryMap,
     title_page::TitlePageParagraph,
     validation::validate_document_page_layout,
@@ -39,6 +41,10 @@ pub struct Project {
     story_map: StoryMap,
     /// Ordered semantic ScriptNotes; replacement is validated as one candidate.
     script_notes: ScriptNotes,
+    /// Effective document-owned SmartType settings; source provenance stays in preservation.
+    smart_type: SmartTypeSettings,
+    /// Effective dialogue continuation settings; source details stay preserved.
+    dialogue_continuation: DialogueContinuationSettings,
     /// Ordered document-owned element settings. The backing registry is private
     /// and changes only through validated whole-registry replacement.
     element_definitions: DocumentElementDefinitions,
@@ -61,6 +67,8 @@ impl PartialEq for Project {
             && self.beat_board == other.beat_board
             && self.story_map == other.story_map
             && self.script_notes == other.script_notes
+            && self.smart_type == other.smart_type
+            && self.dialogue_continuation == other.dialogue_continuation
             && self.element_definitions == other.element_definitions
             && self.page_layout == other.page_layout
     }
@@ -92,6 +100,8 @@ impl Project {
             beat_board: BeatBoard::default(),
             story_map: StoryMap::default(),
             script_notes: ScriptNotes::default(),
+            smart_type: SmartTypeSettings::default(),
+            dialogue_continuation: DialogueContinuationSettings::default(),
             element_definitions: DocumentElementDefinitions::default(),
             page_layout,
             layout_identity: Arc::new(()),
@@ -134,6 +144,40 @@ impl Project {
     /// Returns the immutable ordered semantic ScriptNotes collection.
     pub fn script_notes(&self) -> &ScriptNotes {
         &self.script_notes
+    }
+
+    /// Returns immutable effective SmartType values and projection availability.
+    pub fn smart_type(&self) -> &SmartTypeSettings {
+        &self.smart_type
+    }
+
+    /// Atomically installs a validated detached SmartType settings candidate.
+    pub fn replace_smart_type(
+        &mut self,
+        smart_type: SmartTypeSettings,
+    ) -> Result<(), ModelError> {
+        let mut candidate = self.clone();
+        candidate.smart_type = smart_type;
+        candidate.validate()?;
+        self.smart_type = candidate.smart_type;
+        Ok(())
+    }
+
+    /// Returns immutable effective dialogue continuation settings and import support.
+    pub fn dialogue_continuation(&self) -> &DialogueContinuationSettings {
+        &self.dialogue_continuation
+    }
+
+    /// Atomically installs a validated detached dialogue continuation candidate.
+    pub fn replace_dialogue_continuation(
+        &mut self,
+        settings: DialogueContinuationSettings,
+    ) -> Result<(), ModelError> {
+        let mut candidate = self.clone();
+        candidate.dialogue_continuation = settings;
+        candidate.validate()?;
+        self.dialogue_continuation = candidate.dialogue_continuation;
+        Ok(())
     }
 
     /// Validates and atomically replaces the complete ScriptNotes collection.

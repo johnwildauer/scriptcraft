@@ -42,6 +42,7 @@ pub enum CommandRejection {
     InvalidScriptNoteValue,
     InvalidStoryMapPlacement,
     InvalidStoryMapTarget,
+    InvalidDialogueContinuationSettings,
 }
 
 /// Executes with the legacy Body target for generic surface-less commands.
@@ -177,6 +178,30 @@ pub fn execute_editor_command_on_surface(
             Ok(ApplyTemplateOutcome::NoOp) => CommandOutcome::NoOp,
             Err(error) => CommandOutcome::ApplyTemplateFailed(error),
         };
+    }
+
+    if let Command::EditorSmartTypeAccept { request } = command {
+        let request = match request.to_session_request(std::sync::Arc::clone(
+            session.project().layout_identity(),
+        )) {
+            Ok(request) => request,
+            Err(error) => return CommandOutcome::Failed(error),
+        };
+        let before = session.mutation_token();
+        let result = session.accept_smart_type_completion(request);
+        return outcome_from_edit_result(result, session.mutation_token() != before);
+    }
+
+    if let Command::DocumentDialogueBreaksSet { request } = command {
+        let request = match request.to_session_request(std::sync::Arc::clone(
+            session.project().layout_identity(),
+        )) {
+            Ok(request) => request,
+            Err(_) => return CommandOutcome::Rejected(CommandRejection::InvalidDialogueContinuationSettings),
+        };
+        let before = session.mutation_token();
+        let result = session.set_dialogue_continuation_settings(request);
+        return outcome_from_edit_result(result, session.mutation_token() != before);
     }
 
     let before = session.mutation_token();
@@ -340,7 +365,12 @@ pub fn execute_editor_command_on_surface(
                 Err(error) => Err(error),
             }
         }
-        Command::ScriptNotePresent { .. } | Command::ScriptNoteDismiss => {
+        Command::ScriptNotePresent { .. }
+        | Command::ScriptNoteDismiss
+        | Command::DocumentSmartTypeOpen
+        | Command::DocumentSmartTypeClose
+        | Command::DocumentMoresContinuedsOpen
+        | Command::DocumentMoresContinuedsClose => {
             return rejected(command);
         }
         Command::EditorTextInsert { text, surface } => insert(session, *surface, text, false),

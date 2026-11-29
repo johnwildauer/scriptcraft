@@ -46,6 +46,22 @@ pub use apply_template::{ApplyTemplateError, ApplyTemplateOutcome};
 mod derived;
 mod template_plan;
 pub use derived::DerivedWorkSummary;
+mod smart_type;
+pub use smart_type::{
+    CurrentSmartTypeList, CurrentSmartTypeProjection, SmartTypeProjectionWorkSummary,
+    SmartTypeRefreshOutcome,
+};
+mod speech_relationships;
+pub use speech_relationships::{
+    SpeechRelationshipRefreshOutcome, SpeechRelationshipSnapshot,
+    SpeechRelationshipSnapshotState, SpeechRelationshipWorkSummary,
+};
+mod completion;
+pub use completion::SmartTypeAcceptanceRequest;
+mod dialogue_continuation_settings;
+pub use dialogue_continuation_settings::{
+    DialogueContinuationSettingsRequest, DialogueContinuationSettingsValues,
+};
 mod definitions;
 pub use definitions::{ElementDefinitionCandidate, ElementTypeRemapping};
 mod body;
@@ -93,6 +109,11 @@ pub enum EditError {
     /// Inline Alts is valid only while its exact source owner remains Dialogue.
     /// This failure is intentionally not eligible for automatic dual unwrap.
     InlineAltsRoleChange,
+    /// A source-aware SmartType completion request no longer matches the live
+    /// document, caret, component grammar, or effective choices.
+    SmartTypeCompletionRejected,
+    /// A dialogue-settings draft is stale or its source reconciliation is unsafe.
+    DialogueContinuationSettingsRejected,
     Preservation(PreservationError),
     /// A definition/remapping request or retained settings projection was invalid.
     InvalidDefinitionCandidate,

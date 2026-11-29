@@ -73,6 +73,19 @@ impl PrintCompositionSnapshot {
             self.native_path.as_deref(),
         )
     }
+
+    pub(crate) fn build_pdf_export(
+        &self,
+        options: PdfExportOptions,
+    ) -> Result<exports::PdfExport, ExportError> {
+        build_pdf_bytes(
+            &self.project,
+            &self.layout_inputs,
+            &self.layout_environment,
+            &self.font_payload,
+            options,
+        )
+    }
 }
 
 impl PrintRequest {

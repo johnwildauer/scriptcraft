@@ -168,6 +168,21 @@ impl ScriptCraftApp {
                                     &[]
                                 },
                             );
+                            let popup_key = match key {
+                                Key::Enter => resolved_command
+                                    == Some(Command::EditorParagraphEnter),
+                                Key::ArrowUp | Key::ArrowDown | Key::Escape => {
+                                    !modifiers.shift
+                                        && !modifiers.ctrl
+                                        && !modifiers.alt
+                                        && !modifiers.command
+                                        && resolved_command.is_none()
+                                }
+                                _ => false,
+                            };
+                            if popup_key && self.handle_smart_type_popup_key(*key, ctx) {
+                                continue;
+                            }
                             command = resolved_command
                             .filter(|command| {
                                 surface == EditorSurface::Body
@@ -284,6 +299,10 @@ impl ScriptCraftApp {
             // Do not consume text, paste, navigation, shortcut, or IME events
             // while a root-context element window owns the keyboard. Leaving the
             // events in egui lets the topmost dialog handle its own controls.
+            self.native_input_diagnostics.dispatch_enabled = false;
+            return;
+        }
+        if self.smart_type_lists_open || self.dialogue_continuation_window_open {
             self.native_input_diagnostics.dispatch_enabled = false;
             return;
         }

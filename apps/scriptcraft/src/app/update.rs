@@ -1329,6 +1329,12 @@ impl ScriptCraftApp {
             measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
                 app.refresh_cast_lists_on_schedule(&ctx, Instant::now())
             });
+            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
+                app.refresh_smart_type_projection_on_schedule(&ctx, Instant::now())
+            });
+            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
+                app.refresh_speech_relationship_projection_on_schedule(&ctx, Instant::now())
+            });
         }
         let timer_now = self.timer_now();
         self.reconcile_sprint_timer(timer_now);
@@ -1370,6 +1376,20 @@ impl ScriptCraftApp {
                     self,
                     app::responsiveness::RootOtherBucket::Host,
                     |app| elements::show_elements_windows(app, &ctx),
+                );
+            }
+            if !replacement_pending {
+                measure_root_other_bucket(
+                    self,
+                    app::responsiveness::RootOtherBucket::Host,
+                    |app| crate::widgets::smart_type_lists::show_if_open(app, &ctx),
+                );
+            }
+            if !replacement_pending {
+                measure_root_other_bucket(
+                    self,
+                    app::responsiveness::RootOtherBucket::Host,
+                    |app| crate::widgets::dialogue_continuation_settings::show_if_open(app, &ctx),
                 );
             }
         }

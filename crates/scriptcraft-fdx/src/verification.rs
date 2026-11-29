@@ -13,7 +13,11 @@ use scriptcraft_model::preservation::{
     BoardEntityKind, BoardGraph, DependencyConfidence, ForeignIdDomain, ForeignIdentity,
     PreservedNode, PreservedSection, ReferencePolicy, SourceAnchorId, SourceName, SourceOwnership,
 };
-use scriptcraft_model::{BeatBoard, BodyOwner, Project, StoryMap, TitlePageParagraph};
+use scriptcraft_model::{
+    BeatBoard, BodyOwner, Project, SmartTypeAvailability, SmartTypeCategory, StoryMap,
+    TitlePageParagraph, MAX_DIALOGUE_MARKER_FONT_BYTES, MAX_DIALOGUE_MARKER_STYLE_BYTES,
+    MAX_DIALOGUE_MARKER_TEXT_BYTES,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -515,6 +519,8 @@ pub fn same_script_notes_projection(left: &Project, right: &Project) -> bool {
 
 pub(crate) fn same_writer_semantic_projection(left: &Project, right: &Project) -> bool {
     left.page_layout() == right.page_layout()
+        && left.smart_type() == right.smart_type()
+        && same_dialogue_continuation_projection(left, right)
         && same_semantic_element_definitions(left, right)
         && same_semantic_title_paragraphs(&left.title_page, &right.title_page)
         && same_semantic_elements(&left.elements, &right.elements)
@@ -522,6 +528,38 @@ pub(crate) fn same_writer_semantic_projection(left: &Project, right: &Project) -
         && same_beat_board_projection(left, right)
         && same_story_map_projection(left, right)
         && same_script_notes_projection(left, right)
+}
+
+pub fn same_dialogue_continuation_projection(left: &Project, right: &Project) -> bool {
+    let expected = left.dialogue_continuation();
+    let actual = right.dialogue_continuation();
+    if expected == actual {
+        return true;
+    }
+    if left.preservation.is_some()
+        || expected.automatic_character_continueds() != actual.automatic_character_continueds()
+        || expected.bottom_of_page() != actual.bottom_of_page()
+        || expected.top_of_next() != actual.top_of_next()
+        || expected.dialogue_bottom() != actual.dialogue_bottom()
+        || expected.dialogue_top() != actual.dialogue_top()
+    {
+        return false;
+    }
+    // A preservation-free projection may omit unusable optional font fields;
+    // the bounded reader then supplies the catalog-owned Screenplay defaults.
+    let Ok(defaults) = crate::smart_type::builtin_dialogue_continuation_defaults() else {
+        return false;
+    };
+    let expected_font = expected.marker_typography();
+    let actual_font = actual.marker_typography();
+    expected_font
+        .font_family()
+        .or(defaults.marker_typography().font_family())
+        == actual_font.font_family()
+        && expected_font.size().or(defaults.marker_typography().size()) == actual_font.size()
+        && expected_font.style().or(defaults.marker_typography().style()) == actual_font.style()
+        && expected_font.adornment_style().or(defaults.marker_typography().adornment_style())
+            == actual_font.adornment_style()
 }
 
 pub(crate) fn verify_writer_semantic_projection(
@@ -540,6 +578,7 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
     let mut text_bytes = 0usize;
     let mut payload_bytes = 0usize;
     let mut event_count = 3usize;
+    validate_dialogue_continuation_values(project)?;
     // Account for the board and its generated containers, ListItems, Content,
     // and Item nodes as well as their title/identity attributes.
     event_count = event_count.checked_add(3).ok_or(FdxError::ResourceLimit)?;
@@ -599,6 +638,77 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 ("Number", crate::story_map_output::decimal_eighths(placement.start_eighths)),
                 ("Length", crate::story_map_output::decimal_eighths(placement.length_eighths)),
             ] { account_attribute(name, &value)?; }
+        }
+    }
+    if project.preservation.is_none() {
+        // Preservation-free output materializes the effective supported
+        // settings. Unavailable lists emit their category and separator, but
+        // never their rejected source entries.
+        event_count = event_count.checked_add(7).ok_or(FdxError::ResourceLimit)?;
+        for category in SmartTypeCategory::ALL {
+            let separator = match category {
+                SmartTypeCategory::SceneIntros => Some(project.smart_type().scene_intro_separator()),
+                SmartTypeCategory::Times => Some(project.smart_type().time_separator()),
+                _ => None,
+            };
+            if let Some(value) = separator {
+                let name = "Separator";
+                if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+                    return Err(FdxError::ResourceLimit);
+                }
+                validate_xml_chars(value)?;
+                payload_bytes = payload_bytes
+                    .checked_add(name.len())
+                    .and_then(|bytes| bytes.checked_add(value.len()))
+                    .ok_or(FdxError::ResourceLimit)?;
+                event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+            }
+            let list = project.smart_type().list(category);
+            if matches!(list.availability(), SmartTypeAvailability::Available) {
+                for entry in list.entries() {
+                    validate_xml_chars(entry)?;
+                    text_bytes = text_bytes
+                        .checked_add(entry.len())
+                        .ok_or(FdxError::ResourceLimit)?;
+                    payload_bytes = payload_bytes
+                        .checked_add(entry.len())
+                        .ok_or(FdxError::ResourceLimit)?;
+                    event_count = event_count.checked_add(2).ok_or(FdxError::ResourceLimit)?;
+                }
+            }
+        }
+        let settings = project.dialogue_continuation();
+        let dialogue_attributes = [
+            ("AutomaticCharacterContinueds", if settings.automatic_character_continueds() { "Yes" } else { "No" }),
+            ("BottomOfPage", if settings.bottom_of_page() { "Yes" } else { "No" }),
+            ("TopOfNext", if settings.top_of_next() { "Yes" } else { "No" }),
+            ("DialogueBottom", settings.dialogue_bottom()),
+            ("DialogueTop", settings.dialogue_top()),
+        ];
+        let typography = settings.marker_typography();
+        let font_attributes = [
+            typography.font_family().map(|value| ("Font", value)),
+            typography.size().map(|value| ("Size", "")),
+            typography.style().map(|value| ("Style", value)),
+            typography.adornment_style().map(|value| ("AdornmentStyle", "")),
+        ];
+        event_count = event_count.checked_add(3 + dialogue_attributes.len()).ok_or(FdxError::ResourceLimit)?;
+        for (name, value) in dialogue_attributes {
+            payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+                .ok_or(FdxError::ResourceLimit)?;
+        }
+        for (index, attribute) in font_attributes.into_iter().enumerate() {
+            if let Some((name, value)) = attribute {
+                event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+                let numeric_value = match index {
+                    1 => typography.size().map(|number| number.to_string()),
+                    3 => typography.adornment_style().map(|number| number.to_string()),
+                    _ => None,
+                };
+                let value = numeric_value.as_deref().unwrap_or(value);
+                payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+                    .ok_or(FdxError::ResourceLimit)?;
+            }
         }
     }
     if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES || event_count > MAX_SOURCE_EVENTS {
@@ -810,6 +920,77 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
     { return Err(FdxError::ResourceLimit); }
     Ok(())
 }
+
+fn validate_dialogue_continuation_values(project: &Project) -> Result<(), FdxError> {
+    let settings = project.dialogue_continuation();
+    for (name, value) in [
+        (
+            "AutomaticCharacterContinueds",
+            if settings.automatic_character_continueds() { "Yes" } else { "No" },
+        ),
+        (
+            "BottomOfPage",
+            if settings.bottom_of_page() { "Yes" } else { "No" },
+        ),
+        (
+            "TopOfNext",
+            if settings.top_of_next() { "Yes" } else { "No" },
+        ),
+        ("DialogueBottom", settings.dialogue_bottom()),
+        ("DialogueTop", settings.dialogue_top()),
+    ] {
+        if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+            || value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+            || ((name == "DialogueBottom" || name == "DialogueTop")
+                && value.len() > MAX_DIALOGUE_MARKER_TEXT_BYTES)
+        {
+            return Err(FdxError::ResourceLimit);
+        }
+        validate_xml_chars(name)?;
+        validate_xml_chars(value)?;
+    }
+    let typography = settings.marker_typography();
+    for (name, value, maximum) in [
+        (
+            "Font",
+            typography.font_family(),
+            MAX_DIALOGUE_MARKER_FONT_BYTES,
+        ),
+        (
+            "Style",
+            typography.style(),
+            MAX_DIALOGUE_MARKER_STYLE_BYTES,
+        ),
+    ] {
+        if let Some(value) = value {
+            if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+                || value.len() > maximum
+                || value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+            {
+                return Err(FdxError::ResourceLimit);
+            }
+            validate_xml_chars(name)?;
+            validate_xml_chars(value)?;
+        }
+    }
+    for (name, value) in [
+        ("Size", typography.size()),
+        ("AdornmentStyle", typography.adornment_style()),
+    ] {
+        if let Some(value) = value {
+            let value = value.to_string();
+            if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+                || value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+            {
+                return Err(FdxError::ResourceLimit);
+            }
+            validate_xml_chars(name)?;
+            validate_xml_chars(&value)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn normalize_sections(sections: &[PreservedSection]) -> Vec<PreservedSection> {
     sections
         .iter()

@@ -1,5 +1,6 @@
 //! Preservation-safe derived SceneProperties and scene-cast arc projection.
 
+use crate::cue_heading_parser::parse_cue_identity;
 use crate::paragraph_id::{ParagraphIdAllocationError, ParagraphIdAllocator};
 use crate::preservation::DependencyConfidence;
 use crate::preservation::{
@@ -43,7 +44,12 @@ pub fn reconcile_project_candidate_with_scope(
         // same projection is emitted directly from semantic content.
         return Ok(ReconcileOutcome::default());
     }
-    let scenes = scene_casts_with_scope(project, requested_scenes);
+    let extension_presets = project
+        .smart_type()
+        .list(crate::SmartTypeCategory::Extensions)
+        .entries()
+        .to_vec();
+    let scenes = scene_casts_with_scope(project, requested_scenes, &extension_presets);
     let state = project
         .preservation
         .as_mut()
@@ -110,6 +116,7 @@ pub fn reconcile_project_candidate_with_scope(
             heading_depth,
             inherited_space_preserve,
             &names,
+            &extension_presets,
             &removable,
             &known_paragraph_ids,
             &mut paragraph_ids,
@@ -179,6 +186,10 @@ pub fn scene_arc_names(
         .ok_or(SceneMetadataError::Preservation(
             PreservationError::ManagedAnchorMissing,
         ))?;
+    let extension_presets = project
+        .smart_type()
+        .list(crate::SmartTypeCategory::Extensions)
+        .entries();
     let namespace = heading.name.namespace_uri.clone();
     let mut properties = heading.children.iter().filter_map(|node| match node {
         PreservedNode::Element(element)
@@ -220,7 +231,7 @@ pub fn scene_arc_names(
     for child in &arcs.children {
         match child {
             PreservedNode::Element(beat) if beat.name.local_name == "CharacterArcBeat" => {
-                let (_, name, _) = recognized_beat(beat, &namespace)
+                let (_, name, _) = recognized_beat_with_extensions(beat, &namespace, extension_presets)
                     .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
                 names.push(name);
             }
@@ -352,13 +363,17 @@ pub fn derived_character_projection(
     project: &Project,
     elements: &[Arc<BodyOwner>],
 ) -> Vec<(String, String)> {
+    let extension_presets = project
+        .smart_type()
+        .list(crate::SmartTypeCategory::Extensions)
+        .entries();
     let mut seen = BTreeSet::new();
     let mut projection = Vec::new();
     for element in elements {
         if !has_capability(project, element, |capabilities| capabilities.character_cue) {
             continue;
         }
-        let Some((key, name)) = projected_character_name(&element.text) else {
+        let Some((key, name)) = projected_character_name(&element.text, extension_presets) else {
             continue;
         };
         if seen.insert(key.clone()) {
@@ -374,6 +389,7 @@ type ActiveSceneProjection = (StableId, Vec<(String, String)>, BTreeSet<String>)
 fn scene_casts_with_scope(
     project: &Project,
     requested_scenes: Option<&BTreeSet<String>>,
+    extension_presets: &[String],
 ) -> Vec<SceneProjection> {
     let mut scenes = Vec::new();
     let mut active: Option<ActiveSceneProjection> = None;
@@ -387,7 +403,9 @@ fn scene_casts_with_scope(
             }
         } else if has_capability(project, element, |capabilities| capabilities.character_cue) {
             if let Some((_, projection, seen)) = active.as_mut() {
-                if let Some((key, name)) = projected_character_name(&element.text) {
+                if let Some((key, name)) =
+                    projected_character_name(&element.text, extension_presets)
+                {
                     if seen.insert(key.clone()) {
                         projection.push((key, name.to_uppercase()));
                     }
@@ -441,6 +459,7 @@ fn reconcile_heading(
     heading_depth: usize,
     inherited_space_preserve: bool,
     names: &[(String, String)],
+    extension_presets: &[String],
     safely_removable: &BTreeSet<String>,
     known_paragraph_ids: &BTreeSet<String>,
     paragraph_ids: &mut ParagraphIdAllocator,
@@ -533,7 +552,9 @@ fn reconcile_heading(
     {
         match child {
             PreservedNode::Element(beat) if beat.name.local_name == "CharacterArcBeat" => {
-                let Some((key, _, id)) = recognized_beat(beat, &namespace) else {
+                let Some((key, _, id)) =
+                    recognized_beat_with_extensions(beat, &namespace, extension_presets)
+                else {
                     return Err(SceneMetadataError::UnsupportedSceneMetadata);
                 };
                 if !seen.insert(key.clone()) || !known_paragraph_ids.contains(&id) {
@@ -905,6 +926,14 @@ fn recognized_beat(
     beat: &PreservedElement,
     parent_namespace: &Option<String>,
 ) -> Option<(String, String, String)> {
+    recognized_beat_with_extensions(beat, parent_namespace, &[])
+}
+
+fn recognized_beat_with_extensions(
+    beat: &PreservedElement,
+    parent_namespace: &Option<String>,
+    extension_presets: &[String],
+) -> Option<(String, String, String)> {
     if beat.name.namespace_uri != *parent_namespace || beat.attributes.len() != 1 {
         return None;
     }
@@ -941,7 +970,8 @@ fn recognized_beat(
         }
     }
     let id = id?;
-    Some((character_association_key(&name)?, name, id))
+    let identity = parse_cue_identity(&name, extension_presets).ok()??;
+    Some((identity.key, name, id))
 }
 
 /// Arc Paragraphs remain opaque source nodes. Their only interpreted content is
@@ -980,36 +1010,12 @@ fn safe_paragraph_removals(state: &mut PreservationState) -> BTreeSet<String> {
         .collect()
 }
 
-fn projected_character_name(cue: &str) -> Option<(String, &str)> {
-    const DELIVERY_EXTENSIONS: [&str; 7] = [
-        "(V.O.)",
-        "(O.S.)",
-        "(O.C.)",
-        "(CONT'D)",
-        "(SUBTITLE)",
-        "(TEXT)",
-        "(V.O)",
-    ];
-
-    let cue = cue.trim();
-    if cue.is_empty() {
-        return None;
-    }
-    let name = DELIVERY_EXTENSIONS
-        .iter()
-        .find_map(|extension| {
-            let suffix_start = cue.len().checked_sub(extension.len())?;
-            cue.get(suffix_start..)
-                .filter(|suffix| suffix.eq_ignore_ascii_case(extension))
-                .map(|_| cue[..suffix_start].trim_end())
-        })
-        .unwrap_or(cue)
-        .trim();
-    (!name.is_empty()).then(|| (name.to_lowercase(), name))
-}
-
-fn character_association_key(name: &str) -> Option<String> {
-    projected_character_name(name).map(|(key, _)| key)
+fn projected_character_name<'a>(
+    cue: &'a str,
+    extension_presets: &[String],
+) -> Option<(String, &'a str)> {
+    let identity = parse_cue_identity(cue, extension_presets).ok()??;
+    Some((identity.key, cue.get(identity.authored_name)?))
 }
 
 fn set_attribute(element: &mut PreservedElement, name: &str, value: &str) {
@@ -1077,4 +1083,3 @@ fn attribute(name: &str, value: &str) -> PreservedAttribute {
         value: value.to_owned(),
     }
 }
-

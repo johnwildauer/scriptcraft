@@ -20,6 +20,8 @@ pub(crate) fn safe_layout_error_category(error: &scriptcraft_layout::LayoutError
         LayoutErrorKind::UnsupportedDocumentLeading => "unsupported document leading",
         LayoutErrorKind::InvalidEffectiveLeading => "invalid effective leading",
         LayoutErrorKind::InvalidSpaceBefore => "invalid SpaceBefore derivation",
+        LayoutErrorKind::InvalidGeneratedText => "invalid generated text",
+        LayoutErrorKind::GeneratedLineLimitExceeded => "generated text line limit exceeded",
     }
 }
 
@@ -399,6 +401,107 @@ impl ScriptCraftApp {
         };
     }
 
+    pub(crate) fn synchronize_smart_type_scheduler(&mut self, now: Instant) {
+        let pending = self.session.smart_type_projection_work_summary();
+        self.observed_smart_type_generation = pending.generation;
+        self.observed_smart_type_document_identity =
+            Some(self.session.project().layout_identity().clone());
+        self.next_smart_type_refresh = pending.retryable.then_some(now);
+    }
+
+    /// Runs the disposable live-list projection only after the shared quiet
+    /// interval. Preset lists remain immediately queryable while this is pending.
+    pub(crate) fn refresh_smart_type_projection_on_schedule(
+        &mut self,
+        ctx: &egui::Context,
+        now: Instant,
+    ) {
+        let pending = self.session.smart_type_projection_work_summary();
+        let document_identity = self.session.project().layout_identity();
+        let identity_changed = self
+            .observed_smart_type_document_identity
+            .as_ref()
+            .is_none_or(|observed| !std::sync::Arc::ptr_eq(observed, document_identity));
+        if identity_changed {
+            self.observed_smart_type_document_identity = Some(document_identity.clone());
+            self.observed_smart_type_generation = pending.generation;
+            self.next_smart_type_refresh = pending.retryable.then_some(now);
+        } else if pending.generation != self.observed_smart_type_generation {
+            self.observed_smart_type_generation = pending.generation;
+            self.next_smart_type_refresh = pending.retryable.then(|| {
+                now.checked_add(CAST_LIST_REFRESH_QUIET_DELAY).unwrap_or(now)
+            });
+        }
+        if !pending.retryable {
+            self.next_smart_type_refresh = None;
+            return;
+        }
+        if self.next_smart_type_refresh.is_none() {
+            self.next_smart_type_refresh = Some(now);
+        }
+        let deadline = self.next_smart_type_refresh.unwrap_or(now);
+        if now < deadline {
+            self.performance.repaint_requests = self.performance.repaint_requests.saturating_add(1);
+            ctx.request_repaint_after(deadline.saturating_duration_since(now));
+            return;
+        }
+        self.next_smart_type_refresh = None;
+        let outcome = self.session.refresh_smart_type_projection();
+        if outcome.changed {
+            self.request_repaint(ctx);
+        }
+    }
+
+    pub(crate) fn synchronize_speech_relationship_scheduler(&mut self, now: Instant) {
+        let pending = self.session.speech_relationship_projection_work_summary();
+        self.observed_speech_relationship_generation = pending.generation;
+        self.observed_speech_relationship_document_identity =
+            Some(self.session.project().layout_identity().clone());
+        self.next_speech_relationship_refresh = pending.retryable.then_some(now);
+    }
+
+    /// Publishes a fresh immutable relationship snapshot after the shared quiet interval.
+    pub(crate) fn refresh_speech_relationship_projection_on_schedule(
+        &mut self,
+        ctx: &egui::Context,
+        now: Instant,
+    ) {
+        let pending = self.session.speech_relationship_projection_work_summary();
+        let document_identity = self.session.project().layout_identity();
+        let identity_changed = self
+            .observed_speech_relationship_document_identity
+            .as_ref()
+            .is_none_or(|observed| !std::sync::Arc::ptr_eq(observed, document_identity));
+        if identity_changed {
+            self.observed_speech_relationship_document_identity = Some(document_identity.clone());
+            self.observed_speech_relationship_generation = pending.generation;
+            self.next_speech_relationship_refresh = pending.retryable.then_some(now);
+        } else if pending.generation != self.observed_speech_relationship_generation {
+            self.observed_speech_relationship_generation = pending.generation;
+            self.next_speech_relationship_refresh = pending.retryable.then(|| {
+                now.checked_add(CAST_LIST_REFRESH_QUIET_DELAY).unwrap_or(now)
+            });
+        }
+        if !pending.retryable {
+            self.next_speech_relationship_refresh = None;
+            return;
+        }
+        if self.next_speech_relationship_refresh.is_none() {
+            self.next_speech_relationship_refresh = Some(now);
+        }
+        let deadline = self.next_speech_relationship_refresh.unwrap_or(now);
+        if now < deadline {
+            self.performance.repaint_requests = self.performance.repaint_requests.saturating_add(1);
+            ctx.request_repaint_after(deadline.saturating_duration_since(now));
+            return;
+        }
+        self.next_speech_relationship_refresh = None;
+        let outcome = self.session.refresh_speech_relationship_projection();
+        if outcome.changed {
+            self.request_repaint(ctx);
+        }
+    }
+
     pub(crate) fn refresh_cast_lists_on_schedule(&mut self, ctx: &egui::Context, now: Instant) {
         let started = Instant::now();
         let pending = self.session.pending_derived_work_summary();
@@ -551,6 +654,8 @@ impl ScriptCraftApp {
                 EditError::InlineAltsRoleChange => "EDIT_INLINE_ALTS_ROLE_CHANGE",
                 EditError::Preservation(_) => "EDIT_PRESERVATION_CONSTRAINT",
                 EditError::InvalidDefinitionCandidate => "EDIT_INVALID_DEFINITION_CANDIDATE",
+                EditError::SmartTypeCompletionRejected => "EDIT_SMARTTYPE_COMPLETION_REJECTED",
+                EditError::DialogueContinuationSettingsRejected => "EDIT_DIALOGUE_SETTINGS_REJECTED",
                 EditError::CastList(_) => "EDIT_CAST_LIST_CONSTRAINT",
                 EditError::FormattedText(_) => "EDIT_FORMATTING_CONSTRAINT",
                 EditError::Model(_) => "EDIT_MODEL_VALIDATION",

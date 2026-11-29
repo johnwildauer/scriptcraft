@@ -84,8 +84,15 @@ pub fn export_text_with_layout_inputs(
     }
     body_lines.sort_by_key(|line| (line.element, line.source.start, line.source.end));
     for line in title_lines.into_iter().chain(body_lines) {
-        text.push_str(&line.display_text);
+        // Generated inline fragments and page rows live beside LayoutLine and
+        // are deliberately excluded. Keep authored display text for AllCaps;
+        // it is separate from the span geometry trimmed for a generated join.
+        text.push_str(authored_display_text(line));
         text.push('\n');
     }
     Ok(TextExport { text, loss })
+}
+
+fn authored_display_text(line: &LayoutLine) -> &str {
+    &line.display_text
 }

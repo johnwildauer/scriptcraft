@@ -73,7 +73,17 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
                 return;
             }
             if child_ctx.input(|input| input.viewport().focused) == Some(true) {
-                if app.element_windows.owns_input() {
+                if app.dialogue_continuation_window_open {
+                    child_ctx.send_viewport_cmd_to(
+                        crate::widgets::dialogue_continuation_settings::viewport_id(),
+                        egui::ViewportCommand::Focus,
+                    );
+                } else if app.smart_type_lists_open {
+                    child_ctx.send_viewport_cmd_to(
+                        crate::widgets::smart_type_lists::viewport_id(),
+                        egui::ViewportCommand::Focus,
+                    );
+                } else if app.element_windows.owns_input() {
                     crate::widgets::elements::focus_topmost_element_viewport(app, &child_ctx);
                 } else {
                     app.set_active_editor_surface(EditorSurface::TitlePage);
@@ -103,6 +113,8 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             if app.pending_fdx_open.is_none()
                 && !app.replacement_open_pending()
                 && !app.element_windows.owns_input()
+                && !app.smart_type_lists_open
+                && !app.dialogue_continuation_window_open
             {
                 app.adapt_title_page_wheel_input(&child_ctx);
                 app.handle_surface_input(&child_ctx, EditorSurface::TitlePage);
@@ -212,6 +224,8 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
     if app.pending_fdx_open.is_none()
         && !app.replacement_open_pending()
         && !app.element_windows.owns_input()
+        && !app.smart_type_lists_open
+        && !app.dialogue_continuation_window_open
     {
         app.open_pending_sprint_timer_completion(
             EditorSurface::TitlePage,
@@ -219,7 +233,11 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
             ctx,
         );
     }
-    if app.timer_popup_surface == EditorSurface::TitlePage && !app.element_windows.owns_input() {
+    if app.timer_popup_surface == EditorSurface::TitlePage
+        && !app.element_windows.owns_input()
+        && !app.smart_type_lists_open
+        && !app.dialogue_continuation_window_open
+    {
         let host_geometry = app.sprint_timer_host_geometry(EditorSurface::TitlePage);
         for command in crate::widgets::sprint_timer::show_popup_with_host_geometry(
             ctx,

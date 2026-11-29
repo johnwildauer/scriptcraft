@@ -457,6 +457,11 @@ fn write_v6_inner(
             &mut definition_projection,
             project.element_definitions(),
         )?;
+        crate::dialogue_continuation_output::reconcile_dialogue_continuation(
+            &mut definition_projection,
+            original.project.dialogue_continuation(),
+            project.dialogue_continuation(),
+        )?;
         let mut sections = definition_projection.sections;
         reconcile_project_elements(&mut sections, project)?;
         crate::dialogue_alts_output::project_source_backed(

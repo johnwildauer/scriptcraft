@@ -144,7 +144,15 @@ impl ScreenplayLayout {
                     .max(first_visible_space_before(&right)),
             );
             let placement_started = diagnostics.as_ref().map(|_| Instant::now());
-            self.place_dual_block(&left, &right, starts_new_page, space_before, diagnostics);
+            self.place_dual_block(
+                &left,
+                &right,
+                starts_new_page,
+                space_before,
+                project.dialogue_continuation().bottom_of_page()
+                    || project.dialogue_continuation().top_of_next(),
+                diagnostics,
+            );
             if let Some(diagnostics) = diagnostics.as_deref_mut() {
                 add_elapsed_nanos(&mut diagnostics.placement_nanos, placement_started);
             }
@@ -193,6 +201,7 @@ impl ScreenplayLayout {
         right: &WrappedDualSide,
         starts_new_page: bool,
         space_before: FixedPoint,
+        marker_modes_enabled: bool,
         diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) {
         if self.pages.is_empty() || self.pages.last().is_some_and(|page| page.title_page) {
@@ -248,7 +257,12 @@ impl ScreenplayLayout {
             if !self.pages[current_page].lines.is_empty() {
                 self.pages.push(self.new_page(false));
             }
-            self.spill_oversized_dual_block(left, right, diagnostics);
+            self.spill_oversized_dual_block(
+                left,
+                right,
+                marker_modes_enabled,
+                diagnostics,
+            );
             return;
         }
 
@@ -285,8 +299,16 @@ impl ScreenplayLayout {
         &mut self,
         left: &WrappedDualSide,
         right: &WrappedDualSide,
+        marker_modes_enabled: bool,
         diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) {
+        if marker_modes_enabled {
+            if let Some(diagnostics) = diagnostics.as_deref_mut() {
+                diagnostics.oversized_dual_marker_limitations = diagnostics
+                    .oversized_dual_marker_limitations
+                    .saturating_add(1);
+            }
+        }
         let start_page = self.pages.len() - 1;
         let page_top = FixedPoint::from_points(i64::from(self.inputs.margin_top));
         let content_bottom = FixedPoint::from_points(i64::from(
@@ -557,6 +579,7 @@ fn wrap_dual_side(
             resolved_text_style,
             element_key,
             layout_environment: layout.layout_environment.clone(),
+            generated_suffix: None,
         };
         let prepared = prepare_body_for_layout(
             prepared_cache.as_deref_mut(),

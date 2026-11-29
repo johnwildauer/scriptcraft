@@ -1,10 +1,12 @@
 mod availability;
 mod clipboard;
 mod dispatch;
+mod dialogue_continuation;
 mod documents;
 mod editing;
 mod elements;
 mod navigation;
+mod smart_type;
 mod timer;
 mod view;
 

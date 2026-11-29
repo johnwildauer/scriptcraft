@@ -32,6 +32,8 @@ The following print/export criterion retains its stable ID here; its parent [`RE
 
 - **AC-WRITING-013.7:** PDF and plain text use canonical Print composition regardless of which dual-dialogue group is active in the editor and contain no editor-only group boundaries or active-group presentation. A group whose current ordered member types form an active two-sided projection uses two columns; a retained inactive group is laid out sequentially and emits every source member exactly once without being unwrapped. Plain text emits all left-side lines before all right-side lines for each active group, including groups whose columns span pages. Wrappers add no visible line or loss count. Export does not mutate project/session state, FDX, selection, history, dirty state, native path, or editor presentation. Inline alternate dialogue copies and orphaned alternate data do not appear in output, and deleting an owner does not expose alternate payload. PDF limitations remain those in AC-WRITING-004.1.
 
+- **AC-WRITING-004.8 — Generated continuation output:** PDF and supported native Print include measured automatic cue suffixes and page-marker rows from a fresh canonical Print layout, using the request's resolved font environment and without output-side rewrapping or repagination. Plain-text export, Fountain, and native FDX remain semantic/source projections and do not emit generated suffixes or marker rows; authored text that already contains a continuation suffix remains authored output. Output success does not establish native print delivery, external-reader conventions, exact typography, or acceptance.
+
 ## Constraints
 
 - PDF and plain-text files are noncanonical copies; they do not replace the native project or make it clean.

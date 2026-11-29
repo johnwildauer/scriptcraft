@@ -18,6 +18,7 @@ use scriptcraft_session::editing::{Position, Selection};
 use std::time::Instant;
 
 use super::note_overlay::{marker_at, NoteMarkerGeometry};
+use super::smart_type_popup::popup_pointer_owns;
 
 impl ScriptCraftApp {
     fn caret_from_pointer(
@@ -37,6 +38,40 @@ impl ScriptCraftApp {
             pointer.y,
             scale,
         )))?;
+        let generated_row_owner = layout.pages.get(page).and_then(|layout_page| {
+            (!layout_page.title_page)
+                .then(|| {
+                    layout_page.generated_rows.iter().find_map(|row| {
+                        row.measured.lines.iter().any(|line| {
+                            let left = line.geometry.x.raw();
+                            let right = left.saturating_add(line.geometry.width.raw());
+                            let top = line.geometry.y.raw();
+                            let bottom = top.saturating_add(line.geometry.height.raw());
+                            local_x.raw() >= left
+                                && local_x.raw() <= right
+                                && local_y.raw() >= top
+                                && local_y.raw() < bottom
+                        })
+                        .then_some(&row.source_owner.id)
+                    })
+                })
+                .flatten()
+        });
+        if let Some(owner_id) = generated_row_owner {
+            if let Some((element, source)) = self
+                .session
+                .project()
+                .elements
+                .iter()
+                .enumerate()
+                .find(|(_, source)| &source.id == owner_id)
+            {
+                return Some(Position {
+                    element,
+                    offset: source.text.len(),
+                });
+            }
+        }
         let started = Instant::now();
         self.performance.caret_lookups = self.performance.caret_lookups.saturating_add(1);
         let mut query_diagnostics = InteractionQueryDiagnostics::default();
@@ -133,8 +168,18 @@ impl ScriptCraftApp {
         note_markers: &[NoteMarkerGeometry],
         alt_controls: &[AltOverlayGeometry],
         gesture_owned_middle: bool,
+        smart_type_popup_rect: Option<egui::Rect>,
     ) {
         let pointer = response.interact_pointer_pos();
+        let (popup_press_origin, pointer_position) = ui.input(|input| {
+            (input.pointer.press_origin(), input.pointer.latest_pos())
+        });
+        if popup_pointer_owns(smart_type_popup_rect, pointer)
+            || popup_pointer_owns(smart_type_popup_rect, popup_press_origin)
+            || popup_pointer_owns(smart_type_popup_rect, pointer_position)
+        {
+            return;
+        }
         let middle_owned = gesture_owned_middle || (match surface {
             EditorSurface::Body => self.body_auto_scroll_owns_middle(ui.ctx(), None),
             EditorSurface::TitlePage => self.title_auto_scroll_owns_middle(ui.ctx(), None),

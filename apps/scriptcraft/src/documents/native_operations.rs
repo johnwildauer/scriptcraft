@@ -53,7 +53,7 @@ impl ScriptCraftApp {
         mut completed: CompletedNativeOperation,
         ctx: &egui::Context,
     ) {
-        let Some((continuation, selection)) = completed.take_file_panel_selection() else {
+        let Some((continuation, selection, pdf_snapshot)) = completed.take_file_panel_selection() else {
             return;
         };
         match (continuation, selection) {
@@ -84,10 +84,17 @@ impl ScriptCraftApp {
             ),
             (NativeFilePanelContinuation::PdfExport, NativeFilePanelSelection::Accepted { destination, include_title_page }) => {
                 if let Some(include_title_page) = include_title_page {
-                    self.finish_pdf_export(PdfExportPickerResult::Accept {
+                    let picker_result = PdfExportPickerResult::Accept {
                         destination,
                         options: scriptcraft_commands::PdfExportOptions { include_title_page },
-                    });
+                    };
+                    if let Some(snapshot) = pdf_snapshot {
+                        self.finish_pdf_export_with_snapshot(picker_result, snapshot);
+                    } else {
+                        self.finish_pdf_export(PdfExportPickerResult::Error(
+                            crate::documents::pdf::PdfExportPickerFailure::Failed,
+                        ));
+                    }
                 } else {
                     self.finish_pdf_export(PdfExportPickerResult::Error(
                         crate::documents::pdf::PdfExportPickerFailure::Failed,
@@ -95,7 +102,14 @@ impl ScriptCraftApp {
                 }
             }
             (NativeFilePanelContinuation::PdfExportWithOptions(options), NativeFilePanelSelection::Accepted { destination, .. }) => {
-                self.finish_pdf_export(PdfExportPickerResult::Accept { destination, options });
+                let picker_result = PdfExportPickerResult::Accept { destination, options };
+                if let Some(snapshot) = pdf_snapshot {
+                    self.finish_pdf_export_with_snapshot(picker_result, snapshot);
+                } else {
+                    self.finish_pdf_export(PdfExportPickerResult::Error(
+                        crate::documents::pdf::PdfExportPickerFailure::Failed,
+                    ));
+                }
             }
             (NativeFilePanelContinuation::PdfExport | NativeFilePanelContinuation::PdfExportWithOptions(_), NativeFilePanelSelection::Cancelled) => {
                 self.finish_pdf_export(PdfExportPickerResult::Cancel);

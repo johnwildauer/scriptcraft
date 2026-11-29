@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, FontId};
 use egui::epaint::text::{Galley, LayoutJob};
-use scriptcraft_layout::{Caret, LayoutLine, PositionedStyledSpan};
+use scriptcraft_layout::{Caret, LayoutLine, MeasuredStyledSpan, MeasuredTextLine, PositionedStyledSpan};
 use scriptcraft_model::{
     formatting::FixedPoint,
     typography::ScaledDecorationGeometry,
@@ -38,6 +38,27 @@ pub(crate) struct PresentationLine<'a> {
     /// Natural font-table metrics exceed the interaction line box.
     pub natural_extent_exceeds_line_box: bool,
     pub spans: Vec<PresentationSpan<'a>>,
+}
+
+/// Desktop projection of one measured source-less generated line. This does
+/// not acquire an authored line, caret map, or interaction owner.
+#[derive(Clone, Debug)]
+pub(crate) struct GeneratedPresentationLine<'a> {
+    pub line_box_top: f32,
+    pub line_box_height: f32,
+    pub baseline_y: f32,
+    pub horizontal_clip_x: [f32; 2],
+    pub metric_cull_bounds: egui::Rect,
+    pub natural_extent_exceeds_line_box: bool,
+    pub spans: Vec<GeneratedPresentationSpan<'a>>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct GeneratedPresentationSpan<'a> {
+    pub core: &'a MeasuredStyledSpan,
+    pub origin_x: f32,
+    pub advance: f32,
+    pub display_boundary_offsets: Arc<[f32]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +249,166 @@ pub(crate) fn project_line<'a>(
         natural_extent_exceeds_line_box,
         spans,
     })
+}
+
+/// Projects already measured generated geometry without asking egui to wrap or
+/// measure it. The supplied fixed-point boundaries remain the sole horizontal
+/// authority, just as they are for authored lines.
+pub(crate) fn project_generated_line<'a>(
+    line: &'a MeasuredTextLine,
+    scale: f32,
+) -> Result<GeneratedPresentationLine<'a>, PresentationProjectionError> {
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err(PresentationProjectionError::InvalidScale);
+    }
+    let line_chars = line.display_text.chars().collect::<Vec<_>>();
+    let mut display_base = 0usize;
+    let mut spans = Vec::with_capacity(line.spans.len());
+    for core in line.spans.iter() {
+        let count = core.display_text.chars().count();
+        if line_chars.get(display_base..display_base.saturating_add(count))
+            != Some(core.display_text.chars().collect::<Vec<_>>().as_slice())
+        {
+            return Err(PresentationProjectionError::DisplayTopologyMismatch);
+        }
+        let offsets = core
+            .display_boundary_offsets
+            .iter()
+            .map(|offset| offset.to_points_f32() * scale)
+            .collect::<Vec<_>>();
+        let width = core.geometry.width.to_points_f32() * scale;
+        let origin_x = core.geometry.x.to_points_f32() * scale;
+        if offsets.len() != count.saturating_add(1)
+            || offsets.first().copied() != Some(0.0)
+            || offsets.last().copied() != Some(width)
+            || !origin_x.is_finite()
+            || !width.is_finite()
+            || width < 0.0
+            || !offsets
+                .windows(2)
+                .all(|pair| pair[0].is_finite() && pair[0] <= pair[1])
+        {
+            return Err(PresentationProjectionError::InvalidCanonicalBoundaries);
+        }
+        spans.push(GeneratedPresentationSpan {
+            core,
+            origin_x,
+            advance: width,
+            display_boundary_offsets: Arc::from(offsets),
+        });
+        display_base = display_base.saturating_add(count);
+    }
+    if display_base != line_chars.len() {
+        return Err(PresentationProjectionError::DisplayTopologyMismatch);
+    }
+
+    let line_box_top = line.geometry.y.to_points_f32() * scale;
+    let line_box_height = line.geometry.height.to_points_f32() * scale;
+    let baseline_y = line.baseline_y().to_points_f32() * scale;
+    let canonical_baseline_raw = line
+        .geometry
+        .y
+        .raw()
+        .checked_add(line.vertical_metrics.baseline_offset.raw());
+    let paragraph_left = line.paragraph_bounds.x.to_points_f32() * scale;
+    let paragraph_right = scriptcraft_model::formatting::FixedPoint::from_raw(
+        line.paragraph_bounds
+            .x
+            .raw()
+            .saturating_add(line.paragraph_bounds.width.raw()),
+    )
+    .to_points_f32()
+        * scale;
+    let line_left = line.geometry.x.to_points_f32() * scale;
+    let clip_left = paragraph_left.min(line_left);
+    let line_box_bottom = line_box_top + line_box_height;
+    let natural_ascent = line.vertical_metrics.natural_ascent.to_points_f32() * scale;
+    let natural_descent = line.vertical_metrics.natural_descent.to_points_f32() * scale;
+    let natural_top = baseline_y - natural_ascent;
+    let natural_bottom = baseline_y - natural_descent;
+    if !line_box_top.is_finite()
+        || !line_box_height.is_finite()
+        || line_box_height <= 0.0
+        || !line_box_bottom.is_finite()
+        || !baseline_y.is_finite()
+        || baseline_y <= line_box_top
+        || canonical_baseline_raw != Some(line.baseline_y().raw())
+        || !natural_ascent.is_finite()
+        || natural_ascent < 0.0
+        || !natural_descent.is_finite()
+        || natural_descent > 0.0
+        || !natural_top.is_finite()
+        || !natural_bottom.is_finite()
+        || natural_top > natural_bottom
+        || !paragraph_left.is_finite()
+        || !paragraph_right.is_finite()
+        || !line_left.is_finite()
+        || paragraph_left > paragraph_right
+        || !clip_left.is_finite()
+        || clip_left > paragraph_right
+    {
+        return Err(PresentationProjectionError::InvalidVerticalGeometry);
+    }
+    let mut metric_cull_bounds = egui::Rect::from_min_max(
+        egui::pos2(clip_left, line_box_top.min(natural_top)),
+        egui::pos2(paragraph_right, line_box_bottom.max(baseline_y).max(natural_bottom)),
+    );
+    for span in &spans {
+        if span.core.underline != span.core.underline_geometry.is_some()
+            || span.core.strikethrough != span.core.strikethrough_geometry.is_some()
+        {
+            return Err(PresentationProjectionError::InvalidDecorationGeometry);
+        }
+        for geometry in [span.core.underline_geometry, span.core.strikethrough_geometry]
+            .into_iter()
+            .flatten()
+        {
+            let rect = project_measured_decoration_rect(span, geometry, baseline_y, scale)?;
+            if rect.width() > 0.0 && rect.height() > 0.0 {
+                metric_cull_bounds = metric_cull_bounds.union(rect);
+            }
+        }
+    }
+    Ok(GeneratedPresentationLine {
+        line_box_top,
+        line_box_height,
+        baseline_y,
+        horizontal_clip_x: [clip_left, paragraph_right],
+        metric_cull_bounds,
+        natural_extent_exceeds_line_box: natural_top < line_box_top
+            || natural_bottom > line_box_bottom,
+        spans,
+    })
+}
+
+fn project_measured_decoration_rect(
+    span: &GeneratedPresentationSpan<'_>,
+    geometry: ScaledDecorationGeometry,
+    baseline_y: f32,
+    scale: f32,
+) -> Result<egui::Rect, PresentationProjectionError> {
+    let font_top = geometry.font_top.to_points_f32() * scale;
+    let font_bottom = geometry.font_bottom.to_points_f32() * scale;
+    let top = baseline_y - font_top;
+    let bottom = baseline_y - font_bottom;
+    let right = span.origin_x + span.advance;
+    if !baseline_y.is_finite()
+        || !span.origin_x.is_finite()
+        || !span.advance.is_finite()
+        || span.advance < 0.0
+        || !font_top.is_finite()
+        || !font_bottom.is_finite()
+        || !top.is_finite()
+        || !bottom.is_finite()
+        || bottom < top
+        || !right.is_finite()
+    {
+        return Err(PresentationProjectionError::InvalidDecorationGeometry);
+    }
+    Ok(egui::Rect::from_min_max(
+        egui::pos2(span.origin_x, top),
+        egui::pos2(right, bottom),
+    ))
 }
 
 /// Concatenates the span-local vectors into line-global display boundaries.
@@ -626,4 +807,3 @@ fn singleline_galley(
     });
     Ok(Arc::new(galley))
 }
-

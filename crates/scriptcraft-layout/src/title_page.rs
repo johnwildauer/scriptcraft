@@ -70,6 +70,7 @@ fn compose_resolved_title_pages(
                 true,
                 EffectiveGeometryMode::Sequential,
                 environment,
+                None,
                 diagnostics.as_deref_mut(),
             )?
         } else {

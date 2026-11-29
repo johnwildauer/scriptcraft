@@ -39,6 +39,8 @@ pub(crate) enum AppearanceContext {
     TitlePage,
     Elements,
     TemplateSelector,
+    SmartTypeLists,
+    DialogueContinuation,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -47,6 +49,8 @@ pub(crate) struct AppearanceApplications {
     title_page: AppliedAppearance,
     elements: AppliedAppearance,
     template_selector: AppliedAppearance,
+    smart_type_lists: AppliedAppearance,
+    dialogue_continuation: AppliedAppearance,
 }
 
 impl AppearanceApplications {
@@ -56,6 +60,8 @@ impl AppearanceApplications {
             AppearanceContext::TitlePage => self.title_page,
             AppearanceContext::Elements => self.elements,
             AppearanceContext::TemplateSelector => self.template_selector,
+            AppearanceContext::SmartTypeLists => self.smart_type_lists,
+            AppearanceContext::DialogueContinuation => self.dialogue_continuation,
         }
     }
 
@@ -65,6 +71,8 @@ impl AppearanceApplications {
             AppearanceContext::TitlePage => self.title_page = applied,
             AppearanceContext::Elements => self.elements = applied,
             AppearanceContext::TemplateSelector => self.template_selector = applied,
+            AppearanceContext::SmartTypeLists => self.smart_type_lists = applied,
+            AppearanceContext::DialogueContinuation => self.dialogue_continuation = applied,
         }
     }
 

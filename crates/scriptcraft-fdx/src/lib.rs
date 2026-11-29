@@ -18,6 +18,8 @@ mod diagnostics;
 mod document;
 mod dialogue_alts;
 mod dialogue_alts_output;
+mod dialogue_continuation_output;
+mod mores_and_continueds;
 mod element_settings;
 mod element_settings_import;
 mod element_settings_serialization;
@@ -31,6 +33,7 @@ mod settings;
 mod script_notes;
 mod script_notes_candidate;
 mod script_notes_output;
+mod smart_type;
 mod story_map;
 mod story_map_candidate;
 mod story_map_output;
@@ -49,6 +52,8 @@ pub use builtin_template_preview::builtin_template_preview_description;
 pub use beat_board_candidate::{finalize_beat_board_candidate, prepare_beat_board_candidate};
 pub use story_map_candidate::finalize_story_map_candidate;
 pub use script_notes_candidate::finalize_script_notes_candidate;
+pub use smart_type::builtin_smart_type_defaults;
+pub use smart_type::builtin_dialogue_continuation_defaults;
 pub use builtin_templates::{
     builtin_template_metadata, builtin_templates, instantiate_builtin_template, BuiltinTemplateId,
     BuiltinTemplateMetadata, DEFAULT_BUILTIN_TEMPLATE_ID,
@@ -63,6 +68,7 @@ pub use document::{
     InvisiblesState, ScriptPanelDisplayMode, StoryMapViewState, WindowState, MAX_FDX_IMPORT_DIAGNOSTICS,
 };
 pub use element_settings::{reconcile_project_element_settings, replace_project_element_settings};
+pub use dialogue_continuation_output::reconcile_dialogue_continuation;
 pub use import::import_fdx;
 pub use reader::read_v6;
 pub use scriptcraft_model::preservation::{
@@ -75,8 +81,8 @@ pub use text_state::{
     MAX_TEXT_SCALING, MIN_TEXT_SCALING,
 };
 pub use verification::{
-    same_beat_board_projection, same_dual_dialogue_projection, same_script_notes_projection,
-    same_story_map_projection,
+    same_beat_board_projection, same_dialogue_continuation_projection,
+    same_dual_dialogue_projection, same_script_notes_projection, same_story_map_projection,
 };
 pub use version::preflight_version;
 pub use writer::{write_v6, write_v6_for_save, write_v6_for_transactional_save};

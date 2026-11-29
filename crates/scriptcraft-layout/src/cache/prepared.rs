@@ -1,6 +1,10 @@
 use super::{add_elapsed_nanos, ElementWrapCache};
 use crate::{
-    geometry::{DisplaySourceSegment, LayoutLine, PositionedStyledSpan, ScreenplayLayout},
+    geometry::{
+        DisplaySourceSegment, GeneratedContentKind, GeneratedInlineFragment, GeneratedRow,
+        GeneratedSourceOwner, GeneratedVisualOrder, LayoutLine, MeasuredGeneratedText,
+        PositionedStyledSpan, ScreenplayLayout,
+    },
     inputs::{EffectiveGeometryMode, EffectiveParagraph, LayoutComposition, LayoutPurpose},
     wrap, LayoutBuildDiagnostics,
 };
@@ -31,6 +35,9 @@ pub(crate) struct PreparedBodyEnvironment {
     pub(crate) resolved_text_style: ResolvedTextStyle,
     pub(crate) element_key: ElementTypeKey,
     pub(crate) layout_environment: Arc<crate::inputs::LayoutEnvironment>,
+    /// Literal generated cue suffix, including its generated join space.
+    /// It participates in both prepared and wrap-cache identity.
+    pub(crate) generated_suffix: Option<Arc<str>>,
 }
 
 impl Hash for PreparedBodyEnvironment {
@@ -41,6 +48,7 @@ impl Hash for PreparedBodyEnvironment {
         self.paragraph.hash(state);
         self.resolved_text_style.hash(state);
         self.element_key.hash(state);
+        self.generated_suffix.hash(state);
         self.layout_environment
             .cache_fingerprint()
             .hash(state);
@@ -53,6 +61,7 @@ impl Hash for PreparedBodyEnvironment {
 pub(crate) struct PreparedBodyParagraph {
     pub(crate) paragraph: EffectiveParagraph,
     pub(crate) lines: Arc<[LayoutLine]>,
+    pub(crate) generated_rows: Arc<[GeneratedRow]>,
 }
 
 #[derive(Debug)]
@@ -283,7 +292,8 @@ fn prepared_body_entry_byte_cost(
         .saturating_add(element.id.as_str().len())
         .saturating_add(element.text.len())
         .saturating_add(resolved_text_style_heap_bytes(&environment.resolved_text_style))
-        .saturating_add(environment.element_key.as_str().len());
+        .saturating_add(environment.element_key.as_str().len())
+        .saturating_add(environment.generated_suffix.as_ref().map_or(0, |text| text.len()));
     for run in &element.runs {
         total = total
             .saturating_add(std::mem::size_of::<TextRun>())
@@ -329,6 +339,54 @@ fn prepared_body_entry_byte_cost(
                         .saturating_mul(std::mem::size_of::<FixedPoint>()),
                 );
         }
+        for fragment in line.generated_inline_fragments.iter() {
+            let fragment_style = fragment
+                .line
+                .spans
+                .first()
+                .map(|span| &span.resolved_text_style)
+                .unwrap_or(&environment.resolved_text_style);
+            total = total
+                .saturating_add(std::mem::size_of::<GeneratedInlineFragment>())
+                .saturating_add(fragment.line.display_text.len())
+                .saturating_add(resolved_text_style_heap_bytes(fragment_style));
+            for span in fragment.line.spans.iter() {
+                total = total
+                    .saturating_add(std::mem::size_of::<crate::geometry::MeasuredStyledSpan>())
+                    .saturating_add(span.display_text.len())
+                    .saturating_add(resolved_text_style_heap_bytes(&span.resolved_text_style))
+                    .saturating_add(
+                        span.display_boundary_offsets
+                            .len()
+                            .saturating_mul(std::mem::size_of::<FixedPoint>()),
+                    );
+            }
+        }
+    }
+    for row in prepared.generated_rows.iter() {
+        total = total
+            .saturating_add(std::mem::size_of::<GeneratedRow>())
+            .saturating_add(row.measured.text.len())
+            .saturating_add(
+                row.measured
+                    .lines
+                    .len()
+                    .saturating_mul(std::mem::size_of::<crate::geometry::MeasuredTextLine>()),
+            );
+        for line in row.measured.lines.iter() {
+            total = total.saturating_add(line.display_text.len());
+            for span in line.spans.iter() {
+                total = total
+                    .saturating_add(std::mem::size_of::<crate::geometry::MeasuredStyledSpan>())
+                    .saturating_add(span.display_text.len())
+                    .saturating_add(resolved_text_style_heap_bytes(&span.resolved_text_style))
+                    .saturating_add(
+                        span.display_boundary_offsets
+                            .len()
+                            .saturating_mul(std::mem::size_of::<FixedPoint>()),
+                    );
+            }
+        }
     }
     total
 }
@@ -372,6 +430,7 @@ pub(crate) fn prepare_body_for_layout(
             false,
             environment.geometry_mode,
             &environment.layout_environment,
+            environment.generated_suffix.as_deref(),
             diagnostics.as_deref_mut(),
         )?
     } else {
@@ -388,13 +447,154 @@ pub(crate) fn prepare_body_for_layout(
             0,
         )?
     };
-    let prepared = Arc::new(PreparedBodyParagraph {
-        paragraph,
-        lines: lines
+    let mut prepared_lines = lines
             .into_iter()
             .map(|line| ScreenplayLayout::make_line(0, line, false, FixedPoint::default()))
-            .collect::<Vec<_>>()
-            .into(),
+            .collect::<Vec<_>>();
+    let mut generated_rows = Vec::new();
+    if let (Some(suffix), Some(last_line)) = (
+        environment.generated_suffix.as_deref(),
+        prepared_lines.last_mut(),
+    ) {
+        let visible_source_width = visible_width_without_trailing_whitespace(last_line);
+        trim_trailing_display_whitespace(last_line);
+        let suffix_available_width = paragraph
+            .right
+            .raw()
+            .saturating_sub(last_line.unaligned_line_left.raw())
+            .saturating_sub(visible_source_width)
+            .max(1);
+        let mut suffix_paragraph = paragraph;
+        suffix_paragraph.left = FixedPoint::from_raw(
+            paragraph.right.raw().saturating_sub(suffix_available_width),
+        );
+        suffix_paragraph.first_indent = FixedPoint::default();
+        suffix_paragraph.alignment = scriptcraft_model::formatting::ParagraphAlignment::Left;
+        if let Some(measured) = crate::prepare_generated_text(
+            suffix,
+            suffix_paragraph,
+            last_line
+                .spans
+                .last()
+                .map_or(&environment.resolved_text_style, |span| {
+                    &span.resolved_text_style
+                }),
+            &environment.layout_environment,
+        )? {
+            if let Some(suffix_line) = measured.lines.first() {
+                let inline_fits = suffix_line.geometry.width.raw() <= suffix_available_width;
+                if inline_fits {
+                    let authored_end = FixedPoint::from_raw(
+                        last_line.geometry.x.raw().saturating_add(visible_source_width),
+                    );
+                    let baseline_delta = FixedPoint::from_raw(
+                        last_line.baseline_y().raw().saturating_sub(suffix_line.baseline_y().raw()),
+                    );
+                    let mut fragment = GeneratedInlineFragment {
+                        kind: GeneratedContentKind::AutomaticCharacterContinuation,
+                        source_owner: GeneratedSourceOwner {
+                            id: owner.as_element().id.clone(),
+                        },
+                        visual_order: GeneratedVisualOrder(0),
+                        line: suffix_line.clone(),
+                    }
+                    .translated(
+                        FixedPoint::from_raw(
+                            authored_end.raw().saturating_sub(suffix_line.geometry.x.raw()),
+                        ),
+                        baseline_delta,
+                    );
+                    fragment.line.paragraph_bounds = last_line.paragraph_bounds;
+                    let combined_width = FixedPoint::from_raw(
+                        visible_source_width.saturating_add(suffix_line.geometry.width.raw()),
+                    );
+                    let aligned_x = crate::aligned_text_origin(
+                        last_line.unaligned_line_left.raw(),
+                        paragraph.right.raw(),
+                        last_line.alignment,
+                        combined_width.raw(),
+                    );
+                    let alignment_delta = FixedPoint::from_raw(
+                        aligned_x.saturating_sub(last_line.geometry.x.raw()),
+                    );
+                    last_line.geometry.x = FixedPoint::from_raw(aligned_x);
+                    last_line.geometry.width = combined_width;
+                    for span in Arc::make_mut(&mut last_line.spans) {
+                        span.geometry.x = FixedPoint::from_raw(
+                            span.geometry.x.raw().saturating_add(alignment_delta.raw()),
+                        );
+                    }
+                    fragment = fragment.translated(alignment_delta, FixedPoint::default());
+                    let mut fragments = last_line.generated_inline_fragments.to_vec();
+                    fragments.push(fragment);
+                    last_line.generated_inline_fragments = fragments.into();
+                }
+
+                let overflow_start = if inline_fits { 1 } else { 0 };
+                if measured.lines.len() > overflow_start {
+                    let overflow_lines = measured
+                        .lines
+                        .iter()
+                        .skip(overflow_start)
+                        .cloned()
+                        .map(|mut line| {
+                            let aligned_x = crate::aligned_text_origin(
+                                paragraph.left.raw(),
+                                paragraph.right.raw(),
+                                paragraph.alignment,
+                                line.geometry.width.raw(),
+                            );
+                            let delta_x = aligned_x.saturating_sub(line.geometry.x.raw());
+                            line.geometry.x = FixedPoint::from_raw(aligned_x);
+                            for span in Arc::make_mut(&mut line.spans) {
+                                span.geometry.x = FixedPoint::from_raw(
+                                    span.geometry.x.raw().saturating_add(delta_x),
+                                );
+                            }
+                            line.paragraph_bounds = crate::FixedRect {
+                                x: paragraph.left,
+                                y: line.paragraph_bounds.y,
+                                width: FixedPoint::from_raw(
+                                    paragraph.right.raw().saturating_sub(paragraph.left.raw()),
+                                ),
+                                height: line.paragraph_bounds.height,
+                            };
+                            line
+                        })
+                        .collect::<Vec<_>>();
+                    let overflow_top = overflow_lines
+                        .first()
+                        .map_or(FixedPoint::default(), |line| line.geometry.y);
+                    let overflow_height = overflow_lines.iter().fold(0_i64, |height, line| {
+                        height.saturating_add(line.vertical_metrics.leading.raw())
+                    });
+                    generated_rows.push(GeneratedRow {
+                        kind: GeneratedContentKind::AutomaticCharacterContinuation,
+                        source_owner: GeneratedSourceOwner {
+                            id: owner.as_element().id.clone(),
+                        },
+                        visual_order: GeneratedVisualOrder(if inline_fits { 1 } else { 0 }),
+                        measured: MeasuredGeneratedText {
+                            text: Arc::clone(&measured.text),
+                            lines: overflow_lines.into(),
+                            bounds: crate::FixedRect {
+                                x: paragraph.left,
+                                y: overflow_top,
+                                width: FixedPoint::from_raw(
+                                    paragraph.right.raw().saturating_sub(paragraph.left.raw()),
+                                ),
+                                height: FixedPoint::from_raw(overflow_height),
+                            },
+                        },
+                    });
+                }
+            }
+        }
+    }
+    let prepared = Arc::new(PreparedBodyParagraph {
+        paragraph,
+        lines: prepared_lines.into(),
+        generated_rows: generated_rows.into(),
     });
     if let Some(cache) = prepared_cache {
         cache.insert(owner, environment, Arc::clone(&prepared));
@@ -403,4 +603,69 @@ pub(crate) fn prepare_body_for_layout(
         add_elapsed_nanos(&mut diagnostics.prepared_miss_nanos, miss_started);
     }
     Ok(prepared)
+}
+
+fn visible_width_without_trailing_whitespace(line: &LayoutLine) -> i64 {
+    let mut last_visible_boundary = None;
+    let mut display_index = 0usize;
+    for span in line.spans.iter() {
+        for (offset, character) in span.display_text.chars().enumerate() {
+            if !character.is_whitespace() {
+                last_visible_boundary = Some(display_index.saturating_add(offset).saturating_add(1));
+            }
+        }
+        display_index = display_index.saturating_add(span.display_text.chars().count());
+    }
+    let Some(boundary) = last_visible_boundary else {
+        return 0;
+    };
+    let mut consumed = 0usize;
+    let mut preceding_width = 0_i64;
+    for span in line.spans.iter() {
+        let count = span.display_text.chars().count();
+        if boundary <= consumed.saturating_add(count) {
+            let local = boundary.saturating_sub(consumed);
+            return span
+                .display_boundary_offsets
+                .get(local)
+                .map_or(0, |offset| preceding_width.saturating_add(offset.raw()));
+        }
+        consumed = consumed.saturating_add(count);
+        preceding_width = preceding_width.saturating_add(span.geometry.width.raw());
+    }
+    line.geometry.width.raw()
+}
+
+fn trim_trailing_display_whitespace(line: &mut LayoutLine) {
+    let last_visible_boundary = line
+        .spans
+        .iter()
+        .flat_map(|span| span.display_text.chars())
+        .enumerate()
+        .filter_map(|(index, character)| {
+            (!character.is_whitespace()).then_some(index.saturating_add(1))
+        })
+        .last()
+        .unwrap_or(0);
+    let mut consumed_chars = 0usize;
+    let mut placed_width = 0_i64;
+    let line_x = line.geometry.x.raw();
+    for span in Arc::make_mut(&mut line.spans) {
+        let count = span.display_text.chars().count();
+        let local_visible = last_visible_boundary
+            .saturating_sub(consumed_chars)
+            .min(count);
+        let cutoff_width = span
+            .display_boundary_offsets
+            .get(local_visible)
+            .map_or(0, |offset| offset.raw());
+        let offsets = Arc::make_mut(&mut span.display_boundary_offsets);
+        for offset in offsets.iter_mut().skip(local_visible.saturating_add(1)) {
+            *offset = FixedPoint::from_raw(cutoff_width);
+        }
+        span.geometry.x = FixedPoint::from_raw(line_x.saturating_add(placed_width));
+        span.geometry.width = FixedPoint::from_raw(cutoff_width);
+        placed_width = placed_width.saturating_add(cutoff_width);
+        consumed_chars = consumed_chars.saturating_add(count);
+    }
 }

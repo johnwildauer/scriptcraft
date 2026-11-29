@@ -39,6 +39,11 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) dialogue_alt_navigate: bool,
     pub(crate) title_open: bool,
     pub(crate) title_close: bool,
+    pub(crate) smart_type_lists_open: bool,
+    pub(crate) dialogue_continuation_window_open: bool,
+    pub(crate) dialogue_continuation_open: bool,
+    pub(crate) dialogue_continuation_close: bool,
+    pub(crate) dialogue_continuation_set: bool,
     pub(crate) element_windows_available: bool,
     pub(crate) elements_viewport_unsupported: bool,
     pub(crate) selector_viewport_unsupported: bool,
@@ -81,6 +86,8 @@ struct AppCommandProjectionKey {
     native_output_active: bool,
     title_page_window_open: bool,
     title_viewport_unsupported: bool,
+    smart_type_lists_open: bool,
+    dialogue_continuation_window_open: bool,
     elements_viewport_unsupported: bool,
     selector_viewport_unsupported: bool,
     story_map_target_dialog_open: bool,
@@ -167,6 +174,8 @@ impl ScriptCraftApp {
             native_output_active: self.native_output_active(),
             title_page_window_open: self.title_page_window_open,
             title_viewport_unsupported: self.title_viewport_unsupported,
+            smart_type_lists_open: self.smart_type_lists_open,
+            dialogue_continuation_window_open: self.dialogue_continuation_window_open,
             elements_viewport_unsupported: self.element_windows.elements_viewport_unsupported(),
             selector_viewport_unsupported: self.element_windows.selector_viewport_unsupported(),
             story_map_target_dialog_open: self.story_map_target_dialog.owns_input(),
@@ -293,6 +302,14 @@ impl ScriptCraftApp {
             availability.template_apply_ready = self
                 .element_windows
                 .selector_apply_matches(builtin_template_id(*template));
+        }
+        if let scriptcraft_commands::Command::DocumentDialogueBreaksSet { request } = command {
+            availability.dialogue_continuation_set &= request.validate_for_project(self.session.project())
+                && self.dialogue_continuation_draft.as_ref().is_some_and(|draft| {
+                    std::sync::Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity())
+                        && draft.expected == *request.expected()
+                        && draft.updated == *request.updated()
+                });
         }
         if let scriptcraft_commands::Command::FileNewFromTemplate { template } = command {
             availability.template_new_ready = self
@@ -515,6 +532,23 @@ impl ScriptCraftApp {
             // Closing the presentation-only child viewport does not destroy
             // the root document and remains available during replacement.
             title_close: !migration_pending && self.title_page_window_open,
+            smart_type_lists_open: self.smart_type_lists_open,
+            dialogue_continuation_window_open: self.dialogue_continuation_window_open,
+            dialogue_continuation_open: self.root_document_view == RootDocumentView::Script
+                && !migration_pending && !replacement_pending && !native_output_active
+                && !self.element_windows.owns_input()
+                && self.script_note_workspace.open_note.is_none()
+                && !self.story_map_target_dialog.owns_input()
+                && !self.story_map_context_menu.open
+                && !self.sprint_timer.popup_open
+                && !self.dialogue_continuation_window_open,
+            dialogue_continuation_close: self.dialogue_continuation_window_open,
+            dialogue_continuation_set: self.dialogue_continuation_window_open
+                && self.dialogue_continuation_draft.as_ref().is_some_and(|draft| {
+                    std::sync::Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity())
+                        && self.session.project().dialogue_continuation().source_support()
+                            == scriptcraft_model::DialogueContinuationSourceSupport::Supported
+                }),
             // The element UI owns input independently of the migration modal.
             // Its state changes menu/command availability but never changes the
             // migration reason used by File Import Resolve.
@@ -566,6 +600,7 @@ impl AppCommandAvailability {
                 // Presentation-only controls remain usable. File Close is
                 // allowed only when it resolves to the title-page child.
                 CommandId::WindowTitlePageClose => self.title_close,
+                CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
                 CommandId::FileClose => self.title_page_only_close,
                 CommandId::ToolsSprintTimerTogglePopup
                 | CommandId::ToolsSprintTimerClosePopup
@@ -593,6 +628,25 @@ impl AppCommandAvailability {
         }
         if self.story_map_context_menu_open {
             return matches!(command, CommandId::FileClose | CommandId::ApplicationQuit);
+        }
+        if self.smart_type_lists_open {
+            return matches!(
+                command,
+                CommandId::UiStatusSet
+                    | CommandId::DocumentSmartTypeOpen
+                    | CommandId::DocumentSmartTypeClose
+                    | CommandId::FileClose
+                    | CommandId::ApplicationQuit
+            );
+        }
+        if self.dialogue_continuation_window_open {
+            return match command {
+                CommandId::UiStatusSet | CommandId::FileClose | CommandId::ApplicationQuit => true,
+                CommandId::DocumentMoresContinuedsOpen => self.dialogue_continuation_open,
+                CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
+                CommandId::DocumentDialogueBreaksSet => self.dialogue_continuation_set,
+                _ => false,
+            };
         }
         if self.template_selector_open || self.element_inspector_open {
             return match command {
@@ -653,6 +707,17 @@ impl AppCommandAvailability {
             CommandId::EditorDialogueAltNavigate => self.dialogue_alt_navigate,
             CommandId::WindowTitlePageOpen => self.title_open,
             CommandId::WindowTitlePageClose => self.title_close,
+            CommandId::DocumentSmartTypeOpen => {
+                self.element_windows_available
+                    && !self.element_inspector_open
+                    && !self.template_selector_open
+                    && !self.story_map_target_dialog_open
+                    && !self.story_map_context_menu_open
+            }
+            CommandId::DocumentSmartTypeClose => self.smart_type_lists_open,
+            CommandId::DocumentMoresContinuedsOpen => self.dialogue_continuation_open,
+            CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
+            CommandId::DocumentDialogueBreaksSet => self.dialogue_continuation_set,
             CommandId::FormatElementsOpen => {
                 self.element_windows_available && !self.elements_viewport_unsupported
             }

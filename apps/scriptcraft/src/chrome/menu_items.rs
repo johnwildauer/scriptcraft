@@ -1310,12 +1310,14 @@ const DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[
         ITEM,
         None,
     ),
-    placeholder(
+    command_item(
         "document.mores-continueds",
         "Mores and Continueds...",
-        "Mores and Continueds (disabled placeholder)",
-        ITEM,
+        "Mores and Continueds",
         None,
+        None,
+        None,
+        CommandId::DocumentMoresContinuedsOpen,
     ),
     placeholder(
         "document.watermark",
@@ -1334,12 +1336,14 @@ const DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[
         None,
         CommandId::WindowTitlePageOpen,
     ),
-    placeholder(
+    command_item(
         "document.smarttype",
         "SmartType...",
-        "SmartType (disabled placeholder)",
-        ITEM,
-        Some(primary_shortcut(ShortcutKey::L, false)),
+        "SmartType Lists",
+        None,
+        None,
+        None,
+        CommandId::DocumentSmartTypeOpen,
     ),
     placeholder(
         "document.macros",

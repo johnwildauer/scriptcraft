@@ -116,6 +116,8 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         || app.active_editor_surface() != scriptcraft_commands::EditorSurface::Body
         || app.title_view.surface_focused
         || app.element_windows.owns_input()
+        || app.smart_type_lists_open
+        || app.dialogue_continuation_window_open
         || app.replacement_open_pending()
         || app.pending_fdx_open.is_some()
         || app.native_output_modal_active

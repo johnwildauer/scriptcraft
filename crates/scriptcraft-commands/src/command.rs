@@ -13,6 +13,7 @@ use super::{
     ScriptNoteTimestampValue,
     StoryMapLaneIdValue, StoryMapStartEighthsValue, StoryMapLengthEighthsValue,
     StoryMapTargetPagesValue,
+    DialogueContinuationSettingsSetValue,
 };
 
 /// Stable identifier for a command. Identifiers are intentionally independent
@@ -111,11 +112,17 @@ pub enum CommandId {
     ViewOutlineEditorToggle,
     StoryMapBeatPlacementSet,
     StoryMapTargetSet,
+    DocumentSmartTypeOpen,
+    DocumentSmartTypeClose,
+    EditorSmartTypeAccept,
+    DocumentMoresContinuedsOpen,
+    DocumentMoresContinuedsClose,
+    DocumentDialogueBreaksSet,
 }
 
 impl CommandId {
     /// All IDs in descriptor-catalog order.
-    pub const ALL: [Self; 92] = [
+    pub const ALL: [Self; 98] = [
         Self::FileNew,
         Self::FileOpenRequest,
         Self::FileOpen,
@@ -208,6 +215,12 @@ impl CommandId {
         Self::ViewOutlineEditorToggle,
         Self::StoryMapBeatPlacementSet,
         Self::StoryMapTargetSet,
+        Self::DocumentSmartTypeOpen,
+        Self::DocumentSmartTypeClose,
+        Self::EditorSmartTypeAccept,
+        Self::DocumentMoresContinuedsOpen,
+        Self::DocumentMoresContinuedsClose,
+        Self::DocumentDialogueBreaksSet,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -304,6 +317,12 @@ impl CommandId {
             Self::ViewOutlineEditorToggle => "view.outline-editor.toggle",
             Self::StoryMapBeatPlacementSet => "story-map.beat.placement.set",
             Self::StoryMapTargetSet => "story-map.target.set",
+            Self::DocumentSmartTypeOpen => "document.smarttype.open",
+            Self::DocumentSmartTypeClose => "document.smarttype.close",
+            Self::EditorSmartTypeAccept => "editor.smarttype.accept",
+            Self::DocumentMoresContinuedsOpen => "document.mores-continueds.open",
+            Self::DocumentMoresContinuedsClose => "document.mores-continueds.close",
+            Self::DocumentDialogueBreaksSet => "document.dialogue-breaks.set",
         }
     }
 }
@@ -357,6 +376,10 @@ pub enum HostEffectDescription {
     LaunchIndependentTemplateChild(BuiltinTemplateValue),
     OpenScriptNote,
     CloseScriptNote,
+    OpenSmartTypeLists,
+    CloseSmartTypeLists,
+    OpenMoresContinueds,
+    CloseMoresContinueds,
 }
 
 /// Typed command payload. Adjacent tagging fixes the wire keys to `id` and
@@ -600,6 +623,18 @@ pub enum Command {
     },
     #[serde(rename = "story-map.target.set")]
     StoryMapTargetSet { target_pages: StoryMapTargetPagesValue },
+    #[serde(rename = "document.smarttype.open")]
+    DocumentSmartTypeOpen,
+    #[serde(rename = "document.smarttype.close")]
+    DocumentSmartTypeClose,
+    #[serde(rename = "editor.smarttype.accept")]
+    EditorSmartTypeAccept { request: super::SmartTypeAcceptanceValue },
+    #[serde(rename = "document.mores-continueds.open")]
+    DocumentMoresContinuedsOpen,
+    #[serde(rename = "document.mores-continueds.close")]
+    DocumentMoresContinuedsClose,
+    #[serde(rename = "document.dialogue-breaks.set")]
+    DocumentDialogueBreaksSet { request: DialogueContinuationSettingsSetValue },
 }
 
 impl Command {
@@ -627,6 +662,10 @@ impl Command {
             ),
             Self::ScriptNotePresent { .. } => Some(HostEffectDescription::OpenScriptNote),
             Self::ScriptNoteDismiss => Some(HostEffectDescription::CloseScriptNote),
+            Self::DocumentSmartTypeOpen => Some(HostEffectDescription::OpenSmartTypeLists),
+            Self::DocumentSmartTypeClose => Some(HostEffectDescription::CloseSmartTypeLists),
+            Self::DocumentMoresContinuedsOpen => Some(HostEffectDescription::OpenMoresContinueds),
+            Self::DocumentMoresContinuedsClose => Some(HostEffectDescription::CloseMoresContinueds),
             _ => None,
         }
     }
@@ -725,6 +764,12 @@ impl Command {
             Self::ViewOutlineEditorToggle => CommandId::ViewOutlineEditorToggle,
             Self::StoryMapBeatPlacementSet { .. } => CommandId::StoryMapBeatPlacementSet,
             Self::StoryMapTargetSet { .. } => CommandId::StoryMapTargetSet,
+            Self::DocumentSmartTypeOpen => CommandId::DocumentSmartTypeOpen,
+            Self::DocumentSmartTypeClose => CommandId::DocumentSmartTypeClose,
+            Self::EditorSmartTypeAccept { .. } => CommandId::EditorSmartTypeAccept,
+            Self::DocumentMoresContinuedsOpen => CommandId::DocumentMoresContinuedsOpen,
+            Self::DocumentMoresContinuedsClose => CommandId::DocumentMoresContinuedsClose,
+            Self::DocumentDialogueBreaksSet { .. } => CommandId::DocumentDialogueBreaksSet,
         }
     }
 }

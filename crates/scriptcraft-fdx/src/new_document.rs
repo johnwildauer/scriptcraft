@@ -215,6 +215,13 @@ pub(crate) fn make_new_document_nodes(
         let settings = crate::element_settings_serialization::serialize_element_settings(definition, &root)?;
         root.children.push(PreservedNode::Element(settings));
     }
+    root.children
+        .push(crate::smart_type::generated_smart_type(project.smart_type()));
+    root.children.push(
+        crate::dialogue_continuation_output::generated_dialogue_continuation(
+            project.dialogue_continuation(),
+        ),
+    );
 
     let mut title_page = preserved_element("TitlePage", Vec::new());
     title_page

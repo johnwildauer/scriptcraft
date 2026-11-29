@@ -5,7 +5,8 @@ use super::{
         PreparedBodyEnvironment, PreparedBodyParagraph,
     },
     inputs::{
-        validate_page_profile, EffectiveGeometryMode, EffectiveParagraph, LayoutEnvironment,
+        validate_page_profile, ContinuationLayoutInput, EffectiveGeometryMode,
+        EffectiveParagraph, LayoutEnvironment,
     },
     wrap::WrappedLine,
 };
@@ -34,6 +35,11 @@ impl ScreenplayLayout {
             false,
             &BodyEditorPresentation::default(),
             Arc::new(environment.clone()),
+            if composition == LayoutComposition::TitlePageEditor {
+                ContinuationLayoutInput::unaffected()
+            } else {
+                ContinuationLayoutInput::fresh(project)?
+            },
         )
     }
 
@@ -49,6 +55,7 @@ impl ScreenplayLayout {
         validated_session: bool,
         body_presentation: &BodyEditorPresentation,
         layout_environment: Arc<LayoutEnvironment>,
+        continuation_input: ContinuationLayoutInput,
     ) -> Result<Self, LayoutError> {
         if !validated_session {
             project.validate()?;
@@ -113,6 +120,95 @@ impl ScreenplayLayout {
         )?;
 
         let mut index = 0;
+        let automatic_continued_cues = continuation_input
+            .projection
+            .as_ref()
+            .map(|projection| {
+                projection
+                    .automatic_continueds()
+                    .iter()
+                    .map(|decision| decision.cue_owner().clone())
+                    .collect::<std::collections::BTreeSet<_>>()
+            })
+            .unwrap_or_default();
+        let mut source_indices = std::collections::BTreeMap::new();
+        for (source_index, owner) in project.elements.iter().enumerate() {
+            source_indices.insert(owner.as_element().id.clone(), source_index);
+        }
+        let mut speech_by_start = continuation_input
+            .projection
+            .as_ref()
+            .into_iter()
+            .flat_map(|projection| projection.speeches())
+            .filter_map(|speech| {
+                let start = source_indices.get(speech.cue_owner()).copied()?;
+                let end = speech
+                    .members()
+                    .iter()
+                    .filter_map(|member| source_indices.get(member).copied())
+                    .max()?;
+                Some((
+                    start,
+                    (
+                        end,
+                        speech.cue_owner().clone(),
+                        speech.dialogue_members().to_vec(),
+                    ),
+                ))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        if let Some(active_group_id) = output.active_group_id.as_ref() {
+            if let Some(group) = project
+                .dual_dialogue_groups
+                .iter()
+                .find(|group| &group.id == active_group_id)
+            {
+                if let Some(projection) =
+                    scriptcraft_model::dual_dialogue::active_dual_dialogue_projection(
+                        project, group,
+                    )
+                {
+                    for side in [&projection.left, &projection.right] {
+                        let Some(cue_index) = source_indices.get(&side.character).copied() else {
+                            continue;
+                        };
+                        let cue = project.elements[cue_index].as_element();
+                        if cue.text.trim().is_empty() {
+                            continue;
+                        }
+                        let dialogue_members = side
+                            .paragraphs
+                            .iter()
+                            .filter(|member| {
+                                source_indices.get(*member).is_some_and(|member_index| {
+                                    let owner = project.elements[*member_index].as_element();
+                                    !owner.text.trim().is_empty()
+                                        && project
+                                            .element_semantics(&owner.element_type())
+                                            .is_some_and(|semantics| {
+                                                semantics.capabilities().dialogue
+                                            })
+                                })
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        if dialogue_members.is_empty() {
+                            continue;
+                        }
+                        let end = side
+                            .member_ids()
+                            .filter_map(|member| source_indices.get(member).copied())
+                            .max();
+                        if let Some(end) = end {
+                            speech_by_start.insert(
+                                cue_index,
+                                (end, side.character.clone(), dialogue_members),
+                            );
+                        }
+                    }
+                }
+            }
+        }
         while include_body && index < project.elements.len() {
             let element = &project.elements[index];
             if let Some(next_index) = dual_dialogue::prepare_group(
@@ -126,6 +222,81 @@ impl ScreenplayLayout {
                 &mut diagnostics,
             )? {
                 index = next_index;
+                continue;
+            }
+
+            if let Some((last_speech_index, cue_owner, dialogue_members)) =
+                speech_by_start.get(&index)
+            {
+                let mut prepared_speech = Vec::new();
+                for speech_index in index..=(*last_speech_index) {
+                    let speech_element = &project.elements[speech_index];
+                    let speech_owner = speech_element.as_element();
+                    let element_key = speech_owner.element_type();
+                    let resolved_text_style = super::inputs::resolve_effective_text_style(
+                        project,
+                        &element_key,
+                        &output.layout_environment,
+                    )?;
+                    let paragraph = super::inputs::resolve_effective_paragraph(
+                        project,
+                        &element_key,
+                        &speech_owner.id,
+                        &speech_owner.runs,
+                        &output.layout_environment,
+                    )?;
+                    if purpose == LayoutPurpose::Print && resolved_text_style.hidden_text {
+                        continue;
+                    }
+                    let environment = PreparedBodyEnvironment {
+                        purpose,
+                        composition,
+                        geometry_mode: EffectiveGeometryMode::Sequential,
+                        paragraph,
+                        resolved_text_style,
+                        element_key,
+                        layout_environment: output.layout_environment.clone(),
+                        generated_suffix: (continuation_input.projection.is_some()
+                            && project
+                                .dialogue_continuation()
+                                .automatic_character_continueds()
+                            && automatic_continued_cues.contains(&speech_owner.id))
+                        .then(|| {
+                            let component = project.dialogue_continuation().dialogue_top();
+                            (!component.trim().is_empty())
+                                .then(|| Arc::<str>::from(format!(" {component}")))
+                        })
+                        .flatten(),
+                    };
+                    let prepared_lookup_started = diagnostics.as_ref().map(|_| Instant::now());
+                    let prepared = prepare_body_for_layout(
+                        prepared_body_cache.as_deref_mut(),
+                        wrap_cache.as_deref_mut(),
+                        diagnostics.as_deref_mut(),
+                        &output,
+                        speech_element,
+                        environment,
+                        prepared_lookup_started,
+                    )?;
+                    prepared_speech.push(speech_pagination::PreparedSpeechParagraph {
+                        element: speech_index,
+                        paragraph,
+                        prepared,
+                    });
+                }
+                let placement_started = diagnostics.as_ref().map(|_| Instant::now());
+                speech_pagination::place_speech(
+                    &mut output,
+                    project,
+                    cue_owner,
+                    dialogue_members,
+                    prepared_speech,
+                    &mut diagnostics,
+                )?;
+                if let Some(diagnostics) = diagnostics.as_deref_mut() {
+                    add_elapsed_nanos(&mut diagnostics.placement_nanos, placement_started);
+                }
+                index = last_speech_index.saturating_add(1);
                 continue;
             }
 
@@ -155,6 +326,16 @@ impl ScreenplayLayout {
                 resolved_text_style,
                 element_key,
                 layout_environment: output.layout_environment.clone(),
+                generated_suffix: (continuation_input.projection.is_some()
+                    && project
+                        .dialogue_continuation()
+                        .automatic_character_continueds()
+                    && automatic_continued_cues.contains(&element.id))
+                .then(|| {
+                    let component = project.dialogue_continuation().dialogue_top();
+                    (!component.trim().is_empty()).then(|| Arc::<str>::from(format!(" {component}")))
+                })
+                .flatten(),
             };
             let prepared = prepare_body_for_layout(
                 prepared_body_cache.as_deref_mut(),
@@ -210,6 +391,7 @@ impl ScreenplayLayout {
                     - self.inputs.margin_bottom,
             },
             lines: Vec::new(),
+            generated_rows: Vec::new(),
             occupied_lines: 0,
             next_line_top: FixedPoint::from_points(i64::from(self.inputs.margin_top)),
         }
@@ -363,6 +545,7 @@ impl ScreenplayLayout {
             display_text: line.display_text,
             display_source_map: line.display_source_map,
             spans: spans.into(),
+            generated_inline_fragments: Arc::from([]),
             alignment: line.paragraph.alignment,
             unaligned_line_left: line_left,
             geometry,
@@ -391,12 +574,21 @@ impl ScreenplayLayout {
             && self
                 .pages
                 .last()
-                .is_some_and(|page| !page.title_page && !page.lines.is_empty())
+                .is_some_and(|page| {
+                    !page.title_page && (!page.lines.is_empty() || !page.generated_rows.is_empty())
+                })
         {
             self.pages.push(self.new_page(false));
         }
-        let has_boundary = self.pages.last().is_some_and(|page| !page.lines.is_empty());
-        let extra_gap = if has_boundary {
+        let has_boundary = self.pages.last().is_some_and(|page| {
+            !page.lines.is_empty() || !page.generated_rows.is_empty()
+        });
+        let follows_generated_suffix = self.pages.last().is_some_and(|page| {
+            page.generated_rows.last().is_some_and(|row| {
+                row.kind == super::geometry::GeneratedContentKind::AutomaticCharacterContinuation
+            })
+        });
+        let extra_gap = if has_boundary && !follows_generated_suffix {
             paragraph.space_before.raw().max(0)
         } else {
             0
@@ -436,7 +628,11 @@ impl ScreenplayLayout {
             self.pages.push(self.new_page(false));
         }
         let applied_gap =
-            if has_boundary && self.pages.last().is_some_and(|page| !page.lines.is_empty()) {
+            if has_boundary
+                && self.pages.last().is_some_and(|page| {
+                    !page.lines.is_empty() || !page.generated_rows.is_empty()
+                })
+            {
                 if let Some(page) = self.pages.last_mut() {
                     page.next_line_top = FixedPoint::from_raw(
                         page.next_line_top.raw().saturating_add(extra_gap),
@@ -475,7 +671,7 @@ impl ScreenplayLayout {
         for wrapped in lines.iter() {
             let line_leading = wrapped.vertical_metrics.leading.raw();
             let current_fits = self.pages.last().is_some_and(|page| {
-                page.lines.is_empty()
+                page.lines.is_empty() && page.generated_rows.is_empty()
                     || super::geometry::natural_bottom(
                         page.next_line_top,
                         wrapped.vertical_metrics,
@@ -487,7 +683,9 @@ impl ScreenplayLayout {
                 self.pages.push(self.new_page(false));
             }
             let page_index = self.pages.len() - 1;
-            if self.pages[page_index].lines.is_empty() {
+            if self.pages[page_index].lines.is_empty()
+                && self.pages[page_index].generated_rows.is_empty()
+            {
                 self.pages[page_index].occupied_lines = 0;
             }
             let page_number = self.pages[page_index].number;
@@ -509,6 +707,52 @@ impl ScreenplayLayout {
                     .raw()
                     .saturating_add(line_leading),
             );
+        }
+        for row in prepared.generated_rows.iter() {
+            for measured_line in row.measured.lines.iter() {
+                let line_fits = self.pages.last().is_some_and(|page| {
+                    (page.lines.is_empty() && page.generated_rows.is_empty())
+                        || super::geometry::natural_bottom(
+                            page.next_line_top,
+                            measured_line.vertical_metrics,
+                        )
+                        .raw()
+                            <= content_bottom.raw()
+                });
+                if !line_fits
+                    && self.pages.last().is_some_and(|page| {
+                        !page.lines.is_empty() || !page.generated_rows.is_empty()
+                    })
+                {
+                    self.pages.push(self.new_page(false));
+                }
+                let page_index = self.pages.len().saturating_sub(1);
+                let page_top = self.pages[page_index].next_line_top;
+                let rebased_line = measured_line.translated_y(FixedPoint::from_raw(
+                    page_top.raw().saturating_sub(measured_line.geometry.y.raw()),
+                ));
+                let line_height = rebased_line.vertical_metrics.leading.raw();
+                let row_top = page_top;
+                self.pages[page_index].generated_rows.push(super::geometry::GeneratedRow {
+                    kind: row.kind,
+                    source_owner: row.source_owner.clone(),
+                    visual_order: row.visual_order,
+                    measured: super::geometry::MeasuredGeneratedText {
+                        text: Arc::clone(&row.measured.text),
+                        lines: Arc::from([rebased_line.clone()]),
+                        bounds: FixedRect {
+                            x: row.measured.bounds.x,
+                            y: row_top,
+                            width: row.measured.bounds.width,
+                            height: FixedPoint::from_raw(line_height),
+                        },
+                    },
+                });
+                self.pages[page_index].occupied_lines =
+                    self.pages[page_index].occupied_lines.saturating_add(1);
+                self.pages[page_index].next_line_top =
+                    FixedPoint::from_raw(page_top.raw().saturating_add(line_height));
+            }
         }
         Ok(())
     }
@@ -537,6 +781,9 @@ pub(super) fn rebase_prepared_line(
         span.source.element = element;
         span.geometry.y =
             FixedPoint::from_raw(span.geometry.y.raw().saturating_add(vertical_delta));
+    }
+    for fragment in Arc::make_mut(&mut line.generated_inline_fragments) {
+        *fragment = fragment.translated(FixedPoint::default(), FixedPoint::from_raw(vertical_delta));
     }
     if let Some(diagnostics) = diagnostics {
         add_elapsed_nanos(&mut diagnostics.rebase_nanos, started);

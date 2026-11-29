@@ -1,6 +1,8 @@
 //! Editing-session value state, construction, and basic accessors.
 
 use super::derived::PendingDerivedInvalidation;
+use super::smart_type::SmartTypeProjectionState;
+use super::speech_relationships::SpeechRelationshipProjectionState;
 use super::selection::{validate_selection, validate_title_selection};
 use super::{
     validate_full_candidate, EditError, EditMutationDiagnostics, EditPolicy, Position, Selection,
@@ -17,6 +19,8 @@ pub struct EditingSession {
     /// Ephemeral operation cursor used by callers to distinguish successful
     /// mutations from no-ops without cloning or comparing document state.
     pub(super) mutation_token: u64,
+    /// Focused invalidation generation for continuation/layout/font consumers.
+    pub(super) dialogue_continuation_generation: u64,
     /// Wall-clock time captured when this editing session begins. It is
     /// ephemeral lineage state, independent of DocumentRef and undo history.
     pub(super) session_open_timestamp: String,
@@ -54,6 +58,10 @@ pub struct EditingSession {
     pub(super) deferred_derived_scenes: BTreeSet<String>,
     pub(super) failed_derived_complete: bool,
     pub(super) failed_derived_scenes: BTreeSet<String>,
+    /// Disposable live Body projection; never part of Project/history/dirty state.
+    pub(super) smart_type_projection: SmartTypeProjectionState,
+    /// Disposable source-less speech/continuation projection and pending-safe snapshot.
+    pub(super) speech_relationship_projection: SpeechRelationshipProjectionState,
 }
 
 impl PartialEq for EditingSession {
@@ -61,6 +69,7 @@ impl PartialEq for EditingSession {
         // The operation cursor observes mutations; it is not semantic session
         // state and deliberately does not participate in value equality.
         self.project == other.project
+            && self.dialogue_continuation_generation == other.dialogue_continuation_generation
             && self.session_open_timestamp == other.session_open_timestamp
             && self.policy == other.policy
             && self.layout_inputs == other.layout_inputs
@@ -140,10 +149,13 @@ impl EditingSession {
                     )
                     .map_err(EditError::FormattedText)
                 })?;
+        let smart_type_projection = SmartTypeProjectionState::new(&project);
+        let speech_relationship_projection = SpeechRelationshipProjectionState::new(&project);
         Ok(Self {
             clean_project: project.clone(),
             project,
             mutation_token: 0,
+            dialogue_continuation_generation: 0,
             session_open_timestamp,
             policy,
             layout_inputs,
@@ -176,6 +188,8 @@ impl EditingSession {
             deferred_derived_scenes: BTreeSet::new(),
             failed_derived_complete: false,
             failed_derived_scenes: BTreeSet::new(),
+            smart_type_projection,
+            speech_relationship_projection,
         })
     }
 
@@ -263,6 +277,11 @@ impl EditingSession {
     /// saturate on a content edit.
     pub const fn mutation_token(&self) -> u64 {
         self.mutation_token
+    }
+
+    /// Monotonic document-settings invalidation hint for continuation consumers.
+    pub const fn dialogue_continuation_generation(&self) -> u64 {
+        self.dialogue_continuation_generation
     }
 
     pub(crate) fn mark_mutated(&mut self) {
