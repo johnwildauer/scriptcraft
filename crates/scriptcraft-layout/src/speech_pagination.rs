@@ -76,8 +76,8 @@ struct MarkerRows {
     top: Option<GeneratedRow>,
 }
 
-/// Places a speech as an indivisible block when possible, otherwise selects
-/// legal source-line boundaries and reserves measured marker rows first.
+/// Keeps a speech or remainder whole when it fits this page; otherwise selects
+/// a legal source-line fragment and reserves both sides of each marked break.
 pub(crate) fn place_speech(
     layout: &mut ScreenplayLayout,
     project: &Project,
@@ -199,15 +199,6 @@ pub(crate) fn place_speech(
         place_items(layout, &items, 0, items.len(), diagnostics.as_deref_mut());
         return Ok(());
     }
-    if !has_hard_start
-        && layout.pages.last().is_some_and(page_has_content)
-        && fits_items_on_fresh_page(layout, &items, 0, items.len())
-    {
-        layout.pages.push(layout.new_page(false));
-        place_items(layout, &items, 0, items.len(), diagnostics.as_deref_mut());
-        return Ok(());
-    }
-
     let mut cursor = 0usize;
     let mut continued = false;
     let mut prior_dialogue = false;
@@ -260,16 +251,45 @@ pub(crate) fn place_speech(
             }
         }
 
-        let current_candidates = select_boundaries(&legal, 2);
-        let mut chosen = current_candidates.into_iter().rev().find(|(end, _, _)| {
-            fits_items(layout, &items, cursor, *end, continued, top_row, rows.bottom.as_ref())
+        let preferred = select_fitting_boundary(&legal, 2, |end| {
+            fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
+                && fresh_continuation_preferred(
+                    layout,
+                    &items,
+                    end,
+                    rows.top.as_ref(),
+                    rows.bottom.as_ref(),
+                )
         });
-        if chosen.is_none() {
-            let relaxed = select_boundaries(&legal, 1);
-            chosen = relaxed.into_iter().rev().find(|(end, _, _)| {
-                fits_items(layout, &items, cursor, *end, continued, top_row, rows.bottom.as_ref())
-            });
-        }
+        let current_two_line = preferred.or_else(|| {
+            select_fitting_boundary(&legal, 2, |end| {
+                fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
+                    && fresh_continuation_fits(
+                        layout,
+                        &items,
+                        end,
+                        rows.top.as_ref(),
+                        rows.bottom.as_ref(),
+                        2,
+                    )
+            })
+        });
+        let chosen = current_two_line.or_else(|| {
+            (!page_has_prior_content).then(|| {
+                select_fitting_boundary(&legal, 1, |end| {
+                    fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
+                        && fresh_continuation_fits(
+                            layout,
+                            &items,
+                            end,
+                            rows.top.as_ref(),
+                            rows.bottom.as_ref(),
+                            1,
+                        )
+                })
+            })
+            .flatten()
+        });
 
         if let Some((end, _, _)) = chosen {
             let is_hard = forced_end == Some(end);
@@ -312,10 +332,9 @@ pub(crate) fn place_speech(
             None,
             None,
         );
-        let unmarked = select_boundaries(&legal, 1)
-            .into_iter()
-            .rev()
-            .find(|(end, _, _)| fits_items(layout, &items, cursor, *end, false, None, None));
+        let unmarked = select_fitting_boundary(&legal, 1, |end| {
+            fits_items(layout, &items, cursor, end, false, None, None)
+        });
         let marker_blocked = (unmarked_complete || unmarked.is_some())
             && (continued || rows.bottom.is_some() || rows.top.is_some());
         let mut end = if unmarked_complete {
@@ -354,26 +373,166 @@ pub(crate) fn place_speech(
     Ok(())
 }
 
-fn select_boundaries(
+fn select_fitting_boundary<F>(
     legal: &[(usize, usize, bool)],
     minimum_dialogue_lines: usize,
-) -> Vec<(usize, usize, bool)> {
-    let preferred = legal
+    mut fits: F,
+) -> Option<(usize, usize, bool)>
+where
+    F: FnMut(usize) -> bool,
+{
+    let viable = legal
         .iter()
         .copied()
         .filter(|(_, dialogue_lines, _)| *dialogue_lines >= minimum_dialogue_lines)
+        .filter(|(end, _, _)| fits(*end))
         .collect::<Vec<_>>();
-    let candidates = if preferred.is_empty() {
-        legal.to_vec()
-    } else {
-        preferred
-    };
-    let punctuated = candidates
+    viable
         .iter()
         .copied()
         .filter(|(_, _, sentence_end)| *sentence_end)
-        .collect::<Vec<_>>();
-    if punctuated.is_empty() { candidates } else { punctuated }
+        .max_by_key(|(end, _, _)| *end)
+        .or_else(|| viable.into_iter().max_by_key(|(end, _, _)| *end))
+}
+
+/// Checks that an incoming marker can be followed by a complete remainder or
+/// by a legal preferred source prefix with its own outgoing marker. If that
+/// tier cannot fit, the one-line tier is considered only on a fresh page.
+fn fresh_continuation_fits(
+    layout: &ScreenplayLayout,
+    items: &[FlowItem],
+    start: usize,
+    top_row: Option<&GeneratedRow>,
+    bottom_row: Option<&GeneratedRow>,
+    minimum_dialogue_lines: usize,
+) -> bool {
+    if start >= items.len() {
+        return true;
+    }
+    let page_top = FixedPoint::from_points(i64::from(layout.inputs.margin_top));
+    if items[start..].iter().all(|item| !item.hard_start())
+        && fits_fresh_items(layout, items, start, items.len(), page_top, top_row, None)
+    {
+        return true;
+    }
+
+    let scan_end = items
+        .iter()
+        .enumerate()
+        .skip(start.saturating_add(1))
+        .find_map(|(index, item)| item.hard_start().then_some(index))
+        .unwrap_or(items.len());
+    fresh_prefix_fits(
+        layout,
+        items,
+        start,
+        scan_end,
+        page_top,
+        top_row,
+        bottom_row,
+        minimum_dialogue_lines,
+    ) || (minimum_dialogue_lines > 1
+        && fresh_prefix_fits(
+            layout,
+            items,
+            start,
+            scan_end,
+            page_top,
+            top_row,
+            bottom_row,
+            1,
+        ))
+}
+
+fn fresh_continuation_preferred(
+    layout: &ScreenplayLayout,
+    items: &[FlowItem],
+    start: usize,
+    top_row: Option<&GeneratedRow>,
+    bottom_row: Option<&GeneratedRow>,
+) -> bool {
+    if start >= items.len() {
+        return true;
+    }
+    let page_top = FixedPoint::from_points(i64::from(layout.inputs.margin_top));
+    if items[start..].iter().all(|item| !item.hard_start())
+        && fits_fresh_items(layout, items, start, items.len(), page_top, top_row, None)
+    {
+        return items[start..]
+            .iter()
+            .filter(|item| item.dialogue())
+            .take(2)
+            .count()
+            >= 2;
+    }
+    let scan_end = items
+        .iter()
+        .enumerate()
+        .skip(start.saturating_add(1))
+        .find_map(|(index, item)| item.hard_start().then_some(index))
+        .unwrap_or(items.len());
+    fresh_prefix_fits(
+        layout,
+        items,
+        start,
+        scan_end,
+        page_top,
+        top_row,
+        bottom_row,
+        2,
+    )
+}
+
+fn fresh_prefix_fits(
+    layout: &ScreenplayLayout,
+    items: &[FlowItem],
+    start: usize,
+    scan_end: usize,
+    page_top: FixedPoint,
+    top_row: Option<&GeneratedRow>,
+    bottom_row: Option<&GeneratedRow>,
+    minimum_dialogue_lines: usize,
+) -> bool {
+    let mut dialogue_lines = 0usize;
+    for end in start.saturating_add(1)..=scan_end {
+        if items[end - 1].dialogue() {
+            dialogue_lines = dialogue_lines.saturating_add(1);
+        }
+        if dialogue_lines < minimum_dialogue_lines || !items[end - 1].dialogue() {
+            continue;
+        }
+        if items[end..].iter().any(FlowItem::dialogue)
+            && fits_fresh_items(layout, items, start, end, page_top, top_row, bottom_row)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn fits_fresh_items(
+    layout: &ScreenplayLayout,
+    items: &[FlowItem],
+    start: usize,
+    end: usize,
+    mut top: FixedPoint,
+    top_row: Option<&GeneratedRow>,
+    bottom_row: Option<&GeneratedRow>,
+) -> bool {
+    let has_top_row = if let Some(row) = top_row {
+        if !fits_marker_at(layout, row, top) {
+            return false;
+        }
+        top = advance_row(top, row);
+        true
+    } else {
+        false
+    };
+    if !fits_items_from(layout, items, start, end, top, has_top_row, has_top_row) {
+        return false;
+    }
+    let end_top = item_end_top(items, start, end, top, has_top_row, has_top_row);
+    bottom_row.map_or(true, |row| fits_marker_at(layout, row, end_top))
 }
 
 fn is_sentence_boundary(item: &FlowItem) -> bool {
@@ -399,16 +558,6 @@ fn page_has_content(page: &LayoutPage) -> bool {
     !page.lines.is_empty() || !page.generated_rows.is_empty()
 }
 
-fn fits_items_on_fresh_page(
-    layout: &ScreenplayLayout,
-    items: &[FlowItem],
-    start: usize,
-    end: usize,
-) -> bool {
-    let top = FixedPoint::from_points(i64::from(layout.inputs.margin_top));
-    fits_items_from(layout, items, start, end, top, false, false)
-}
-
 fn fits_items(
     layout: &ScreenplayLayout,
     items: &[FlowItem],
@@ -422,7 +571,8 @@ fn fits_items(
         return false;
     };
     let mut top = page.next_line_top;
-    if continued {
+    let has_top_row = continued && top_row.is_some();
+    if has_top_row {
         if let Some(row) = top_row {
             if !fits_marker_at(layout, row, top) {
                 return false;
@@ -430,12 +580,12 @@ fn fits_items(
             top = advance_row(top, row);
         }
     }
-    let has_content = page_has_content(page) || continued;
-    let fits = fits_items_from(layout, items, start, end, top, has_content, continued);
+    let has_content = page_has_content(page) || has_top_row;
+    let fits = fits_items_from(layout, items, start, end, top, has_content, has_top_row);
     if !fits {
         return false;
     }
-    let end_top = item_end_top(items, start, end, top, has_content, continued);
+    let end_top = item_end_top(items, start, end, top, has_content, has_top_row);
     bottom_row.map_or(true, |row| fits_marker_at(layout, row, end_top))
 }
 

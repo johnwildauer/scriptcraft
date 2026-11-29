@@ -10,8 +10,123 @@ use super::{
     },
     wrap::WrappedLine,
 };
-use scriptcraft_model::{formatting::{FixedPoint, ParagraphAlignment, SourceLayoutSettings}, LayoutInputs, Project};
+use scriptcraft_model::{
+    formatting::{FixedPoint, ParagraphAlignment, SourceLayoutSettings}, LayoutInputs, Project,
+    StableId,
+};
 use std::{sync::Arc, time::Instant};
+
+#[derive(Debug)]
+struct StructuralSpeechRange {
+    start: usize,
+    end: usize,
+    cue_owner: StableId,
+    dialogue_members: Vec<StableId>,
+    has_spoken_dialogue: bool,
+}
+
+fn structural_speech_ranges(
+    project: &Project,
+    active_dual_members: &std::collections::BTreeSet<StableId>,
+) -> (
+    std::collections::BTreeMap<StableId, usize>,
+    std::collections::BTreeMap<usize, (usize, StableId, Vec<StableId>)>,
+) {
+    let mut source_indices = std::collections::BTreeMap::new();
+    let mut speeches = std::collections::BTreeMap::new();
+    let mut current: Option<StructuralSpeechRange> = None;
+
+    for (index, owner) in project.elements.iter().enumerate() {
+        let element = owner.as_element();
+        source_indices.insert(element.id.clone(), index);
+        let capabilities = project
+            .element_semantics(&element.element_type())
+            .map(|semantics| semantics.capabilities())
+            .unwrap_or_default();
+        let hidden = is_relationship_hidden(project, element);
+
+        if active_dual_members.contains(&element.id) || capabilities.scene_boundary {
+            finish_structural_speech(&mut current, &mut speeches);
+            continue;
+        }
+        if capabilities.character_cue {
+            finish_structural_speech(&mut current, &mut speeches);
+            if !hidden && !element.text.trim().is_empty() {
+                current = Some(StructuralSpeechRange {
+                    start: index,
+                    end: index,
+                    cue_owner: element.id.clone(),
+                    dialogue_members: Vec::new(),
+                    has_spoken_dialogue: false,
+                });
+            }
+            continue;
+        }
+        if capabilities.dialogue || capabilities.parenthetical {
+            if hidden {
+                finish_structural_speech(&mut current, &mut speeches);
+                continue;
+            }
+            if let Some(speech) = current.as_mut() {
+                speech.end = index;
+                if capabilities.dialogue && !element.text.trim().is_empty() {
+                    speech.dialogue_members.push(element.id.clone());
+                    speech.has_spoken_dialogue = true;
+                }
+            }
+            continue;
+        }
+        if hidden && is_transparent_hidden_neutral(element.element_type().as_str()) {
+            continue;
+        }
+        finish_structural_speech(&mut current, &mut speeches);
+    }
+
+    finish_structural_speech(&mut current, &mut speeches);
+    (source_indices, speeches)
+}
+
+fn finish_structural_speech(
+    current: &mut Option<StructuralSpeechRange>,
+    speeches: &mut std::collections::BTreeMap<
+        usize,
+        (usize, StableId, Vec<StableId>),
+    >,
+) {
+    let Some(speech) = current.take().filter(|speech| speech.has_spoken_dialogue) else {
+        return;
+    };
+    speeches.insert(
+        speech.start,
+        (speech.end, speech.cue_owner, speech.dialogue_members),
+    );
+}
+
+fn is_relationship_hidden(
+    project: &Project,
+    element: &scriptcraft_model::ScreenplayElement,
+) -> bool {
+    let definition_hidden = project
+        .element_semantics(&element.element_type())
+        .is_some_and(|semantics| semantics.definition().font.hidden_text);
+    definition_hidden
+        || element.runs.iter().any(|run| {
+            run.attributes.iter().any(|attribute| {
+                attribute.name == "Style"
+                    && attribute
+                        .value
+                        .split('+')
+                        .any(|token| token == "HiddenText")
+            })
+        })
+}
+
+fn is_transparent_hidden_neutral(element_type: &str) -> bool {
+    matches!(
+        element_type,
+        "Summary" | "Outline 1" | "Outline 2" | "Outline 3" | "Note"
+    )
+}
 
 impl ScreenplayLayout {
     /// Builds composition with the explicit resolved-font environment used by
@@ -131,32 +246,19 @@ impl ScreenplayLayout {
                     .collect::<std::collections::BTreeSet<_>>()
             })
             .unwrap_or_default();
-        let mut source_indices = std::collections::BTreeMap::new();
-        for (source_index, owner) in project.elements.iter().enumerate() {
-            source_indices.insert(owner.as_element().id.clone(), source_index);
-        }
-        let mut speech_by_start = continuation_input
-            .projection
+        let active_dual_members = output
+            .active_group_id
             .as_ref()
-            .into_iter()
-            .flat_map(|projection| projection.speeches())
-            .filter_map(|speech| {
-                let start = source_indices.get(speech.cue_owner()).copied()?;
-                let end = speech
-                    .members()
+            .and_then(|active_group_id| {
+                project
+                    .dual_dialogue_groups
                     .iter()
-                    .filter_map(|member| source_indices.get(member).copied())
-                    .max()?;
-                Some((
-                    start,
-                    (
-                        end,
-                        speech.cue_owner().clone(),
-                        speech.dialogue_members().to_vec(),
-                    ),
-                ))
+                    .find(|group| &group.id == active_group_id)
             })
-            .collect::<std::collections::BTreeMap<_, _>>();
+            .map(|group| group.member_ids().cloned().collect())
+            .unwrap_or_default();
+        let (source_indices, mut speech_by_start) =
+            structural_speech_ranges(project, &active_dual_members);
         if let Some(active_group_id) = output.active_group_id.as_ref() {
             if let Some(group) = project
                 .dual_dialogue_groups
