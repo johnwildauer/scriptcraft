@@ -3,6 +3,7 @@
 use super::candidate::MutationValidationScope;
 use super::policy::{resolve_enter, resolve_tab, EnterAction, TabAction};
 use super::selection::SelectionOrdering;
+use super::smart_type_learning::finalizations_for_owner;
 use super::text::{
     body_change, effective_runs, normalize_run_sequence, replace_range, slice_runs,
 };
@@ -57,8 +58,25 @@ impl EditingSession {
     }
 
     pub fn enter(&mut self) -> Result<(), EditError> {
-        self.mutate_structural(
+        let finalizations = self.selection.ordered();
+        let learning = if self.smart_type_learning_allowed() && finalizations.0 == finalizations.1 {
+            self.project.elements.get(finalizations.0.element).and_then(|owner| {
+                let prefix = owner.text.get(..finalizations.0.offset)?;
+                let suffix = owner.text.get(finalizations.0.offset..)?;
+                let advances = resolve_enter(
+                    &self.project,
+                    self.selection,
+                    &self.generated_parentheticals,
+                    &self.policy,
+                ).ok().is_some_and(|decision| !matches!(decision.action, EnterAction::NoOp));
+                (advances && suffix.chars().all(char::is_whitespace))
+                    .then(|| finalizations_for_owner(&self.project, finalizations.0.element, prefix))
+            }).unwrap_or_default()
+        } else { Vec::new() };
+        self.mutate_with_smart_type_finalization(
             MutationValidationScope::Complete,
+            true,
+            learning,
             |project, selection, generated, policy| {
                 let (start, end) = selection.ordered();
                 if start == end
@@ -190,8 +208,31 @@ impl EditingSession {
     /// Applies the current document's Tab Behavior. Missing or unresolved targets are consumed
     /// without changing the project, selection, or history.
     pub fn tab(&mut self) -> Result<(), EditError> {
-        self.mutate_structural(
+        let decision = resolve_tab(
+                &self.project,
+                self.selection,
+                &self.generated_parentheticals,
+                &self.policy,
+            )?;
+        if matches!(decision.action, TabAction::NoOp) {
+            return Ok(());
+        }
+        let learning = if self.smart_type_learning_allowed()
+            && matches!(decision.action, TabAction::InsertAfter { .. } | TabAction::RepairAndInsert { .. })
+        {
+            let (start, end) = self.selection.ordered();
+            if start == end {
+                self.project.elements.get(start.element).and_then(|owner| {
+                    let suffix = owner.text.get(start.offset..)?;
+                    suffix.chars().all(char::is_whitespace)
+                        .then(|| finalizations_for_owner(&self.project, start.element, &owner.text))
+                }).unwrap_or_default()
+            } else { Vec::new() }
+        } else { Vec::new() };
+        self.mutate_with_smart_type_finalization(
             MutationValidationScope::Complete,
+            true,
+            learning,
             |project, selection, generated, policy| {
                 let decision = resolve_tab(project, *selection, generated, policy)?;
                 match decision.action {
@@ -221,9 +262,25 @@ impl EditingSession {
                         element,
                         element_type,
                     } => {
-                        repair_parenthetical_in_project(project, element)?;
-                        insert_dialogue_below(project, element, element_type)
+                        repair_tab_parenthetical_in_project(project, element)?;
+                        insert_tab_owner_below(
+                            project,
+                            element,
+                            element_type,
+                            policy.auto_parenthetical,
+                            generated,
+                        )
                     }
+                    TabAction::InsertAfter {
+                        element,
+                        element_type,
+                    } => insert_tab_owner_below(
+                        project,
+                        element,
+                        element_type,
+                        policy.auto_parenthetical,
+                        generated,
+                    ),
                     TabAction::SetElementType {
                         position,
                         element_type,
@@ -490,6 +547,140 @@ fn insert_dialogue_below(
         element: element + 1,
         offset: 0,
     }))
+}
+
+fn insert_tab_owner_below(
+    project: &mut Project,
+    element: usize,
+    element_type: ElementTypeKey,
+    automatic_parenthetical: bool,
+    generated: &mut std::collections::BTreeSet<String>,
+) -> Result<Selection, EditError> {
+    let source_id = project
+        .elements
+        .get(element)
+        .ok_or(EditError::InvalidElement)?
+        .id
+        .clone();
+    let exits_final_right = dual_dialogue::group_at_element_index(project, element).is_some_and(
+        |group| {
+            dual_dialogue::active_dual_dialogue_projection(project, group).is_some_and(
+                |projection| {
+                    projection
+                        .right
+                        .member_ids()
+                        .last()
+                        .is_some_and(|id| id == &source_id)
+                },
+            )
+        },
+    );
+    let selection = insert_dialogue_below(project, element, element_type.clone())?;
+    let destination = element + 1;
+    let new_id = project
+        .elements
+        .get(destination)
+        .ok_or(EditError::InvalidElement)?
+        .id
+        .clone();
+    if exits_final_right {
+        dual_dialogue::remove_staged_group_member(project, &new_id);
+    }
+
+    let generate_parenthetical = automatic_parenthetical
+        && project
+            .element_semantics(&element_type)
+            .is_some_and(|semantics| semantics.capabilities().parenthetical);
+    if generate_parenthetical {
+        replace_range(
+            project,
+            Position {
+                element: destination,
+                offset: 0,
+            },
+            Position {
+                element: destination,
+                offset: 0,
+            },
+            "()",
+        )?;
+        generated.insert(new_id.as_str().to_owned());
+        Ok(Selection::caret(Position {
+            element: destination,
+            offset: 1,
+        }))
+    } else {
+        Ok(selection)
+    }
+}
+
+fn repair_tab_parenthetical_in_project(
+    project: &mut Project,
+    element_index: usize,
+) -> Result<(), EditError> {
+    let text = project
+        .elements
+        .get(element_index)
+        .ok_or(EditError::InvalidElement)?
+        .text
+        .clone();
+    let logical_end = text.trim_end_matches(char::is_whitespace).len();
+    let logical = text.get(..logical_end).ok_or(EditError::InvalidSelection)?;
+    let opens = logical.starts_with('(');
+    let closes = logical.ends_with(')');
+    if opens && !closes {
+        replace_range(
+            project,
+            Position {
+                element: element_index,
+                offset: logical_end,
+            },
+            Position {
+                element: element_index,
+                offset: logical_end,
+            },
+            ")",
+        )?;
+    } else if !opens && closes {
+        replace_range(
+            project,
+            Position {
+                element: element_index,
+                offset: 0,
+            },
+            Position {
+                element: element_index,
+                offset: 0,
+            },
+            "(",
+        )?;
+    } else if !opens && !closes {
+        replace_range(
+            project,
+            Position {
+                element: element_index,
+                offset: logical_end,
+            },
+            Position {
+                element: element_index,
+                offset: logical_end,
+            },
+            ")",
+        )?;
+        replace_range(
+            project,
+            Position {
+                element: element_index,
+                offset: 0,
+            },
+            Position {
+                element: element_index,
+                offset: 0,
+            },
+            "(",
+        )?;
+    }
+    Ok(())
 }
 
 fn repair_parenthetical_in_project(

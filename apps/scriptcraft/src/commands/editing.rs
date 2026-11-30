@@ -308,7 +308,9 @@ impl ScriptCraftApp {
             self.session.begin_mutation_diagnostics();
         }
         let executor_started = self.development_mode.then(std::time::Instant::now);
+        let smart_type_popup_edit = self.begin_smart_type_popup_edit(command, ctx);
         let outcome = execute_editor_command_on_surface(&mut self.session, command, active_surface);
+        self.finish_smart_type_popup_edit(smart_type_popup_edit, command, &outcome, ctx);
         if self.development_mode
             && matches!(
                 command.id(),

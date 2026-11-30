@@ -621,7 +621,8 @@ impl ScriptCraftApp {
         let mut hovered_note_marker: Option<NoteLineKey> = None;
         let mut frame_alt_controls = Vec::<AltOverlayGeometry>::new();
         let mut hovered_alt_control: Option<AltOverlayAction> = None;
-        let mut popup_hit_rect = None;
+        // Snapshot routing geometry before input callbacks; those callbacks hold the context lock.
+        let mut popup_hit_rect = self.smart_type_popup_routing_rect(ui.ctx());
         let mut popup_editor_bounds = None;
         let reveal_intent = self.reveal_intent;
         let pending_zoom_anchor = self.pending_zoom_anchor;
@@ -708,7 +709,7 @@ impl ScriptCraftApp {
                         .interaction_rect
                         .intersect(publication.clip)
                         .contains(point)
-                        && !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(point))
+                        && !popup_pointer_owns(popup_hit_rect, Some(point))
                 })
             })
             && ui.ctx().input(|input| {
@@ -724,14 +725,14 @@ impl ScriptCraftApp {
                         button,
                         pressed: true,
                         ..
-                    } if !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(*pos))
+                    } if !popup_pointer_owns(popup_hit_rect, Some(*pos))
                         && *button == egui::PointerButton::Secondary
                         && self.page_auto_scroll(surface).contains_body_region(*pos) => true,
                     egui::Event::PointerButton {
                         pos,
                         pressed: true,
                         ..
-                    } => !popup_pointer_owns(self.smart_type_popup_pointer_rect(), Some(*pos))
+                    } => !popup_pointer_owns(popup_hit_rect, Some(*pos))
                         && self.page_auto_scroll(surface).higher_priority_overlay_at(*pos),
                     _ => false,
                 })
@@ -1003,7 +1004,9 @@ impl ScriptCraftApp {
                         })
                     });
                 if let (Some(anchor), Some(bounds)) = (popup_anchor, popup_editor_bounds) {
-                    popup_hit_rect = self.paint_smart_type_popup(ui.ctx(), anchor, bounds);
+                    if let Some(painted_rect) = self.paint_smart_type_popup(ui.ctx(), anchor, bounds) {
+                        popup_hit_rect = Some(painted_rect);
+                    }
                 } else {
                     self.dismiss_smart_type_popup_anchor_missing();
                 }

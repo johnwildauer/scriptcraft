@@ -174,7 +174,9 @@ impl ScriptCraftApp {
         let (popup_press_origin, pointer_position) = ui.input(|input| {
             (input.pointer.press_origin(), input.pointer.latest_pos())
         });
-        if popup_pointer_owns(smart_type_popup_rect, pointer)
+        let popup_gesture_owned = self.smart_type_popup_press_owns_pointer(ui.ctx());
+        if popup_gesture_owned
+            || popup_pointer_owns(smart_type_popup_rect, pointer)
             || popup_pointer_owns(smart_type_popup_rect, popup_press_origin)
             || popup_pointer_owns(smart_type_popup_rect, pointer_position)
         {
@@ -221,6 +223,7 @@ impl ScriptCraftApp {
             } else {
                 self.reconcile_body_active_group();
             }
+            self.reconcile_smart_type_popup_ownership(ui.ctx());
         }
         let body_primary_clicked = response.clicked_by(egui::PointerButton::Primary);
         let body_primary_drag_started = response.drag_started_by(egui::PointerButton::Primary);

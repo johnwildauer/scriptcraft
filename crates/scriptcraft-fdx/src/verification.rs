@@ -15,8 +15,10 @@ use scriptcraft_model::preservation::{
 };
 use scriptcraft_model::{
     BeatBoard, BodyOwner, Project, SmartTypeAvailability, SmartTypeCategory, StoryMap,
-    TitlePageParagraph, MAX_DIALOGUE_MARKER_FONT_BYTES, MAX_DIALOGUE_MARKER_STYLE_BYTES,
-    MAX_DIALOGUE_MARKER_TEXT_BYTES,
+    SmartTypeSuppressionAvailability, TitlePageParagraph, MAX_DIALOGUE_MARKER_FONT_BYTES,
+    MAX_DIALOGUE_MARKER_STYLE_BYTES, MAX_DIALOGUE_MARKER_TEXT_BYTES,
+    MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY,
+    MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -574,6 +576,103 @@ pub(crate) fn verify_writer_semantic_projection(
 }
 
 
+fn account_generated_suppressions(
+    project: &Project,
+    events: &mut usize,
+    text_bytes: &mut usize,
+    payload_bytes: &mut usize,
+) -> Result<(), FdxError> {
+    let suppression = project.smart_type().suppression();
+    if suppression.availability() != SmartTypeSuppressionAvailability::Available {
+        return Err(FdxError::InvalidValue);
+    }
+    let selectors = ["Characters", "Extensions", "SceneIntros", "Locations", "Times", "Transitions"];
+    let mut total = 0usize;
+    let mut identity_count = 0usize;
+    let mut category_count = 0usize;
+    let mut nonempty = false;
+    for (index, category) in SmartTypeCategory::ALL.iter().enumerate() {
+        let identities = suppression.identities(*category);
+        if identities.len() > MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY {
+            return Err(FdxError::ResourceLimit);
+        }
+        if identities.is_empty() {
+            continue;
+        }
+        nonempty = true;
+        category_count = category_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+        *events = events.checked_add(2).ok_or(FdxError::ResourceLimit)?;
+        account_generated_xml_name("scst:Category", payload_bytes)?;
+        account_generated_xml_attribute("Name", selectors[index], payload_bytes)?;
+        for identity in identities {
+            identity_count = identity_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+            let value = identity.as_str();
+            if value.is_empty() || value.len() > MAX_SMARTTYPE_IDENTITY_BYTES {
+                return Err(FdxError::ResourceLimit);
+            }
+            total = total.checked_add(value.len())
+                .filter(|bytes| *bytes <= MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES)
+                .ok_or(FdxError::ResourceLimit)?;
+            *text_bytes = text_bytes.checked_add(value.len()).ok_or(FdxError::ResourceLimit)?;
+            *events = events.checked_add(2).ok_or(FdxError::ResourceLimit)?;
+            account_generated_xml_name("scst:Identity", payload_bytes)?;
+            account_generated_xml_text(value, payload_bytes)?;
+        }
+    }
+    if nonempty {
+        // Extension element, locally scoped namespace declaration, and Version.
+        *events = events.checked_add(3).ok_or(FdxError::ResourceLimit)?;
+        account_generated_xml_name("scst:Suppressions", payload_bytes)?;
+        account_generated_xml_attribute("xmlns:scst", "urn:scriptcraft:smart-type", payload_bytes)?;
+        account_generated_xml_attribute("Version", "1", payload_bytes)?;
+        // Include conservative markup overhead for start/end tags, quotes, and delimiters.
+        let structural_bytes = identity_count.checked_mul(40)
+            .and_then(|bytes| category_count.checked_mul(48).and_then(|categories| bytes.checked_add(categories)))
+            .and_then(|bytes| bytes.checked_add(160))
+            .ok_or(FdxError::ResourceLimit)?;
+        *payload_bytes = payload_bytes.checked_add(structural_bytes).ok_or(FdxError::ResourceLimit)?;
+    }
+    if total > MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES {
+        return Err(FdxError::ResourceLimit);
+    }
+    Ok(())
+}
+
+fn account_generated_xml_name(value: &str, payload_bytes: &mut usize) -> Result<(), FdxError> {
+    if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+        return Err(FdxError::ResourceLimit);
+    }
+    validate_xml_chars(value)?;
+    *payload_bytes = payload_bytes.checked_add(value.len())
+        .ok_or(FdxError::ResourceLimit)?;
+    Ok(())
+}
+
+fn account_generated_xml_attribute(name: &str, value: &str, payload_bytes: &mut usize) -> Result<(), FdxError> {
+    account_generated_xml_name(name, payload_bytes)?;
+    if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+        return Err(FdxError::ResourceLimit);
+    }
+    validate_xml_chars(value)?;
+    let escaped = value.chars().try_fold(0usize, |total, character| {
+        let width = match character { '&' => 5, '<' | '>' => 4, '"' | '\'' => 6, _ => character.len_utf8() };
+        total.checked_add(width).ok_or(FdxError::ResourceLimit)
+    })?;
+    *payload_bytes = payload_bytes.checked_add(escaped).and_then(|bytes| bytes.checked_add(3))
+        .ok_or(FdxError::ResourceLimit)?;
+    Ok(())
+}
+
+fn account_generated_xml_text(value: &str, payload_bytes: &mut usize) -> Result<(), FdxError> {
+    validate_xml_chars(value)?;
+    let escaped = value.chars().try_fold(0usize, |total, character| {
+        let width = match character { '&' => 5, '<' => 4, '>' => 4, _ => character.len_utf8() };
+        total.checked_add(width).ok_or(FdxError::ResourceLimit)
+    })?;
+    *payload_bytes = payload_bytes.checked_add(escaped).ok_or(FdxError::ResourceLimit)?;
+    Ok(())
+}
+
 pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveContext) -> Result<(), FdxError> {
     let mut text_bytes = 0usize;
     let mut payload_bytes = 0usize;
@@ -677,6 +776,12 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 }
             }
         }
+        account_generated_suppressions(
+            project,
+            &mut event_count,
+            &mut text_bytes,
+            &mut payload_bytes,
+        )?;
         let settings = project.dialogue_continuation();
         let dialogue_attributes = [
             ("AutomaticCharacterContinueds", if settings.automatic_character_continueds() { "Yes" } else { "No" }),

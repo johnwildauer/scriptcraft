@@ -10,7 +10,7 @@ use crate::platform::macos::{
     macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents,
     macos_print_dialog,
 };
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, SmartTypePreferences};
 use crate::views::script::{RevealIntent, RulerState};
 use crate::{
     chrome::{
@@ -28,8 +28,8 @@ use crate::{
 use eframe::egui;
 use scriptcraft_commands::{Command, DiagnosticMessage, EditorSurface, ScriptViewMode};
 use scriptcraft_layout::{LayoutCache, ScreenplayLayout};
-use scriptcraft_model::{Project, SmartTypeCategory, StableId};
-use scriptcraft_session::editing::{EditPolicy, EditingSession, Position};
+use scriptcraft_model::{cast_list::CAST_LIST_REFRESH_QUIET_DELAY, Project, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings, StableId};
+use scriptcraft_session::editing::{EditPolicy, EditingSession, Position, SmartTypeLearningReport, SmartTypeSettingsBaseline};
 use scriptcraft_session::storage::FdxBaseline;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -51,6 +51,54 @@ pub(crate) struct DialogueContinuationSettingsDraft {
     pub(crate) dialogue_bottom_touched: bool,
     pub(crate) dialogue_top_touched: bool,
     pub(crate) error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SmartTypeListsTab {
+    #[default]
+    Lists,
+    Options,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SmartTypeListsFocus {
+    Entry,
+    List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SmartTypeListsError {
+    FieldTooLong,
+    InvalidField,
+    InvalidEntry,
+    Unavailable,
+    Limit,
+    RecognitionUnavailable,
+    RebuildIncomplete,
+    UnstagedEntry,
+    OptionsChanged,
+    StaleDocument,
+    DocumentRejected,
+}
+
+/// Detached Lists/Options state, scoped to one document and one child-window opening.
+pub(crate) struct SmartTypeListsDraft {
+    pub(crate) document_identity: std::sync::Arc<()>,
+    pub(crate) window_instance: std::sync::Arc<()>,
+    pub(crate) baseline: SmartTypeSettingsBaseline,
+    pub(crate) expected_options: SmartTypePreferences,
+    pub(crate) updated_options: SmartTypePreferences,
+    pub(crate) updated_settings: SmartTypeSettings,
+    pub(crate) tab: SmartTypeListsTab,
+    pub(crate) category: SmartTypeCategory,
+    pub(crate) selected_identity: Option<SmartTypeIdentity>,
+    pub(crate) entry: String,
+    pub(crate) focus: SmartTypeListsFocus,
+    pub(crate) focus_request: Option<SmartTypeListsFocus>,
+    pub(crate) ime_active: bool,
+    pub(crate) ime_preedit_active: bool,
+    pub(crate) error: Option<SmartTypeListsError>,
+    pub(crate) report: Option<SmartTypeLearningReport>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -83,6 +131,44 @@ pub(crate) struct TitlePageViewState {
     /// Independent transient page-surface auto-scroll state; Body keeps its own
     /// live state on the application and is never swapped with this Title value.
     pub(crate) auto_scroll: crate::views::script::BodyAutoScrollState,
+}
+
+/// Fixed-size identity/generation/deadline record for the three SmartType jobs.
+#[derive(Default)]
+pub(crate) struct SmartTypeScheduler {
+    pub(crate) document_identity: Option<std::sync::Arc<()>>,
+    pub(crate) observed_projection_generation: u64,
+    pub(crate) observed_learning_generation: u64,
+    pub(crate) observed_ranking_generation: u64,
+    pub(crate) projection_deadline: Option<Instant>,
+    pub(crate) learning_deadline: Option<Instant>,
+    pub(crate) ranking_deadline: Option<Instant>,
+}
+
+impl SmartTypeScheduler {
+    fn for_initial_session(session: &EditingSession, now: Instant) -> Self {
+        let mut scheduler = Self {
+            document_identity: Some(session.project().layout_identity().clone()),
+            ..Self::default()
+        };
+        let policy = session.smart_type_runtime_policy();
+        if !policy.enabled {
+            return scheduler;
+        }
+        let due = now.checked_add(CAST_LIST_REFRESH_QUIET_DELAY).unwrap_or(now);
+        let projection = session.smart_type_projection_work_summary();
+        scheduler.observed_projection_generation = projection.generation;
+        scheduler.projection_deadline = projection.retryable.then_some(due);
+        let learning = session.smart_type_learning_work_summary();
+        scheduler.observed_learning_generation = learning.generation;
+        scheduler.learning_deadline = learning.retryable.then_some(due);
+        if policy.sort_characters_by_dialogue_count {
+            let ranking = session.smart_type_ranking_work_summary();
+            scheduler.observed_ranking_generation = ranking.generation;
+            scheduler.ranking_deadline = ranking.retryable.then_some(due);
+        }
+        scheduler
+    }
 }
 
 impl Default for TitlePageViewState {
@@ -164,20 +250,19 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) timer_clock_origin: Instant,
     pub(crate) next_cast_list_refresh: Option<Instant>,
     pub(crate) observed_cast_list_mutation_token: u64,
-    pub(crate) next_smart_type_refresh: Option<Instant>,
-    pub(crate) observed_smart_type_generation: u64,
-    pub(crate) observed_smart_type_document_identity: Option<std::sync::Arc<()>>,
+    pub(crate) smart_type_scheduler: SmartTypeScheduler,
     pub(crate) next_speech_relationship_refresh: Option<Instant>,
     pub(crate) observed_speech_relationship_generation: u64,
     pub(crate) observed_speech_relationship_document_identity: Option<std::sync::Arc<()>>,
-    /// Desktop-only Lists visibility and popup document guard. Neither value is
-    /// part of the Project, Session history, or command payload identity.
+    /// Desktop-only Lists viewport ownership. Draft contents are never durable or
+    /// part of Session history, Project state, or a command payload.
     pub(crate) smart_type_lists_open: bool,
-    pub(crate) smart_type_lists_category: SmartTypeCategory,
-    pub(crate) smart_type_lists_selected_value: Option<String>,
+    pub(crate) smart_type_lists_draft: Option<SmartTypeListsDraft>,
     pub(crate) smart_type_lists_focus_requested: bool,
     pub(crate) smart_type_lists_native_close_pending: bool,
     pub(crate) smart_type_lists_return_surface: EditorSurface,
+    /// Current document identity owning the existing Lists learning pause.
+    pub(crate) smart_type_learning_pause_owner: Option<std::sync::Arc<()>>,
     pub(crate) smart_type_popup_document_identity: Option<std::sync::Arc<()>>,
     pub(crate) smart_type_popup_state: crate::views::script::SmartTypePopupState,
     pub(crate) dialogue_continuation_window_open: bool,
@@ -302,8 +387,12 @@ impl ScriptCraftApp {
         let story_map_pinch_zoom_percent =
             f64::from(story_map_view_state.zoom_milli_percent()) / 1_000.0;
         let project = builtin_document.project;
-        let session = EditingSession::with_policy(project, EditPolicy::default())
+        let mut session = EditingSession::with_policy(project, EditPolicy::default())
             .map_err(|error| format!("session failed: {error:?}"))?;
+        let smart_type_preferences = settings_store.smart_type_preferences();
+        session.set_smart_type_runtime_policy(
+            super::diagnostics::smart_type_runtime_policy(smart_type_preferences),
+        );
         let (notification_sink, notification_results) =
             sprint_timer::notifications::NativeNotificationSink::new();
         // The UI retains the receiver; replacement reader threads get sender
@@ -312,11 +401,7 @@ impl ScriptCraftApp {
             replacement_transport::event_channel();
         let observed_cast_list_mutation_token = session.mutation_token();
         let next_cast_list_refresh = Some(Instant::now());
-        let observed_smart_type_generation =
-            session.smart_type_projection_work_summary().generation;
-        let observed_smart_type_document_identity =
-            Some(session.project().layout_identity().clone());
-        let next_smart_type_refresh = Some(Instant::now());
+        let smart_type_scheduler = SmartTypeScheduler::for_initial_session(&session, Instant::now());
         let observed_speech_relationship_generation =
             session.speech_relationship_projection_work_summary().generation;
         let observed_speech_relationship_document_identity =
@@ -378,18 +463,16 @@ impl ScriptCraftApp {
             timer_clock_origin: Instant::now(),
             next_cast_list_refresh,
             observed_cast_list_mutation_token,
-            next_smart_type_refresh,
-            observed_smart_type_generation,
-            observed_smart_type_document_identity,
+            smart_type_scheduler,
             next_speech_relationship_refresh,
             observed_speech_relationship_generation,
             observed_speech_relationship_document_identity,
             smart_type_lists_open: false,
-            smart_type_lists_category: SmartTypeCategory::Characters,
-            smart_type_lists_selected_value: None,
+            smart_type_lists_draft: None,
             smart_type_lists_focus_requested: false,
             smart_type_lists_native_close_pending: false,
             smart_type_lists_return_surface: EditorSurface::Body,
+            smart_type_learning_pause_owner: None,
             smart_type_popup_document_identity: None,
             smart_type_popup_state: crate::views::script::SmartTypePopupState::default(),
             dialogue_continuation_window_open: false,

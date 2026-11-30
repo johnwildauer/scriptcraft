@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParagraphKeyTarget {
     Target(ElementTypeKey),
+    InsertAfter(ElementTypeKey),
     NoOp,
     Unavailable,
 }
@@ -115,6 +116,10 @@ pub(super) enum TabAction {
         element_type: ElementTypeKey,
     },
     RepairAndInsert {
+        element: usize,
+        element_type: ElementTypeKey,
+    },
+    InsertAfter {
         element: usize,
         element_type: ElementTypeKey,
     },
@@ -253,7 +258,7 @@ pub(super) fn resolve_enter(
 pub(super) fn resolve_tab(
     project: &Project,
     selection: Selection,
-    generated: &BTreeSet<String>,
+    _generated: &BTreeSet<String>,
     policy: &EditPolicy,
 ) -> Result<TabDecision, EditError> {
     let (start, end) = selection.ordered();
@@ -263,10 +268,18 @@ pub(super) fn resolve_tab(
             action: TabAction::NoOp,
         });
     }
-    let item = project
-        .elements
-        .get(start.element)
-        .ok_or(EditError::InvalidElement)?;
+    let Some(item) = project.elements.get(start.element) else {
+        return Ok(TabDecision {
+            target: ParagraphKeyTarget::Unavailable,
+            action: TabAction::NoOp,
+        });
+    };
+    let Some(suffix) = item.text.get(start.offset..) else {
+        return Ok(TabDecision {
+            target: ParagraphKeyTarget::Unavailable,
+            action: TabAction::NoOp,
+        });
+    };
     let source_key = item.element_type();
     let Some(semantics) = project.element_semantics(&source_key) else {
         return Ok(TabDecision {
@@ -275,74 +288,6 @@ pub(super) fn resolve_tab(
         });
     };
     let capabilities = semantics.capabilities();
-    if strict_boundary_rejects(policy, capabilities, item.text.len(), start.offset) {
-        return Ok(TabDecision {
-            target: ParagraphKeyTarget::NoOp,
-            action: TabAction::NoOp,
-        });
-    }
-
-    let mut position = start;
-    let mut clear_generated_parenthetical = false;
-    if policy.auto_parenthetical && capabilities.parenthetical {
-        if is_delimiter_only_parenthetical(item.text.as_str()) {
-            let Some(element_type) =
-                resolved_target(project, &source_key, ParagraphBehaviorKey::Tab)
-            else {
-                return Ok(TabDecision {
-                    target: ParagraphKeyTarget::NoOp,
-                    action: TabAction::NoOp,
-                });
-            };
-            if element_type == source_key {
-                return Ok(TabDecision {
-                    target: ParagraphKeyTarget::Target(element_type),
-                    action: TabAction::NoOp,
-                });
-            }
-            return Ok(TabDecision {
-                target: ParagraphKeyTarget::Target(element_type.clone()),
-                action: TabAction::DelimiterParentheticalToType {
-                    element: position.element,
-                    element_type,
-                },
-            });
-        }
-        if empty_parenthetical_at(item.text.as_str(), position.offset)
-            && generated.contains(item.id.as_str())
-        {
-            position.offset = 0;
-            clear_generated_parenthetical = true;
-        } else if parenthetical_repair_boundary(item.text.as_str(), position.offset).is_some() {
-            let Some(element_type) =
-                resolved_target(project, &source_key, ParagraphBehaviorKey::Tab)
-            else {
-                return Ok(TabDecision {
-                    target: ParagraphKeyTarget::NoOp,
-                    action: TabAction::NoOp,
-                });
-            };
-            return Ok(TabDecision {
-                target: ParagraphKeyTarget::Target(element_type.clone()),
-                action: TabAction::RepairAndInsert {
-                    element: position.element,
-                    element_type,
-                },
-            });
-        } else if !item.text.is_empty() {
-            return Ok(TabDecision {
-                target: ParagraphKeyTarget::NoOp,
-                action: TabAction::NoOp,
-            });
-        }
-    }
-
-    if capabilities.character_cue && !item.text.is_empty() {
-        return Ok(TabDecision {
-            target: ParagraphKeyTarget::NoOp,
-            action: TabAction::NoOp,
-        });
-    }
     let Some(element_type) = resolved_target(project, &source_key, ParagraphBehaviorKey::Tab)
     else {
         return Ok(TabDecision {
@@ -350,20 +295,98 @@ pub(super) fn resolve_tab(
             action: TabAction::NoOp,
         });
     };
-    if element_type == source_key {
+
+    if policy.auto_parenthetical && capabilities.parenthetical {
+        if is_delimiter_only_parenthetical(item.text.as_str()) {
+            if element_type == source_key {
+                return Ok(TabDecision {
+                    target: ParagraphKeyTarget::NoOp,
+                    action: TabAction::NoOp,
+                });
+            }
+            return Ok(TabDecision {
+                target: ParagraphKeyTarget::Target(element_type.clone()),
+                action: TabAction::DelimiterParentheticalToType {
+                    element: start.element,
+                    element_type,
+                },
+            });
+        }
+    }
+
+    if item.text.chars().all(char::is_whitespace) {
+        if element_type == source_key {
+            return Ok(TabDecision {
+                target: ParagraphKeyTarget::NoOp,
+                action: TabAction::NoOp,
+            });
+        }
         return Ok(TabDecision {
-            target: ParagraphKeyTarget::Target(element_type),
+            target: ParagraphKeyTarget::Target(element_type.clone()),
+            action: TabAction::SetElementType {
+                position: start,
+                element_type,
+                clear_generated_parenthetical: false,
+            },
+        });
+    }
+
+    if policy.auto_parenthetical && capabilities.parenthetical {
+        if let Some(needs_repair) = parenthetical_tab_boundary(item.text.as_str(), start.offset) {
+            return Ok(TabDecision {
+                target: ParagraphKeyTarget::InsertAfter(element_type.clone()),
+                action: if needs_repair {
+                    TabAction::RepairAndInsert {
+                        element: start.element,
+                        element_type,
+                    }
+                } else {
+                    TabAction::InsertAfter {
+                        element: start.element,
+                        element_type,
+                    }
+                },
+            });
+        }
+    }
+
+    if !suffix.chars().all(char::is_whitespace) {
+        return Ok(TabDecision {
+            target: ParagraphKeyTarget::NoOp,
             action: TabAction::NoOp,
         });
     }
     Ok(TabDecision {
-        target: ParagraphKeyTarget::Target(element_type.clone()),
-        action: TabAction::SetElementType {
-            position,
+        target: ParagraphKeyTarget::InsertAfter(element_type.clone()),
+        action: TabAction::InsertAfter {
+            element: start.element,
             element_type,
-            clear_generated_parenthetical,
         },
     })
+}
+
+/// Tab-only Parenthetical logical boundary. `true` means one or both outer
+/// delimiters are missing; `false` is the supported boundary immediately
+/// before a present terminal close (or after a complete pair).
+fn parenthetical_tab_boundary(text: &str, offset: usize) -> Option<bool> {
+    let logical_end = text.trim_end_matches(char::is_whitespace).len();
+    let logical = text.get(..logical_end)?;
+    let suffix = text.get(offset..)?;
+    let at_effective_end = offset >= logical_end && suffix.chars().all(char::is_whitespace);
+    let has_open = logical.starts_with('(');
+    let has_close = logical.ends_with(')');
+
+    if has_open && has_close && logical.len() > 2 {
+        let before_terminal_close = offset == logical_end.saturating_sub(1);
+        return (before_terminal_close || at_effective_end).then_some(false);
+    }
+    if !at_effective_end || logical.is_empty() {
+        return None;
+    }
+    if matches!(logical, "(" | ")" | "()") {
+        return None;
+    }
+    Some(!(has_open && has_close))
 }
 
 fn empty_parenthetical_at(text: &str, offset: usize) -> bool {

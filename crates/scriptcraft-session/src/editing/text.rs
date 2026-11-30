@@ -272,6 +272,50 @@ fn replace_element_text_raw(
     Ok(())
 }
 
+pub(super) fn canonicalize_action_intro_token(
+    project: &mut Project,
+    element_index: usize,
+    canonical_token: &str,
+) -> Result<(), EditError> {
+    if !matches!(canonical_token, "INT" | "EXT" | "I/E") {
+        return Err(EditError::InvalidSelection);
+    }
+    let current_text = project
+        .elements
+        .get(element_index)
+        .ok_or(EditError::InvalidElement)?
+        .text
+        .clone();
+    let token_len = canonical_token.len();
+    let Some(current_token) = current_text.get(..token_len) else {
+        return Err(EditError::InvalidSelection);
+    };
+    if current_text.len() != token_len + 1
+        || current_text.as_bytes().get(token_len) != Some(&b'.')
+        || !current_token.eq_ignore_ascii_case(canonical_token)
+    {
+        return Err(EditError::InvalidSelection);
+    }
+
+    for (offset, (current, canonical)) in current_token
+        .bytes()
+        .zip(canonical_token.bytes())
+        .enumerate()
+    {
+        if current != canonical {
+            let replacement = char::from(canonical).to_string();
+            replace_element_text_raw(
+                project,
+                element_index,
+                offset,
+                offset + 1,
+                &replacement,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn replace_text_segments(
     segments: &[String],
     start: usize,

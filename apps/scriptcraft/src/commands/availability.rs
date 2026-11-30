@@ -600,6 +600,7 @@ impl AppCommandAvailability {
                 // Presentation-only controls remain usable. File Close is
                 // allowed only when it resolves to the title-page child.
                 CommandId::WindowTitlePageClose => self.title_close,
+                CommandId::DocumentSmartTypeClose => self.smart_type_lists_open,
                 CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
                 CommandId::FileClose => self.title_page_only_close,
                 CommandId::ToolsSprintTimerTogglePopup

@@ -6,6 +6,7 @@ use super::derived::{
 use super::diagnostics::{add_diagnostic_duration, add_optional_diagnostic_duration};
 use super::history::Snapshot;
 use super::selection::SelectionOrdering;
+use super::smart_type_learning::SmartTypeFinalization;
 use super::structure::{
     groups_touched_by_selection, remap_selection_by_identity, unwrap_dual_dialogue_groups,
 };
@@ -83,6 +84,55 @@ impl EditingSession {
         requested_scope: MutationValidationScope,
         generated_scene_heading_deletions: BTreeSet<StableId>,
         structural: bool,
+        mut operation: F,
+    ) -> Result<(), EditError>
+    where
+        F: FnMut(
+            &mut Project,
+            &Selection,
+            &mut BTreeSet<String>,
+            &EditPolicy,
+        ) -> Result<Selection, EditError>,
+    {
+        self.mutate_with_finalization(
+            requested_scope,
+            generated_scene_heading_deletions,
+            structural,
+            None,
+            operation,
+        )
+    }
+
+    pub(super) fn mutate_with_smart_type_finalization<F>(
+        &mut self,
+        requested_scope: MutationValidationScope,
+        structural: bool,
+        finalizations: Vec<SmartTypeFinalization>,
+        operation: F,
+    ) -> Result<(), EditError>
+    where
+        F: FnMut(
+            &mut Project,
+            &Selection,
+            &mut BTreeSet<String>,
+            &EditPolicy,
+        ) -> Result<Selection, EditError>,
+    {
+        self.mutate_with_finalization(
+            requested_scope,
+            BTreeSet::new(),
+            structural,
+            Some(finalizations),
+            operation,
+        )
+    }
+
+    fn mutate_with_finalization<F>(
+        &mut self,
+        requested_scope: MutationValidationScope,
+        generated_scene_heading_deletions: BTreeSet<StableId>,
+        structural: bool,
+        finalizations: Option<Vec<SmartTypeFinalization>>,
         mut operation: F,
     ) -> Result<(), EditError>
     where
@@ -355,6 +405,27 @@ impl EditingSession {
                     selection_started,
                 );
                 selection_result?;
+            }
+            if self.smart_type_learning_allowed() {
+                if let Some(finalizations) = finalizations.as_ref().filter(|items| !items.is_empty()) {
+                    if self.history_limit > 0 {
+                        let mut augmented = project.clone();
+                        let mut safe = true;
+                        for evidence in finalizations {
+                            let report = self.learn_finalized_component(&mut augmented, evidence);
+                            if report.publication_failed {
+                                safe = false;
+                                break;
+                            }
+                        }
+                        if safe
+                            && validate_full_candidate(&augmented).is_ok()
+                            && validate_selection(&augmented, selection).is_ok()
+                        {
+                            project = augmented;
+                        }
+                    }
+                }
             }
             let no_op_started = capture_diagnostics.then(Instant::now);
             let no_op = project == self.project && selection == self.selection;

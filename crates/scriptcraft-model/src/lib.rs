@@ -28,6 +28,7 @@ pub mod scene_metadata;
 pub mod script_notes;
 pub mod speech_relationship;
 pub mod smart_type;
+pub mod smart_type_components;
 pub mod story_map;
 pub mod title_page;
 pub mod typography;
@@ -84,9 +85,17 @@ pub use speech_relationship::{
     SpeechRelationshipProjectionError,
 };
 pub use smart_type::{
-    SmartTypeAvailability, SmartTypeCategory, SmartTypeList, SmartTypeSettings,
-    MAX_SMARTTYPE_ENTRIES_PER_CATEGORY, MAX_SMARTTYPE_ENTRY_BYTES,
-    MAX_SMARTTYPE_SEPARATOR_BYTES, MAX_SMARTTYPE_TEXT_BYTES, SMARTTYPE_CATEGORY_COUNT,
+    SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeList, SmartTypeSettings,
+    SmartTypeSuppression, SmartTypeSuppressionAvailability, MAX_SMARTTYPE_ENTRIES_PER_CATEGORY,
+    MAX_SMARTTYPE_ENTRY_BYTES, MAX_SMARTTYPE_IDENTITY_BYTES,
+    MAX_SMARTTYPE_SEPARATOR_BYTES, MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY,
+    MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES, MAX_SMARTTYPE_TEXT_BYTES, SMARTTYPE_CATEGORY_COUNT,
+};
+pub use smart_type_components::{
+    classify_smart_type_heading, smart_type_completion_component,
+    smart_type_location_candidate, SmartTypeComponent, SmartTypeComponentError,
+    SmartTypeHeadingContext, SmartTypeHeadingKind, SmartTypeLocationCandidate,
+    SmartTypeSeparatorProgress,
 };
 pub use story_map::{
     StoryMap, StoryMapLane, StoryMapPlacement, DEFAULT_STORY_MAP_TARGET_PAGES,

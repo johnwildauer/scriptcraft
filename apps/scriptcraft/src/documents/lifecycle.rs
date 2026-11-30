@@ -129,8 +129,10 @@ impl ScriptCraftApp {
         ctx: &egui::Context,
     ) {
         if root_close_cleanup_allowed(decision) {
+            self.discard_smart_type_jobs_and_pause();
             crate::widgets::smart_type_lists::send_close(ctx);
             self.smart_type_lists_open = false;
+            self.smart_type_lists_draft = None;
             self.smart_type_lists_focus_requested = false;
             self.smart_type_lists_native_close_pending = false;
             crate::widgets::dialogue_continuation_settings::send_close(ctx);

@@ -418,6 +418,11 @@ fn write_v6_inner(
             .preservation
             .as_ref()
             .ok_or_else(|| SaveDiagnosticCode::WriteOriginalPreservationMissing.error())?;
+        crate::smart_type_output::guard_original_unsupported_smart_type(
+            original_state,
+            state,
+            project.smart_type(),
+        )?;
         if !same_non_paragraph_identities(&state.identities, &original_state.identities)
             || state.references != original_state.references
             || !same_unrelated_board_graph(
@@ -461,6 +466,13 @@ fn write_v6_inner(
             &mut definition_projection,
             original.project.dialogue_continuation(),
             project.dialogue_continuation(),
+        )?;
+        let smart_type_baseline =
+            crate::smart_type_output::project_retained_smart_type(&definition_projection)?;
+        crate::smart_type_output::reconcile_smart_type(
+            &mut definition_projection,
+            &smart_type_baseline,
+            project.smart_type(),
         )?;
         let mut sections = definition_projection.sections;
         reconcile_project_elements(&mut sections, project)?;

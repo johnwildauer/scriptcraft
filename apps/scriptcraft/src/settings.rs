@@ -68,6 +68,12 @@ pub(crate) struct Settings {
     pub(crate) scroll_sensitivity: ScrollSensitivity,
     pub(crate) show_ruler: bool,
     pub(crate) show_story_map: bool,
+    pub(crate) smart_type_scene_matching: bool,
+    pub(crate) smart_type_transition_matching: bool,
+    pub(crate) smart_type_character_matching: bool,
+    pub(crate) smart_type_show_window: bool,
+    pub(crate) smart_type_sort_characters_by_dialogue_count: bool,
+    pub(crate) smart_type_character_extension_tab: bool,
     pub(crate) toolbar: Vec<String>,
     pub(crate) title_page_toolbar: Vec<String>,
 }
@@ -81,8 +87,38 @@ impl Default for Settings {
             scroll_sensitivity: ScrollSensitivity::default(),
             show_ruler: true,
             show_story_map: false,
+            smart_type_scene_matching: true,
+            smart_type_transition_matching: true,
+            smart_type_character_matching: true,
+            smart_type_show_window: true,
+            smart_type_sort_characters_by_dialogue_count: true,
+            smart_type_character_extension_tab: false,
             toolbar: default_toolbar_ids(),
             title_page_toolbar: default_title_page_toolbar_ids(),
+        }
+    }
+}
+
+/// Detached six-value app preference snapshot for atomic publication.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SmartTypePreferences {
+    pub(crate) smart_type_scene_matching: bool,
+    pub(crate) smart_type_transition_matching: bool,
+    pub(crate) smart_type_character_matching: bool,
+    pub(crate) smart_type_show_window: bool,
+    pub(crate) smart_type_sort_characters_by_dialogue_count: bool,
+    pub(crate) smart_type_character_extension_tab: bool,
+}
+
+impl Default for SmartTypePreferences {
+    fn default() -> Self {
+        Self {
+            smart_type_scene_matching: true,
+            smart_type_transition_matching: true,
+            smart_type_character_matching: true,
+            smart_type_show_window: true,
+            smart_type_sort_characters_by_dialogue_count: true,
+            smart_type_character_extension_tab: false,
         }
     }
 }
@@ -246,6 +282,38 @@ impl SettingsStore {
 
     pub(crate) fn story_map_visible(&self) -> bool {
         self.settings.show_story_map
+    }
+
+    pub(crate) fn smart_type_preferences(&self) -> SmartTypePreferences {
+        SmartTypePreferences {
+            smart_type_scene_matching: self.settings.smart_type_scene_matching,
+            smart_type_transition_matching: self.settings.smart_type_transition_matching,
+            smart_type_character_matching: self.settings.smart_type_character_matching,
+            smart_type_show_window: self.settings.smart_type_show_window,
+            smart_type_sort_characters_by_dialogue_count: self
+                .settings
+                .smart_type_sort_characters_by_dialogue_count,
+            smart_type_character_extension_tab: self.settings.smart_type_character_extension_tab,
+        }
+    }
+
+    /// Replaces all six SmartType values and publishes one complete snapshot.
+    pub(crate) fn set_smart_type_preferences(
+        &mut self,
+        updated: SmartTypePreferences,
+    ) -> bool {
+        if self.smart_type_preferences() == updated {
+            return false;
+        }
+        self.settings.smart_type_scene_matching = updated.smart_type_scene_matching;
+        self.settings.smart_type_transition_matching = updated.smart_type_transition_matching;
+        self.settings.smart_type_character_matching = updated.smart_type_character_matching;
+        self.settings.smart_type_show_window = updated.smart_type_show_window;
+        self.settings.smart_type_sort_characters_by_dialogue_count =
+            updated.smart_type_sort_characters_by_dialogue_count;
+        self.settings.smart_type_character_extension_tab = updated.smart_type_character_extension_tab;
+        self.publish_snapshot();
+        true
     }
 
 

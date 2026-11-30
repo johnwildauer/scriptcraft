@@ -6,11 +6,19 @@ use crate::tree::{preserved_element, preserved_element_owned};
 use scriptcraft_model::preservation::PreservedNode;
 use scriptcraft_model::{
     DialogueContinuationSettings, SmartTypeAvailability, SmartTypeCategory, SmartTypeList,
-    SmartTypeSettings,
+    SmartTypeSettings, SmartTypeIdentity, SmartTypeSuppression,
     MAX_SMARTTYPE_ENTRIES_PER_CATEGORY, MAX_SMARTTYPE_ENTRY_BYTES,
-    MAX_SMARTTYPE_SEPARATOR_BYTES, MAX_SMARTTYPE_TEXT_BYTES,
+    MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY,
+    MAX_SMARTTYPE_SEPARATOR_BYTES, MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
+    MAX_SMARTTYPE_TEXT_BYTES,
 };
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
+
+const SUPPRESSION_NAMESPACE: &str = "urn:scriptcraft:smart-type";
+const SUPPRESSION_CATEGORIES: [&str; 6] = [
+    "Characters", "Extensions", "SceneIntros", "Locations", "Times", "Transitions",
+];
 
 const CATEGORY_ELEMENTS: [(&str, &str); 6] = [
     ("Characters", "Character"),
@@ -90,6 +98,7 @@ pub fn builtin_smart_type_defaults() -> Result<SmartTypeSettings, FdxError> {
         std::array::from_fn(|_| None),
         defaults.scene_intro_separator,
         defaults.time_separator,
+        SmartTypeSuppression::default(),
     )
 }
 
@@ -199,6 +208,7 @@ pub(crate) fn import_smart_type(
         unavailable,
         scene_intro_separator,
         time_separator,
+        import_suppressions(root),
     )
 }
 
@@ -371,6 +381,7 @@ fn make_settings(
     unavailable: [Option<usize>; 6],
     scene_intro_separator: String,
     time_separator: String,
+    suppression: SmartTypeSuppression,
 ) -> Result<SmartTypeSettings, FdxError> {
     let lists: [Result<SmartTypeList, scriptcraft_model::ModelError>; 6] =
         std::array::from_fn(|index| match unavailable[index] {
@@ -383,6 +394,111 @@ fn make_settings(
         .collect::<Result<Vec<_>, _>>()?
         .try_into()
         .map_err(|_| FdxError::InvalidValue)?;
-    SmartTypeSettings::new(lists, scene_intro_separator, time_separator)
+    SmartTypeSettings::new_with_suppression(lists, scene_intro_separator, time_separator, suppression)
         .map_err(crate::diagnostics::map_model_error)
+}
+
+/// Projects only the first direct-root private extension. Unsupported optional
+/// metadata is represented as unavailable without exposing a trusted prefix.
+fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
+    let Some(extension) = first_direct_element(root, "Suppressions", Some(SUPPRESSION_NAMESPACE)) else {
+        return SmartTypeSuppression::default();
+    };
+
+    let mut version = None;
+    for attribute in &extension.attributes {
+        match attribute.name.namespace_uri.as_deref() {
+            None if attribute.name.local_name == "Version" && version.is_none() => {
+                version = Some(attribute.value.as_str());
+            }
+            None => return SmartTypeSuppression::unavailable(),
+            Some(SUPPRESSION_NAMESPACE) => return SmartTypeSuppression::unavailable(),
+            Some(_) => {}
+        }
+    }
+    if version != Some("1") {
+        return SmartTypeSuppression::unavailable();
+    }
+
+    let mut sets: [BTreeSet<SmartTypeIdentity>; 6] = std::array::from_fn(|_| BTreeSet::new());
+    let mut selected = [false; 6];
+    let mut raw_counts = [0usize; 6];
+    let mut total_bytes = 0usize;
+    for child in &extension.children {
+        let category = match child {
+            RawNode::Element(element)
+                if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) => element,
+            RawNode::Element(element) if element.name.namespace_uri.is_none() => {
+                return SmartTypeSuppression::unavailable();
+            }
+            RawNode::Element(_) | RawNode::Comment(_) | RawNode::ProcessingInstruction { .. } => continue,
+            RawNode::Text(value) | RawNode::CData(value) if is_xml_whitespace(value) => continue,
+            RawNode::Text(_) | RawNode::CData(_) => return SmartTypeSuppression::unavailable(),
+        };
+        if category.name.local_name != "Category" {
+            return SmartTypeSuppression::unavailable();
+        }
+        let mut selector = None;
+        for attribute in &category.attributes {
+            match attribute.name.namespace_uri.as_deref() {
+                None if attribute.name.local_name == "Name" && selector.is_none() => {
+                    selector = Some(attribute.value.as_str());
+                }
+                None => return SmartTypeSuppression::unavailable(),
+                Some(SUPPRESSION_NAMESPACE) => return SmartTypeSuppression::unavailable(),
+                Some(_) => {}
+            }
+        }
+        let Some(index) = selector.and_then(|name| SUPPRESSION_CATEGORIES.iter().position(|item| *item == name)) else {
+            return SmartTypeSuppression::unavailable();
+        };
+        if selected[index] {
+            continue;
+        }
+        selected[index] = true;
+        for identity_node in &category.children {
+            let identity = match identity_node {
+                RawNode::Element(element)
+                    if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) => element,
+                RawNode::Element(element) if element.name.namespace_uri.is_none() => {
+                    return SmartTypeSuppression::unavailable();
+                }
+                RawNode::Element(_) | RawNode::Comment(_) | RawNode::ProcessingInstruction { .. } => continue,
+                RawNode::Text(value) | RawNode::CData(value) if is_xml_whitespace(value) => continue,
+                RawNode::Text(_) | RawNode::CData(_) => return SmartTypeSuppression::unavailable(),
+            };
+            if identity.name.local_name != "Identity" || !identity.attributes.is_empty() {
+                return SmartTypeSuppression::unavailable();
+            }
+            raw_counts[index] = match raw_counts[index].checked_add(1) {
+                Some(count) if count <= MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY => count,
+                _ => return SmartTypeSuppression::unavailable(),
+            };
+            let mut value = String::new();
+            for part in &identity.children {
+                match part {
+                    RawNode::Text(text) | RawNode::CData(text) => {
+                        value.push_str(text);
+                    }
+                    _ => return SmartTypeSuppression::unavailable(),
+                }
+            }
+            if value.len() > MAX_SMARTTYPE_IDENTITY_BYTES {
+                return SmartTypeSuppression::unavailable();
+            }
+            total_bytes = match total_bytes.checked_add(value.len()) {
+                Some(total) if total <= MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES => total,
+                _ => return SmartTypeSuppression::unavailable(),
+            };
+            let Ok(identity) = SmartTypeIdentity::from_normalized(value) else {
+                return SmartTypeSuppression::unavailable();
+            };
+            sets[index].insert(identity);
+        }
+    }
+    SmartTypeSuppression::available(sets).unwrap_or_else(|_| SmartTypeSuppression::unavailable())
+}
+
+fn is_xml_whitespace(value: &str) -> bool {
+    value.chars().all(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
 }

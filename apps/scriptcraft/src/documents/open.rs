@@ -260,6 +260,7 @@ fn session_activation_failure_code(
         EditError::InlineAltsRoleChange => "EDIT_INLINE_ALTS_ROLE_CHANGE",
         EditError::SmartTypeCompletionRejected => "EDIT_SMARTTYPE_COMPLETION_REJECTED",
         EditError::DialogueContinuationSettingsRejected => "EDIT_DIALOGUE_SETTINGS_REJECTED",
+        EditError::SmartTypeSettingsRejected => "EDIT_SMARTTYPE_SETTINGS_REJECTED",
         EditError::Preservation(_) => "EDIT_PRESERVATION_CONSTRAINT",
         EditError::InvalidDefinitionCandidate => "EDIT_INVALID_DEFINITION_CANDIDATE",
         EditError::CastList(_) => "EDIT_CAST_LIST_CONSTRAINT",
@@ -606,6 +607,9 @@ impl ScriptCraftApp {
                 return Err(StagedOpenOutcome::Failed);
             }
         };
+        replacement.set_smart_type_runtime_policy(super::super::app::diagnostics::smart_type_runtime_policy(
+            self.settings_store.smart_type_preferences(),
+        ));
         let restored_selection = scriptcraft_commands::Selection::from_core(text_state.selection)
             .ok()
             .map(|selection| Command::EditorSelectionSet {
@@ -646,12 +650,12 @@ impl ScriptCraftApp {
         let script_view_mode = Self::script_view_mode_from_fdx(display_mode);
         self.active_body_dual_dialogue_group = None;
         self.surface_focused = false;
+        self.discard_smart_type_jobs_and_pause();
         self.session = replacement;
         self.smart_type_lists_native_close_pending = self.smart_type_lists_open;
         self.smart_type_lists_open = false;
+        self.smart_type_lists_draft = None;
         self.smart_type_lists_focus_requested = false;
-        self.smart_type_lists_category = scriptcraft_model::SmartTypeCategory::Characters;
-        self.smart_type_lists_selected_value = None;
         self.appearance_applications
             .clear(crate::chrome::theme::AppearanceContext::SmartTypeLists);
         self.smart_type_popup_document_identity = None;

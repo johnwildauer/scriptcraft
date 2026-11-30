@@ -4,9 +4,15 @@ use super::candidate::MutationValidationScope;
 use super::policy::is_delimiter_only_parenthetical;
 use super::selection::SelectionOrdering;
 use super::structure::{join_at, remove_body_owner, update_preserved_type};
-use super::text::{next_boundary, previous_boundary, replace_range, synchronize_body_typing_style};
+use super::text::{
+    canonicalize_action_intro_token, next_boundary, previous_boundary, replace_range,
+    synchronize_body_typing_style,
+};
 use super::{EditError, EditingSession, Position, Selection};
-use scriptcraft_model::{formatted_text::{set_paragraph_run_formatting, ParagraphTarget}, BodyOwner, ElementTypeKey, Project};
+use scriptcraft_model::{
+    formatted_text::{set_paragraph_run_formatting, ParagraphTarget}, BodyOwner, ElementTypeKey,
+    Project,
+};
 use std::collections::BTreeSet;
 
 impl EditingSession {
@@ -14,14 +20,79 @@ impl EditingSession {
     /// Mapped source runs and text leaves are transformed in the same candidate;
     /// unsafe inline intersections reject the whole operation.
     pub fn insert(&mut self, text: &str) -> Result<(), EditError> {
+        self.insert_body_text(text, true)
+    }
+
+    /// Keeps clipboard insertion semantically distinct from committed typing.
+    pub fn insert_paste(&mut self, text: &str) -> Result<(), EditError> {
+        self.insert_body_text(text, false)
+    }
+
+    fn insert_body_text(
+        &mut self,
+        text: &str,
+        recognize_action_period: bool,
+    ) -> Result<(), EditError> {
         let typing = self.body_typing_style;
         let inline_typing = self.body_typing_formatting;
         let (start, end) = self.selection.ordered();
+        let complete_action_intro = recognize_action_period
+            && action_period_intro(&self.project, &self.selection, text).is_some();
         let operation = |project: &mut Project,
                          selection: &Selection,
                          _generated: &mut BTreeSet<String>,
                          _policy: &super::EditPolicy| {
             let (start, end) = selection.ordered();
+            if recognize_action_period {
+                if let Some(canonical_token) = action_period_intro(project, selection, text) {
+                    let scene_heading = ElementTypeKey::new("Scene Heading")
+                        .map_err(EditError::Model)?;
+                    if project.element_definitions().get(&scene_heading).is_none() {
+                        return Err(EditError::Model(
+                            scriptcraft_model::ModelError::MissingElementDefinition(
+                                scene_heading,
+                            ),
+                        ));
+                    }
+
+                    let insertion_style = project
+                        .elements
+                        .get(start.element)
+                        .ok_or(EditError::InvalidElement)
+                        .and_then(|element| {
+                            scriptcraft_model::formatted_text::project_style_at_caret(
+                                &element.text,
+                                &element.runs,
+                                start.offset,
+                                scriptcraft_model::formatted_text::RunBoundaryAffinity::Right,
+                                typing,
+                            )
+                            .map_err(EditError::FormattedText)
+                        })?;
+                    replace_range(project, start, end, text)?;
+                    synchronize_body_typing_style(project, start, text, insertion_style)?;
+                    if !inline_typing.is_empty() {
+                        set_paragraph_run_formatting(
+                            project,
+                            &[(
+                                ParagraphTarget::Body(start.element),
+                                start.offset..start.offset.saturating_add(text.len()),
+                            )],
+                            inline_typing,
+                        )
+                        .map_err(EditError::FormattedText)?;
+                    }
+                    canonicalize_action_intro_token(project, start.element, canonical_token)?;
+                    update_preserved_type(project, start.element, &scene_heading)?;
+                    BodyOwner::update(&mut project.elements[start.element], |element| {
+                        element.set_element_type(scene_heading);
+                    });
+                    return Ok(Selection::caret(Position {
+                        element: start.element,
+                        offset: start.offset + text.len(),
+                    }));
+                }
+            }
             let insertion_style = if start == end {
                 typing
             } else {
@@ -56,18 +127,11 @@ impl EditingSession {
         };
         if start.element != end.element {
             self.mutate_structural(MutationValidationScope::SingleParagraph, operation)
+        } else if complete_action_intro {
+            self.mutate(MutationValidationScope::Complete, operation)
         } else {
             self.mutate(MutationValidationScope::SingleParagraph, operation)
         }
-    }
-
-    /// Inserts clipboard text as one transactional semantic edit.
-    ///
-    /// Newline characters remain in the active element. Layout is responsible
-    /// for visual line breaks; paste does not silently invent screenplay roles
-    /// or multiple undo entries.
-    pub fn insert_paste(&mut self, text: &str) -> Result<(), EditError> {
-        self.insert(text)
     }
 
     /// Deletes text or, when the selection spans paragraph boundaries, removes
@@ -265,6 +329,33 @@ impl EditingSession {
                 Ok(Selection::caret(start))
             },
         )
+    }
+}
+
+fn action_period_intro(
+    project: &Project,
+    selection: &Selection,
+    inserted: &str,
+) -> Option<&'static str> {
+    if inserted != "." || selection.anchor != selection.focus {
+        return None;
+    }
+    let position = selection.focus;
+    let element = project.elements.get(position.element)?;
+    if !element.is_boundary(position.offset)
+        || position.offset != element.text.len()
+        || element.element_type().as_str() != "Action"
+    {
+        return None;
+    }
+    if element.text.eq_ignore_ascii_case("int") {
+        Some("INT")
+    } else if element.text.eq_ignore_ascii_case("ext") {
+        Some("EXT")
+    } else if element.text.eq_ignore_ascii_case("i/e") {
+        Some("I/E")
+    } else {
+        None
     }
 }
 

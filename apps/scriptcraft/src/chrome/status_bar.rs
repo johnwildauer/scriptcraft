@@ -1119,6 +1119,7 @@ pub(crate) fn project_center(
     ime_active: bool,
     migration_modal: bool,
     modifiers: egui::Modifiers,
+    explicit_tab_category: Option<scriptcraft_model::SmartTypeCategory>,
     platform: ShortcutPlatform,
     shortcuts: &ResolvedElementShortcuts,
 ) -> CenterProjection {
@@ -1146,17 +1147,25 @@ pub(crate) fn project_center(
     let Some(element) = session.project().elements.get(caret.element) else {
         return ready_center();
     };
-    if caret.offset != element.text.len() {
-        return ready_center();
-    }
 
     let targets = session.paragraph_key_targets();
     let mut parts = Vec::with_capacity(3);
-    if let Some(label) = paragraph_key_target_label(&targets.tab) {
+    if let Some(category) = explicit_tab_category {
+        let label = match category {
+            scriptcraft_model::SmartTypeCategory::Times => "Times",
+            scriptcraft_model::SmartTypeCategory::Extensions => "Extensions",
+            _ => "",
+        };
+        if !label.is_empty() {
+            parts.push(format!("[Tab → {label}]"));
+        }
+    } else if let Some(label) = paragraph_key_target_label(&targets.tab) {
         parts.push(format!("[Tab] {label}"));
     }
-    if let Some(label) = paragraph_key_target_label(&targets.enter) {
-        parts.push(format!("[Enter] {label}"));
+    if caret.offset == element.text.len() {
+        if let Some(label) = paragraph_key_target_label(&targets.enter) {
+            parts.push(format!("[Enter] {label}"));
+        }
     }
     if parts.is_empty() {
         return ready_center();
@@ -1179,9 +1188,10 @@ pub(crate) fn project_center(
     }
 }
 
-fn paragraph_key_target_label(target: &ParagraphKeyTarget) -> Option<&str> {
+fn paragraph_key_target_label(target: &ParagraphKeyTarget) -> Option<String> {
     match target {
-        ParagraphKeyTarget::Target(key) => Some(key.as_str()),
+        ParagraphKeyTarget::Target(key) => Some(key.as_str().to_owned()),
+        ParagraphKeyTarget::InsertAfter(key) => Some(format!("New → {}", key.as_str())),
         ParagraphKeyTarget::NoOp | ParagraphKeyTarget::Unavailable => None,
     }
 }

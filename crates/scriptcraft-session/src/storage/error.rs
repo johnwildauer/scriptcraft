@@ -137,6 +137,7 @@ fn session_error_category(error: &EditError) -> &'static str {
         EditError::InlineAltsRoleChange => "inline Alts role constraint",
         EditError::SmartTypeCompletionRejected => "stale SmartType completion request",
         EditError::DialogueContinuationSettingsRejected => "stale or unsupported dialogue-settings edit",
+        EditError::SmartTypeSettingsRejected => "stale, invalid, or unsafe SmartType-settings edit",
         EditError::Preservation(_) => "source preservation constraint",
         EditError::InvalidDefinitionCandidate => "invalid definition replacement candidate",
         EditError::CastList(_) => "cast-list reconciliation constraint",

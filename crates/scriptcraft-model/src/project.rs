@@ -41,7 +41,8 @@ pub struct Project {
     story_map: StoryMap,
     /// Ordered semantic ScriptNotes; replacement is validated as one candidate.
     script_notes: ScriptNotes,
-    /// Effective document-owned SmartType settings; source provenance stays in preservation.
+    /// Sole durable authority for six ordered SmartType lists, literal separators,
+    /// and bounded category suppression; source provenance stays in preservation.
     smart_type: SmartTypeSettings,
     /// Effective dialogue continuation settings; source details stay preserved.
     dialogue_continuation: DialogueContinuationSettings,
@@ -146,12 +147,14 @@ impl Project {
         &self.script_notes
     }
 
-    /// Returns immutable effective SmartType values and projection availability.
+    /// Returns immutable durable SmartType lists, separators, suppression, and
+    /// their projection availability without exposing unchecked mutation.
     pub fn smart_type(&self) -> &SmartTypeSettings {
         &self.smart_type
     }
 
-    /// Atomically installs a validated detached SmartType settings candidate.
+    /// Atomically installs a complete detached SmartType candidate only after
+    /// full Project validation; this model boundary is not a Session transaction.
     pub fn replace_smart_type(
         &mut self,
         smart_type: SmartTypeSettings,

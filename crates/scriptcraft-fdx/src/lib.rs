@@ -34,6 +34,7 @@ mod script_notes;
 mod script_notes_candidate;
 mod script_notes_output;
 mod smart_type;
+mod smart_type_output;
 mod story_map;
 mod story_map_candidate;
 mod story_map_output;
@@ -69,6 +70,7 @@ pub use document::{
 };
 pub use element_settings::{reconcile_project_element_settings, replace_project_element_settings};
 pub use dialogue_continuation_output::reconcile_dialogue_continuation;
+pub use smart_type_output::reconcile_smart_type;
 pub use import::import_fdx;
 pub use reader::read_v6;
 pub use scriptcraft_model::preservation::{

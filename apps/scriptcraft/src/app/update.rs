@@ -122,6 +122,13 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         && !availability.story_map_target_dialog_open
         && !availability.story_map_context_menu_open
         && !(app.menu_policy.in_window_shortcuts_owned() && menu::in_window_menu_popup_open(&ctx));
+    let explicit_tab_category = (body_focused
+        && !ime_event_in_frame
+        && modifiers == egui::Modifiers::NONE
+        && !availability.story_map_target_dialog_open
+        && !availability.story_map_context_menu_open)
+        .then(|| app.explicit_smart_type_tab_hint(&ctx))
+        .flatten();
     let _ = app.refresh_dynamic_controls();
     let controls = app
         .dynamic_controls
@@ -138,6 +145,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             || availability.story_map_target_dialog_open
             || availability.story_map_context_menu_open,
         modifiers,
+        explicit_tab_category,
         shortcuts::ShortcutPlatform::current(),
         &controls.shortcuts,
     );
@@ -1299,6 +1307,7 @@ impl ScriptCraftApp {
         });
         // Menu activations rendered in the previous pass are dispatched once
         // before ordinary editor input, with command availability rechecked.
+        self.reconcile_smart_type_popup_ownership(&ctx);
         if !replacement_close_continuation {
             measure_root_other_bucket(
                 self,
@@ -1312,6 +1321,7 @@ impl ScriptCraftApp {
         self.notification_sink.set_repaint_context(&ctx);
         let replacement_pending = self.replacement_open_pending();
         let migration_pending = self.pending_fdx_open.is_some() && !replacement_pending;
+        self.reconcile_smart_type_popup_ownership(&ctx);
         if !migration_pending && !replacement_pending && !replacement_close_continuation {
             // Route events using the editor-focus state established by the prior
             // surface frame, then let this frame's layout and paint observe edits.

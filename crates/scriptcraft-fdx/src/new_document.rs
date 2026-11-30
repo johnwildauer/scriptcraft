@@ -217,6 +217,11 @@ pub(crate) fn make_new_document_nodes(
     }
     root.children
         .push(crate::smart_type::generated_smart_type(project.smart_type()));
+    if let Some(suppressions) = crate::smart_type_output::generated_smart_type_suppressions(
+        project.smart_type(),
+    )? {
+        root.children.push(suppressions);
+    }
     root.children.push(
         crate::dialogue_continuation_output::generated_dialogue_continuation(
             project.dialogue_continuation(),

@@ -49,19 +49,28 @@ pub use derived::DerivedWorkSummary;
 mod smart_type;
 pub use smart_type::{
     CurrentSmartTypeList, CurrentSmartTypeProjection, SmartTypeProjectionWorkSummary,
-    SmartTypeRefreshOutcome,
+    SmartTypeRefreshOutcome, SmartTypeRuntimePolicy,
 };
+mod smart_type_learning;
+pub use smart_type_learning::{
+    alphabetize_smart_type_category, build_smart_type_recognition, delete_smart_type_entry,
+    new_smart_type_entry, SmartTypeCatchUpRequest, SmartTypeLearningReport,
+    SmartTypeListActionError, SmartTypeListChange,
+};
+mod smart_type_ranking;
 mod speech_relationships;
 pub use speech_relationships::{
     SpeechRelationshipRefreshOutcome, SpeechRelationshipSnapshot,
     SpeechRelationshipSnapshotState, SpeechRelationshipWorkSummary,
 };
 mod completion;
-pub use completion::SmartTypeAcceptanceRequest;
+pub use completion::{SmartTypeAcceptanceRequest, SmartTypeTabPreparation};
 mod dialogue_continuation_settings;
 pub use dialogue_continuation_settings::{
     DialogueContinuationSettingsRequest, DialogueContinuationSettingsValues,
 };
+mod smart_type_settings;
+pub use smart_type_settings::{SmartTypeSettingsBaseline, SmartTypeSettingsRequest};
 mod definitions;
 pub use definitions::{ElementDefinitionCandidate, ElementTypeRemapping};
 mod body;
@@ -85,7 +94,7 @@ pub struct EditPolicy {
     /// with the exact Parenthetical capability, and clean a still-marked pair.
     pub auto_parenthetical: bool,
     /// Whether exact Scene Heading, Character, and Transition capabilities
-    /// require a collapsed caret at the UTF-8-safe text end for Enter/Tab.
+    /// require a collapsed caret at the UTF-8-safe text end for Enter.
     pub strict_transition_boundaries: bool,
 }
 
@@ -114,6 +123,8 @@ pub enum EditError {
     SmartTypeCompletionRejected,
     /// A dialogue-settings draft is stale or its source reconciliation is unsafe.
     DialogueContinuationSettingsRejected,
+    /// A SmartType settings transaction is stale, invalid, or unsafe to publish.
+    SmartTypeSettingsRejected,
     Preservation(PreservationError),
     /// A definition/remapping request or retained settings projection was invalid.
     InvalidDefinitionCandidate,

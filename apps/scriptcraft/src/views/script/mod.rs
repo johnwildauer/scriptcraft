@@ -24,5 +24,8 @@ pub(crate) use self::note_overlay::{
     navigate, navigation_enabled, ordered_note_ids, NoteNavigationDirection,
 };
 pub(crate) use self::ruler::RulerState;
-pub(crate) use self::smart_type_popup::SmartTypePopupState;
+pub(crate) use self::smart_type_popup::{
+    SmartTypePopupEdit, SmartTypePopupOwnership, SmartTypePopupRequest,
+    SmartTypePopupRequestReason, SmartTypePopupState,
+};
 pub(super) use crate::app::ScriptCraftApp;

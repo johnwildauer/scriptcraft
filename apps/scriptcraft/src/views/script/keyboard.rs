@@ -95,11 +95,13 @@ impl ScriptCraftApp {
                     self.ime_active = true;
                     self.ime_preedit.clone_from(text);
                     self.rendered_revision = None;
+                    self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
                     self.ime_active = false;
                     self.ime_preedit.clear();
+                    self.reconcile_smart_type_popup_ownership(ctx);
                     if !text.is_empty() {
                         command = Some(CommandInvocation::new(
                             Command::EditorTextInsert {
@@ -113,11 +115,13 @@ impl ScriptCraftApp {
                 }
                 egui::Event::Ime(egui::ImeEvent::Enabled) => {
                     self.ime_active = true;
+                    self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Disabled) => {
                     self.ime_active = false;
                     self.ime_preedit.clear();
+                    self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Key {
@@ -181,6 +185,13 @@ impl ScriptCraftApp {
                                 _ => false,
                             };
                             if popup_key && self.handle_smart_type_popup_key(*key, ctx) {
+                                continue;
+                            }
+                            if surface == EditorSurface::Body
+                                && *modifiers == egui::Modifiers::NONE
+                                && resolved_command.as_ref() == Some(&Command::EditorParagraphTab)
+                                && self.handle_explicit_smart_type_tab(ctx)
+                            {
                                 continue;
                             }
                             command = resolved_command
@@ -288,6 +299,7 @@ impl ScriptCraftApp {
     }
 
     pub(crate) fn handle_surface_input(&mut self, ctx: &egui::Context, surface: EditorSurface) {
+        self.reconcile_smart_type_popup_ownership(ctx);
         if self.replacement_open_pending() {
             // Do not consume Body or Title Page semantic input while a selected
             // replacement is pending; the frame's events are intentionally not
@@ -337,6 +349,7 @@ impl ScriptCraftApp {
         let events = ctx.input(|input| input.events.clone());
         let modifiers = ctx.input(|input| input.modifiers);
         self.dispatch_surface_events(&events, modifiers, ctx, surface);
+        self.reconcile_smart_type_popup_ownership(ctx);
         if !events.is_empty() || ctx.input(|input| has_nonzero_mouse_wheel(&input.raw.events)) {
             self.request_repaint(ctx);
         }
