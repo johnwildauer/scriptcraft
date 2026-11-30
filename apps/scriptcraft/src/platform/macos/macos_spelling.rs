@@ -190,6 +190,7 @@ impl SpellingProvider for MacOsSpellingProvider {
             document: request.document,
             enable_tenure: request.enable_tenure,
             provider_generation: request.provider_generation,
+            notification_revision: 0,
             language: request.language.clone(),
             result: LanguageCheckResult::Unknown,
         };

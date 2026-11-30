@@ -1235,7 +1235,8 @@ impl ScriptCraftApp {
     fn update(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         let spelling_enabled = self.settings_store.spell_checking_enabled();
-        self.spelling.initialize(&ctx, spelling_enabled);
+        self.spelling
+            .initialize(&ctx, spelling_enabled, self.development_mode);
         let document_changed = self.reconcile_spelling_document();
         let application_focused = ctx.input(|input| input.viewport().focused != Some(false));
         if self.spelling.set_application_focused(application_focused) && !document_changed {
@@ -1246,6 +1247,12 @@ impl ScriptCraftApp {
         self.spelling_work_pending = spelling_work.retryable || spelling_work.coverage_pending;
         if spelling_work.visible_changed {
             ctx.request_repaint();
+            if self.spelling_window.is_some() {
+                ctx.request_repaint_of(crate::widgets::spelling_window::viewport_id());
+            }
+            if self.title_page_window_open {
+                ctx.request_repaint_of(crate::views::title_page::viewport_id());
+            }
         }
         if let Some(deadline) = spelling_work.next_deadline {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));

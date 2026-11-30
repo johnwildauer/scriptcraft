@@ -8,9 +8,9 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError},
-        Arc,
+        Arc, Mutex,
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -45,12 +45,19 @@ const MAX_LANGUAGE_PREFERENCES_SCANNED: u32 = 4_096;
 const MAX_CHECKER_ENUMERATION_STEPS: usize = MAX_RANGES_PER_COMPLETION + 1;
 const WORKER_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
+fn emit_live_trace(enabled: bool, message: std::fmt::Arguments<'_>) {
+    if enabled {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr().lock(), "SC-SPELL-TRACE {message}");
+    }
+}
 #[derive(Clone)]
 struct RequestValidity {
     valid: Arc<AtomicBool>,
     document: DocumentTenure,
     enable_tenure: u64,
     provider_generation: u64,
+    notification_revision: u64,
     language: LanguageId,
 }
 
@@ -62,6 +69,7 @@ enum WorkerCommand {
     Check {
         request: ProviderRequest,
         valid: Arc<AtomicBool>,
+        notification_revision: u64,
     },
 }
 
@@ -71,6 +79,7 @@ enum WorkerControl {
 
 enum WorkerOutput {
     Refreshed {
+        kind: RefreshKind,
         generation: u64,
         languages: Vec<String>,
         unavailable: Option<ProviderUnavailableReason>,
@@ -81,6 +90,22 @@ enum WorkerOutput {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RefreshKind { Discover, Recheck }
+
+#[derive(Clone, Copy)]
+struct RecheckTarget {
+    generation: u64,
+    can_restore: bool,
+    fallback: ProviderUnavailableReason,
+}
+
+#[derive(Default)]
+struct RefreshMailbox {
+    discovery: Option<u64>,
+    recheck: Option<RecheckTarget>,
+}
+
 /// App-side handle. It contains no native interfaces and is safe to drop
 /// without joining a worker that may be inside an RPC-backed native call.
 pub(crate) struct WindowsSpellingProvider {
@@ -89,20 +114,28 @@ pub(crate) struct WindowsSpellingProvider {
     checks: Option<SyncSender<WorkerCommand>>,
     outputs: Receiver<WorkerOutput>,
     in_flight: HashMap<RequestId, InFlight>,
-    checker_changed: Arc<AtomicBool>,
-    requested_generation: Arc<std::sync::atomic::AtomicU64>,
+    notification_revision: Arc<AtomicU64>,
+    observed_notification_revision: u64,
+    refresh_mailbox: Arc<Mutex<RefreshMailbox>>,
+    discovery_generation: Option<u64>,
+    development_mode: bool,
+    generation_exhausted: bool,
+    worker_disconnected: bool,
     _worker: Option<JoinHandle<()>>,
 }
 
 impl WindowsSpellingProvider {
-    pub(crate) fn new(repaint_context: eframe::egui::Context) -> Self {
+    pub(crate) fn new(
+        repaint_context: eframe::egui::Context,
+        development_mode: bool,
+    ) -> Self {
         let (control_sender, control_receiver) = mpsc::sync_channel(CONTROL_QUEUE_CAPACITY);
         let (check_sender, check_receiver) = mpsc::sync_channel(CHECK_QUEUE_CAPACITY);
         let (output_sender, output_receiver) = mpsc::sync_channel(COMPLETION_QUEUE_CAPACITY);
-        let checker_changed = Arc::new(AtomicBool::new(false));
-        let worker_changed = Arc::clone(&checker_changed);
-        let requested_generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let worker_generation = Arc::clone(&requested_generation);
+        let notification_revision = Arc::new(AtomicU64::new(0));
+        let worker_revision = Arc::clone(&notification_revision);
+        let refresh_mailbox = Arc::new(Mutex::new(RefreshMailbox::default()));
+        let worker_mailbox = Arc::clone(&refresh_mailbox);
         let worker_repaint_context = repaint_context.clone();
         let worker = thread::Builder::new()
             .name("scriptcraft-spelling-windows".to_owned())
@@ -111,8 +144,8 @@ impl WindowsSpellingProvider {
                     control_receiver,
                     check_receiver,
                     output_sender,
-                    worker_changed,
-                    worker_generation,
+                    worker_revision,
+                    worker_mailbox,
                     worker_repaint_context,
                 );
             });
@@ -127,8 +160,13 @@ impl WindowsSpellingProvider {
             checks,
             outputs: output_receiver,
             in_flight: HashMap::new(),
-            checker_changed,
-            requested_generation,
+            notification_revision,
+            observed_notification_revision: 0,
+            refresh_mailbox,
+            discovery_generation: None,
+            development_mode,
+            generation_exhausted: false,
+            worker_disconnected: false,
             _worker: worker,
         };
         if provider._worker.is_some() {
@@ -137,9 +175,32 @@ impl WindowsSpellingProvider {
         provider
     }
 
-    fn next_generation(&mut self) -> u64 {
-        self.status.generation = self.status.generation.saturating_add(1);
-        self.status.generation
+    fn next_generation(&mut self) -> Option<u64> {
+        let Some(generation) = self.status.generation.checked_add(1) else {
+            self.generation_exhausted = true;
+            return None;
+        };
+        self.status.generation = generation;
+        Some(generation)
+    }
+
+    fn mark_worker_disconnected(&mut self) {
+        if self.worker_disconnected {
+            return;
+        }
+        self.worker_disconnected = true;
+        self.invalidate_all();
+        self.status = ProviderStatus::unavailable(
+            self.status.generation,
+            ProviderUnavailableReason::ProviderFailure,
+        );
+        emit_live_trace(
+            self.development_mode,
+            format_args!(
+                "disconnect generation={} outcome=unavailable reason=provider-failure",
+                self.status.generation
+            ),
+        );
     }
 
     fn invalidate_all(&mut self) {
@@ -149,14 +210,26 @@ impl WindowsSpellingProvider {
     }
 
     fn process_outputs(&mut self) -> Option<ProviderCompletion> {
+        if self.worker_disconnected {
+            return None;
+        }
         loop {
             match self.outputs.try_recv() {
                 Ok(WorkerOutput::Refreshed {
+                    kind,
                     generation,
                     languages,
                     unavailable,
                 }) => {
-                    if generation != self.status.generation {
+                    if kind == RefreshKind::Discover
+                        && self.discovery_generation == Some(generation)
+                    {
+                        self.discovery_generation = None;
+                    }
+                    if generation != self.status.generation
+                        || self.generation_exhausted
+                        || self.worker_disconnected
+                    {
                         continue;
                     }
                     let effective_languages = languages
@@ -178,6 +251,14 @@ impl WindowsSpellingProvider {
                             effective_languages,
                         }
                     };
+                    let (outcome, reason) = status_live_labels(&self.status);
+                    emit_live_trace(
+                        self.development_mode,
+                        format_args!(
+                            "refresh-accepted kind={} generation={generation} outcome={outcome} reason={reason}",
+                            refresh_kind_label(kind)
+                        ),
+                    );
                 }
                 Ok(WorkerOutput::Checked { id, result }) => {
                     let Some(in_flight) = self.in_flight.remove(&id) else {
@@ -186,6 +267,8 @@ impl WindowsSpellingProvider {
                     let validity = in_flight.validity;
                     if !validity.valid.load(Ordering::Acquire)
                         || validity.provider_generation != self.status.generation
+                        || validity.notification_revision != self.notification_revision()
+                        || validity.notification_revision == u64::MAX
                         || self.status.capability != ProviderCapability::Available
                     {
                         continue;
@@ -196,17 +279,24 @@ impl WindowsSpellingProvider {
                         document: validity.document,
                         enable_tenure: validity.enable_tenure,
                         provider_generation: validity.provider_generation,
+                        notification_revision: validity.notification_revision,
                         language: validity.language,
                         result,
                     });
                 }
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return None,
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Disconnected) => {
+                    self.mark_worker_disconnected();
+                    return None;
+                }
             }
         }
     }
 
     fn refresh_for_checker_change(&mut self) {
-        if self.checker_changed.swap(false, Ordering::AcqRel) {
+        let revision = self.notification_revision.load(Ordering::Acquire);
+        if revision != self.observed_notification_revision {
+            self.observed_notification_revision = revision;
             self.refresh(ProviderRefreshReason::ProviderInvalidated);
         }
     }
@@ -217,21 +307,81 @@ impl SpellingProvider for WindowsSpellingProvider {
         self.status.clone()
     }
 
-    fn refresh(&mut self, _reason: ProviderRefreshReason) {
+    fn notification_revision(&self) -> u64 {
+        self.notification_revision.load(Ordering::Acquire)
+    }
+
+    fn refresh(&mut self, reason: ProviderRefreshReason) {
         self.invalidate_all();
-        let generation = self.next_generation();
-        self.status = ProviderStatus::unavailable(
-            generation,
-            ProviderUnavailableReason::ProviderFailure,
+        let is_recheck = reason == ProviderRefreshReason::ProviderInvalidated;
+        let old_capability = self.status.capability.clone();
+        let Some(generation) = self.next_generation() else {
+            emit_live_trace(
+                self.development_mode,
+                format_args!(
+                    "refresh-request kind={} reason={} generation={} outcome=generation-exhausted",
+                    if is_recheck { "recheck" } else { "discover" },
+                    refresh_reason_label(reason),
+                    self.status.generation
+                ),
+            );
+            self.status = ProviderStatus::unavailable(
+                self.status.generation,
+                ProviderUnavailableReason::ProviderFailure,
+            );
+            return;
+        };
+        emit_live_trace(
+            self.development_mode,
+            format_args!(
+                "refresh-request kind={} reason={} generation={generation}",
+                if is_recheck { "recheck" } else { "discover" },
+                refresh_reason_label(reason)
+            ),
         );
+        let fallback = match &old_capability {
+            ProviderCapability::Unavailable(reason) => *reason,
+            ProviderCapability::Available => ProviderUnavailableReason::ProviderFailure,
+        };
+        let can_restore = matches!(&old_capability, ProviderCapability::Available)
+            || self.discovery_generation.is_some();
+        self.status = if is_recheck {
+            match &old_capability {
+                ProviderCapability::Available => ProviderStatus {
+                    generation,
+                    capability: ProviderCapability::Available,
+                    effective_languages: self.status.effective_languages.clone(),
+                },
+                ProviderCapability::Unavailable(reason) => {
+                    ProviderStatus::unavailable(generation, *reason)
+                }
+            }
+        } else {
+            self.discovery_generation = Some(generation);
+            ProviderStatus::unavailable(generation, ProviderUnavailableReason::ProviderFailure)
+        };
+        if self.worker_disconnected {
+            return;
+        }
         let Some(control) = &self.control else {
             return;
         };
-        self.requested_generation.store(generation, Ordering::Release);
-        if control.try_send(WorkerControl::Refresh).is_err() {
-            // A single bounded control request may already be queued. Keep the
-            // provider unavailable; a later explicit lifecycle refresh retries.
-            return;
+        {
+            let mut mailbox = self.refresh_mailbox.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if is_recheck {
+                mailbox.recheck = Some(RecheckTarget { generation, can_restore, fallback });
+            } else {
+                mailbox.discovery = Some(generation);
+                if mailbox.recheck.is_some_and(|target| target.generation <= generation) {
+                    mailbox.recheck = None;
+                }
+            }
+        }
+        match control.try_send(WorkerControl::Refresh) {
+            Ok(()) | Err(TrySendError::Full(_)) => {}
+            Err(TrySendError::Disconnected(_)) => {
+                self.mark_worker_disconnected()
+            }
         }
     }
 
@@ -257,9 +407,11 @@ impl SpellingProvider for WindowsSpellingProvider {
             return Err((ProviderSubmitError::Unavailable, request));
         };
         let valid = Arc::new(AtomicBool::new(true));
+        let notification_revision = self.notification_revision();
         let command = WorkerCommand::Check {
             request: request.clone(),
             valid: Arc::clone(&valid),
+            notification_revision,
         };
         match checks.try_send(command) {
             Ok(()) => {
@@ -271,6 +423,7 @@ impl SpellingProvider for WindowsSpellingProvider {
                             document: request.document,
                             enable_tenure: request.enable_tenure,
                             provider_generation: request.provider_generation,
+                            notification_revision,
                             language: request.language.clone(),
                         },
                     },
@@ -279,12 +432,13 @@ impl SpellingProvider for WindowsSpellingProvider {
             }
             Err(TrySendError::Full(_)) => Err((ProviderSubmitError::Busy, request)),
             Err(TrySendError::Disconnected(_)) => {
-                let generation = self.next_generation();
-                self.invalidate_all();
-                self.status = ProviderStatus::unavailable(
-                    generation,
-                    ProviderUnavailableReason::ProviderFailure,
-                );
+                if let Some(generation) = self.next_generation() {
+                    self.status = ProviderStatus::unavailable(
+                        generation,
+                        ProviderUnavailableReason::ProviderFailure,
+                    );
+                }
+                self.mark_worker_disconnected();
                 Err((ProviderSubmitError::Unavailable, request))
             }
         }
@@ -329,9 +483,22 @@ impl SpellingProvider for WindowsSpellingProvider {
         self.invalidate_all();
         let generation = self.next_generation();
         self.status = ProviderStatus::unavailable(
-            generation,
-            ProviderUnavailableReason::WatchdogExpired,
+            generation.unwrap_or(self.status.generation),
+            if generation.is_some() {
+                ProviderUnavailableReason::WatchdogExpired
+            } else {
+                ProviderUnavailableReason::ProviderFailure
+            },
         );
+        if generation.is_some() {
+            emit_live_trace(
+                self.development_mode,
+                format_args!(
+                    "watchdog generation={} outcome=unavailable reason=watchdog-expired",
+                    self.status.generation
+                ),
+            );
+        }
     }
 
     fn retire_document(&mut self, document: DocumentTenure) {
@@ -359,48 +526,86 @@ fn run_worker(
     controls: Receiver<WorkerControl>,
     checks: Receiver<WorkerCommand>,
     outputs: SyncSender<WorkerOutput>,
-    checker_changed: Arc<AtomicBool>,
-    requested_generation: Arc<std::sync::atomic::AtomicU64>,
+    notification_revision: Arc<AtomicU64>,
+    refresh_mailbox: Arc<Mutex<RefreshMailbox>>,
     repaint_context: eframe::egui::Context,
 ) {
-    let mut native = WorkerNativeState::new(checker_changed, repaint_context);
+    let mut native = WorkerNativeState::new(notification_revision, repaint_context);
     loop {
         match controls.try_recv() {
             Ok(WorkerControl::Refresh) => {
-                let generation = requested_generation.load(Ordering::Acquire);
-                let (languages, unavailable) = native.refresh(generation);
-                if outputs
-                    .send(WorkerOutput::Refreshed {
-                        generation,
-                        languages,
-                        unavailable,
-                    })
-                    .is_err()
-                {
-                    return;
+                let (discovery, recheck) = {
+                    let mut mailbox = refresh_mailbox.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    (mailbox.discovery.take(), mailbox.recheck.take())
+                };
+                let mut discovery_generation = None;
+                if let Some(generation) = discovery {
+                    discovery_generation = Some(generation);
+                    let (languages, unavailable) = native.discover(generation);
+                    if outputs.send(WorkerOutput::Refreshed {
+                        kind: RefreshKind::Discover, generation, languages, unavailable,
+                    }).is_err() {
+                        return;
+                    }
+                    native.repaint_context.request_repaint();
+                }
+                if let Some(target) = recheck {
+                    let superseded_by_new_discovery = refresh_mailbox
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .discovery
+                        .is_some_and(|generation| generation > target.generation);
+                    if !superseded_by_new_discovery
+                        && discovery_generation.map_or(true, |generation| target.generation > generation)
+                    {
+                        let (languages, unavailable) = native.recheck(
+                            target.generation, target.can_restore, target.fallback,
+                        );
+                        if outputs.send(WorkerOutput::Refreshed {
+                            kind: RefreshKind::Recheck,
+                            generation: target.generation,
+                            languages,
+                            unavailable,
+                        }).is_err() {
+                            return;
+                        }
+                        native.repaint_context.request_repaint();
+                    }
                 }
                 continue;
             }
-            Err(TryRecvError::Disconnected) => return,
+            Err(TryRecvError::Disconnected) => {
+                return;
+            }
             Err(TryRecvError::Empty) => {}
         }
 
         match checks.recv_timeout(WORKER_POLL_INTERVAL) {
-            Ok(WorkerCommand::Check { request, valid }) => {
+            Ok(WorkerCommand::Check { request, valid, notification_revision }) => {
                 let id = request.id;
-                let result = if valid.load(Ordering::Acquire) {
-                    Some(native.check(&request, &valid))
+                let result = if valid.load(Ordering::Acquire)
+                    && native.notification_revision.load(Ordering::Acquire) == notification_revision
+                {
+                    let checked = native.check(&request, &valid);
+                    Some(if native.notification_revision.load(Ordering::Acquire) == notification_revision {
+                        checked
+                    } else {
+                        LanguageCheckResult::Unknown
+                    })
                 } else {
                     None
                 };
                 if outputs.send(WorkerOutput::Checked { id, result }).is_err() {
                     return;
                 }
+                native.repaint_context.request_repaint();
             }
             Err(RecvTimeoutError::Timeout) => {
                 continue;
             }
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => {
+                return;
+            }
         }
     }
 }
@@ -411,12 +616,48 @@ struct RegisteredChecker {
     event_cookie: u32,
 }
 
+const SIGNAL_RETIRED: u64 = 1 << 63;
+
+struct NotificationSignal {
+    gate_revision: AtomicU64,
+    global_revision: Arc<AtomicU64>,
+    repaint_context: eframe::egui::Context,
+}
+
+impl NotificationSignal {
+    fn new(global_revision: Arc<AtomicU64>, repaint_context: eframe::egui::Context) -> Self {
+        Self { gate_revision: AtomicU64::new(0), global_revision, repaint_context }
+    }
+
+    fn accept(&self) {
+        // fetch_add linearizes against retire's fetch_or: a callback ordered
+        // before retirement is accepted, while one ordered after sees the gate.
+        let prior = self.gate_revision.fetch_add(1, Ordering::AcqRel);
+        if prior & SIGNAL_RETIRED == 0 {
+            let _ = self.global_revision.fetch_update(Ordering::AcqRel, Ordering::Acquire, |revision| {
+                revision.checked_add(1)
+            });
+            self.repaint_context.request_repaint();
+        }
+    }
+
+    fn retire(&self) {
+        self.gate_revision.fetch_or(SIGNAL_RETIRED, Ordering::AcqRel);
+    }
+}
+
 impl Drop for RegisteredChecker {
+    #[allow(unsafe_code)]
     fn drop(&mut self) {
-        // The checker and its registration are worker-local. The handler only
-        // writes an atomic invalidation bit, so an in-progress callback remains
-        // safe while Remove is performed before releasing the handler/checker.
-        let _ = self.checker.remove_SpellCheckerChanged(self.event_cookie);
+        // The checker and its registration are worker-local. Its discovery
+        // signal is retired before this removal; callbacks racing removal are
+        // fenced by that signal's atomic retirement gate.
+        // SAFETY: This checker and event cookie were created on the same worker,
+        // and Drop runs there before the handler and checker are released.
+        let _ = unsafe {
+            self.checker
+                .remove_SpellCheckerChanged(self.event_cookie)
+        };
     }
 }
 
@@ -424,52 +665,79 @@ struct WorkerNativeState {
     runtime: Option<WinRtMta>,
     factory: Option<ISpellCheckerFactory>,
     checkers: HashMap<String, RegisteredChecker>,
+    languages: Vec<String>,
     generation: u64,
-    changed: Arc<AtomicBool>,
+    notification_revision: Arc<AtomicU64>,
+    signal: Option<Arc<NotificationSignal>>,
     repaint_context: eframe::egui::Context,
 }
 
 impl WorkerNativeState {
-    fn new(changed: Arc<AtomicBool>, repaint_context: eframe::egui::Context) -> Self {
+    fn new(
+        notification_revision: Arc<AtomicU64>,
+        repaint_context: eframe::egui::Context,
+    ) -> Self {
         Self {
             runtime: None,
             factory: None,
             checkers: HashMap::new(),
+            languages: Vec::new(),
             generation: 0,
-            changed,
+            notification_revision,
+            signal: None,
             repaint_context,
         }
     }
 
-    fn refresh(
+    #[allow(unsafe_code)]
+    fn discover(
         &mut self,
         generation: u64,
     ) -> (Vec<String>, Option<ProviderUnavailableReason>) {
         self.generation = generation;
-        // Clear the signal before replacing registrations. Changes racing the
-        // refresh set it again and cause a subsequent explicit refresh.
-        self.changed.store(false, Ordering::Release);
+        if let Some(signal) = self.signal.take() {
+            // This closes the callback epoch before Remove is invoked. Events
+            // accepted earlier are covered by this full discovery generation.
+            signal.retire();
+        }
         self.checkers.clear();
+        self.languages.clear();
         if self.runtime.is_none() {
             match WinRtMta::initialize() {
                 Ok(runtime) => self.runtime = Some(runtime),
-                Err(()) => return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure)),
+                Err(_) => {
+                    return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
+                }
             }
         }
         if self.factory.is_none() {
             match create_spell_checker_factory() {
                 Ok(factory) => self.factory = Some(factory),
-                Err(()) => return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure)),
+                Err(_) => {
+                    return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
+                }
             }
         }
         let preferences = match GlobalizationPreferences::Languages() {
             Ok(preferences) => preferences,
-            Err(_) => return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure)),
+            Err(_) => {
+                return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
+            }
         };
-        let Ok(preference_count) = preferences.Size() else {
-            return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
+        let preference_count = match preferences.Size() {
+            Ok(count) => count,
+            Err(_) => {
+                return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
+            }
         };
         let count = preference_count.min(MAX_LANGUAGE_PREFERENCES_SCANNED);
+        let signal = Arc::new(NotificationSignal::new(
+            Arc::clone(&self.notification_revision),
+            self.repaint_context.clone(),
+        ));
+        // Publish candidate callback state before Add; synchronous callbacks
+        // during registration are accepted and remain visible to the UI epoch.
+        self.signal = Some(Arc::clone(&signal));
         let mut seen = HashSet::new();
         let mut had_provider_failure = false;
         let mut effective_languages = Vec::new();
@@ -477,9 +745,12 @@ impl WorkerNativeState {
             if self.checkers.len() >= MAX_EFFECTIVE_LANGUAGES {
                 break;
             }
-            let Ok(language) = preferences.GetAt(index) else {
-                had_provider_failure = true;
-                continue;
+            let language = match preferences.GetAt(index) {
+                Ok(language) => language,
+                Err(_) => {
+                    had_provider_failure = true;
+                    continue;
+                }
             };
             if language.len() == 0 || language.len() as usize > MAX_LANGUAGE_ID_BYTES {
                 continue;
@@ -494,12 +765,13 @@ impl WorkerNativeState {
                 had_provider_failure = true;
                 break;
             };
-            match factory.CreateSpellChecker(&HSTRING::from(language.as_str())) {
+            // SAFETY: The factory is worker-owned and this method runs only on
+            // the initialized MTA worker; the language string is valid for the call.
+            match unsafe { factory.CreateSpellChecker(&HSTRING::from(language.as_str())) } {
                 Ok(checker) => {
                     if let Some(registered) = register_checker(
                         checker,
-                        Arc::clone(&self.changed),
-                        self.repaint_context.clone(),
+                        Arc::clone(&signal),
                     ) {
                         effective_languages.push(language.clone());
                         self.checkers.insert(language, registered);
@@ -508,29 +780,52 @@ impl WorkerNativeState {
                     }
                 }
                 Err(error) if is_unsupported_language_error(error.code().0 as u32) => {}
-                Err(_) => had_provider_failure = true,
+                Err(_) => {
+                    had_provider_failure = true;
+                }
             }
         }
         if had_provider_failure {
+            // Retire before Remove runs, so callbacks after this point cannot
+            // impersonate a later active discovery set.
+            signal.retire();
             self.checkers.clear();
+            self.languages.clear();
+            self.signal = None;
             return (
                 Vec::new(),
                 Some(ProviderUnavailableReason::ProviderFailure),
             );
         }
         if self.checkers.is_empty() {
+            self.languages.clear();
+            signal.retire();
+            self.signal = None;
             return (
                 Vec::new(),
                 Some(ProviderUnavailableReason::NoPreferredInstalledLanguage),
             );
         }
+        self.languages = effective_languages.clone();
         (effective_languages, None)
+    }
+
+    fn recheck(
+        &mut self,
+        generation: u64,
+        can_restore: bool,
+        fallback: ProviderUnavailableReason,
+    ) -> (Vec<String>, Option<ProviderUnavailableReason>) {
+        self.generation = generation;
+        if !can_restore || self.checkers.is_empty() {
+            return (Vec::new(), Some(fallback));
+        }
+        (self.languages.clone(), None)
     }
 
     fn check(&mut self, request: &ProviderRequest, valid: &AtomicBool) -> LanguageCheckResult {
         if !valid.load(Ordering::Acquire)
             || request.provider_generation != self.generation
-            || self.changed.load(Ordering::Acquire)
         {
             return LanguageCheckResult::Unknown;
         }
@@ -545,6 +840,9 @@ impl Drop for WorkerNativeState {
     fn drop(&mut self) {
         // Explicitly retire event registrations and checker/factory interfaces
         // before releasing the worker's COM/WinRT apartment reference.
+        if let Some(signal) = self.signal.take() {
+            signal.retire();
+        }
         self.checkers.clear();
         self.factory.take();
         self.runtime.take();
@@ -557,10 +855,11 @@ struct WinRtMta {
 
 impl WinRtMta {
     #[allow(unsafe_code)]
-    fn initialize() -> Result<Self, ()> {
+    fn initialize() -> Result<Self, u32> {
         // SAFETY: This runs only on the newly created dedicated worker thread.
         // The matching guard drops on that same thread after all COM objects.
-        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|_| ())?;
+        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+            .map_err(|error| error.code().0 as u32)?;
         Ok(Self {
             owner_thread: thread::current().id(),
         })
@@ -578,19 +877,27 @@ impl Drop for WinRtMta {
 }
 
 #[allow(unsafe_code)]
-fn create_spell_checker_factory() -> Result<ISpellCheckerFactory, ()> {
+fn create_spell_checker_factory() -> Result<ISpellCheckerFactory, u32> {
     // SAFETY: Called from the worker after successful MTA/WinRT initialization;
     // the in-process factory is created, used, and released on that worker.
-    unsafe { CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) }.map_err(|_| ())
+    unsafe { CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) }
+        .map_err(|error| error.code().0 as u32)
 }
 
+#[allow(unsafe_code)]
 fn register_checker(
     checker: ISpellChecker,
-    changed: Arc<AtomicBool>,
-    repaint_context: eframe::egui::Context,
+    signal: Arc<NotificationSignal>,
 ) -> Option<RegisteredChecker> {
-    let handler = native_callback::checker_changed_handler(changed, repaint_context);
-    let event_cookie = checker.add_SpellCheckerChanged(&handler).ok()?;
+    let handler = native_callback::checker_changed_handler(signal);
+    // SAFETY: Registration occurs on the worker that owns the checker. The
+    // handler is retained with the registration until it is explicitly removed.
+    let event_cookie = match unsafe { checker.add_SpellCheckerChanged(&handler) } {
+        Ok(cookie) => cookie,
+        Err(_) => {
+            return None;
+        }
+    };
     Some(RegisteredChecker {
         checker,
         _changed_handler: handler,
@@ -605,33 +912,29 @@ mod native_callback {
 
     #[implement(ISpellCheckerChangedEventHandler)]
     struct CheckerChangedHandler {
-        changed: Arc<AtomicBool>,
-        repaint_context: eframe::egui::Context,
+        signal: Arc<NotificationSignal>,
     }
 
     impl windows::Win32::Globalization::ISpellCheckerChangedEventHandler_Impl
         for CheckerChangedHandler_Impl
     {
         fn Invoke(&self, _sender: Ref<ISpellChecker>) -> WinResult<()> {
-            if !self.changed.swap(true, Ordering::AcqRel) {
-                self.repaint_context.request_repaint();
-            }
+            self.signal.accept();
             Ok(())
         }
     }
 
     pub(super) fn checker_changed_handler(
-        changed: Arc<AtomicBool>,
-        repaint_context: eframe::egui::Context,
+        signal: Arc<NotificationSignal>,
     ) -> ISpellCheckerChangedEventHandler {
         CheckerChangedHandler {
-            changed,
-            repaint_context,
+            signal,
         }
         .into()
     }
 }
 
+#[allow(unsafe_code)]
 fn check_token(
     checker: &ISpellChecker,
     token: &str,
@@ -642,7 +945,9 @@ fn check_token(
     }
     let utf16_len = token.encode_utf16().count();
     let text = HSTRING::from(token);
-    let Ok(errors) = checker.Check(&text) else {
+    // SAFETY: `checker` is owned by this worker and is called on its MTA thread;
+    // `text` remains alive for the complete synchronous COM call.
+    let Ok(errors) = (unsafe { checker.Check(&text) }) else {
         return LanguageCheckResult::Unknown;
     };
     let mut ranges = Vec::new();
@@ -651,16 +956,22 @@ fn check_token(
         if !valid.load(Ordering::Acquire) {
             return LanguageCheckResult::Unknown;
         }
-        let error = match errors.Next() {
-            Ok(Some(error)) => error,
-            Ok(None) => {
-                return if ranges.is_empty() {
-                    LanguageCheckResult::Accepted
-                } else {
-                    LanguageCheckResult::Rejected(ranges)
-                };
-            }
-            Err(_) => return LanguageCheckResult::Unknown,
+        let mut error = None;
+        // SAFETY: The enumerator is local to this worker call, and `error` is a
+        // valid writable out-parameter for the duration of the COM invocation.
+        let status = unsafe { errors.Next(&mut error) };
+        if status.0 == 1 {
+            return if ranges.is_empty() {
+                LanguageCheckResult::Accepted
+            } else {
+                LanguageCheckResult::Rejected(ranges)
+            };
+        }
+        if status.0 != 0 {
+            return LanguageCheckResult::Unknown;
+        }
+        let Some(error) = error else {
+            return LanguageCheckResult::Unknown;
         };
         let Some(range) = copy_error_range(&error, utf16_len) else {
             return LanguageCheckResult::Unknown;
@@ -679,10 +990,13 @@ fn check_token(
     LanguageCheckResult::Unknown
 }
 
+#[allow(unsafe_code)]
 fn copy_error_range(error: &ISpellingError, token_utf16_len: usize) -> Option<NativeUtf16Range> {
-    let start = error.Get_StartIndex().ok()?;
-    let length = error.Get_Length().ok()?;
-    let action = error.Get_CorrectiveAction().ok()?;
+    // SAFETY: `error` was returned by the worker-owned spelling enumerator and
+    // all three synchronous property calls remain on that same MTA worker.
+    let start = unsafe { error.StartIndex() }.ok()?;
+    let length = unsafe { error.Length() }.ok()?;
+    let action = unsafe { error.CorrectiveAction() }.ok()?;
     if !(0..=3).contains(&action.0) || length == 0 {
         return None;
     }
@@ -697,6 +1011,39 @@ fn is_unsupported_language_error(code: u32) -> bool {
     // CreateSpellChecker reports unsupported language tags as invalid argument
     // or not-found. Other HRESULTs remain provider failures, not rejections.
     code == 0x8007_0057 || code == 0x8007_0490
+}
+
+fn refresh_reason_label(reason: ProviderRefreshReason) -> &'static str {
+    match reason {
+        ProviderRefreshReason::Startup => "startup",
+        ProviderRefreshReason::Enable => "enable",
+        ProviderRefreshReason::DocumentActivation => "document-activation",
+        ProviderRefreshReason::ApplicationReactivation => "application-reactivation",
+        ProviderRefreshReason::SpellingWindowOpened => "spelling-window-opened",
+        ProviderRefreshReason::ProviderInvalidated => "native-invalidated",
+    }
+}
+
+fn refresh_kind_label(kind: RefreshKind) -> &'static str {
+    match kind {
+        RefreshKind::Discover => "discover",
+        RefreshKind::Recheck => "recheck",
+    }
+}
+
+fn status_live_labels(status: &ProviderStatus) -> (&'static str, &'static str) {
+    match &status.capability {
+        ProviderCapability::Available => ("available", "none"),
+        ProviderCapability::Unavailable(reason) => (
+            "unavailable",
+            match *reason {
+                ProviderUnavailableReason::UnsupportedPlatform => "unsupported-platform",
+                ProviderUnavailableReason::NoPreferredInstalledLanguage => "no-preferred-language",
+                ProviderUnavailableReason::ProviderFailure => "provider-failure",
+                ProviderUnavailableReason::WatchdogExpired => "watchdog-expired",
+            },
+        ),
+    }
 }
 
 fn canonical_language_id(language: &str) -> Option<String> {

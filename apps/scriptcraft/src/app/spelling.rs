@@ -240,6 +240,8 @@ pub(crate) struct ProviderCompletion {
     pub(crate) document: DocumentTenure,
     pub(crate) enable_tenure: u64,
     pub(crate) provider_generation: u64,
+    /// Adapter invalidation epoch captured when this native request was submitted.
+    pub(crate) notification_revision: u64,
     pub(crate) language: LanguageId,
     pub(crate) result: LanguageCheckResult,
 }
@@ -250,6 +252,9 @@ pub(crate) struct ProviderCompletion {
 /// native language check and occupies one of the shared eight slots.
 pub(crate) trait SpellingProvider {
     fn status(&self) -> ProviderStatus;
+    /// Monotonic adapter-side invalidation epoch used to fence callback races.
+    /// Adapters without native notifications use the stable epoch zero.
+    fn notification_revision(&self) -> u64 { 0 }
     fn refresh(&mut self, reason: ProviderRefreshReason);
     fn submit(
         &mut self,
@@ -300,10 +305,15 @@ impl Default for SpellingRuntime {
 }
 
 impl SpellingRuntime {
-    pub(crate) fn initialize(&mut self, context: &eframe::egui::Context, enabled: bool) {
+    pub(crate) fn initialize(
+        &mut self,
+        context: &eframe::egui::Context,
+        enabled: bool,
+        development_mode: bool,
+    ) {
         if !self.initialized {
             if enabled {
-                self.create_provider(context);
+                self.create_provider(context, development_mode);
                 // The Windows adapter queues Startup in `new`; other adapters
                 // need the coordinator to make the explicit startup refresh.
                 #[cfg(not(target_os = "windows"))]
@@ -314,14 +324,16 @@ impl SpellingRuntime {
             }
             self.initialized = true;
         } else if enabled && !self.provider_created {
-            self.create_provider(context);
+            self.create_provider(context, development_mode);
             self.coordinator.set_enabled(self.provider.as_mut(), true);
         } else {
             self.coordinator.set_enabled(self.provider.as_mut(), enabled);
         }
     }
 
-    fn create_provider(&mut self, context: &eframe::egui::Context) {
+    fn create_provider(&mut self, context: &eframe::egui::Context, development_mode: bool) {
+        #[cfg(not(target_os = "windows"))]
+        let _ = development_mode;
         #[cfg(target_os = "macos")]
         if let Some(main_thread) = objc2::MainThreadMarker::new() {
             self.provider = Box::new(crate::platform::macos::macos_spelling::MacOsSpellingProvider::new(
@@ -333,6 +345,7 @@ impl SpellingRuntime {
         {
             self.provider = Box::new(crate::platform::windows::windows_spelling::WindowsSpellingProvider::new(
                 context.clone(),
+                development_mode,
             ));
         }
         self.provider_created = true;
@@ -2147,11 +2160,23 @@ impl SpellingCoordinator {
         provider: &mut dyn SpellingProvider,
         now: Instant,
     ) -> SpellingWorkSummary {
-        self.reconcile_provider_status(provider.status().validated());
-        let mut visible_changed = self.drain_completions(provider, now);
-        self.expire_requests(provider, now);
+        let publication_revision = provider.notification_revision();
+        let mut visible_changed = self.reconcile_provider_status(provider.status().validated());
+        visible_changed |= self.drain_completions(provider, now);
+        visible_changed |= self.expire_requests(provider, now);
+        // Cancellation/watchdog transitions can change the adapter status
+        // without producing a completion; reconcile before discovery/submission.
+        visible_changed |= self.reconcile_provider_status(provider.status().validated());
         self.advance_discovery(now);
         visible_changed |= self.submit_queued(provider, now);
+        // Submission can detect a disconnected adapter and change status.
+        visible_changed |= self.reconcile_provider_status(provider.status().validated());
+        // Fence memoized verdicts against a callback accepted after the drain's
+        // per-completion publication check but before this bounded UI turn ends.
+        if provider.notification_revision() != publication_revision {
+            self.invalidate_provider_verdicts();
+            visible_changed = true;
+        }
         self.update_retry_jobs(now);
         let next_deadline = self.next_deadline(now);
         SpellingWorkSummary {
@@ -2163,9 +2188,10 @@ impl SpellingCoordinator {
         }
     }
 
-    fn reconcile_provider_status(&mut self, status: ProviderStatus) {
+    fn reconcile_provider_status(&mut self, status: ProviderStatus) -> bool {
         let status = status.validated();
-        if self.provider_status != status {
+        let changed = self.provider_status != status;
+        if changed {
             self.provider_status = status;
             self.clear_memo_and_queues();
             self.in_flight.clear();
@@ -2195,12 +2221,17 @@ impl SpellingCoordinator {
                 }
             }
         }
+        changed
     }
 
     fn drain_completions(&mut self, provider: &mut dyn SpellingProvider, now: Instant) -> bool {
         let mut visible_changed = false;
         for _ in 0..MAX_COMPLETIONS_PER_UPDATE {
-            let Some(completion) = provider.poll_completion() else {
+            let completion = provider.poll_completion();
+            // Polling may publish a refresh, expire a watchdog, or discover a
+            // disconnected transport even when it returns no completion.
+            visible_changed |= self.reconcile_provider_status(provider.status().validated());
+            let Some(completion) = completion else {
                 break;
             };
             self.counters.completions_drained = self.counters.completions_drained.saturating_add(1);
@@ -2217,6 +2248,8 @@ impl SpellingCoordinator {
                 || completion.enable_tenure != in_flight.enable_tenure
                 || completion.provider_generation != self.provider_status.generation
                 || completion.provider_generation != in_flight.provider_generation
+                || completion.notification_revision != provider.notification_revision()
+                || completion.notification_revision == u64::MAX
                 || completion.language != in_flight.language
                 || !self.enabled
             {
@@ -2231,8 +2264,41 @@ impl SpellingCoordinator {
             );
             self.set_language_result(&in_flight.key, in_flight.language, converted, now);
             visible_changed = true;
+            if completion.notification_revision != provider.notification_revision() {
+                self.invalidate_provider_verdicts();
+            }
         }
         visible_changed
+    }
+
+    fn invalidate_provider_verdicts(&mut self) {
+        self.clear_memo_and_queues();
+        self.in_flight.clear();
+        self.pending_request_bytes = 0;
+        for owner in self.owners.values_mut() {
+            for scan in &mut owner.scans {
+                scan.position = scan.start;
+                scan.skip_leading_partial = false;
+            }
+            if owner.scans.is_empty() {
+                owner.scans.push_back(ScanCursor {
+                    start: 0,
+                    end: owner.text.len(),
+                    position: 0,
+                    skip_leading_partial: false,
+                    skip_trailing_partial: false,
+                });
+            }
+        }
+        self.scan_order.retain(|id| self.owners.get(id).is_some_and(|owner| !owner.scans.is_empty()));
+        let pending_owners = self.owners.iter()
+            .filter_map(|(id, owner)| (!owner.scans.is_empty()).then_some(*id))
+            .collect::<Vec<_>>();
+        for id in pending_owners {
+            if !self.scan_order.contains(&id) {
+                self.scan_order.push_back(id);
+            }
+        }
     }
 
     fn convert_completion(
@@ -2271,7 +2337,7 @@ impl SpellingCoordinator {
         }
     }
 
-    fn expire_requests(&mut self, provider: &mut dyn SpellingProvider, now: Instant) {
+    fn expire_requests(&mut self, provider: &mut dyn SpellingProvider, now: Instant) -> bool {
         let expired = self
             .in_flight
             .iter()
@@ -2286,6 +2352,7 @@ impl SpellingCoordinator {
                     ))
             })
             .collect::<Vec<_>>();
+        let changed = !expired.is_empty();
         for (id, key, language, generation, attempt) in expired {
             provider.cancel_request(id, self.document, generation);
             if let Some(request) = self.in_flight.remove(&id) {
@@ -2300,6 +2367,7 @@ impl SpellingCoordinator {
                 now,
             );
         }
+        changed
     }
 
     fn advance_discovery(&mut self, now: Instant) {
