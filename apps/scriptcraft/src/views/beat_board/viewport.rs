@@ -1,5 +1,9 @@
 use super::{cache::BeatLayoutCache, constants, geometry::{rect_visible, ViewportGeometry}, paint, pointer::BeatInteraction, text_state::BeatTextState};
-use crate::{chrome::theme::ScriptWorkspacePalette, presentation::document_font::PreparedDocumentFonts};
+use crate::{
+    app::spelling::{AuxiliarySpellingContextTarget, SpellingRuntime},
+    chrome::theme::ScriptWorkspacePalette,
+    presentation::document_font::PreparedDocumentFonts,
+};
 use eframe::egui::{self, Pos2, Rect};
 use scriptcraft_fdx::BeatBoardViewState;
 use scriptcraft_layout::{BeatCardMetrics, LayoutEnvironment};
@@ -89,8 +93,9 @@ fn usable_geometry(geometry: ViewportGeometry) -> bool {
         && geometry.view.zoom_milli_percent() > 0
 }
 
-pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardViewState, published: &mut Option<ViewportGeometry>, palette: ScriptWorkspacePalette, cache: &mut BeatLayoutCache, prepared: Option<(&LayoutEnvironment, &PreparedDocumentFonts)>, selection: &BeatSelection, token: u64, document_identity: Arc<()>, interaction: &mut BeatInteraction, auto_scroll: &mut BeatAutoScrollState, text_state: &mut BeatTextState, coordinator: &mut BeatDragCoordinator, enabled: bool, card_delete_keyboard_enabled: bool) -> (bool, Vec<Command>, bool) {
+pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardViewState, published: &mut Option<ViewportGeometry>, palette: ScriptWorkspacePalette, cache: &mut BeatLayoutCache, prepared: Option<(&LayoutEnvironment, &PreparedDocumentFonts)>, selection: &BeatSelection, token: u64, document_identity: Arc<()>, spelling: &SpellingRuntime, interaction: &mut BeatInteraction, auto_scroll: &mut BeatAutoScrollState, text_state: &mut BeatTextState, coordinator: &mut BeatDragCoordinator, enabled: bool, card_delete_keyboard_enabled: bool) -> (bool, Vec<Command>, bool, Option<AuxiliarySpellingContextTarget>) {
     let mut success = true;
+    let spelling_popup_was_open = text_state.spelling_popup_open;
     cache.retain_board(board);
     let (rect, _) = ui.allocate_exact_size(ui.available_size().max(egui::Vec2::ZERO), egui::Sense::hover());
     let response = ui.interact(rect, ui.id().with(constants::VIEWPORT_ID), egui::Sense::click_and_drag());
@@ -126,6 +131,7 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
     let preview = if gesture_owns_input { None } else { interaction.preview_card(board, geometry, ui.ctx().input(|i| i.pointer.interact_pos())) };
     *view = geometry.view;
     let mut commands = spatial_command.into_iter().collect::<Vec<_>>();
+    let mut spelling_action = None;
     if commands.iter().any(|command| matches!(command, Command::BeatBoardCardActivate { .. } | Command::BeatBoardCardGeometrySet { .. }
         | Command::BeatBoardSelectionSet { selection: scriptcraft_commands::BeatSelectionValue::Card { .. } | scriptcraft_commands::BeatSelectionValue::None })) {
         if let Some(id) = text_state.viewport_id { ui.ctx().memory_mut(|memory| memory.surrender_focus(id)); }
@@ -174,6 +180,7 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
                         Ok(layouts) => {
                             super::text_viewport::reveal(&layouts.card, selection, text_state);
                             super::text_paint::paint(&painter, geometry, card, &layouts.card, selection, text_state, palette.page, true);
+                            super::text_paint::paint_spelling(&painter, geometry, card, &layouts.card, text_state, spelling);
                             success &= paint::paint_card(&painter, geometry, card, layouts, palette.page, fonts, text_state);
                             super::text_paint::paint(&painter.with_clip_rect(painter.clip_rect().intersect(geometry.board_screen_rect())), geometry, card, &layouts.card, selection, text_state, palette.page, false);
                         },
@@ -202,10 +209,36 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
         let selected_id = match selection { BeatSelection::Card { card } | BeatSelection::Text { card, .. } => Some(card), _ => None };
         if let (Some(card), Some((environment, fonts))) = (selected_id.and_then(|id| board.cards.iter().find(|card| &card.id == id)), prepared) {
             if let Ok(layouts) = cache.get_or_build(card, environment, fonts, BeatCardMetrics::default()) {
+                if response.secondary_clicked() {
+                    text_state.spelling_context_target = ui.ctx().input(|input| input.pointer.interact_pos()).and_then(|pointer| {
+                        super::text_pointer::spelling_target_at_secondary(
+                            geometry, board, selection, &layouts.card, text_state, pointer,
+                            spelling, Arc::clone(&document_identity),
+                        )
+                    });
+                }
                 if let Some(command) = super::text_pointer::handle(ui, &response, geometry, board, selection, Some(&layouts.card), text_state) {
                     commands.push(command);
                 }
-                if !commands.iter().any(|command| matches!(command, Command::BeatBoardSelectionSet { .. })) {
+                if text_state.spelling_context_target.is_some() {
+                    let mut ignore_all = false;
+                    let popup_open = response.context_menu(|menu| {
+                        if menu.button("Ignore All").clicked() {
+                            ignore_all = true;
+                            menu.close();
+                        }
+                    }).is_some();
+                    text_state.spelling_popup_open = popup_open;
+                    if ignore_all {
+                        spelling_action = text_state.spelling_context_target.take();
+                        text_state.spelling_popup_open = false;
+                    } else if !popup_open {
+                        text_state.spelling_context_target = None;
+                    }
+                }
+                if !commands.iter().any(|command| matches!(command, Command::BeatBoardSelectionSet { .. }))
+                    && !spelling_popup_was_open && !text_state.spelling_popup_open
+                {
                     commands.extend(super::text_input::handle(ui.ctx(), selection, board, Some(&layouts.card), text_state));
                 }
             }
@@ -236,5 +269,5 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
     }
     crate::presentation::auto_scroll::set_active_cursor(ui.ctx(), gesture_frame.active);
     *published = Some(geometry);
-    (success, commands, gesture_owns_input)
+    (success, commands, gesture_owns_input, spelling_action)
 }

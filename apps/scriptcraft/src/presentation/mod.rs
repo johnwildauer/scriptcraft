@@ -9,6 +9,7 @@ pub(crate) mod material_font;
 // Shared app presentation geometry; Script View modules consume these primitives
 // for painting and interaction.
 pub(crate) mod geometry;
+pub(crate) mod spelling_wave;
 pub(crate) mod runtime_icon;
 pub(crate) mod span_paint;
 pub(crate) mod style;

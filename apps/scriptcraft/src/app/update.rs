@@ -1234,6 +1234,22 @@ impl ScriptCraftApp {
 
     fn update(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let spelling_enabled = self.settings_store.spell_checking_enabled();
+        self.spelling.initialize(&ctx, spelling_enabled);
+        let document_changed = self.reconcile_spelling_document();
+        let application_focused = ctx.input(|input| input.viewport().focused != Some(false));
+        if self.spelling.set_application_focused(application_focused) && !document_changed {
+            self.spelling
+                .refresh(app::spelling::ProviderRefreshReason::ApplicationReactivation);
+        }
+        let spelling_work = self.spelling.advance(Instant::now());
+        self.spelling_work_pending = spelling_work.retryable || spelling_work.coverage_pending;
+        if spelling_work.visible_changed {
+            ctx.request_repaint();
+        }
+        if let Some(deadline) = spelling_work.next_deadline {
+            ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
+        }
         let native_pixels_per_point = ctx.input(|input| input.viewport().native_pixels_per_point);
         self.script_note_workspace.work_bounds = current_root_work_area(frame, native_pixels_per_point);
         #[cfg(target_os = "macos")]
@@ -1284,6 +1300,7 @@ impl ScriptCraftApp {
                 }
                 outcome
             });
+        self.reconcile_spelling_document();
         #[cfg(target_os = "macos")]
         measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
             if !replacement_close_continuation && app.menu_policy.installs_native_macos() {
@@ -1318,6 +1335,7 @@ impl ScriptCraftApp {
         measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
             app.process_staged_replacement_open(&ctx, frame)
         });
+        self.reconcile_spelling_document();
         self.notification_sink.set_repaint_context(&ctx);
         let replacement_pending = self.replacement_open_pending();
         let migration_pending = self.pending_fdx_open.is_some() && !replacement_pending;
@@ -1399,12 +1417,20 @@ impl ScriptCraftApp {
                 measure_root_other_bucket(
                     self,
                     app::responsiveness::RootOtherBucket::Host,
+                    |app| crate::widgets::spelling_window::show_if_open(app, &ctx),
+                );
+            }
+            if !replacement_pending {
+                measure_root_other_bucket(
+                    self,
+                    app::responsiveness::RootOtherBucket::Host,
                     |app| crate::widgets::dialogue_continuation_settings::show_if_open(app, &ctx),
                 );
             }
         }
         if root_close_allowed {
             measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
+                app.spelling.retire_document();
                 app.reset_body_auto_scroll();
                 app.script_note_workspace.reset_document_activation();
                 app.close_title_page_window(&ctx);
@@ -1612,6 +1638,11 @@ impl ScriptCraftApp {
         measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
             app.sync_native_title(&ctx)
         });
+        if let Some((key, _)) = self.current_spelling_owner_position() {
+            self.spelling.note_active_owner(key);
+        } else {
+            self.spelling.finalize_active_owner();
+        }
         if self.development_mode {
             self.responsiveness
                 .record_update(frame_started, Instant::now());

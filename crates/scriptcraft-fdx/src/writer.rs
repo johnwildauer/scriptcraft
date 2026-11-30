@@ -423,6 +423,11 @@ fn write_v6_inner(
             state,
             project.smart_type(),
         )?;
+        crate::ignored_words::guard_original_unsupported_ignored_words(
+            original_state,
+            state,
+            project.ignored_words(),
+        )?;
         if !same_non_paragraph_identities(&state.identities, &original_state.identities)
             || state.references != original_state.references
             || !same_unrelated_board_graph(
@@ -473,6 +478,13 @@ fn write_v6_inner(
             &mut definition_projection,
             &smart_type_baseline,
             project.smart_type(),
+        )?;
+        let ignored_words_baseline =
+            crate::ignored_words::project_retained_ignored_words(&definition_projection)?;
+        crate::ignored_words::reconcile_ignored_words(
+            &mut definition_projection,
+            &ignored_words_baseline,
+            project.ignored_words(),
         )?;
         let mut sections = definition_projection.sections;
         reconcile_project_elements(&mut sections, project)?;

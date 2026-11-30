@@ -15,6 +15,7 @@ use crate::{
     layout_inputs::DocumentPageLayout,
     preservation::PreservationState,
     script_notes::ScriptNotes,
+    spelling::IgnoredWords,
     smart_type::SmartTypeSettings,
     story_map::StoryMap,
     title_page::TitlePageParagraph,
@@ -46,6 +47,8 @@ pub struct Project {
     smart_type: SmartTypeSettings,
     /// Effective dialogue continuation settings; source details stay preserved.
     dialogue_continuation: DialogueContinuationSettings,
+    /// Ordered document-owned ignored words; source provenance stays preserved.
+    ignored_words: IgnoredWords,
     /// Ordered document-owned element settings. The backing registry is private
     /// and changes only through validated whole-registry replacement.
     element_definitions: DocumentElementDefinitions,
@@ -70,6 +73,7 @@ impl PartialEq for Project {
             && self.script_notes == other.script_notes
             && self.smart_type == other.smart_type
             && self.dialogue_continuation == other.dialogue_continuation
+            && self.ignored_words == other.ignored_words
             && self.element_definitions == other.element_definitions
             && self.page_layout == other.page_layout
     }
@@ -103,6 +107,7 @@ impl Project {
             script_notes: ScriptNotes::default(),
             smart_type: SmartTypeSettings::default(),
             dialogue_continuation: DialogueContinuationSettings::default(),
+            ignored_words: IgnoredWords::default(),
             element_definitions: DocumentElementDefinitions::default(),
             page_layout,
             layout_identity: Arc::new(()),
@@ -169,6 +174,21 @@ impl Project {
     /// Returns immutable effective dialogue continuation settings and import support.
     pub fn dialogue_continuation(&self) -> &DialogueContinuationSettings {
         &self.dialogue_continuation
+    }
+
+    /// Returns the complete document ignored-word projection and availability.
+    pub fn ignored_words(&self) -> &IgnoredWords {
+        &self.ignored_words
+    }
+
+    /// Atomically installs a complete detached ignored-word candidate after
+    /// full Project validation; this is not a Session transaction boundary.
+    pub fn replace_ignored_words(&mut self, words: IgnoredWords) -> Result<(), ModelError> {
+        let mut candidate = self.clone();
+        candidate.ignored_words = words;
+        candidate.validate()?;
+        self.ignored_words = candidate.ignored_words;
+        Ok(())
     }
 
     /// Atomically installs a validated detached dialogue continuation candidate.

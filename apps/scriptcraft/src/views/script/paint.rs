@@ -16,7 +16,11 @@ use super::{
 use crate::{
     app::add_performance_counter,
     chrome::{status_bar::PresentedPage, theme},
-    presentation::{geometry as presentation_geometry, span_paint::{neutral_resolved_font, resolve_span_paint}},
+    presentation::{
+        geometry as presentation_geometry,
+        span_paint::{neutral_resolved_font, resolve_span_paint},
+        spelling_wave,
+    },
 };
 use eframe::egui::{self, Color32, Stroke, Vec2};
 use scriptcraft_commands::{Command, EditorSurface, ScriptViewMode};
@@ -25,11 +29,47 @@ use scriptcraft_layout::{
     PositionedStyledSpan, ScreenplayLayout,
 };
 use scriptcraft_session::editing::{Position, Selection};
+use crate::app::spelling::{source_owner_key, SourceOwnerKey, SpellingField, SpellingSurface};
+use std::ops::Range;
 use std::time::Instant;
 
 const PAGE_BORDER_WIDTH: f32 = 2.5;
 
 impl ScriptCraftApp {
+    fn cached_script_spelling_ranges(
+        &self,
+        surface: EditorSurface,
+        element_index: usize,
+        source_range: Range<usize>,
+    ) -> Vec<Range<usize>> {
+        if !self.spelling.enabled() {
+            return Vec::new();
+        }
+        let key: SourceOwnerKey = match surface {
+            EditorSurface::Body => {
+                let Some(element) = self.session.project().elements.get(element_index) else {
+                    return Vec::new();
+                };
+                source_owner_key(
+                    SpellingSurface::Body,
+                    element.as_element().id.as_str(),
+                    SpellingField::Body,
+                )
+            }
+            EditorSurface::TitlePage => {
+                let Some(paragraph) = self.session.project().title_page.get(element_index) else {
+                    return Vec::new();
+                };
+                source_owner_key(
+                    SpellingSurface::TitlePage,
+                    paragraph.id.as_str(),
+                    SpellingField::Title,
+                )
+            }
+        };
+        self.spelling.cached_ranges(key, source_range)
+    }
+
     fn post_typography_diagnostic_once(&mut self, prefix: &str, message: &str) {
         let already_visible = self
             .diagnostic_message
@@ -330,6 +370,18 @@ impl ScriptCraftApp {
                 );
                 continue 'paint_lines;
             };
+            let spelling_ranges = if layout.purpose == scriptcraft_layout::LayoutPurpose::Editor {
+                self.cached_script_spelling_ranges(
+                    surface,
+                    line.element,
+                    line.source.start..line.source.end,
+                )
+            } else {
+                Vec::new()
+            };
+            let spelling_wave_y = (page_origin.y + projection.baseline_y
+                - line.vertical_metrics.natural_descent.to_points_f32() * scale * 0.5)
+                .min(line_top_screen + line_box_height - 1.5);
             if resolved_paints
                 .iter()
                 .any(|resolved| resolved.unsupported_color)
@@ -417,6 +469,17 @@ impl ScriptCraftApp {
                     }
                 };
                 self.performance.galleys_built = self.performance.galleys_built.saturating_add(1);
+                if !spelling_ranges.is_empty() {
+                    spelling_wave::paint_source_ranges(
+                        &line_painter,
+                        &spelling_ranges,
+                        &span.display_source_map,
+                        &projected.display_boundary_offsets,
+                        span_origin.x,
+                        spelling_wave_y,
+                        Color32::from_rgb(220, 45, 55),
+                    );
+                }
                 line_painter.galley(span_origin, galley.clone(), resolved.color);
                 if let Some((from, to)) = selected_display {
                     let boundaries = &projected.display_boundary_offsets;

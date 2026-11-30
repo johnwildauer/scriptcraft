@@ -409,25 +409,24 @@ impl ScriptCraftApp {
                 ui.ctx(),
             );
         }
-        if surface == EditorSurface::Body
-            && !middle_owned
-            && response.secondary_clicked()
-        {
+        if !middle_owned && response.secondary_clicked() {
             self.native_input_diagnostics.pointer_activations = self
                 .native_input_diagnostics
                 .pointer_activations
                 .saturating_add(1);
-            self.set_active_editor_surface(EditorSurface::Body);
-            self.dispatch_command(
-                CommandInvocation::new(Command::EditorFocus, CommandOrigin::Pointer),
-                ui.ctx(),
-            );
+            self.set_active_editor_surface(surface);
+            if surface == EditorSurface::Body {
+                self.dispatch_command(
+                    CommandInvocation::new(Command::EditorFocus, CommandOrigin::Pointer),
+                    ui.ctx(),
+                );
+            }
             if let Some(pointer) = pointer {
                 if let Some(page_index) = Self::pointer_surface_page(
                     layout,
                     presented_pages,
                     pointer,
-                    EditorSurface::Body,
+                    surface,
                 ) {
                     if let Some(position) = self.caret_from_pointer(
                         layout,
@@ -437,7 +436,10 @@ impl ScriptCraftApp {
                         pointer,
                         Some(projections),
                     ) {
-                        let selection = self.session.selection();
+                        let selection = match surface {
+                            EditorSurface::Body => self.session.selection(),
+                            EditorSurface::TitlePage => self.session.title_selection(),
+                        };
                         let (start, end) = if
                             (selection.anchor.element, selection.anchor.offset)
                                 <= (selection.focus.element, selection.focus.offset)
@@ -459,7 +461,7 @@ impl ScriptCraftApp {
                                         Command::EditorSelectionPointer {
                                             position,
                                             phase: PointerPhase::Release,
-                                            surface: EditorSurface::Body,
+                                            surface,
                                         },
                                         CommandOrigin::Pointer,
                                     ),

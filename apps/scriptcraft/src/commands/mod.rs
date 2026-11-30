@@ -7,6 +7,7 @@ mod editing;
 mod elements;
 mod navigation;
 mod smart_type;
+mod spelling;
 mod timer;
 mod view;
 

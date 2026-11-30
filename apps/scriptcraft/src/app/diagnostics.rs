@@ -852,6 +852,7 @@ impl ScriptCraftApp {
                 EditError::SmartTypeCompletionRejected => "EDIT_SMARTTYPE_COMPLETION_REJECTED",
                 EditError::SmartTypeSettingsRejected => "EDIT_SMARTTYPE_SETTINGS_REJECTED",
                 EditError::DialogueContinuationSettingsRejected => "EDIT_DIALOGUE_SETTINGS_REJECTED",
+                EditError::IgnoredWordsRejected => "EDIT_IGNORED_WORDS_REJECTED",
                 EditError::CastList(_) => "EDIT_CAST_LIST_CONSTRAINT",
                 EditError::FormattedText(_) => "EDIT_FORMATTING_CONSTRAINT",
                 EditError::Model(_) => "EDIT_MODEL_VALIDATION",

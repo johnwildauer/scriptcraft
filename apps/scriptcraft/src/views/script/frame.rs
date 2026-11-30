@@ -553,6 +553,7 @@ impl ScriptCraftApp {
         }
         let element_windows_own_input = self.element_windows.owns_input()
             || self.smart_type_lists_open
+            || self.spelling_window.is_some()
             || self.dialogue_continuation_window_open;
         let presentation_mode = resolve_presentation_mode(surface, || self.script_view_mode);
         let layout = match self.layout_for_render(surface) {
@@ -1205,8 +1206,7 @@ impl ScriptCraftApp {
                 page_auto_frame.owned_input || page_auto_was_active,
                 popup_hit_rect,
             );
-            if surface == EditorSurface::Body
-                && !secondary_on_note_marker
+            if !secondary_on_note_marker
                 && !secondary_on_alt_control
                 && !popup_pointer_owns(
                     popup_hit_rect,
@@ -1215,7 +1215,10 @@ impl ScriptCraftApp {
                         .or_else(|| ui.input(|input| input.pointer.press_origin())),
                 )
             {
-                self.show_body_context_menu(&response, ui.ctx());
+                match surface {
+                    EditorSurface::Body => self.show_body_context_menu(&response, ui.ctx()),
+                    EditorSurface::TitlePage => self.show_title_context_menu(&response, ui.ctx()),
+                }
             }
         }
         self.native_input_diagnostics.focused = self.surface_focused && !element_windows_own_input;

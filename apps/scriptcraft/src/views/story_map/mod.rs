@@ -635,6 +635,7 @@ impl ScriptCraftApp {
     pub(crate) fn story_map_preview_input_blocked(&self, ctx: &egui::Context) -> bool {
         self.element_windows.owns_input()
             || self.smart_type_lists_open
+            || self.spelling_window.is_some()
             || self.dialogue_continuation_window_open
             || self.pending_fdx_open.is_some()
             || self.replacement_open_pending()

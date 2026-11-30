@@ -25,6 +25,7 @@ mod element_settings_import;
 mod element_settings_serialization;
 mod identity;
 mod import;
+mod ignored_words;
 mod lineage;
 mod new_document;
 mod reader;
@@ -70,6 +71,7 @@ pub use document::{
 };
 pub use element_settings::{reconcile_project_element_settings, replace_project_element_settings};
 pub use dialogue_continuation_output::reconcile_dialogue_continuation;
+pub use ignored_words::reconcile_ignored_words;
 pub use smart_type_output::reconcile_smart_type;
 pub use import::import_fdx;
 pub use reader::read_v6;

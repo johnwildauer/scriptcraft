@@ -74,6 +74,8 @@ pub(crate) struct Settings {
     pub(crate) smart_type_show_window: bool,
     pub(crate) smart_type_sort_characters_by_dialogue_count: bool,
     pub(crate) smart_type_character_extension_tab: bool,
+    /// Application-wide native spelling preference. Missing values remain enabled.
+    pub(crate) spell_checking_enabled: bool,
     pub(crate) toolbar: Vec<String>,
     pub(crate) title_page_toolbar: Vec<String>,
 }
@@ -93,6 +95,7 @@ impl Default for Settings {
             smart_type_show_window: true,
             smart_type_sort_characters_by_dialogue_count: true,
             smart_type_character_extension_tab: false,
+            spell_checking_enabled: true,
             toolbar: default_toolbar_ids(),
             title_page_toolbar: default_title_page_toolbar_ids(),
         }
@@ -282,6 +285,21 @@ impl SettingsStore {
 
     pub(crate) fn story_map_visible(&self) -> bool {
         self.settings.show_story_map
+    }
+
+    pub(crate) fn spell_checking_enabled(&self) -> bool {
+        self.settings.spell_checking_enabled
+    }
+
+    /// Publishes the global spelling preference through the existing best-effort
+    /// settings snapshot channel. This is never a document/history mutation.
+    pub(crate) fn set_spell_checking_enabled(&mut self, enabled: bool) -> bool {
+        if self.settings.spell_checking_enabled == enabled {
+            return false;
+        }
+        self.settings.spell_checking_enabled = enabled;
+        self.publish_snapshot();
+        true
     }
 
     pub(crate) fn smart_type_preferences(&self) -> SmartTypePreferences {

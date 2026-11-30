@@ -9,7 +9,7 @@ use crate::chrome::element_choices::DynamicElementMenuProjection;
 use crate::commands::{command_for_id, CommandInvocation};
 use eframe::egui;
 use scriptcraft_commands::{
-    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue,
+    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, IgnoredWordValue,
 };
 
 impl ScriptCraftApp {
@@ -18,6 +18,10 @@ impl ScriptCraftApp {
         response: &egui::Response,
         ctx: &egui::Context,
     ) {
+        if response.secondary_clicked() {
+            self.spelling_context_target =
+                self.capture_script_spelling_context_target(EditorSurface::Body);
+        }
         let availability = self.app_command_availability();
         // Paste is the ordinary editing command whose shared availability gates
         // include modal, replacement, output, and element-window ownership.
@@ -26,6 +30,11 @@ impl ScriptCraftApp {
         }
         let elements = self.dynamic_element_menu_projection();
         let mut selected_command = None;
+        let mut ignore_spelling = false;
+        let spelling_target_available = availability.is_enabled(CommandId::DocumentIgnoredWordAdd)
+            && self.spelling_context_target.as_ref().is_some_and(|target| {
+                self.script_spelling_context_target_is_current(target, EditorSurface::Body)
+            });
         response.context_menu(|ui| {
             for (label, command_id) in [
                 ("Cut", CommandId::EditCut),
@@ -59,14 +68,85 @@ impl ScriptCraftApp {
             );
             ui.separator();
             render_element_submenu(ui, &elements, availability, &mut selected_command);
+            if spelling_target_available {
+                ui.separator();
+                let item = ui.button("Ignore All");
+                if item.clicked() {
+                    ignore_spelling = true;
+                    ui.close();
+                }
+            }
         });
 
-        if let Some(command) = selected_command {
+        if ignore_spelling {
+            self.dispatch_script_spelling_ignore_all(EditorSurface::Body, ctx);
+        } else if let Some(command) = selected_command {
+            self.spelling_context_target = None;
             self.dispatch_command(
                 CommandInvocation::new(command, CommandOrigin::Pointer),
                 ctx,
             );
         }
+    }
+
+    pub(super) fn show_title_context_menu(
+        &mut self,
+        response: &egui::Response,
+        ctx: &egui::Context,
+    ) {
+        if response.secondary_clicked() {
+            self.spelling_context_target =
+                self.capture_script_spelling_context_target(EditorSurface::TitlePage);
+        }
+        let availability = self.app_command_availability();
+        let available = self.spelling_context_target.as_ref().is_some_and(|target| {
+            availability.is_enabled(CommandId::DocumentIgnoredWordAdd)
+                && self.script_spelling_context_target_is_current(target, EditorSurface::TitlePage)
+        });
+        if !available {
+            return;
+        }
+        let mut ignore_spelling = false;
+        response.context_menu(|ui| {
+            let item = ui.button("Ignore All");
+            if item.clicked() {
+                ignore_spelling = true;
+                ui.close();
+            }
+        });
+        if ignore_spelling {
+            self.dispatch_script_spelling_ignore_all(EditorSurface::TitlePage, ctx);
+        }
+    }
+
+    fn dispatch_script_spelling_ignore_all(
+        &mut self,
+        surface: EditorSurface,
+        ctx: &egui::Context,
+    ) {
+        let Some(target) = self.spelling_context_target.take() else {
+            return;
+        };
+        if !self.script_spelling_context_target_is_current(&target, surface) {
+            ctx.request_repaint();
+            return;
+        }
+        let Ok(word) = IgnoredWordValue::new(target.target.exact_token().to_owned()) else {
+            return;
+        };
+        let result = self.dispatch_command(
+            CommandInvocation::new(
+                Command::DocumentIgnoredWordAdd { word },
+                CommandOrigin::ContextMenu,
+            ),
+            ctx,
+        );
+        if matches!(result.outcome, crate::commands::DesktopCommandOutcome::Editor(
+            scriptcraft_commands::CommandOutcome::Changed
+        )) {
+            self.spelling.update_ignored_words(self.session.project());
+        }
+        ctx.request_repaint();
     }
 }
 

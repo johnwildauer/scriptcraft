@@ -72,6 +72,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::FormatTemplateSelectorCancel => Command::FormatTemplateSelectorCancel,
         CommandId::DocumentSmartTypeOpen => Command::DocumentSmartTypeOpen,
         CommandId::DocumentSmartTypeClose => Command::DocumentSmartTypeClose,
+        CommandId::DocumentSpellingOpen => Command::DocumentSpellingOpen,
         CommandId::DocumentMoresContinuedsOpen => Command::DocumentMoresContinuedsOpen,
         CommandId::DocumentMoresContinuedsClose => Command::DocumentMoresContinuedsClose,
         CommandId::ScriptNoteCreate => Command::ScriptNoteCreate {
@@ -167,13 +168,87 @@ impl ScriptCraftApp {
         invocation: CommandInvocation,
         ctx: &egui::Context,
     ) -> DesktopCommandResult {
-        self.dispatch_command_with_pdf_handlers(
+        let command = invocation.command().clone();
+        let before_mutation_token = self.session.mutation_token();
+        let before_document_identity = self.session.project().layout_identity().clone();
+        let observes_text = matches!(
+            &command,
+            Command::EditorTextInsert { .. }
+                | Command::EditorTextPaste { .. }
+                | Command::EditorDeleteBackward
+                | Command::EditDelete
+                | Command::EditorParagraphEnter
+                | Command::EditorParagraphTab
+                | Command::BeatBoardTextEdit { .. }
+                | Command::ScriptNoteTextEdit { .. }
+                | Command::EditorSmartTypeAccept { .. }
+        );
+        let before = observes_text.then(|| self.current_spelling_edit_snapshot()).flatten();
+        let observes_navigation = matches!(
+            &command,
+            Command::EditorSelectionPointer { .. }
+                | Command::EditorSelectionSet { .. }
+                | Command::EditorNavigationHorizontal { .. }
+                | Command::EditorNavigationVertical { .. }
+                | Command::EditorNavigationLineEdge { .. }
+                | Command::EditorFocus
+                | Command::BeatBoardSelectionSet { .. }
+                | Command::BeatBoardCardActivate { .. }
+                | Command::BeatBoardNavigation { .. }
+                | Command::ScriptNoteSelectionSet { .. }
+                | Command::ScriptNoteTextNavigate { .. }
+        );
+        let before_position = observes_navigation.then(|| self.current_spelling_owner_position()).flatten();
+        if let Some(snapshot) = before.as_ref() {
+            self.spelling.note_active_owner(snapshot.key);
+        } else if let Some((key, _)) = before_position {
+            self.spelling.note_active_owner(key);
+        }
+        let result = self.dispatch_command_with_pdf_handlers(
             invocation,
             ctx,
             |app| app.export_pdf(),
             |app, options| app.export_pdf_with_options(options),
             |app| app.open_print_panel(),
-        )
+        );
+        if !std::sync::Arc::ptr_eq(&before_document_identity, self.session.project().layout_identity()) {
+            self.reconcile_spelling_document();
+        }
+        self.observe_spelling_command(&command, before, &result.outcome);
+        self.observe_spelling_navigation(before_position, &result.outcome);
+        let source_rebase_changed = matches!(&result.outcome, DesktopCommandOutcome::SaveCompleted(_))
+            && self.session.mutation_token() != before_mutation_token;
+        if (matches!(&result.outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed))
+            || source_rebase_changed)
+            && matches!(
+                &command,
+                Command::EditUndo
+                    | Command::EditRedo
+                    | Command::EditorElementChange { .. }
+                    | Command::EditorDialogueAltNavigate { .. }
+                    | Command::ScriptNoteCreate { .. }
+                    | Command::ScriptNoteDelete { .. }
+                    | Command::BeatBoardCardCreate { .. }
+                    | Command::BeatBoardCardDelete { .. }
+                    | Command::FormatTemplateApply { .. }
+                    | Command::FileSave
+                    | Command::FileSaveAs { .. }
+            )
+        {
+            self.spelling.register_project_owners(self.session.project());
+            self.spelling.update_ignored_words(self.session.project());
+            self.spelling.note_revision(self.session.revision());
+        } else if matches!(
+            &result.outcome,
+            DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+        ) && !observes_text
+        {
+            // Formatting and selection publications do not change canonical
+            // owner text; record their revision rather than triggering a coarse
+            // recovery rescan on the next update.
+            self.spelling.note_revision(self.session.revision());
+        }
+        result
     }
 
     fn dispatch_command_with_pdf_handlers(
@@ -426,11 +501,14 @@ impl ScriptCraftApp {
             | Command::EditUndo
             | Command::EditRedo
             | Command::EditDelete
-            | Command::EditorTextInsert { .. }
-            | Command::EditorTextPaste { .. }
-            | Command::EditorDeleteBackward
-            | Command::EditorParagraphEnter
-            | Command::EditorParagraphTab
+                | Command::EditorTextInsert { .. }
+                | Command::EditorTextPaste { .. }
+                | Command::EditorDeleteBackward
+                | Command::EditDelete
+                | Command::EditorParagraphEnter
+                | Command::EditorParagraphTab
+                | Command::BeatBoardTextEdit { .. }
+                | Command::ScriptNoteTextEdit { .. }
             | Command::EditSelectAll
             | Command::EditorElementChange { .. }
             | Command::EditorSelectionSet { .. }
@@ -468,6 +546,16 @@ impl ScriptCraftApp {
             | Command::DocumentDialogueBreaksSet { .. }) => {
                 self.dispatch_dialogue_continuation_command(command, ctx)
             }
+            command @ (Command::DocumentIgnoredWordAdd { .. }
+            | Command::DocumentIgnoredWordDelete { .. }) => self.dispatch_editing_command(command, ctx),
+            Command::SpellCheckingEnabledSet { enabled } => {
+                if self.settings_store.set_spell_checking_enabled(enabled) {
+                    self.spelling.set_enabled(enabled);
+                    ctx.request_repaint();
+                }
+                DesktopCommandOutcome::EffectDispatched
+            }
+            Command::DocumentSpellingOpen => self.dispatch_spelling_command(command, ctx),
             command @ (Command::EditorSelectionPointer { .. }
             | Command::EditorNavigationHorizontal { .. }
             | Command::EditorNavigationVertical { .. }

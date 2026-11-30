@@ -7,6 +7,9 @@ publish.workspace = true
 
 [dependencies]
 getrandom = "=0.4.3"
+icu_casemap = { version = "=2.4.0", features = ["compiled_data"] }
+unicode-normalization = "=0.1.25"
+unicode-segmentation = "=1.13.3"
 uuid = { version = "=1.29.0", features = ["v4"] }
 
 [lints]

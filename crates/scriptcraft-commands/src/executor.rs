@@ -5,7 +5,8 @@
 
 use scriptcraft_model::{Position as CorePosition, Selection as CoreSelection};
 use scriptcraft_session::editing::{
-    ApplyTemplateError, ApplyTemplateOutcome, BeatSelection, BeatTextField, EditError, EditingSession,
+    AddIgnoredWordRequest, ApplyTemplateError, ApplyTemplateOutcome, BeatSelection, BeatTextField,
+    DeleteIgnoredWordRequest, EditError, EditingSession, IgnoredWordMutationOutcome,
     ScriptNoteColorUpdate, ScriptNoteCreationInput, ScriptNoteField, ScriptNoteSelection,
     StoryMapTargetOutcome, StoryMapTargetRejection,
 };
@@ -43,6 +44,7 @@ pub enum CommandRejection {
     InvalidStoryMapPlacement,
     InvalidStoryMapTarget,
     InvalidDialogueContinuationSettings,
+    IgnoredWordsRejected,
 }
 
 /// Executes with the legacy Body target for generic surface-less commands.
@@ -202,6 +204,20 @@ pub fn execute_editor_command_on_surface(
         let before = session.mutation_token();
         let result = session.set_dialogue_continuation_settings(request);
         return outcome_from_edit_result(result, session.mutation_token() != before);
+    }
+
+    if let Command::DocumentIgnoredWordAdd { word } = command {
+        let request = AddIgnoredWordRequest::new(session.ignored_words_baseline(), word.as_str());
+        return ignored_word_outcome(session.add_ignored_word(request));
+    }
+
+    if let Command::DocumentIgnoredWordDelete { word } = command {
+        let identity = match scriptcraft_model::IgnoredWordIdentity::from_word(word.as_str()) {
+            Ok(identity) => identity,
+            Err(_) => return CommandOutcome::Rejected(CommandRejection::IgnoredWordsRejected),
+        };
+        let request = DeleteIgnoredWordRequest::new(session.ignored_words_baseline(), identity);
+        return ignored_word_outcome(session.delete_ignored_word(request));
     }
 
     let before = session.mutation_token();
@@ -370,7 +386,9 @@ pub fn execute_editor_command_on_surface(
         | Command::DocumentSmartTypeOpen
         | Command::DocumentSmartTypeClose
         | Command::DocumentMoresContinuedsOpen
-        | Command::DocumentMoresContinuedsClose => {
+        | Command::DocumentMoresContinuedsClose
+        | Command::DocumentSpellingOpen
+        | Command::SpellCheckingEnabledSet { .. } => {
             return rejected(command);
         }
         Command::EditorTextInsert { text, surface } => insert(session, *surface, text, false),
@@ -481,6 +499,19 @@ fn outcome_from_edit_result(
     match result {
         Ok(()) if !session_changed => CommandOutcome::NoOp,
         Ok(()) => CommandOutcome::Changed,
+        Err(error) => CommandOutcome::Failed(error),
+    }
+}
+
+fn ignored_word_outcome(
+    result: Result<IgnoredWordMutationOutcome, EditError>,
+) -> CommandOutcome {
+    match result {
+        Ok(IgnoredWordMutationOutcome::Changed) => CommandOutcome::Changed,
+        Ok(IgnoredWordMutationOutcome::NoOp) => CommandOutcome::NoOp,
+        Err(EditError::IgnoredWordsRejected) => {
+            CommandOutcome::Rejected(CommandRejection::IgnoredWordsRejected)
+        }
         Err(error) => CommandOutcome::Failed(error),
     }
 }

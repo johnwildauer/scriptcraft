@@ -54,6 +54,7 @@ impl ScriptCraftApp {
 
     pub(crate) fn set_root_document_view(&mut self, view: RootDocumentView, ctx: &egui::Context) {
         if self.root_document_view == view { return; }
+        self.spelling.finalize_active_owner();
         self.reset_body_auto_scroll();
         self.reset_title_auto_scroll();
         crate::presentation::auto_scroll::set_route_owner(ctx, None);
@@ -123,6 +124,7 @@ impl ScriptCraftApp {
 
     pub(crate) fn set_active_editor_surface(&mut self, surface: EditorSurface) {
         if self.active_editor_surface != surface {
+            self.spelling.finalize_active_owner();
             self.reset_body_auto_scroll();
             self.reset_title_auto_scroll();
             if self.active_editor_surface == EditorSurface::TitlePage

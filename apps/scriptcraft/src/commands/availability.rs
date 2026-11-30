@@ -26,6 +26,7 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) body_only: bool,
     pub(crate) editor_available: bool,
     pub(crate) beat_available: bool,
+    pub(crate) beat_text_focused: bool,
     pub(crate) story_map_placement: bool,
     pub(crate) element_change: bool,
     pub(crate) run_formatting: bool,
@@ -40,10 +41,12 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) title_open: bool,
     pub(crate) title_close: bool,
     pub(crate) smart_type_lists_open: bool,
+    pub(crate) spelling_window_open: bool,
     pub(crate) dialogue_continuation_window_open: bool,
     pub(crate) dialogue_continuation_open: bool,
     pub(crate) dialogue_continuation_close: bool,
     pub(crate) dialogue_continuation_set: bool,
+    pub(crate) ignored_words_mutable: bool,
     pub(crate) element_windows_available: bool,
     pub(crate) elements_viewport_unsupported: bool,
     pub(crate) selector_viewport_unsupported: bool,
@@ -87,6 +90,7 @@ struct AppCommandProjectionKey {
     title_page_window_open: bool,
     title_viewport_unsupported: bool,
     smart_type_lists_open: bool,
+    spelling_window_open: bool,
     dialogue_continuation_window_open: bool,
     elements_viewport_unsupported: bool,
     selector_viewport_unsupported: bool,
@@ -175,6 +179,7 @@ impl ScriptCraftApp {
             title_page_window_open: self.title_page_window_open,
             title_viewport_unsupported: self.title_viewport_unsupported,
             smart_type_lists_open: self.smart_type_lists_open,
+            spelling_window_open: self.spelling_window.is_some(),
             dialogue_continuation_window_open: self.dialogue_continuation_window_open,
             elements_viewport_unsupported: self.element_windows.elements_viewport_unsupported(),
             selector_viewport_unsupported: self.element_windows.selector_viewport_unsupported(),
@@ -500,6 +505,7 @@ impl ScriptCraftApp {
             beat_available: self.root_document_view == RootDocumentView::BeatBoard
                 && self.active_editor_surface == EditorSurface::Body && !self.title_view_state_swapped
                 && !self.title_view.surface_focused && !self.element_windows.owns_input(),
+            beat_text_focused: self.beat_text.focused,
             // Placement targets are rechecked per payload in command_dispatch_availability;
             // they do not depend on the active root, Story Map visibility, or selection.
             story_map_placement: true,
@@ -533,6 +539,7 @@ impl ScriptCraftApp {
             // the root document and remains available during replacement.
             title_close: !migration_pending && self.title_page_window_open,
             smart_type_lists_open: self.smart_type_lists_open,
+            spelling_window_open: self.spelling_window.is_some(),
             dialogue_continuation_window_open: self.dialogue_continuation_window_open,
             dialogue_continuation_open: self.root_document_view == RootDocumentView::Script
                 && !migration_pending && !replacement_pending && !native_output_active
@@ -549,6 +556,11 @@ impl ScriptCraftApp {
                         && self.session.project().dialogue_continuation().source_support()
                             == scriptcraft_model::DialogueContinuationSourceSupport::Supported
                 }),
+            ignored_words_mutable: !migration_pending
+                && !replacement_pending
+                && !native_output_active
+                && self.session.project().ignored_words().availability()
+                    == scriptcraft_model::IgnoredWordsAvailability::Available,
             // The element UI owns input independently of the migration modal.
             // Its state changes menu/command availability but never changes the
             // migration reason used by File Import Resolve.
@@ -620,6 +632,19 @@ impl AppCommandAvailability {
         }
         if self.modal_blocked {
             return false;
+        }
+        if self.spelling_window_open {
+            return match command {
+                CommandId::UiStatusSet
+                | CommandId::DocumentSpellingOpen
+                | CommandId::SpellCheckingEnabledSet
+                | CommandId::FileClose
+                | CommandId::ApplicationQuit => true,
+                CommandId::DocumentIgnoredWordAdd | CommandId::DocumentIgnoredWordDelete => {
+                    self.ignored_words_mutable
+                }
+                _ => false,
+            };
         }
         if self.story_map_target_dialog_open {
             return matches!(
@@ -719,6 +744,22 @@ impl AppCommandAvailability {
             CommandId::DocumentMoresContinuedsOpen => self.dialogue_continuation_open,
             CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
             CommandId::DocumentDialogueBreaksSet => self.dialogue_continuation_set,
+            CommandId::DocumentIgnoredWordAdd | CommandId::DocumentIgnoredWordDelete => {
+                self.ignored_words_mutable
+            }
+            CommandId::DocumentSpellingOpen => {
+                !self.replacement_pending
+                    && !self.native_output_active
+                    && !self.story_map_target_dialog_open
+                    && !self.story_map_context_menu_open
+                    && !self.smart_type_lists_open
+                    && !self.dialogue_continuation_window_open
+                    && !self.element_inspector_open
+                    && !self.template_selector_open
+                    && !self.beat_text_focused
+                    && !self.script_note_open
+            }
+            CommandId::SpellCheckingEnabledSet => true,
             CommandId::FormatElementsOpen => {
                 self.element_windows_available && !self.elements_viewport_unsupported
             }

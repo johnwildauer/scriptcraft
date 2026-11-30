@@ -31,7 +31,7 @@ const fn descriptor(
 }
 
 /// Authoritative discovery catalog; disabled placeholders are deliberately absent.
-pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 98] = [
+pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 102] = [
     descriptor(CommandId::FileNew, "file", "none"),
     descriptor(CommandId::FileOpenRequest, "file", "none"),
     descriptor(CommandId::FileOpen, "file", "path: document_path"),
@@ -286,6 +286,10 @@ pub static COMMAND_DESCRIPTORS: [CommandDescriptor; 98] = [
     descriptor(CommandId::DocumentMoresContinuedsOpen, "document", "none; host effect opens dialogue continuation settings"),
     descriptor(CommandId::DocumentMoresContinuedsClose, "document", "none; host effect closes dialogue continuation settings"),
     descriptor(CommandId::DocumentDialogueBreaksSet, "document", "request: expected and updated bounded five-field dialogue settings; semantic session edit"),
+    descriptor(CommandId::DocumentSpellingOpen, "document", "none; host effect opens Spelling"),
+    descriptor(CommandId::DocumentIgnoredWordAdd, "document", "word: one bounded spelling token; Session edit"),
+    descriptor(CommandId::DocumentIgnoredWordDelete, "document", "word: one bounded spelling token; Session edit removes its caseless identity"),
+    descriptor(CommandId::SpellCheckingEnabledSet, "application", "enabled: bool; host effect updates global preference"),
 ];
 
 pub fn descriptor_for(id: CommandId) -> Option<&'static CommandDescriptor> {

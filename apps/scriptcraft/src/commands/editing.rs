@@ -100,6 +100,9 @@ impl ScriptCraftApp {
                 | Command::ScriptNoteStyleToggle { .. } | Command::ScriptNoteStyleClear { .. }
                 | Command::ScriptNoteRunFormattingSet { .. }) =>
                 self.execute_editor(&command, RevealIntent::None, ctx),
+            command @ (Command::DocumentIgnoredWordAdd { .. }
+                | Command::DocumentIgnoredWordDelete { .. }) =>
+                self.execute_editor(&command, RevealIntent::None, ctx),
             Command::EditorStyleToggle { surface, style } => self.execute_editor(
                 &Command::EditorStyleToggle { surface, style },
                 RevealIntent::Conditional,

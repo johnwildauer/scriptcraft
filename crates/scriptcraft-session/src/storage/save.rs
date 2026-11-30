@@ -285,6 +285,7 @@ fn same_save_projection(expected: &Project, actual: &Project) -> bool {
     expected.element_definitions() == actual.element_definitions()
         && expected.page_layout() == actual.page_layout()
         && expected.smart_type() == actual.smart_type()
+        && expected.ignored_words() == actual.ignored_words()
         && fdx::same_dialogue_continuation_projection(expected, actual)
         && same_owner_overrides(expected, actual)
         && same_title_paragraphs(&expected.title_page, &actual.title_page)

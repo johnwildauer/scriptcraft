@@ -260,6 +260,7 @@ fn session_activation_failure_code(
         EditError::InlineAltsRoleChange => "EDIT_INLINE_ALTS_ROLE_CHANGE",
         EditError::SmartTypeCompletionRejected => "EDIT_SMARTTYPE_COMPLETION_REJECTED",
         EditError::DialogueContinuationSettingsRejected => "EDIT_DIALOGUE_SETTINGS_REJECTED",
+        EditError::IgnoredWordsRejected => "EDIT_IGNORED_WORDS_REJECTED",
         EditError::SmartTypeSettingsRejected => "EDIT_SMARTTYPE_SETTINGS_REJECTED",
         EditError::Preservation(_) => "EDIT_PRESERVATION_CONSTRAINT",
         EditError::InvalidDefinitionCandidate => "EDIT_INVALID_DEFINITION_CANDIDATE",
@@ -658,6 +659,11 @@ impl ScriptCraftApp {
         self.smart_type_lists_focus_requested = false;
         self.appearance_applications
             .clear(crate::chrome::theme::AppearanceContext::SmartTypeLists);
+        self.spelling_window_native_close_pending |= self.spelling_window.is_some();
+        self.spelling_window = None;
+        self.spelling_window_focus_requested = false;
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::Spelling);
         self.smart_type_popup_document_identity = None;
         self.smart_type_popup_state.reset();
         self.dialogue_continuation_native_close_pending = self.dialogue_continuation_window_open;

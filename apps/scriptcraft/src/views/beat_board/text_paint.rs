@@ -2,6 +2,10 @@
 
 use super::{geometry::{pixels, scale, ViewportGeometry}, text_state::BeatTextState};
 use crate::chrome::theme::PagePalette;
+use crate::{
+    app::spelling::{source_owner_key, SpellingField, SpellingRuntime, SpellingSurface},
+    presentation::{geometry as presentation_geometry, spelling_wave},
+};
 use eframe::egui::{self, Pos2, Rect};
 use scriptcraft_layout::{BeatCardLayout, Caret};
 use scriptcraft_model::BeatCard;
@@ -26,6 +30,88 @@ fn caret_rect(layout: &BeatCardLayout, field: BeatTextField, position: BeatTextP
             let fixed = layout.body_caret_geometry(index, &Caret { element: position.paragraph, offset: position.offset }).ok()?;
             Some(Rect::from_min_size(Pos2::new(fixed.x.to_points_f32(), fixed.y.to_points_f32()), egui::vec2(1.0, fixed.height.to_points_f32())))
         }
+    }
+}
+
+fn paint_spelling_line(
+    painter: &egui::Painter,
+    line: &scriptcraft_layout::LayoutLine,
+    source_ranges: &[std::ops::Range<usize>],
+    origin: Pos2,
+    zoom: f32,
+    vertical_scroll: f32,
+    horizontal_scroll: f32,
+    clip: Rect,
+) {
+    if source_ranges.is_empty() { return; }
+    let Ok(projected) = presentation_geometry::project_line(line, zoom) else { return };
+    let line_painter = painter.with_clip_rect(clip);
+    let wave_y = origin.y + projected.baseline_y
+        - line.vertical_metrics.natural_descent.to_points_f32() * zoom
+        - vertical_scroll * zoom + 1.0;
+    for span in projected.spans {
+        spelling_wave::paint_source_ranges(
+            &line_painter,
+            source_ranges,
+            &span.core.display_source_map,
+            &span.display_boundary_offsets,
+            origin.x + span.origin_x - horizontal_scroll * zoom,
+            wave_y,
+            egui::Color32::from_rgb(220, 45, 55),
+        );
+    }
+}
+
+/// Paint cached spelling ranges for every visible eligible card, independently
+/// of whether its text selection/caret is active.
+pub(super) fn paint_spelling(
+    painter: &egui::Painter,
+    geometry: ViewportGeometry,
+    card: &BeatCard,
+    layout: &BeatCardLayout,
+    state: &BeatTextState,
+    spelling: &SpellingRuntime,
+) {
+    let zoom = scale(geometry.view) as f32;
+    let origin = geometry.board_to_screen(pixels(card.rect.left), pixels(card.rect.top));
+    let editing_title = state.focused
+        && state.field.as_ref().is_some_and(|(id, field)| id == &card.id && *field == BeatTextField::Title);
+    let editing_body = state.focused
+        && state.field.as_ref().is_some_and(|(id, field)| id == &card.id && *field == BeatTextField::Body);
+    let title_scroll = if editing_title { state.title_offset } else { 0.0 };
+    let body_scroll = if editing_body { state.body_offset } else { 0.0 };
+    let title_rect = Rect::from_min_max(
+        local_screen(origin, layout.title_rect.x.to_points_f32(), layout.title_rect.y.to_points_f32(), zoom, title_scroll, 0.0),
+        local_screen(origin,
+            layout.title_rect.x.to_points_f32() + layout.title_rect.width.to_points_f32(),
+            layout.title_rect.y.to_points_f32() + layout.title_rect.height.to_points_f32(),
+            zoom, title_scroll, 0.0),
+    ).intersect(painter.clip_rect());
+    if !card.title.is_empty() && title_rect.is_positive() {
+        let key = source_owner_key(SpellingSurface::BeatBoard, card.id.as_str(), SpellingField::Title);
+        let ranges = spelling.cached_ranges(key, 0..card.title.len());
+        let title_line = if editing_title {
+            &layout.title
+        } else {
+            layout.truncated_title.as_ref().map_or(&layout.title, |truncated| &truncated.prefix)
+        };
+        paint_spelling_line(painter, title_line, &ranges, origin, zoom, 0.0, title_scroll, title_rect);
+    }
+
+    let body_rect = Rect::from_min_max(
+        local_screen(origin, layout.body_rect.x.to_points_f32(), layout.body_rect.y.to_points_f32(), zoom, 0.0, body_scroll),
+        local_screen(origin,
+            layout.body_rect.x.to_points_f32() + layout.body_rect.width.to_points_f32(),
+            layout.body_rect.y.to_points_f32() + layout.body_rect.height.to_points_f32(),
+            zoom, 0.0, body_scroll),
+    ).intersect(painter.clip_rect());
+    if !body_rect.is_positive() { return; }
+    for line in &layout.body_lines {
+        let Some(paragraph) = card.paragraphs.get(line.source.element) else { continue };
+        if paragraph.text.is_empty() { continue; }
+        let key = source_owner_key(SpellingSurface::BeatBoard, paragraph.id.as_str(), SpellingField::Body);
+        let ranges = spelling.cached_ranges(key, line.source.start..line.source.end);
+        paint_spelling_line(painter, line, &ranges, origin, zoom, body_scroll, 0.0, body_rect);
     }
 }
 

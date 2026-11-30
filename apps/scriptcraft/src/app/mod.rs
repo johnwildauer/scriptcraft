@@ -3,6 +3,7 @@
 pub(super) mod diagnostics;
 pub(super) mod render;
 pub(super) mod responsiveness;
+pub(crate) mod spelling;
 pub(super) mod startup;
 pub(super) mod state;
 pub(super) mod surface;

@@ -1370,11 +1370,11 @@ const DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[
 ];
 
 const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
-    placeholder(
+    command_item(
         "tools.spelling",
         "Spelling...",
-        "Spelling (disabled placeholder)",
-        ITEM,
+        "Spelling",
+        None,
         Some(display_shortcut(
             ShortcutKey::Comma,
             true,
@@ -1382,6 +1382,8 @@ const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
             false,
             false,
         )),
+        None,
+        CommandId::DocumentSpellingOpen,
     ),
     placeholder(
         "tools.thesaurus",

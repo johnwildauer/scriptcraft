@@ -181,6 +181,9 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
         .replace_smart_type(crate::smart_type::import_smart_type(root, root_namespace)?)
         .map_err(map_model_error)?;
     project
+        .replace_ignored_words(crate::ignored_words::import_ignored_words(root, root_namespace))
+        .map_err(map_model_error)?;
+    project
         .replace_dialogue_continuation(
             crate::smart_type::import_dialogue_continuation(root, root_namespace)?,
         )

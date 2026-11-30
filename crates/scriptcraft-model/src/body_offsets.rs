@@ -1,6 +1,8 @@
 //! Shared flattened UTF-16 coordinates for semantic Body paragraphs.
 
 use crate::{position::{Position, Selection}, Project};
+use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Convert a Body position's UTF-8 byte boundary to its flattened UTF-16 offset.
 pub fn position_to_flat_offset(project: &Project, position: Position) -> Option<usize> {
@@ -90,4 +92,60 @@ pub fn flat_document_len(project: &Project) -> Option<usize> {
         }
     }
     Some(length)
+}
+
+/// Convert a token-local native UTF-16 range to a checked, grapheme-safe UTF-8
+/// range. Surrogate-interior and out-of-bounds endpoints are rejected; valid
+/// endpoints inside a grapheme are expanded outward so presentation never
+/// splits a combining sequence or emoji cluster.
+pub fn token_utf16_range_to_utf8_grapheme_range(
+    text: &str,
+    start_utf16: usize,
+    length_utf16: usize,
+) -> Option<Range<usize>> {
+    let end_utf16 = start_utf16.checked_add(length_utf16)?;
+    if length_utf16 == 0 {
+        return None;
+    }
+    let start = token_utf16_boundary_to_utf8(text, start_utf16)?;
+    let end = token_utf16_boundary_to_utf8(text, end_utf16)?;
+    if start >= end {
+        return None;
+    }
+
+    let mut safe_start = 0usize;
+    for (boundary, _) in text.grapheme_indices(true) {
+        if boundary > start {
+            break;
+        }
+        safe_start = boundary;
+    }
+
+    let mut safe_end = text.len();
+    for (boundary, grapheme) in text.grapheme_indices(true) {
+        let next = boundary.checked_add(grapheme.len())?;
+        if end <= next {
+            safe_end = next;
+            break;
+        }
+    }
+    (safe_start < safe_end).then_some(safe_start..safe_end)
+}
+
+fn token_utf16_boundary_to_utf8(text: &str, target: usize) -> Option<usize> {
+    let mut units = 0usize;
+    if target == 0 {
+        return Some(0);
+    }
+    for (byte, character) in text.char_indices() {
+        let next_units = units.checked_add(character.len_utf16())?;
+        if target < next_units {
+            return None;
+        }
+        if target == next_units {
+            return byte.checked_add(character.len_utf8());
+        }
+        units = next_units;
+    }
+    (target == units).then_some(text.len())
 }

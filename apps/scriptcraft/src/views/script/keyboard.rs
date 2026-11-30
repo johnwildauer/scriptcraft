@@ -314,7 +314,7 @@ impl ScriptCraftApp {
             self.native_input_diagnostics.dispatch_enabled = false;
             return;
         }
-        if self.smart_type_lists_open || self.dialogue_continuation_window_open {
+        if self.smart_type_lists_open || self.spelling_window.is_some() || self.dialogue_continuation_window_open {
             self.native_input_diagnostics.dispatch_enabled = false;
             return;
         }

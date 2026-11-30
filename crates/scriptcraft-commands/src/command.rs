@@ -14,6 +14,7 @@ use super::{
     StoryMapLaneIdValue, StoryMapStartEighthsValue, StoryMapLengthEighthsValue,
     StoryMapTargetPagesValue,
     DialogueContinuationSettingsSetValue,
+    IgnoredWordValue,
 };
 
 /// Stable identifier for a command. Identifiers are intentionally independent
@@ -118,11 +119,15 @@ pub enum CommandId {
     DocumentMoresContinuedsOpen,
     DocumentMoresContinuedsClose,
     DocumentDialogueBreaksSet,
+    DocumentSpellingOpen,
+    DocumentIgnoredWordAdd,
+    DocumentIgnoredWordDelete,
+    SpellCheckingEnabledSet,
 }
 
 impl CommandId {
     /// All IDs in descriptor-catalog order.
-    pub const ALL: [Self; 98] = [
+    pub const ALL: [Self; 102] = [
         Self::FileNew,
         Self::FileOpenRequest,
         Self::FileOpen,
@@ -221,6 +226,10 @@ impl CommandId {
         Self::DocumentMoresContinuedsOpen,
         Self::DocumentMoresContinuedsClose,
         Self::DocumentDialogueBreaksSet,
+        Self::DocumentSpellingOpen,
+        Self::DocumentIgnoredWordAdd,
+        Self::DocumentIgnoredWordDelete,
+        Self::SpellCheckingEnabledSet,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -323,6 +332,10 @@ impl CommandId {
             Self::DocumentMoresContinuedsOpen => "document.mores-continueds.open",
             Self::DocumentMoresContinuedsClose => "document.mores-continueds.close",
             Self::DocumentDialogueBreaksSet => "document.dialogue-breaks.set",
+            Self::DocumentSpellingOpen => "document.spelling.open",
+            Self::DocumentIgnoredWordAdd => "document.spelling.ignored-word.add",
+            Self::DocumentIgnoredWordDelete => "document.spelling.ignored-word.delete",
+            Self::SpellCheckingEnabledSet => "application.spell-checking.enabled.set",
         }
     }
 }
@@ -380,6 +393,8 @@ pub enum HostEffectDescription {
     CloseSmartTypeLists,
     OpenMoresContinueds,
     CloseMoresContinueds,
+    OpenSpellingWindow,
+    SetSpellCheckingEnabled(bool),
 }
 
 /// Typed command payload. Adjacent tagging fixes the wire keys to `id` and
@@ -635,6 +650,14 @@ pub enum Command {
     DocumentMoresContinuedsClose,
     #[serde(rename = "document.dialogue-breaks.set")]
     DocumentDialogueBreaksSet { request: DialogueContinuationSettingsSetValue },
+    #[serde(rename = "document.spelling.open")]
+    DocumentSpellingOpen,
+    #[serde(rename = "document.spelling.ignored-word.add")]
+    DocumentIgnoredWordAdd { word: IgnoredWordValue },
+    #[serde(rename = "document.spelling.ignored-word.delete")]
+    DocumentIgnoredWordDelete { word: IgnoredWordValue },
+    #[serde(rename = "application.spell-checking.enabled.set")]
+    SpellCheckingEnabledSet { enabled: bool },
 }
 
 impl Command {
@@ -666,6 +689,10 @@ impl Command {
             Self::DocumentSmartTypeClose => Some(HostEffectDescription::CloseSmartTypeLists),
             Self::DocumentMoresContinuedsOpen => Some(HostEffectDescription::OpenMoresContinueds),
             Self::DocumentMoresContinuedsClose => Some(HostEffectDescription::CloseMoresContinueds),
+            Self::DocumentSpellingOpen => Some(HostEffectDescription::OpenSpellingWindow),
+            Self::SpellCheckingEnabledSet { enabled } => {
+                Some(HostEffectDescription::SetSpellCheckingEnabled(*enabled))
+            }
             _ => None,
         }
     }
@@ -770,6 +797,10 @@ impl Command {
             Self::DocumentMoresContinuedsOpen => CommandId::DocumentMoresContinuedsOpen,
             Self::DocumentMoresContinuedsClose => CommandId::DocumentMoresContinuedsClose,
             Self::DocumentDialogueBreaksSet { .. } => CommandId::DocumentDialogueBreaksSet,
+            Self::DocumentSpellingOpen => CommandId::DocumentSpellingOpen,
+            Self::DocumentIgnoredWordAdd { .. } => CommandId::DocumentIgnoredWordAdd,
+            Self::DocumentIgnoredWordDelete { .. } => CommandId::DocumentIgnoredWordDelete,
+            Self::SpellCheckingEnabledSet { .. } => CommandId::SpellCheckingEnabledSet,
         }
     }
 }

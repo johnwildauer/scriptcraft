@@ -95,6 +95,12 @@ AC-WRITING-007.12's requirement to preserve unchanged ordered run structure and 
 
 Font, Size, and Color range operations and text/structure changes use this shared rule for touched paragraphs, and every emitted save candidate uses it for managed Body and Title paragraphs. Clear Size restores definition inheritance by removing only the direct Size attribute; it is not a toggle. The current integer Size menu choices remain unchanged.
 
+### Native spelling presentation
+
+Native spelling checks canonical editable text in Body, Title Page, Beat Board titles and body paragraphs, and ScriptNote titles and body paragraphs. It paints cached rejected source ranges as editor-only red waves through each surface's canonical text geometry and clipping. Waves do not alter authored text, formatting, layout, pagination, selection geometry, exports, or printing. Generated labels, application chrome, inactive alternate dialogue, previews, and input-method preedit are excluded; pending or unavailable results remain unmarked. Existing and imported text includes paragraph-final words. Space, Tab, Enter, or leaving the edited word completes it for checking; punctuation alone does not.
+
+Right-clicking a selected whole misspelled token may offer Ignore All. The action adds an explicit case-insensitive ignored word to the current document through the ordinary reversible editing path, suppressing matching marks across all supported surfaces without changing an operating-system dictionary. Only a current whole-token target is eligible; stale selections are rejected.
+
 ## Constraints
 
 ### Beat Board editing boundary

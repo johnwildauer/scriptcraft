@@ -96,6 +96,7 @@ pub(crate) fn open(app: &mut ScriptCraftApp, ctx: &egui::Context, anchor: Pos2) 
         || availability.native_output_active
         || app.element_windows.owns_input()
         || app.smart_type_lists_open
+        || app.spelling_window.is_some()
         || app.dialogue_continuation_window_open
         || app.pending_fdx_open.is_some()
         || app.title_view.surface_focused
@@ -135,6 +136,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         || availability.native_output_active
         || app.element_windows.owns_input()
         || app.smart_type_lists_open
+        || app.spelling_window.is_some()
         || app.dialogue_continuation_window_open
         || app.pending_fdx_open.is_some()
         || app.title_view.surface_focused

@@ -28,6 +28,7 @@ pub enum ModelError {
     TypographyValueTooLong,
     TooManyResolvedFonts,
     InvalidSmartTypeValue,
+    InvalidSpellingValue,
     InvalidDialogueContinuationValue,
     InvalidFontMetrics,
     MissingScalarMetrics,

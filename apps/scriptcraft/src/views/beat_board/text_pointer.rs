@@ -1,6 +1,7 @@
 //! Card-local text hit testing and transient drag selection.
 
 use super::{geometry::{pixels, scale, ViewportGeometry}, text_state::BeatTextState};
+use crate::app::spelling::{source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingRuntime, SpellingSurface};
 use eframe::egui;
 use scriptcraft_commands::{BeatCardIdValue, BeatSelectionValue, BeatTextFieldValue, BeatTextPositionValue, Command};
 use scriptcraft_layout::{BeatCardLayout, Caret};
@@ -37,6 +38,64 @@ fn caret_at(layout: &BeatCardLayout, field: BeatTextField, x: f64, y: f64, title
             } else { BeatTextPosition { paragraph: 0, offset: 0 } }
         }
     }
+}
+
+pub(super) fn spelling_target_at_secondary(
+    geometry: ViewportGeometry,
+    board: &BeatBoard,
+    selection: &BeatSelection,
+    layout: &BeatCardLayout,
+    state: &BeatTextState,
+    pointer: egui::Pos2,
+    spelling: &SpellingRuntime,
+    document_identity: std::sync::Arc<()>,
+) -> Option<AuxiliarySpellingContextTarget> {
+    if !state.ime_preedit.is_empty() || !geometry.clip.contains(pointer) || !geometry.board_screen_rect().contains(pointer) {
+        return None;
+    }
+    let BeatSelection::Text { card: selected_card, field, anchor, focus } = selection else { return None };
+    if anchor == focus { return None; }
+    let card = board.cards.iter().rev().find(|card| {
+        let origin = geometry.board_to_screen(pixels(card.rect.left), pixels(card.rect.top));
+        let right = geometry.board_to_screen(pixels(card.rect.left) + pixels(card.rect.width), pixels(card.rect.top) + pixels(card.rect.height));
+        egui::Rect::from_min_max(origin, right).contains(pointer)
+    })?;
+    if &card.id != selected_card { return None; }
+    let origin = geometry.board_to_screen(pixels(card.rect.left), pixels(card.rect.top));
+    let zoom = scale(geometry.view) as f32;
+    let local = ((pointer.x - origin.x) as f64 / f64::from(zoom), (pointer.y - origin.y) as f64 / f64::from(zoom));
+    let position = caret_at(layout, *field, local.0, local.1, state.title_offset, state.body_offset);
+
+    let (key, text, selected) = match field {
+        BeatTextField::Title => {
+            if local.0 < f64::from(layout.title_rect.x.to_points_f32())
+                || local.0 > f64::from(layout.title_rect.x.to_points_f32() + layout.title_rect.width.to_points_f32())
+                || local.1 < f64::from(layout.title_rect.y.to_points_f32())
+                || local.1 > f64::from(layout.title_rect.y.to_points_f32() + layout.title_rect.height.to_points_f32())
+                || position.paragraph != 0
+                || anchor.paragraph != 0 || focus.paragraph != 0
+            {
+                return None;
+            }
+            let (start, end) = if anchor.offset <= focus.offset { (anchor.offset, focus.offset) } else { (focus.offset, anchor.offset) };
+            (source_owner_key(SpellingSurface::BeatBoard, card.id.as_str(), SpellingField::Title), card.title.as_str(), start..end)
+        }
+        BeatTextField::Body => {
+            if local.0 < f64::from(layout.body_rect.x.to_points_f32())
+                || local.0 > f64::from(layout.body_rect.x.to_points_f32() + layout.body_rect.width.to_points_f32())
+                || local.1 < f64::from(layout.body_rect.y.to_points_f32())
+                || local.1 > f64::from(layout.body_rect.y.to_points_f32() + layout.body_rect.height.to_points_f32())
+                || anchor.paragraph != focus.paragraph || position.paragraph != anchor.paragraph
+            {
+                return None;
+            }
+            let paragraph = card.paragraphs.get(anchor.paragraph)?;
+            let (start, end) = if anchor.offset <= focus.offset { (anchor.offset, focus.offset) } else { (focus.offset, anchor.offset) };
+            (source_owner_key(SpellingSurface::BeatBoard, paragraph.id.as_str(), SpellingField::Body), paragraph.text.as_str(), start..end)
+        }
+    };
+    if position.offset < selected.start || position.offset > selected.end { return None; }
+    spelling.capture_auxiliary_context_target(key, text, selected, document_identity)
 }
 
 fn word_range(text: &str, offset: usize) -> (usize, usize) {

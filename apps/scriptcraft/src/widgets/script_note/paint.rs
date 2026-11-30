@@ -1,6 +1,7 @@
 //! Fixed card chrome and measured rich-text painting.
 
 use super::{geometry::CardRegions, state::ScriptNoteWorkspaceState};
+use crate::app::spelling::SpellingRuntime;
 use crate::{chrome::theme::PagePalette, presentation::{document_font::PreparedDocumentFonts, geometry, span_paint::resolve_span_paint}};
 use eframe::egui::{self, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, StrokeKind};
 use scriptcraft_layout::{LayoutLine, ScriptNoteLayout, ScriptNoteTitleProjection};
@@ -20,6 +21,7 @@ pub(crate) fn paint(
     selection: &ScriptNoteSelection,
     previous_enabled: bool,
     next_enabled: bool,
+    spelling: &SpellingRuntime,
 ) {
     let card = painter.with_clip_rect(regions.card);
     card.rect_filled(regions.card, super::geometry::CARD_RADIUS, palette.paper);
@@ -33,6 +35,7 @@ pub(crate) fn paint(
         Stroke::new(1.0, palette.note_internal_separator),
     );
     super::text_paint::paint_selection(painter, regions, layout, note_id, selection, state, palette);
+    super::text_paint::paint_spelling(painter, regions, note, layout, state, spelling);
     card.line_segment(
         [regions.footer.left_top(), regions.footer.right_top()],
         Stroke::new(1.0, palette.note_internal_separator),

@@ -28,6 +28,7 @@ pub use values::{
     DialogueContinuationSettingsValue, DialogueContinuationSettingsSetValue,
     InvalidDialogueContinuationSettingsValue,
     InvalidSmartTypeAcceptance,
+    IgnoredWordValue, InvalidIgnoredWordValue,
 };
 
 mod conversions;

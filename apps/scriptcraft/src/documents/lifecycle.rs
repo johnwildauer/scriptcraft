@@ -135,6 +135,10 @@ impl ScriptCraftApp {
             self.smart_type_lists_draft = None;
             self.smart_type_lists_focus_requested = false;
             self.smart_type_lists_native_close_pending = false;
+            crate::widgets::spelling_window::send_close(ctx);
+            self.spelling_window = None;
+            self.spelling_window_focus_requested = false;
+            self.spelling_window_native_close_pending = false;
             crate::widgets::dialogue_continuation_settings::send_close(ctx);
             self.dialogue_continuation_window_open = false;
             self.dialogue_continuation_focus_requested = false;
@@ -142,6 +146,8 @@ impl ScriptCraftApp {
             self.dialogue_continuation_draft = None;
             self.appearance_applications
                 .clear(crate::chrome::theme::AppearanceContext::SmartTypeLists);
+            self.appearance_applications
+                .clear(crate::chrome::theme::AppearanceContext::Spelling);
             self.appearance_applications
                 .clear(crate::chrome::theme::AppearanceContext::DialogueContinuation);
             crate::widgets::elements::selector::send_close(ctx);

@@ -101,6 +101,17 @@ pub(crate) struct SmartTypeListsDraft {
     pub(crate) report: Option<SmartTypeLearningReport>,
 }
 
+/// Transient Spelling viewport state, scoped to one document and opening.
+pub(crate) struct SpellingWindowState {
+    pub(crate) document_identity: std::sync::Arc<()>,
+    pub(crate) window_instance: std::sync::Arc<()>,
+    pub(crate) return_surface: EditorSurface,
+    pub(crate) entry: String,
+    pub(crate) selected_identity: Option<scriptcraft_model::IgnoredWordIdentity>,
+    pub(crate) message: Option<&'static str>,
+    pub(crate) ime_preedit_active: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum RootDocumentView {
     #[default]
@@ -234,6 +245,7 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) development_mode: bool,
     pub(crate) configured_toolbars: ConfiguredToolbars,
     pub(crate) settings_store: SettingsStore,
+    pub(crate) spelling: super::spelling::SpellingRuntime,
     #[cfg(target_os = "macos")]
     pub(crate) native_menu: Option<macos_menu::NativeMenuController>,
     #[cfg(target_os = "macos")]
@@ -261,6 +273,11 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) smart_type_lists_focus_requested: bool,
     pub(crate) smart_type_lists_native_close_pending: bool,
     pub(crate) smart_type_lists_return_surface: EditorSurface,
+    pub(crate) spelling_window: Option<SpellingWindowState>,
+    pub(crate) spelling_context_target: Option<super::spelling::ScriptSpellingContextTarget>,
+    pub(crate) spelling_window_focus_requested: bool,
+    pub(crate) spelling_window_native_close_pending: bool,
+    pub(crate) spelling_work_pending: bool,
     /// Current document identity owning the existing Lists learning pause.
     pub(crate) smart_type_learning_pause_owner: Option<std::sync::Arc<()>>,
     pub(crate) smart_type_popup_document_identity: Option<std::sync::Arc<()>>,
@@ -446,6 +463,7 @@ impl ScriptCraftApp {
             development_mode,
             configured_toolbars,
             settings_store,
+            spelling: super::spelling::SpellingRuntime::default(),
             #[cfg(target_os = "macos")]
             native_menu: None,
             #[cfg(target_os = "macos")]
@@ -472,6 +490,11 @@ impl ScriptCraftApp {
             smart_type_lists_focus_requested: false,
             smart_type_lists_native_close_pending: false,
             smart_type_lists_return_surface: EditorSurface::Body,
+            spelling_window: None,
+            spelling_context_target: None,
+            spelling_window_focus_requested: false,
+            spelling_window_native_close_pending: false,
+            spelling_work_pending: false,
             smart_type_learning_pause_owner: None,
             smart_type_popup_document_identity: None,
             smart_type_popup_state: crate::views::script::SmartTypePopupState::default(),

@@ -495,6 +495,7 @@ impl Project {
         validate_document_page_layout(self.page_layout())?;
         self.smart_type().validate()?;
         self.dialogue_continuation().validate()?;
+        self.ignored_words().validate()?;
         if self.elements.len() > MAX_ELEMENTS || self.title_page.len() > MAX_ELEMENTS {
             return Err(ModelError::TooManyElements);
         }

@@ -25,6 +25,7 @@ pub enum CommandOrigin {
     Shortcut,
     Keyboard,
     Pointer,
+    ContextMenu,
     ImeCommit,
     InternalFollowUp,
     Cli,

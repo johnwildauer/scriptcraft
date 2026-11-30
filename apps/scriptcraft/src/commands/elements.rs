@@ -240,6 +240,7 @@ impl ScriptCraftApp {
         }
         if self.element_windows.owns_input()
             || self.smart_type_lists_open
+            || self.spelling_window.is_some()
             || self.replacement_open_pending()
         {
             return;
@@ -269,6 +270,7 @@ impl ScriptCraftApp {
     ) {
         if self.element_windows.owns_input()
             || self.smart_type_lists_open
+            || self.spelling_window.is_some()
             || self.replacement_open_pending()
         {
             return;

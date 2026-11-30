@@ -40,6 +40,7 @@ pub(crate) enum AppearanceContext {
     Elements,
     TemplateSelector,
     SmartTypeLists,
+    Spelling,
     DialogueContinuation,
 }
 
@@ -50,6 +51,7 @@ pub(crate) struct AppearanceApplications {
     elements: AppliedAppearance,
     template_selector: AppliedAppearance,
     smart_type_lists: AppliedAppearance,
+    spelling: AppliedAppearance,
     dialogue_continuation: AppliedAppearance,
 }
 
@@ -61,6 +63,7 @@ impl AppearanceApplications {
             AppearanceContext::Elements => self.elements,
             AppearanceContext::TemplateSelector => self.template_selector,
             AppearanceContext::SmartTypeLists => self.smart_type_lists,
+            AppearanceContext::Spelling => self.spelling,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation,
         }
     }
@@ -72,6 +75,7 @@ impl AppearanceApplications {
             AppearanceContext::Elements => self.elements = applied,
             AppearanceContext::TemplateSelector => self.template_selector = applied,
             AppearanceContext::SmartTypeLists => self.smart_type_lists = applied,
+            AppearanceContext::Spelling => self.spelling = applied,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation = applied,
         }
     }

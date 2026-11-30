@@ -222,6 +222,9 @@ pub(crate) fn make_new_document_nodes(
     )? {
         root.children.push(suppressions);
     }
+    if let Some(ignored_words) = crate::ignored_words::generated_ignored_words(project.ignored_words())? {
+        root.children.push(ignored_words);
+    }
     root.children.push(
         crate::dialogue_continuation_output::generated_dialogue_continuation(
             project.dialogue_continuation(),

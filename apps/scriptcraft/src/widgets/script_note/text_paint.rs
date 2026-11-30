@@ -2,9 +2,83 @@
 
 use super::state::ScriptNoteWorkspaceState;
 use crate::chrome::theme::PagePalette;
+use crate::{
+    app::spelling::{source_owner_key, SpellingField as RuntimeField, SpellingRuntime, SpellingSurface},
+    presentation::{geometry as presentation_geometry, spelling_wave},
+};
 use eframe::egui::{self, Pos2, Rect};
 use scriptcraft_layout::{Caret, ScriptNoteLayout};
 use scriptcraft_session::editing::{ScriptNoteField, ScriptNoteSelection, ScriptNoteTextPosition};
+
+pub(crate) fn paint_spelling(
+    painter: &egui::Painter,
+    regions: super::geometry::CardRegions,
+    note: &scriptcraft_model::ScriptNote,
+    layout: &ScriptNoteLayout,
+    state: &ScriptNoteWorkspaceState,
+    spelling: &SpellingRuntime,
+) {
+    let title_active = state.focused && state.field == Some(ScriptNoteField::Title);
+    if !note.title.is_empty() {
+        let key = source_owner_key(SpellingSurface::ScriptNote, note.id.as_str(), RuntimeField::Title);
+        let ranges = spelling.cached_ranges(key, 0..note.title.len());
+        let line = if title_active {
+            &layout.title
+        } else {
+            layout.truncated_title.as_ref().map_or(&layout.title, |truncated| &truncated.prefix)
+        };
+        paint_spelling_line(
+            painter,
+            regions.title,
+            line,
+            &ranges,
+            -if title_active { state.title_offset } else { 0.0 },
+            0.0,
+        );
+    }
+
+    if layout.body_is_empty { return; }
+    for line in &layout.body_lines {
+        let Some(paragraph) = note.paragraphs.get(line.element) else { continue };
+        if paragraph.text.is_empty() { continue; }
+        let key = source_owner_key(SpellingSurface::ScriptNote, paragraph.id.as_str(), RuntimeField::Body);
+        let ranges = spelling.cached_ranges(key, line.source.start..line.source.end);
+        paint_spelling_line(
+            painter,
+            regions.body,
+            line,
+            &ranges,
+            0.0,
+            if state.focused && state.field == Some(ScriptNoteField::Body) { state.body_offset } else { 0.0 },
+        );
+    }
+}
+
+fn paint_spelling_line(
+    painter: &egui::Painter,
+    clip: Rect,
+    line: &scriptcraft_layout::LayoutLine,
+    ranges: &[std::ops::Range<usize>],
+    horizontal_offset: f32,
+    vertical_offset: f32,
+) {
+    if ranges.is_empty() { return; }
+    let Ok(projected) = presentation_geometry::project_line(line, 1.0) else { return };
+    let field_painter = painter.with_clip_rect(clip);
+    let wave_y = projected.baseline_y
+        - line.vertical_metrics.natural_descent.to_points_f32() + 1.0 - vertical_offset;
+    for span in projected.spans {
+        spelling_wave::paint_source_ranges(
+            &field_painter,
+            ranges,
+            &span.core.display_source_map,
+            &span.display_boundary_offsets,
+            span.origin_x + horizontal_offset,
+            wave_y,
+            egui::Color32::from_rgb(220, 45, 55),
+        );
+    }
+}
 use std::time::Duration;
 
 pub(crate) fn paint_selection(

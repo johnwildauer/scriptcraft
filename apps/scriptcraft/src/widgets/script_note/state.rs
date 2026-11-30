@@ -1,4 +1,5 @@
 use scriptcraft_model::{formatted_text::InlineColor, StableId};
+use crate::app::spelling::AuxiliarySpellingContextTarget;
 #[cfg(target_os = "windows")]
 use std::collections::HashMap;
 
@@ -95,6 +96,8 @@ pub(crate) struct ScriptNoteWorkspaceState {
     pub(crate) family_focus_loss_frames: u8,
     pub(crate) focus_viewport_on_next_present: bool,
     pub(crate) viewport_focused: bool,
+    pub(crate) spelling_context_target: Option<AuxiliarySpellingContextTarget>,
+    pub(crate) spelling_popup_open: bool,
     pub(crate) reveal_pending: bool,
     #[cfg(target_os = "windows")]
     pub(crate) native_presentations: HashMap<eframe::egui::ViewportId, NativePresentationState>,
@@ -147,6 +150,8 @@ impl Default for ScriptNoteWorkspaceState {
             family_focus_loss_frames: 0,
             focus_viewport_on_next_present: false,
             viewport_focused: false,
+            spelling_context_target: None,
+            spelling_popup_open: false,
             reveal_pending: false,
             #[cfg(target_os = "windows")]
             native_presentations: HashMap::new(),
@@ -196,6 +201,8 @@ impl ScriptNoteWorkspaceState {
         self.ime_active = false;
         self.ime_preedit.clear();
         self.suppress_text_commit = None;
+        self.spelling_context_target = None;
+        self.spelling_popup_open = false;
         self.pointer_captured = false;
         self.body_scrollbar_dragging = false;
         self.delete_hovered = false;
@@ -252,6 +259,8 @@ impl ScriptNoteWorkspaceState {
         self.ime_active = false;
         self.ime_preedit.clear();
         self.suppress_text_commit = None;
+        self.spelling_context_target = None;
+        self.spelling_popup_open = false;
         self.pointer_captured = false;
         self.body_scrollbar_dragging = false;
         self.delete_hovered = false;

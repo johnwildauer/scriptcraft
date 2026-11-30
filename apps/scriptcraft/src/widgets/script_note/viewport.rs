@@ -2,7 +2,10 @@
 
 use super::{geometry::{self, CardRegions}, paint, properties, state::ScriptNoteWorkspaceState, text_input, text_paint, text_viewport};
 use crate::{
-    app::{RootDocumentView, ScriptCraftApp},
+    app::{
+        spelling::{source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingSurface},
+        RootDocumentView, ScriptCraftApp,
+    },
     chrome::theme,
     commands::CommandInvocation,
     views::script::{navigate, navigation_enabled, NoteNavigationDirection},
@@ -94,6 +97,42 @@ fn note_properties_command(
     })
 }
 
+fn capture_note_spelling_target(
+    spelling: &crate::app::spelling::SpellingRuntime,
+    document_identity: std::sync::Arc<()>,
+    note: &scriptcraft_model::ScriptNote,
+    selection: &ScriptNoteSelection,
+    field: ScriptNoteField,
+    pointer: Pos2,
+    layout: &scriptcraft_layout::ScriptNoteLayout,
+    regions: CardRegions,
+    state: &ScriptNoteWorkspaceState,
+) -> Option<AuxiliarySpellingContextTarget> {
+    if !state.ime_preedit.is_empty() { return None; }
+    let ScriptNoteSelection::Text { note: selected_note, field: selected_field, anchor, focus } = selection else { return None };
+    if selected_note != &note.id || *selected_field != field { return None; }
+    let (start, end) = if anchor <= focus { (*anchor, *focus) } else { (*focus, *anchor) };
+    if start >= end { return None; }
+    let clicked = text_viewport::selection_at(
+        layout, regions, field, pointer, state.body_offset, state.title_offset, 1,
+        &note.title, &note.paragraphs,
+    )?.1;
+    let (key, text, selected_range) = match field {
+        ScriptNoteField::Title => {
+            if !regions.title.contains(pointer) || start.paragraph != 0 || end.paragraph != 0 || clicked.paragraph != 0
+                || clicked.offset < start.offset || clicked.offset > end.offset { return None; }
+            (source_owner_key(SpellingSurface::ScriptNote, note.id.as_str(), SpellingField::Title), note.title.as_str(), start.offset..end.offset)
+        }
+        ScriptNoteField::Body => {
+            if !regions.body.contains(pointer) || start.paragraph != end.paragraph || clicked.paragraph != start.paragraph
+                || clicked.offset < start.offset || clicked.offset > end.offset { return None; }
+            let paragraph = note.paragraphs.get(start.paragraph)?;
+            (source_owner_key(SpellingSurface::ScriptNote, paragraph.id.as_str(), SpellingField::Body), paragraph.text.as_str(), start.offset..end.offset)
+        }
+    };
+    spelling.capture_auxiliary_context_target(key, text, selected_range, document_identity)
+}
+
 fn global_position_from_root(
     pointer: Pos2,
     root_outer_origin: Pos2,
@@ -117,6 +156,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         || app.title_view.surface_focused
         || app.element_windows.owns_input()
         || app.smart_type_lists_open
+        || app.spelling_window.is_some()
         || app.dialogue_continuation_window_open
         || app.replacement_open_pending()
         || app.pending_fdx_open.is_some()
@@ -199,6 +239,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     let position = app.script_note_workspace.native_position;
     let view_id = viewport_id();
     let current_selection = app.session.script_note_selection().clone();
+    let spelling_popup_was_open = app.script_note_workspace.spelling_popup_open;
     text_viewport::reveal_title_offset(&layout, &current_selection, &mut app.script_note_workspace);
     let note_id_copy = note_id.clone();
     let mut commands = Vec::new();
@@ -206,6 +247,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     let mut unsupported = false;
     let mut timestamp_error = false;
     let mut navigation = None;
+    let mut spelling_action = None;
 
     let mut builder = viewport_builder(position);
     #[cfg(target_os = "windows")]
@@ -237,7 +279,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             navigation_enabled(app.session.project(), Some(&note_id_copy));
         let dialog_topmost = app.script_note_workspace.new_type_dialog_open;
         let painter = root.painter().with_clip_rect(regions.card);
-        paint::paint(&painter, regions, &note, &layout, placeholder_layout.as_ref(), &prepared, child_palette.script_workspace.page, &app.script_note_workspace, &note_id_copy, &current_selection, previous_enabled, next_enabled);
+        paint::paint(&painter, regions, &note, &layout, placeholder_layout.as_ref(), &prepared, child_palette.script_workspace.page, &app.script_note_workspace, &note_id_copy, &current_selection, previous_enabled, next_enabled, &app.spelling);
 
         let color_presentation = properties::resolve_color(
             note.color_projection(),
@@ -355,6 +397,37 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
                 app.script_note_workspace.pointer_captured = false;
                 app.script_note_workspace.text_drag_anchor = None;
             }
+            if !dialog_topmost && response.secondary_clicked() {
+                app.script_note_workspace.spelling_context_target = response.interact_pointer_pos().and_then(|pointer| {
+                    capture_note_spelling_target(
+                        &app.spelling,
+                        app.session.project().layout_identity().clone(),
+                        &note,
+                        &current_selection,
+                        field,
+                        pointer,
+                        &layout,
+                        regions,
+                        &app.script_note_workspace,
+                    )
+                });
+            }
+            if !dialog_topmost && app.script_note_workspace.spelling_context_target.is_some() {
+                let mut ignore_all = false;
+                let popup_open = response.context_menu(|menu| {
+                    if menu.button("Ignore All").clicked() {
+                        ignore_all = true;
+                        menu.close();
+                    }
+                }).is_some();
+                app.script_note_workspace.spelling_popup_open = popup_open;
+                if ignore_all {
+                    spelling_action = app.script_note_workspace.spelling_context_target.take();
+                    app.script_note_workspace.spelling_popup_open = false;
+                } else if !popup_open {
+                    app.script_note_workspace.spelling_context_target = None;
+                }
+            }
         }
         if !dialog_topmost && delete_response.clicked() {
             commands.push(Command::ScriptNoteDelete { note: ScriptNoteIdValue::from_core(note_id_copy.clone()) });
@@ -364,7 +437,9 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         if !dialog_topmost && next_response.clicked() { navigation = Some(NoteNavigationDirection::Next); }
 
         let is_closed = ctx.input(|input| input.viewport().close_requested());
-        if !dialog_topmost && (is_closed || ctx.input(|input| input.key_pressed(egui::Key::Escape))) {
+        if !dialog_topmost && !spelling_popup_was_open && !app.script_note_workspace.spelling_popup_open
+            && (is_closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)))
+        {
             dismiss = true;
         }
         if !dialog_topmost { if let Some(pointer) = ctx.input(|input| input.pointer.hover_pos()) {
@@ -381,7 +456,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
                 }
             }
         }}
-        if !dialog_topmost {
+        if !dialog_topmost && !spelling_popup_was_open && !app.script_note_workspace.spelling_popup_open {
             let input_result = text_input::handle(
                 &ctx, &note_id_copy, &note, &current_selection, &layout, &mut app.script_note_workspace,
             );
@@ -484,6 +559,31 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
                     }
                 }
             }
+        }
+    }
+    if let Some(captured) = spelling_action {
+        let current = match app.session.script_note_selection() {
+            ScriptNoteSelection::Text { note, field, anchor, focus } => {
+                let model_note = app.session.project().script_notes().get(note);
+                let (start, end) = if anchor <= focus { (*anchor, *focus) } else { (*focus, *anchor) };
+                model_note.and_then(|model_note| match field {
+                    ScriptNoteField::Title if note == &note_id && start.paragraph == 0 && end.paragraph == 0 => Some((
+                        source_owner_key(SpellingSurface::ScriptNote, note.as_str(), SpellingField::Title),
+                        start.offset..end.offset,
+                        model_note.title.clone(),
+                    )),
+                    ScriptNoteField::Body if note == &note_id && start.paragraph == end.paragraph => model_note.paragraphs.get(start.paragraph).map(|paragraph| (
+                        source_owner_key(SpellingSurface::ScriptNote, paragraph.id.as_str(), SpellingField::Body),
+                        start.offset..end.offset,
+                        paragraph.text.clone(),
+                    )),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        if let Some((owner_key, selection, text)) = current {
+            app.dispatch_auxiliary_spelling_ignore_all(captured, owner_key, selection, &text, root_ctx);
         }
     }
     if let Some(direction) = navigation {

@@ -71,6 +71,11 @@ pub use dialogue_continuation_settings::{
 };
 mod smart_type_settings;
 pub use smart_type_settings::{SmartTypeSettingsBaseline, SmartTypeSettingsRequest};
+mod ignored_words;
+pub use ignored_words::{
+    AddIgnoredWordRequest, DeleteIgnoredWordRequest, IgnoredWordMutationOutcome,
+    IgnoredWordsBaseline,
+};
 mod definitions;
 pub use definitions::{ElementDefinitionCandidate, ElementTypeRemapping};
 mod body;
@@ -125,6 +130,8 @@ pub enum EditError {
     DialogueContinuationSettingsRejected,
     /// A SmartType settings transaction is stale, invalid, or unsafe to publish.
     SmartTypeSettingsRejected,
+    /// An ignored-word transaction is stale, invalid, unsupported, or unsafe to publish.
+    IgnoredWordsRejected,
     Preservation(PreservationError),
     /// A definition/remapping request or retained settings projection was invalid.
     InvalidDefinitionCandidate,

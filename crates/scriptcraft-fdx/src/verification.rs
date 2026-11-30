@@ -522,6 +522,7 @@ pub fn same_script_notes_projection(left: &Project, right: &Project) -> bool {
 pub(crate) fn same_writer_semantic_projection(left: &Project, right: &Project) -> bool {
     left.page_layout() == right.page_layout()
         && left.smart_type() == right.smart_type()
+        && left.ignored_words() == right.ignored_words()
         && same_dialogue_continuation_projection(left, right)
         && same_semantic_element_definitions(left, right)
         && same_semantic_title_paragraphs(&left.title_page, &right.title_page)
@@ -678,6 +679,12 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
     let mut payload_bytes = 0usize;
     let mut event_count = 3usize;
     validate_dialogue_continuation_values(project)?;
+    crate::ignored_words::account_ignored_words_output(
+        project,
+        &mut event_count,
+        &mut text_bytes,
+        &mut payload_bytes,
+    )?;
     // Account for the board and its generated containers, ListItems, Content,
     // and Item nodes as well as their title/identity attributes.
     event_count = event_count.checked_add(3).ok_or(FdxError::ResourceLimit)?;

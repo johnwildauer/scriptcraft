@@ -203,6 +203,7 @@ impl ScriptCraftApp {
             && !self.script_note_workspace.focused
             && !self.beat_text.focused
             && !self.smart_type_lists_open
+            && self.spelling_window.is_none()
             && !self.dialogue_continuation_window_open
             && !self.element_windows.owns_input()
             && !self.replacement_open_pending()

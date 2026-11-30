@@ -29,6 +29,7 @@ pub mod script_notes;
 pub mod speech_relationship;
 pub mod smart_type;
 pub mod smart_type_components;
+pub mod spelling;
 pub mod story_map;
 pub mod title_page;
 pub mod typography;
@@ -96,6 +97,11 @@ pub use smart_type_components::{
     smart_type_location_candidate, SmartTypeComponent, SmartTypeComponentError,
     SmartTypeHeadingContext, SmartTypeHeadingKind, SmartTypeLocationCandidate,
     SmartTypeSeparatorProgress,
+};
+pub use spelling::{
+    spelling_token_ranges, validate_added_ignored_word, validate_imported_ignored_word,
+    IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES,
+    MAX_IGNORED_WORD_IDENTITIES, MAX_IGNORED_WORD_TOTAL_BYTES,
 };
 pub use story_map::{
     StoryMap, StoryMapLane, StoryMapPlacement, DEFAULT_STORY_MAP_TARGET_PAGES,

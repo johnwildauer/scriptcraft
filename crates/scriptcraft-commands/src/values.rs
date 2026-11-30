@@ -7,6 +7,41 @@ use scriptcraft_model::{
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::Arc;
 
+/// Bounded, validated spelling value used by document ignore commands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct IgnoredWordValue(String);
+
+impl IgnoredWordValue {
+    pub fn new(value: impl Into<String>) -> Result<Self, InvalidIgnoredWordValue> {
+        let value = value.into();
+        scriptcraft_model::validate_added_ignored_word(&value)
+            .map(Self)
+            .map_err(|_| InvalidIgnoredWordValue)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for IgnoredWordValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidIgnoredWordValue;
+
+impl std::fmt::Display for InvalidIgnoredWordValue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ignored word must be one bounded XML-safe spelling token")
+    }
+}
+
+impl std::error::Error for InvalidIgnoredWordValue {}
+
 /// Closed command-boundary representation of a SmartType category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
