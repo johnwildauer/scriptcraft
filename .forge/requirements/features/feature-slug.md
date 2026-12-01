@@ -1,29 +1,20 @@
-# Requirements Area: Area Name
+# Requirements: Area Name
+<!-- User-facing behavior for one area. What and why, never how. -->
 
-> This document specifies desired user-facing behavior for a cohesive area. Describe requirements in established-state voice, even when implementation is future work. Group related capabilities into sections and keep stable IDs so each requirement and acceptance criterion remains independently traceable. Do not add lifecycle status, implementation evidence, progress, or a backlog here.
+## Purpose
+<!-- 2–4 lines: user value, what's in/out of this area. -->
 
-## Area purpose
+## Requirements
 
-`TODO: Summarize the user value and boundary of this area.`
+### Group name
+- **REQ-AREA-001:** The system …
+  - *Accept:* Given …, when …, then …  <!-- only when not self-evident -->
 
-## Capability groups
-
-### Capability group name
-
-`TODO: Explain the related user need and the behavior provided by this group.`
-
-- **REQ-AREA-GROUP-001:** The system `TODO: state one desired, testable behavior.`
-  - **AC-AREA-GROUP-001:** Given `TODO`, when `TODO`, then `TODO`.
-- **REQ-AREA-GROUP-002:** The system `TODO: state another independently traceable behavior when needed.`
-  - **AC-AREA-GROUP-002:** Given `TODO`, when `TODO`, then `TODO`.
-
-`TODO: Add another subgroup only for a distinct cohesive capability group. Replace AREA and GROUP with stable area/group identifiers (for example UI-TOOLBAR, UI-WINDOWS, DOCMODEL, or CLI) and keep each acceptance criterion linked to its requirement.`
+## Non-goals
+- <!-- What this area deliberately doesn't do. -->
 
 ## Constraints
+- <!-- Cross-cutting user-facing constraints. Omit if none. -->
 
-`TODO: Include durable user-facing constraints that apply across this area, if any. Omit this section when none apply.`
-
-## Related documents
-
-- **Product overview:** [`../product-overview.md`](../product-overview.md)
-- **Technical blueprint:** [`../../blueprints/features/feature-slug.md`](../../blueprints/features/feature-slug.md)
+<!-- Keep one: blueprint link if a feature blueprint exists, else Code line with entry points. -->
+Blueprint: [features/area.md](../../blueprints/features/area.md) | Code: `crate/src/path.rs::symbol`

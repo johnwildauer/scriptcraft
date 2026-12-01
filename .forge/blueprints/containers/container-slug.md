@@ -1,30 +1,21 @@
 # Container Blueprint: Container Name
+<!-- Independently runnable or deployable unit. -->
 
-> A container is an independently runnable or deployable boundary, such as an application, API, worker, database, or build pipeline. Describe the desired boundary and its contracts in established-state voice; paths and capabilities may be intended future structure.
+## Boundary
+<!-- 2–4 lines: role, users, inputs/outputs, what's inside vs outside. -->
 
-## Purpose and boundary
+## Runtime
+- **Stack:**
+- **Build/package:**
+- **Distribution:**
+- **Config/settings:** <!-- no secrets -->
+- **Key dependencies:**
 
-`TODO: Describe the container's role, consumers, and responsibility boundary.`
-
-## Runtime and delivery
-
-- **Technology/runtime:** `TODO: target choice`
-- **Build/package:** `TODO: target process`
-- **Deployment/distribution:** `TODO: target environment or delivery`
-- **Configuration:** `TODO: target configuration boundary; do not include secret values.`
-- **Dependencies:** `TODO: important internal and external dependencies`
-
-## Interfaces and composition
-
-- **Inputs:** `TODO: commands, HTTP endpoints, events, files, or user actions`
-- **Outputs:** `TODO: responses, events, files, or user-visible results`
-- **Internal areas:** `TODO: component or area blueprints and their roles`
+## Composition
+- [Component](../components/x.md) — role
 
 ## Contracts
-
-- **Invariants and failure behavior:** `TODO: required consistency, reliability, security, and failure semantics`
-- **External interfaces:** `TODO: required APIs, events, or formats`
+- <!-- Invariants, failure behavior, external formats. One line each. -->
 
 ## Decisions
-
-`TODO: Record only decisions that materially clarify this container's target structure, with rationale and consequences.`
+- <!-- Decision — why. Still-binding only. -->

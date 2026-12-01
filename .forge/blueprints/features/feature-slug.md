@@ -1,34 +1,17 @@
-# Feature-Area Blueprint: Area Name
+# Feature Blueprint: Area Name
+<!-- How components combine to deliver the requirements. Composition only; component contracts stay in component blueprints (link, don't restate). -->
 
-> This is the technical counterpart to the linked requirements area. Group related capabilities when they share technical composition; this need not be one file per small feature. Describe the target as established structure, not as a report of what implementation currently exists.
+Requirements: [features/area.md](../../requirements/features/area.md)
 
-## Scope and requirements
+## Composition
+- [Component](../components/x.md) — role in this feature
+- `crate/src/path.rs::symbol` — feature-specific piece, responsibility
 
-- **Requirements:** [`../../requirements/features/feature-slug.md`](../../requirements/features/feature-slug.md)
-- **Technical context:** [`../technical-context.md`](../technical-context.md)
-- **Area summary:** `TODO: Explain the target technical path from user intent to system behavior.`
+## Flow
+<!-- Per capability: short steps from user action to result. Cite REQ IDs. -->
 
-## Shared composition
-
-`TODO: Link the relevant component and container blueprints, and explain how this area uses them.`
-
-```component
-name: AreaCapability
-container: Container Name
-responsibilities:
-  - TODO: required responsibility
-```
-
-## Capability realization
-
-### Capability name
-
-- **Requirements:** `REQ-AREA-001`, `AC-AREA-001`
-- **Composition and flow:** `TODO: Describe the components, data flow, and boundaries that satisfy these requirements.`
-- **Contracts:** `TODO: State capability-specific invariants, interfaces, and failure behavior as needed.`
-
-`TODO: Add a section for another capability only when it adds useful technical detail; use stable requirement IDs for traceability.`
+## Feature rules
+- <!-- Invariants specific to this feature, one line each. Omit if none. -->
 
 ## Decisions
-
-`TODO: Record only decisions that materially clarify the area architecture, with rationale and consequences.`
+- <!-- Decision — why. Still-binding only. -->

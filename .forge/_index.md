@@ -1,10 +1,6 @@
 # Software Forge
 
-`.forge/` is the portable, Markdown-native workflow for the durable understanding of a host repository.
-
-## Start here
-
-At the user's explicit direction, adapt and record project-policy changes in the appropriate durable project document; an orchestrator may dispatch an architect or coding agent to adapt host-project process documents. Respect applicable external rules and checks: do not silently discard or weaken them, and communicate genuine uncertainty or blockers. 
+`.forge/` holds the durable understanding of this repository: what the product does (requirements) and how it is built (blueprints). It describes the current state of master.
 
 ## Directory map
 
@@ -13,6 +9,23 @@ At the user's explicit direction, adapt and record project-policy changes in the
 | [`project-manifest.md`](project-manifest.md) | Durable project state: intake answers, involvement level, repository baseline, working agreement, project policy, roadmap, and revision history. |
 | [`requirements/`](requirements/) | Durable product intent, user-facing capabilities, and testable acceptance criteria. |
 | [`blueprints/`](blueprints/) | Durable technical context, architecture, component behavior, contracts, and feature composition. |
+
+Templates: each folder's `*-slug.md`.
+
+## Writing rules (all .forge docs)
+- True now, present tense. No history, dates, WO/phase/initiative refs, `.plan/` links.
+- Only what code can't tell in <1 min: intent, boundaries, invariants, locations, rationale.
+- No hedging or disclaimers. Cite `path` or `path::symbol`, never line numbers.
+- Omit empty sections. Delete decisions once superseded.
+- Size caps (soft): overview ≤60 lines · technical-context ≤150 · requirements / component / feature ≤80 · container ≤60.
+- New doc → copy folder's `*-slug.md`, delete `<!-- -->` comments. Templates are never edited in place unless the task targets them.
+
+## Doc tiers (use only what earns its place)
+- Always: `project-manifest.md`, `requirements/product-overview.md`, `blueprints/technical-context.md`, feature requirements.
+- **Component blueprint** — capability used by ≥2 features, or owns rules other code must respect. Else describe it in its one feature blueprint.
+- **Feature blueprint** — feature spans ≥2 components or has a non-obvious flow. Else requirements doc + `Code:` line with entry points.
+- **Container blueprint** — ≥2 runnable/deployable units, or non-trivial runtime/distribution (packaging, signing, platform adapters). Else a Runtime section in technical-context.
+- Typical growth: small tool = no blueprints → shared capabilities = components → multiple runtimes = containers.
 
 ## Beat Board initiative
 
@@ -31,10 +44,3 @@ At the user's explicit direction, adapt and record project-policy changes in the
 - **User-facing behavior:** [Alt Dialogue requirements](requirements/features/alt-dialogue.md), alongside the linked screenplay-editing, dual-dialogue, and native-document lifecycle boundaries.
 - **Technical composition:** [Alt Dialogue blueprint](blueprints/features/alt-dialogue.md), with the current source map in [technical context](blueprints/technical-context.md).
 - **Execution and user handoff:** [Alt Dialogue execution guide](../.plan/2026-11-26-alt-dialogue/investigation.md); [unchecked, user-owned review worksheet](../.plan/2026-11-26-alt-dialogue/final-user-review.md). The worksheet is a handoff, not evidence.
-
-## Core boundaries
-
-- **Requirements** describe durable desired product behavior: what users and stakeholders need and why. Cohesive area files may group related capabilities and retain stable requirement/acceptance IDs; they do not prescribe internal implementation or carry lifecycle status, implementation evidence, progress, or history.
-- **Blueprints** describe durable technical architecture and contracts in established-state voice. The technical context maps the final repository's active packages, production source/resource locations, and zero-permanent-test policy; these source maps are not execution or acceptance evidence. Other intended paths may precede code. Approval describes the target, not proof that current code implements it.
-
-When a planned change needs a durable requirements or blueprint update, a narrow documentation-first work order before related implementation is a useful default, not a requirement. Link dependent work orders and record expected document/code lag once in the initiative execution handoff. Use this only where there is meaningful durable impact; if no relevant durable change is needed, do not create a documentation work order. Existing code may lag target documents until dependent implementation is complete. Initialization reviews remain required by default and their findings belong in separate concise review artifacts; review outcomes do not require status fields in requirements or blueprints.
