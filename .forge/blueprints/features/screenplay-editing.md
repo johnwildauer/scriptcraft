@@ -1,63 +1,66 @@
-# Feature-Area Blueprint: Screenplay Editing
+# Feature Blueprint: Screenplay Editing
 
-> This feature composes semantic editing, shared commands, and desktop input so writers can revise canonical screenplay content safely across supported interactions.
+Requirements: [features/screenplay-editing.md](../../requirements/features/screenplay-editing.md)
 
-## Scope and requirements
+## Composition
+- [Document model](../components/document-model.md) — exact open element-type keys, ordered definitions, formatted-text runs and the shared run normalizer, SmartType values
+- [Editing session](../components/editing-session.md) — every edit as one transaction; history, live selection, typing patch, SmartType learning and projections
+- [Command contract](../components/command-contract.md) — typed activations for keyboard, menu, toolbar, and Elements paths
+- [Desktop adapters](../components/desktop-adapters.md) — input ownership, modal routing, typed dispatch bridge
+- [User settings](../components/user-settings.md) — global SmartType option defaults
+- `crates/scriptcraft-model/src/smart_type.rs` — Project-owned lists, separators, per-category suppression, normalized identities
+- `crates/scriptcraft-model/src/smart_type_components.rs` — shared component ranges: heading classification, completion component, location candidate
+- `crates/scriptcraft-session/src/editing/smart_type.rs` — disposable projection, suggestions, exact-match check, runtime policy
+- `crates/scriptcraft-session/src/editing/smart_type_ranking.rs` — dialogue-count ordering view
+- `crates/scriptcraft-session/src/editing/smart_type_learning.rs` — learning, New, Delete, Alphabetize, Rebuild, catch-up
+- `crates/scriptcraft-session/src/editing/smart_type_settings.rs` — guarded list/suppression publication
+- `crates/scriptcraft-fdx/src/smart_type.rs` — import, packaged defaults, generation
+- `crates/scriptcraft-fdx/src/smart_type_output.rs` — source-aware Save reconciliation
+- `apps/scriptcraft/src/commands/smart_type.rs` — Lists/Options intents and draft submission
+- `apps/scriptcraft/src/views/script/smart_type_popup.rs` — popup state, keys, explicit Tab, acceptance
+- `apps/scriptcraft/src/widgets/smart_type_lists.rs` — detached Lists/Options window
+- `apps/scriptcraft/src/views/script/invisibles.rs::paint_overlay` — Body/Title invisibles painter
 
-- **Requirements:** [Screenplay editing](../../requirements/features/screenplay-editing.md); [Desktop workspace](../../requirements/features/desktop-workspace.md) owns `REQ-WRITING-LOOP-011`, whose clipboard criterion is `AC-WRITING-011.3`; [Native document lifecycle](../../requirements/features/native-document-lifecycle.md) owns the shared `REQ-WRITING-LOOP-007` statement.
-- **Technical context:** [Technical context](../technical-context.md)
-- **Requirements traced:** `REQ-WRITING-LOOP-001`, `REQ-WRITING-LOOP-007`, `REQ-WRITING-LOOP-011`, `REQ-WRITING-LOOP-012`; `AC-WRITING-007.12`–`.13`, `AC-WRITING-011.3`, `AC-WRITING-012.9`.
-- **Area summary:** Keyboard, pointer, menus, toolbar, and clipboard actions converge on one typed operation path over the current editing session. Exact open element-type keys and ordered document-owned definitions are semantic authority; canonical text and formatting are edited independently of display, selection, and host presentation.
+## Flow
 
-## Shared composition
+### Typing, element flow, type change
+1. Keyboard or IME events become typed text, paragraph, or type commands; menus, toolbar, shortcuts, and Elements controls issue the same command (REQ-EDIT-002, REQ-EDIT-005, REQ-EDIT-006).
+2. The session applies it as one transaction; widgets never mutate state.
+3. Return and Tab resolve the current definition's exact-key Behavior target (REQ-EDIT-008, REQ-EDIT-009). Absent or unresolved targets are consumed no-ops; no Action, General, current-type, or static fallback.
+4. Key guidance runs the same decision as execution (REQ-EDIT-010).
+5. A different-key type change clears direct paragraph formatting and keeps text, runs, identity (REQ-EDIT-024).
 
-- [ScriptCraft Desktop](../containers/scriptcraft-desktop.md) owns focused input collection and application coordination.
-- [Document Model](../components/document-model.md) owns canonical Project/Body values, exact open element-type keys, ordered document-owned definitions, text runs, and formatting in [`project.rs`](../../../crates/scriptcraft-model/src/project.rs), [`element.rs`](../../../crates/scriptcraft-model/src/element.rs), and [`formatting.rs`](../../../crates/scriptcraft-model/src/formatting.rs); [`position.rs`](../../../crates/scriptcraft-model/src/position.rs) owns position/selection value primitives. [Command contract](../components/command-contract.md) owns typed activations; [Editing session](../components/editing-session.md) owns edits, history, and live selection over those model values; [FDX preservation and storage](../components/fdx-preservation-and-storage.md) separates model-owned retained source from FDX codec and session storage; [Layout and pagination](../components/layout-and-pagination.md) supplies position mapping; [Desktop adapters](../components/desktop-adapters.md) projects interaction and clipboard effects.
+### Run formatting
+1. Font, Size, Color, and Highlight edit only the selected UTF-8 ranges in one transaction (REQ-EDIT-018).
+2. At a collapsed caret they patch the transient typing state; the next insertion overlays it and caret movement clears it (REQ-EDIT-019).
+3. Default, None, and Plain Text remove only their own attribute (REQ-EDIT-020).
+4. Touched Body and Title Page paragraphs pass through the model run normalizer (REQ-EDIT-022).
 
-## Capability realization
+### SmartType
+1. Committed component input yields a candidate from the session projection; the popup filters and shows it (REQ-EDIT-025, REQ-EDIT-026).
+2. Menu, modal, focus, and IME ownership precede popup keys (REQ-EDIT-031).
+3. Accept re-checks membership, range, and freshness, then applies one typed edit (REQ-EDIT-027, REQ-EDIT-032).
+4. Explicit gated Tab preparation precedes ordinary Tab and falls through when ineligible (REQ-EDIT-030).
+5. Document → SmartType edits a detached draft; OK publishes one document transaction, then one global preference batch (REQ-EDIT-033, REQ-EDIT-034).
 
-### Open-type writing and reversible edits
+### Invisibles
+The painter draws dots and pilcrows for Editor-purpose layouts on a surface whose flag is set, from canonical presentation positions (REQ-EDIT-017).
 
-- **Requirements:** `REQ-WRITING-LOOP-001`, `REQ-WRITING-LOOP-007`; `AC-WRITING-001.1`–`AC-WRITING-001.5`, `AC-WRITING-007.1`–`AC-WRITING-007.2`.
-- **Composition and flow:** The session exposes an ordered model whose elements use exact open type keys and resolve through the Project's ordered definitions. Input adapters translate keyboard/IME events into text, paragraph, and type commands; menus and Elements controls create the same typed operation. Open command payloads carry exact element-type keys and validate membership against the current Project registry; version 2 remains open, while legacy role spellings are confined to the private version-1 adapter. The headless executor commits canonical mutation before deterministic owner-local source projection; only current semantic and projection invariants gate publication. Imported XML topology, identities, anchors, attachments, references, and run partitions do not veto a semantically legal edit. Definition font/style values affect display only. Enter/Tab guidance is a read-only projection of the same current-definition Behavior resolver rather than a second policy implementation. Arbitrary labels remain distinct; exact base-label capabilities provide only the corresponding structural semantics, and required-base completion does not close the editable vocabulary.
-- **Boundary:** Desktop rendering and resolved typography consume the canonical-to-display/source map; they do not normalize text or persist transient policy. Genuine semantic limits, current-model construction defects, and operational source-container/identity-allocation failures remain transactional; imported source representation is not a general edit safe-stop. Behavior execution, document-driven controls, and source reconciliation use the same current definitions and retained-source projection. Closed role spellings survive only in the private version-1 command-wire adapter; they do not define document semantics. The removed legacy JSON codec/state/schema has no persistence or recovery path.
-
-### Document-aware SmartType
-
-- **Requirements:** `AC-WRITING-001.7`–`AC-WRITING-001.8`; Lists/Options is specified by [Desktop Workspace](../../requirements/features/desktop-workspace.md#smarttype-lists), with global defaults in [User Settings](../../requirements/features/user-settings.md).
-- **Composition and flow:** Project owns persistent lists, separators, and suppression; Session owns completed-entry learning, guarded source-aware list publication, and disposable extraction/count/ranking views; desktop owns the popup and detached Lists/Options draft. Shared component ranges and authoritative membership govern literal completion, while Lists actions remain staged until one document transaction succeeds or is a no-op, followed by one global preference batch.
-- **Boundary:** Popup activation, filtering, exact-match hiding, wrapped identity navigation, and dismissal are transient; canonical text changes only through validated acceptance, and draft/popup state is not saved content. Menu/modal/focus/IME ownership remains ahead of popup handling. Explicit gated Tab preparation precedes the shared ordinary Tab decision and falls through to it when ineligible; ordinary Tab cycles empty owners and inserts after populated effective-end owners with the Parenthetical logical-close exception.
-
-### Phase 4 dynamic editing contract
-
-Return/Tab execution and read-only guidance share current-document exact-key Behavior resolution. Absent or unresolved targets are consumed nonmutating no-ops; no static transition or Action/General fallback participates. Empty Tab cycles and populated effective-end Tab inserts a fresh exact-target owner after the original owner, with the supported Parenthetical logical-close exception; an empty same-key cycle is a no-op, but populated same-key Tab inserts. Gated explicit completion precedes this shared ordinary decision and falls through when ineligible. Exact-label capabilities alone govern strict Scene Heading/Character/Transition boundaries, Dialogue interior Enter, Parenthetical editing, scene/cast semantics, and dual recognition. Arbitrary and case-variant labels remain editable but receive no guessed semantics; `PaginateAs` is layout-only. Ordinary split retains its exact key, join requires exact key equality, and generic retained-Type projection remains Type-only. A separate explicit Body per-paragraph Type-change candidate follows the narrowly approved direct-formatting reset contract below; Apply Template and Title Page Type changes remain separate. Automatic Parenthetical generation belongs to high-level editing transitions/assignment, not generic Type replacement/remapping. These editing decisions and transaction outcomes are headlessly observable; physical desktop shortcuts, controls, focus/IME routing, and rendered guidance remain user-owned.
-
-### Selection, navigation, and clipboard
-
-- **Requirements:** `REQ-WRITING-LOOP-012`; `AC-WRITING-012.1`–`AC-WRITING-012.8`, `AC-WRITING-011.3`.
-- **Composition and flow:** Script View converts hit-test geometry into semantic document positions and sends selection/navigation commands through the headless executor. Keyboard shortcuts are accepted only by the focused editor adapter under the supported modifier/input-method gates. Copy serializes selected canonical body text; Cut writes that text to the host clipboard before dispatching deletion; Paste reads only on activation and dispatches nonempty text only after a successful read. All committed edits and selection changes share session validity and history rules.
-- **Boundary:** Clipboard objects, pointer coordinates, focus, IME preedit, and physical key details remain in the desktop adapter. Only typed text, semantic positions, directions, and selection endpoints cross the command boundary.
-
-### Editor invisibles overlay
-
-- **Requirements:** `AC-WRITING-001.6`; [Native Document Lifecycle](../../requirements/features/native-document-lifecycle.md) owns FDX view-state import and transactional output; [Exports and Print](exports-and-print.md) owns output exclusion.
-- **Composition and flow:** Desktop Script View paints a small dot at each projected U+0020 boundary and a pilcrow at paragraph endings and imported CR/LF line endings; an imported CRLF pair receives one line-break marker. Marks use canonical presentation positions, the document's resolved invisibles color, zoom-scaled sizing, and the existing per-line text clip. The independent Body flag gates all Body modes; the independent Title Page flag gates its editor-purpose Page presentation through the shared painter.
-- **Boundary:** Marks are paint-only, noninteractive, and absent from Print-purpose layouts. They do not change canonical text/advances, wrapping, pagination, layout/cache identity, selection/caret/pointer/IME geometry, clipboard, undo/redo, or dirty state, and no PDF, plain-text, or native-print path consumes the overlay.
-
-### Canonical inline-run contract
-
-The integration extends the inline-formatting summaries below from Font/Size/Color to Font/Size/Color/Background for Body selected ranges and the transient Body caret patch. Background is independently editable and preserved, but remains excluded from typography, geometry, and all rendering/output paths.
-
-The Very Tight Leading and Run Colors initiative makes Background an explicitly editable run attribute alongside Font, Size, and Color. Color and Background are independent; clearing Color restores definition inheritance without clearing Background, and Highlight None removes only Background. Selected-range edits use one atomic transaction over exact UTF-8 ranges; a collapsed Body caret updates only its Background typing-patch field, later insertion applies it, and pending state is never serialized. Background participates in semantic run equivalence and native FDX persistence, but is excluded from effective typography, layout, desktop paint, PDF, print, and plain-text rendering. WO-010 Beat Body formatting reuses this durable-versus-rendered boundary: Beat Background remains editable and saved run data without implying card paint or output support. The exact palette and check semantics are owned by [Desktop Workspace requirements](../../requirements/features/desktop-workspace.md#very-tight-leading-and-colorhighlight-contract).
-
-The model supplies the shared owned run normalizer and semantic equivalence rule used after mutations to touched Body and Title Page paragraphs and for detached save candidates. Exact text and valid UTF-8 boundaries remain unchanged; empty fragments disappear, empty paragraphs retain the no-run convention, and adjacent semantically equivalent runs merge. Style output is Bold, Italic, Underline, Strikeout, AllCaps, then alphabetized unknown tokens (including preserved duplicates); accepted Strikethrough/StrikeThrough spellings canonicalize to Strikeout. Empty Style is omitted, unknown attributes retain their names/values/order, and AllCaps remains display-only. Valid Size source spelling is retained while semantic comparison uses bounded fixed-point values; inherited and invalid source states remain distinct. Selected Font/Size/Color insertion and source repartitioning use the same normalized projection, with unsafe opaque topology remaining a transactional stop.
+## Feature rules
+- Widgets send typed commands only; canonical text, display transformation, and transient input state stay separate.
+- Exact-label capabilities alone give Scene Heading, Character, Transition, Dialogue, and Parenthetical semantics; arbitrary and case-variant labels get none and `PaginateAs` is layout-only.
+- Highlight is the run Background attribute: saved, part of run equivalence, excluded from typography, layout, paint, and every output.
+- Project owns SmartType lists, separators, and suppression; Session owns learning and publication; desktop owns popup and draft.
+- Popup, draft, ranking, and extraction state is transient and never saved content.
+- Master-off dismisses the popup, cancels deadlines, and gates Session work before any scan; stored lists and suppression stay. Re-enable schedules one bounded catch-up; explicit Rebuild stays allowed.
+- Sort-off skips ranking-only counts.
+- FDX import reads only the first direct root-namespace SmartType container and its first supported category children. Duplicates and foreign lookalikes stay retained and inert.
+- Missing SmartType values use packaged Screenplay defaults; explicitly empty stays empty; a malformed or over-bound category is unavailable, never defaulted. Apply Template does not touch SmartType.
+- Save reconciles only explicit or learned changes on a detached candidate; it never scans Body or rebuilds lists.
+- Body and Title invisibles flags are independent FDX view state, not Project or history state; toggling changes no layout, revision, or dirty state.
+- Invisibles are paint-only: no effect on layout, selection, IME, clipboard, or Print-purpose layouts. [Exports and print](exports-and-print.md) owns output exclusion.
 
 ## Decisions
-
-### Landed inline, paragraph, and pointer editing contracts
-
-Font, Size, and Color edits apply as one undoable edit only to selected UTF-8 run ranges, changing only the requested attribute and retaining unrelated ordered run attributes and source. At a collapsed Body caret these choices update independent transient typing-patch fields, not the whole paragraph; changing the patch advances the mutation token without changing Project, dirty state, document revision, or undo history; undo/redo snapshots retain it, moving the caret clears it, and subsequent insertion overlays it on inherited attributes. Replacing a noncollapsed selection performs the selected-run edit rather than applying the caret patch. Paragraph actions use one complete-baseline setter shared with Alignment. A different-key explicit Body Type change clears only recognized direct paragraph formatting and the semantic paragraph-override entry; it retains text, inline run formatting, identity, selection, attachments, opaque source, and dual membership. Same-key assignment is a no-op; only empty-cycle Tab type changes use the same per-paragraph candidate and reset, while populated Tab inserts instead. Enter-created right paragraphs keep their no-copy behavior, and generic retained-Type/Apply Template/Title Page policies remain distinct. A secondary click preserves a selection only when the canonical hit is inside its ordered inclusive bounds; otherwise a valid Body hit collapses the caret, while a failed hit preserves selection. Exact accepted values, full baseline fields and order, reset field list, and layout formula are defined by the linked Screenplay Editing and Page Layout requirements and their component blueprints.
-
-- Route every enabled editing action through the shared command and session path; do not let widgets mutate project state directly.
-- Keep canonical text, display transformations, and transient input state separate.
-- Superseded contract: the fixed Role table and static transition policy are replaced by open exact type keys, ordered definitions, and current Behavior/capability resolution. The private version-1 command-wire adapter is not a model Role authority or a document-persistence compatibility layer.
+- Return/Tab and guidance share one pure decision — guidance cannot promise what execution refuses.
+- Highlight is stored but not rendered — color and highlight stay independent without a render policy.
+- Lists changes commit as one document transaction before global options — a rejected document change leaves options unapplied.

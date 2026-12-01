@@ -1,51 +1,53 @@
-# Requirements Area: Exports and Print
+# Requirements: Exports and Print
 
-> This document specifies desired user-facing behavior for a cohesive area. Describe requirements in established-state voice, even when implementation is future work. Group related capabilities into sections and keep stable IDs so each requirement and acceptance criterion remains independently traceable. Do not add lifecycle status, implementation evidence, progress, or a backlog here.
+## Purpose
+Writers create review copies without confusing them with the editable native screenplay. PDF, plain text, and native printing use the fixed Print layout and state their supported losses and options.
 
-## Area purpose
+## Requirements
 
-Writers can create review copies without confusing them with the editable native screenplay. PDF, plain text, and macOS printing use fixed print layout and make their supported losses and options clear.
+### Shared output
+- **REQ-EXPORT-001:** The system provides a reviewable PDF and a plainly lossy text copy, neither confused with the native source.
+- **REQ-EXPORT-002:** PDF, plain text, and native Print use the canonical Print composition, independent of viewport zoom. No output adds its own wrapping, repagination, or rescaling.
+- **REQ-EXPORT-003:** Export and Print do not change project content, native path, saved baseline, dirty state, history, selection, zoom, or open views. Neither export marks the project clean.
+- **REQ-EXPORT-004:** Editor invisibles, Beat Board cards, and Beat viewport state do not appear in any output.
+- **REQ-EXPORT-005:** PDF and supported native Print include automatic cue suffixes and page-marker rows from the Print layout. Plain text and native FDX do not emit them; authored suffix text stays. Marker rules are in [page-layout.md](page-layout.md).
 
-## Capability groups
+### PDF
+- **REQ-EXPORT-006:** PDF places each line at its canonical baseline and each character at its canonical position.
+- **REQ-EXPORT-007:** PDF embeds the used packaged Courier Prime faces unmodified. Eligible host faces embed only within licensing, format, and size bounds.
+  - Missing glyphs are reported. Host-only fallbacks are reported separately.
+  - Packaged-font failures are errors, not silent fallback.
+- **REQ-EXPORT-008:** Underline and strikethrough are drawn from the resolved font's metrics. A mismatch is an output error, not a substituted ratio.
+- **REQ-EXPORT-009:** Absent color is black and supported explicit RGB is literal. The fallback report lists categories and counts, never text or paths.
+- **REQ-EXPORT-010:** Save As PDF on macOS and Windows shows one native save dialog, defaulting to the active FDX name with a `.pdf` extension, or `Untitled Screenplay.pdf` when none exists. Other platforms return an unsupported result.
+  - Cancelling generates and writes nothing.
+- **REQ-EXPORT-011:** Each PDF request starts with Include Title Page enabled and returns the choice with the destination. Title pages precede body pages; excluding them exports body pages only. The choice is not stored in the project.
+- **REQ-EXPORT-012:** PDF font embedding does not promise visual parity with the editor or Final Draft. Native FDX remains canonical.
 
-### Review exports
+### Plain text
+- **REQ-EXPORT-013:** Plain-text export states that element types, identities, and page layout are not preserved.
+- **REQ-EXPORT-014:** Plain text emits display text from each Print-layout line, including All Caps presentation and Unicode uppercase expansion. Other elements keep canonical casing. Wrapping and HiddenText omission follow the Print layout.
 
-- **REQ-WRITING-LOOP-004: Explicit MVP exports.** The system shall provide a reviewable PDF and a plainly lossy text copy without confusing either export with the native source.
-  - **AC-WRITING-004.1:** PDF export uses the canonical Print composition rather than transient viewport layout. It converts each explicit canonical line baseline to PDF coordinates and places every displayed scalar at its canonical span x plus display-boundary offset, without output-side rewrapping, repagination, kerning, or rescaling. Every used packaged Courier Prime face is embedded as its complete unmodified OFL TrueType program; an eligible resolved host/synthetic face may be embedded only under the bounded format, licensing, repertoire, metric-coherence, and original-byte budget policy. Embedded font programs remain byte-for-byte unmodified while their PDF FontDescriptor ascent, descent, cap height, and FontBBox coordinates are normalized to 1000ths of the resolved face's em; this metadata conversion does not change canonical coordinates or fallback policy. Embedded resources use explicit CID/GID mappings and ToUnicode, including non-BMP mappings; a missing glyph uses GID 0 at canonical x and is reported. Base-14 resources and `?` substitutions are host/synthetic-only fallbacks and are reported separately from embedding ineligibility and unsupported explicit-color fallback. Packaged-face/payload failures are bounded errors, not silent Base-14 degradation. Limits are 8 MiB per face, 24 MiB aggregate original font bytes with packaged-first reservation, 4,096 scalars per face, 268 resources, 64 MiB output, and 16 report categories. Absent color is black and supported explicit RGB remains literal. The bounded privacy-safe report exposes fallback categories/counts without text or paths. Font embedding does not establish exact visual parity with the editor or Final Draft; native FDX remains canonical and retains supported source text under its separate preservation requirements.
-  - **AC-WRITING-004.2:** PDF and plain-text export shall not silently replace the native source or mark the native project clean. Ordinary Save As PDF on macOS and Windows presents one integrated native PDF save dialog, defaulting to the active FDX filename with only its final extension replaced by `.pdf`, or `Untitled Screenplay.pdf` when no usable filename exists. Other platforms return a deliberate unsupported-platform result rather than showing an options pre-step. Cancellation or unsupported-platform failure does not generate or write an export; a selected destination is the only PDF output path.
-  - **AC-WRITING-004.3:** Plain-text export communicates that element types, identities, and page layout are not preserved as a lossless round trip.
-  - **AC-WRITING-004.4:** Plain-text export emits display text from each fixed print-layout line, including effective All Caps presentation and Unicode uppercase expansions. Elements without effective All Caps retain canonical casing. Export presentation does not mutate screenplay text or native FDX. Print-layout wrapping and HiddenText omission are retained, and the losses described in AC-WRITING-004.3 remain clear.
-  - **AC-WRITING-004.5:** Every ordinary supported Save As PDF request begins with a fresh, enabled-by-default Include Title Page choice and returns that choice together with the selected destination. macOS and Windows use one integrated native save dialog; other platforms report unsupported operation rather than requiring a separate options-then-picker workflow. Included title pages precede body pages; excluding them exports body pages only. Cancelling before destination acceptance performs no layout or file write. Each new ordinary request resets the choice to included. The choice is not stored in the project, and export does not change path, baseline, dirty state, history, selections, zoom, or open views. PDF limitations in AC-WRITING-004.1 remain. Native dialog appearance, checkbox interaction, overwrite behavior, and output fidelity are not guaranteed beyond these user-facing outcomes.
+### Native Print
+- **REQ-EXPORT-015:** On macOS, File > Print and Command+P open one native Print panel with standard settings and a fresh Include Title Page choice, enabled by default.
+  - Initial paper size is the document's paper size, application margins are zero, and scaling starts at 100%.
+  - Accepted paper, orientation, and scaling choices are kept. Zero margins do not promise borderless output.
+- **REQ-EXPORT-016:** Cancelling the Print panel creates no PDF or print operation. On acceptance, printing uses one immutable snapshot and submits one native operation without another panel or an external viewer.
+- **REQ-EXPORT-017:** Print reports an unsuccessful operation as cancelled or failed. Reported success does not claim spooling or physical delivery.
+- **REQ-EXPORT-018:** On Windows, File > Print and Control+P open the native Print UI with standard options and a fresh Title page Include/Omit choice. Preview and final pages share one captured request and the canonical Print composition.
+  - A privacy-safe report lists font substitution, unverified face identity, coverage, and color fallback.
+  - Cancellation, submission, completion, and failure are distinguished.
+- **REQ-EXPORT-019:** Windows underline and strikethrough use the same canonical geometry as PDF, with no synthetic thickness.
+- **REQ-EXPORT-020:** Windows Print does not promise visual parity, universal glyph coverage, or physical delivery.
 
-For each requested underline or strikethrough, PDF shall emit a checked filled rectangle using the canonical baseline, span x extents, and exact resolved-face metric-derived top/bottom geometry. A flag without matching geometry, invalid geometry, or a mismatch between resolved decoration metrics and the exact parsed font payload shall be an output error; output shall not substitute a ratio or synthetic metric.
+### Dual dialogue
+- **REQ-EXPORT-021:** Output uses canonical Print composition regardless of the active dual-dialogue group, with no editor-only group boundaries.
+  - An active two-sided group uses two columns. An inactive group is laid out sequentially and emits every member once.
+- **REQ-EXPORT-022:** Plain text emits all left-side lines before all right-side lines for each active group, including groups spanning pages.
+- **REQ-EXPORT-023:** Inline alternate dialogue copies and orphaned alternate data do not appear in output. Deleting an owner does not expose alternate payload.
 
-### macOS Print
+## Non-goals
+- PDF and plain-text files do not replace the native project.
+- No separate wrapping or pagination authority for any output.
 
-- **AC-WRITING-004.6:** On macOS, File > Print and Command+P provide one native Print panel for standard print settings and a fresh, enabled-by-default Include Title Page choice. The panel offers page range, copies, paper size, orientation, and scaling controls to the extent supported by the platform and printer. Its initial paper size comes from the accepted snapshot's effective document paper dimensions, its application margins are zero so canonical screenplay margins are not applied a second time, and native scaling begins at 100% with PDFKit adding no fit scaling. Horizontal and vertical centering are initialized off before the panel as a non-centered placement default; this does not guarantee a zero imageable-bounds origin or eliminate every host-specific translation. These are defaults only: accepted user paper-size, orientation, and scaling choices are preserved, without output-side rewrap or repagination. Zero application margins do not promise borderless output or override physical printer imageable areas. Cancelling the initial panel is distinguishable and creates no PDF or print operation. On acceptance, printing uses one immutable accepted snapshot of the project, canonical Print composition, selected title-page option, accepted settings, resolved typography environment, and the Arc-backed PDF font payload, and submits one native print operation without showing another panel or opening an external viewer. An operation that does not report success is reported as cancelled or failed; it is not claimed to have been delivered. A reported success does not claim completed spooling or physical delivery. Printing does not alter project content, session revision/dirty/history, save path/baseline, selection, zoom, or editor caches. PDF font and geometry limits in AC-WRITING-004.1 remain.
-- **AC-WRITING-004.7:** On Windows, File > Print and Control+P open the native system Print UI with its standard supported printer options and a fresh, enabled-by-default Title page Include/Omit choice. Preview and final pages use one immutable captured request/package and canonical Print composition, including resolved run family/style/size/color and canonical scalar positions; host output does not rewrap or repaginate. Each no-wrap DirectWrite run measures its baseline only to cancel the native row offset; draw placement uses the scaled canonical baseline (line-box top plus retained baseline offset) and canonical scalar x, not a natural rectangle as geometry authority. Natural-extent observations compare against the actual leading-sized line box; the line box does not clip glyphs vertically, and descent-aware fit is owned by WO-002.1. The bounded privacy-safe report identifies Courier New/nearest-family substitution, unverified DirectWrite face identity, shaping/coverage policy and known missing-glyph counts, natural-extent observations, and unsupported explicit-color fallback; baseline translation is not canonical-geometry uncertainty. Absent color is black, supported explicit RGB remains literal, and unsupported explicit color falls back to black with a report. Cancellation, submission, completion, and failure are distinguished; submission or reported completion does not establish physical delivery. Printing does not mutate project/session state, path/baseline, selection, zoom, or editor caches. Windows output does not promise exact visual parity, universal glyph coverage, exact face-byte identity, or physical-printer delivery.
-
-Editor invisibles are decorative presentation derived only in Editor-purpose desktop painting. Their dots and pilcrows are omitted from PDF, plain-text export, and native print; they do not alter canonical Print geometry, output fallback behavior, or the immutable output snapshot.
-
-Windows underline and strikethrough preview/final rectangles shall use the same canonical scaled top/bottom geometry retained in immutable vector runs, without leading ratios or fixed synthetic thickness. DirectWrite shall not supply decoration metrics.
-
-The following print/export criterion retains its stable ID here; its parent [`REQ-WRITING-LOOP-013`](dual-dialogue.md) is owned by Dual Dialogue.
-
-- **AC-WRITING-013.7:** PDF and plain text use canonical Print composition regardless of which dual-dialogue group is active in the editor and contain no editor-only group boundaries or active-group presentation. A group whose current ordered member types form an active two-sided projection uses two columns; a retained inactive group is laid out sequentially and emits every source member exactly once without being unwrapped. Plain text emits all left-side lines before all right-side lines for each active group, including groups whose columns span pages. Wrappers add no visible line or loss count. Export does not mutate project/session state, FDX, selection, history, dirty state, native path, or editor presentation. Inline alternate dialogue copies and orphaned alternate data do not appear in output, and deleting an owner does not expose alternate payload. PDF limitations remain those in AC-WRITING-004.1.
-
-- **AC-WRITING-004.8 — Generated continuation output:** PDF and supported native Print include measured automatic cue suffixes and page-marker rows from a fresh canonical Print layout, using the request's resolved font environment and without output-side rewrapping or repagination. Plain-text export, Fountain, and native FDX remain semantic/source projections and do not emit generated suffixes or marker rows; authored text that already contains a continuation suffix remains authored output. Output success does not establish native print delivery, external-reader conventions, exact typography, or acceptance.
-
-## Constraints
-
-- PDF and plain-text files are noncanonical copies; they do not replace the native project or make it clean.
-- Canonical Print layout is independent of desktop viewport zoom; PDF, plain text, macOS Print, and Windows Print do not acquire a separate wrapping or pagination authority.
-- Beat Board cards and Beat viewport state are not part of screenplay PDF, plain-text, or native Print output. Their managed native FDX persistence is specified by the [Beat Board requirements](beat-board.md); it does not add an export or print surface.
-
-### Implementation ownership
-
-The export crate's `export_text(project, environment)` and `export_text_with_layout_inputs(project, inputs, environment)` APIs require the prepared resolved-font environment for plain-text Print composition; plain text remains environment-only and does not receive PDF font payloads. PDF export APIs receive that environment and an immutable resolved-face payload explicitly. The desktop output coordinator prepares both once and forwards the coherent snapshot to PDF and macOS PDF-backed Print; Windows captures only the environment and builds immutable native packages without host discovery or PDF payloads. No desktop production caller currently invokes plain-text export. Output consumers use canonical positions and do not create a second layout authority.
-
-## Related documents
-
-- **Product overview:** [`../product-overview.md`](../product-overview.md)
-- **Beat Board exclusion:** [`beat-board.md`](beat-board.md)
-- **Technical blueprint:** [`../../blueprints/technical-context.md`](../../blueprints/technical-context.md)
+Blueprint: [features/exports-and-print.md](../../blueprints/features/exports-and-print.md)

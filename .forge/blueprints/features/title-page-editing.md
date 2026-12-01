@@ -1,48 +1,44 @@
-# Feature-Area Blueprint: Title Page Editing
+# Feature Blueprint: Title Page Editing
 
-> This feature composes a distinct title-page model and native view with the existing document session, command path, shared history, layout, and FDX persistence.
+Requirements: [features/title-page-editing.md](../../requirements/features/title-page-editing.md)
 
-## Scope and requirements
+## Composition
+- [Document Model](../components/document-model.md) — title paragraph values in `crates/scriptcraft-model/src/title_page.rs`
+- [Editing session](../components/editing-session.md) — title edits, selection/typing state, shared history in `crates/scriptcraft-session/src/editing/title.rs`
+- [Command contract](../components/command-contract.md) — surface-aware edit commands
+- [FDX preservation and storage](../components/fdx-preservation-and-storage.md) — title codec and source projection in `crates/scriptcraft-fdx/src/title_page.rs`; transactional save
+- [Layout and pagination](../components/layout-and-pagination.md) — title composition in `crates/scriptcraft-layout/src/title_page.rs`; geometry and leading are owned there
+- [Desktop adapters](../components/desktop-adapters.md) — singleton native Title Page window, toolbar and status in `apps/scriptcraft/src/views/title_page/`
 
-- **Requirements:** [Title page editing](../../requirements/features/title-page-editing.md); [Desktop workspace](../../requirements/features/desktop-workspace.md) owns `REQ-WRITING-LOOP-005` for `AC-WRITING-005.10`; [Native document lifecycle](../../requirements/features/native-document-lifecycle.md) owns the shared `REQ-WRITING-LOOP-007` statement.
-- **Technical context:** [Technical context](../technical-context.md)
-- **Requirements traced:** `REQ-WRITING-LOOP-005`, `REQ-WRITING-LOOP-007`; `AC-WRITING-007.3`, `AC-WRITING-007.5`–`AC-WRITING-007.9`, `AC-WRITING-007.11`–`.13`, `AC-WRITING-005.10`.
-- **Area summary:** Title Content is a separately editable surface of the same native project, not another element type, project, or process. Only title-page Content paragraphs are managed and editable; their optional exact type keys use the same open ordered registry as Body. Type-less Content paragraphs remain valid, while other title structure remains opaque and source-preserved. Surface-specific controls feed the same session and history; independent Title Page invisibles visibility is disposable FDX view state rather than title content or Project semantics.
+## Flow
+### Open and view
+1. Title Page command creates or focuses the managed window bound to the existing project and session (REQ-TITLE-001, REQ-TITLE-003).
+2. The view requests title layout; zoom and selection are transient per window; Appearance and timer are shared (REQ-TITLE-009, REQ-TITLE-010).
+3. A focused collapsed caret paints through the shared Body caret renderer (REQ-TITLE-012).
+4. Closing the view closes only the viewport; root document close tears it down (REQ-TITLE-003).
 
-## Shared composition
+### Edit and save
+1. Formatting controls issue Title Page surface style and alignment commands into the shared session and history (REQ-TITLE-016, REQ-TITLE-017).
+2. Type changes on Content paragraphs keep text, runs, identity, formatting and opaque source (REQ-TITLE-018).
+3. Save and Save As project editable Content through the detached candidate path, then rebase the same session keeping both surface selections (REQ-TITLE-022, REQ-TITLE-023).
+4. Apply Template and New from Template flows are owned by [native-document-lifecycle.md](native-document-lifecycle.md) (REQ-TITLE-004, REQ-TITLE-021).
 
-- [Document Model](../components/document-model.md) owns the canonical title paragraph values and formatting in [`title_page.rs`](../../../crates/scriptcraft-model/src/title_page.rs), composed in [`project.rs`](../../../crates/scriptcraft-model/src/project.rs). [Editing session](../components/editing-session.md) owns edits, title selection/typing state, and shared undo/redo over those values.
-- [Command contract](../components/command-contract.md) provides surface-aware edit commands; [FDX preservation and storage](../components/fdx-preservation-and-storage.md) separates model-owned retained title source and FDX title codec from session-owned transactional native save; [Layout and pagination](../components/layout-and-pagination.md) provides title-page composition; [Desktop adapters](../components/desktop-adapters.md) owns the singleton native title window and its toolbar/status presentation.
+### Invisibles
+1. The shared typed toggle resolves the active surface at execution time; menu, shortcut and toolbar target Title Page while it is active (REQ-TITLE-013).
+2. The flag survives closing the window (REQ-TITLE-014).
+3. FDX import reads only the bounded TitlePage/TextState ShowInvisibles value; Save writes the current Title flag in the candidate.
+4. Marks use the shared editor-only overlay and never reach output (REQ-TITLE-015).
 
-## Capability realization
-
-### Separate editable surface in one session
-
-- **Requirements:** `AC-WRITING-007.3`, `AC-WRITING-007.5`–`AC-WRITING-007.7`.
-- **Composition and flow:** The application session retains the ordered editable title Content occurrences independently from Body paragraphs. Each Content paragraph may have an exact open type key from the Project definition registry or no type key. The title surface does not infer a type from occurrence position and does not coerce type-less Content into a definition. Non-Content title structure remains opaque under source preservation. Opening the Title Page command creates or focuses the application-managed title window; it binds the existing project/session and title surface. The title view requests title-specific layout, selection, and transient zoom, while appearance and timer remain shared per-window application state. A focused collapsed Title Page caret resolves and paints through the same shared Body geometry and renderer, including focus, blink, and clipping, without expanding projection beyond the existing caret page; range selections and unfocused surfaces show no caret. Its status surface contains page count, Timer, Appearance, zoom slider, and percentage, with no Body center guidance or hidden Focus Mode slot, gap, input, or accessibility node; Timer and Appearance use ordinary adjacent-item spacing. Closing the title view affects only that viewport; root document closure coordinates its teardown.
-- **Boundary:** The main Script View remains body-only. Opaque title structure is not converted into editable Content. Title zoom and selection do not initialize from nested TitlePage TextState; its bounded ShowInvisibles value is the narrow exception described below. Title visibility does not enter title Content or Project semantics.
-
-Managed TitlePage Content consumes the same Project-owned effective PageLayout and per-line canonical vertical geometry as Body and Print. Exact resolved-face category selects Courier (1.0×size) or Proportional (1.2×size) leading; DocumentLeading applies +0/+1/−1/−2 points and the element base style plus styles present on each wrapped visual line determine its maximum. Each baseline is its line-box top plus the retained offset; Title Page fit uses the candidate final natural bottom, while full effective leading remains the next-line advance. Natural line-box overflow does not clip glyphs, and no per-glyph ink measurement is used. Effective PageLayout persists through native save/reopen with complete absent-source defaults and documented malformed/combined fallbacks, while existing retained source/original bytes remain unchanged. Apply Template continues to exclude target PageLayout and leaves the current effective/source values untouched.
-
-### Formatting, history, and native save
-
-- **Requirements:** `AC-WRITING-007.8`–`AC-WRITING-007.9`, `AC-WRITING-005.10`.
-- **Composition and flow:** Formatting controls create explicit Title Page surface style/alignment commands. The command executor delegates to the same session operations and history used by Body; semantic selection projection determines control state. Title layout maps display-only styles back to canonical source positions. During Apply Template, exact typed Content keys are retained, unmatched typed Content keys remap to target Action, and type-less Content plus opaque title structure remain unchanged. Native Save/Save As passes editable title Content through the bounded source projection and candidate publication path, then rebases the same session while preserving both surface selections. New from Template retains the selected template's complete title Content sequence and uses presentation title `Untitled ` plus the selected built-in catalog display name or external FDXT source filename stem with only the final extension removed (default Screenplay remains `Untitled Screenplay`); that presentation identity does not alter title content, history, or persistence.
-- **Boundary:** Title widgets never persist independently or fabricate screenplay element types. Source-owned headers, footers, non-Content title structure, opaque paragraphs, and repeated foreign IDs remain under the preservation component rather than title presentation.
-
-### Independent Title Page invisibles
-
-- **Requirements:** `AC-WRITING-007.11` and `AC-WRITING-003.11`.
-Body and Title Page invisibles flags are independent per-document desktop presentation state. The shared typed toggle resolves the currently active surface at execution time; View > Document and primary+J therefore target Title Page while it is active, and the main-toolbar dropdown follows the active surface. Closing Title Page does not clear its flag. FDX import projects only the bounded direct TitlePage/TextState ShowInvisibles value; transactional Save/Save As persists the current Title flag in the detached candidate. Title marks use the shared canonical-position editor overlay and are absent from output paths.
+## Feature rules
+- The main Script View is body-only; opaque title structure is never converted into editable Content.
+- Only Content paragraphs are editable; type key is optional and resolves through the open definition registry; type-less Content is valid.
+- Apply Template keeps matching typed Content keys, remaps unmatched typed keys to Action, and leaves type-less Content and opaque structure unchanged.
+- Title zoom and selection never initialize from nested TitlePage TextState.
+- Title invisibles are an independent FDX view-state flag, not Content or Project semantics.
+- Title widgets neither persist independently nor fabricate element types.
+- Headers, footers, non-Content structure, opaque paragraphs and foreign IDs stay with FDX preservation.
+- Managed Content uses the Project effective PageLayout and canonical per-line geometry shared with Body and Print (REQ-TITLE-011, REQ-TITLE-019).
 
 ## Decisions
-
-### Shared formatting representation boundary
-
-Managed TitlePage Content shares paragraph Very Tight (exact FDX spelling `Very Tight`, −2 points) and independently preserved Color/Background run data with Body through shared model/FDX normalization. Document-level Leading remains distinct and additive. This shared representation adds no Title Page formatting menu, inline-typing patch, context menu, Body Type-reset policy, or Background renderer.
-
-Managed TitlePage Content shares the bounded Leading/Spacing model values and their FDX/layout representation with Body. This representation migration does not add Title Page formatting-menu rows, a Title Page inline-typing patch, a context menu, or explicit-Type paragraph-format reset semantics. Title Page Type assignment continues to preserve its existing title formatting/source contract; only the explicitly scoped Body Type candidate has the new paragraph-format reset. Apply Template remains governed by its existing bulk remapping contract.
-
-- Use one semantic document session and history with explicit surface identity, not a second document/editor model.
-- Keep the native title window as a desktop adapter concern; title values belong to the model, edits/history to session, title composition to layout, and FDX encoding/source projection to the FDX/session boundary.
-- Superseded contract: title paragraphs are not a closed role inventory. Only Content is editable; its type is optional and, when present, resolves through the current open definition registry.
+- One semantic session and history with explicit surface identity — no second document or editor model.
+- The native title window is a desktop adapter concern; values live in the model, edits in session, composition in layout, encoding in FDX.

@@ -1,47 +1,43 @@
-# Feature-Area Blueprint: Dual Dialogue
+# Feature Blueprint: Dual Dialogue
 
-> This feature composes bounded grouping over ordinary body paragraphs with transactional editing, source preservation, transient editor navigation, and a separate Print projection.
+Requirements: [features/dual-dialogue.md](../../requirements/features/dual-dialogue.md)
 
-## Scope and requirements
+## Composition
+- [Document model](../components/document-model.md) — group values over ordinary Body owners
+- `crates/scriptcraft-model/src/dual_dialogue.rs` — ordered membership, wrapper provenance, derived active sides
+- `crates/scriptcraft-model/src/preservation/dual_dialogue.rs` — retained wrapper and member source
+- [Editing session](../components/editing-session.md) — transactions and history
+- `crates/scriptcraft-session/src/editing/dual_dialogue.rs` — toggle, structural edits, Enter exit
+- [FDX preservation and storage](../components/fdx-preservation-and-storage.md) — wrapper mapping to flat semantic model
+- [Layout and pagination](../components/layout-and-pagination.md) — two-column geometry and sequential fallback
+- `crates/scriptcraft-layout/src/dual_dialogue.rs` — dual layout entry
+- [Command contract](../components/command-contract.md) — parameterless Body-only toggle
+- [Desktop adapters](../components/desktop-adapters.md) — active-group presentation, pointer and navigation
+- [Exports and print](exports-and-print.md) — Print composition consumers
+- [Alt dialogue](alt-dialogue.md) — Alt state on dual members
 
-- **Requirements:** [Dual dialogue](../../requirements/features/dual-dialogue.md); [Exports and print](../../requirements/features/exports-and-print.md) owns `AC-WRITING-013.7`.
-- **Technical context:** [Technical context](../technical-context.md)
-- **Requirements traced:** `REQ-WRITING-LOOP-013`; `AC-WRITING-013.1`–`AC-WRITING-013.10`.
-- **Area summary:** A supported dual source container remains ordered member identities plus wrapper provenance, independent of the derived active left/right projection. A currently valid two-cue/member pattern may compose as two columns; invalid types deactivate that projection without losing or unwrapping the source container. Editing and layout compose around ordinary screenplay elements without inventing nested screenplay text.
+## Flow
+- Enable (REQ-DUAL-003, 004): collapsed Body caret on an ungrouped Character is the left cue; next Character after the optional left run is the right cue. Only overlap with an existing group rejects.
+- Disable (REQ-DUAL-005): caret on any member unwraps via the same toggle.
+- Edit (REQ-DUAL-008..012): retained group or removal of affected grouping plus the ordinary edit is one history operation. Final-right Enter uses the member's exact resolved Return rule and stages the paragraph outside the group.
+- Navigate (REQ-DUAL-014..016): pointer or navigation activates one group transiently; selection maps to underlying ordinary elements; leaving clears the choice.
+- Layout (REQ-DUAL-018..023): active projection gets two columns; otherwise members flow sequentially once each.
+- Save/open (REQ-DUAL-024..031): supported wrapper maps to flat members plus provenance; unsupported wrappers stay opaque.
 
-## Shared composition
-
-- [Document Model](../components/document-model.md) owns canonical group values and semantics in [`dual_dialogue.rs`](../../../crates/scriptcraft-model/src/dual_dialogue.rs), composed with ordinary Body owners in [`project.rs`](../../../crates/scriptcraft-model/src/project.rs). [Editing session](../components/editing-session.md) owns group toggles, ordinary edits, selection, and history over those values; [FDX preservation and storage](../components/fdx-preservation-and-storage.md) separates model-owned retained wrapper/alternate source, FDX codec work, and session-owned publication; [Layout and pagination](../components/layout-and-pagination.md) owns editor and Print geometry.
-- [Command contract](../components/command-contract.md) carries the Body-only toggle activation; [Desktop adapters](../components/desktop-adapters.md) owns active-group presentation and pointer/navigation input; [Exports and print](exports-and-print.md) documents the bounded output consumers of Print composition.
-
-## Capability realization
-
-### Group model, editing, and source preservation
-
-- **Requirements:** `REQ-WRITING-LOOP-013`; `AC-WRITING-013.1`–`AC-WRITING-013.3`, `AC-WRITING-013.9`–`AC-WRITING-013.10`.
-- **Composition and flow:** Enable recognition is anchored at the collapsed Body caret: its ungrouped Character-capability paragraph is the left cue, the next Character after the optional left Dialogue/Parenthetical run is the right cue, and an optional right run follows. A following third Character can start another candidate and does not terminate the caret-anchored pair. Candidate membership is a half-open flat Body span; only an existing group that shares an actual member rejects Enable, so adjacent groups remain distinct. Existing membership resolves Disable from any member. The source group records ordered member IDs and wrapper provenance once; active left/right sides derive from those members only when current definitions grant Character capability to exactly two cues and Dialogue or Parenthetical capability to every other member. Active sides are derived values, never persisted membership. A neighboring flat pattern or `PaginateAs` value does not create active source membership; only an explicit eligible toggle records a candidate's ordered members as a group. A type-only mutation or definition remap can deactivate projection while preserving a valid group and all member/wrapper source; it does not invoke structural unwrap. The command boundary dispatches the same parameterless operation from the Format menu, supported shortcut, or other enabled control, with current Body eligibility rechecked at execution. Transactional structural edits retain a valid group or remove affected grouping and perform the ordinary edit as one history operation. The preservation component maps the supported wrapper and its owned data to the flat semantic model and keeps alternate payload opaque on its Dialogue owner.
-- **Boundary:** Unsupported or ambiguous wrappers fail closed; inline alternate data is not screenplay text, selection, layout, or export content. Command identity and envelope version remain compatibility-owned by the command component.
-
-### Editor navigation and fixed Print composition
-
-- **Requirements:** `REQ-WRITING-LOOP-013`; `AC-WRITING-013.4`–`AC-WRITING-013.8`.
-- **Composition and flow:** Layout derives two-column geometry only for a currently active left/right projection. A group without that projection remains in source order and its members use ordinary sequential body flow exactly once; no wrapper is unwrapped to obtain that fallback. A project-bound transient active-group choice changes only Body editor composition; pointer selection/navigation maps back to the underlying ordinary elements and clears that choice when focus or position leaves. Print composes the current active projection independently of transient editor selection. PDF and text consume that Print structure and do not expose group boundaries or alternate copies.
-- **Boundary:** The typed toggle remains one headless semantic command; active presentation is not part of its payload or persisted project. Exact geometry and safe-source contracts are owned by the linked components rather than duplicated here.
-
-### Phase 4 capability boundary
-
-The session/model derives dual activity from ordered source membership and exact Character, Dialogue, and Parenthetical capabilities. An inactive group remains source-preserved, editable, and sequential; generic Type changes and future definition remaps do not unwrap or delete it, while explicit disable may unwrap it. Final-right Enter uses the current member's exact resolved ReturnKey and stages the new paragraph outside the group. Arbitrary/case-variant keys and `PaginateAs` never create dual semantics. Headless projection and editing behavior are distinct from later desktop focus, physical keyboard, pointer-placement, and visual acceptance.
-
-### Phase 5 geometry boundary
-
-Active dual columns use the same explicit resolved-font environment, per-scalar advances, per-visual-line leading, and effective PageLayout bounds as ordinary layout. Courier/Proportional leading is size-derived from each exact resolved face; DocumentLeading applies +0/+1/−1/−2 points, and each wrapped line takes the maximum of its base style and styles actually present. SpaceBefore is the exact nonnegative whole-unit B/S ratio multiplied by effective base leading; outer group and first visible member spacing combine by maximum, and fresh-page starts suppress top spacing. TopMargin anchors the first line-box top; each baseline uses its retained canonical offset. Dual fit uses the greater downward final natural-bottom extent of the two sides against BottomMargin, while column advance remains the taller leading-derived side height. Line gap, character ink, and occupied-line counts are not fit authorities. Oversized spill is bounded and does not clip glyphs to line boxes. The current General definition and wrapper direct overrides supply only the outer wrapper extent; member definitions/direct overrides supply their own text and paragraph geometry. An inactive source container continues to emit its ordered members exactly once in sequential layout.
+## Feature rules
+- Ordered member IDs and wrapper provenance are authoritative; active left/right sides derive from them and are never persisted.
+- Active needs exactly two Character-capability cues and Dialogue or Parenthetical capability on all others (REQ-DUAL-001, 002, 025).
+- `PaginateAs`, arbitrary keys, and neighboring flat patterns never create group membership.
+- A type change or definition remap can deactivate a group but never unwraps it; only explicit Disable unwraps (REQ-DUAL-011).
+- Enable candidate is a half-open flat Body span anchored at the caret; a following third Character does not end the pair.
+- Active-group choice is project-bound, transient, and affects only Body editor composition; Print ignores it.
+- The toggle payload carries no presentation state.
+- Inactive Alt variants never affect dual membership, selection, layout, or output.
+- Owner-bound source follows its owner; wrapper source is removed with the wrapper and never moved to members (REQ-DUAL-029).
+- Unsupported or ambiguous wrappers fail closed.
+- PDF and text consume Print structure and do not expose group boundaries or alternate copies (REQ-DUAL-032).
 
 ## Decisions
-
-- Represent dual dialogue as a bounded grouping over ordinary ordered elements, not a general nested-story editor.
-- Keep ordered source membership and wrapper provenance authoritative for the retained container; derive active sides from current types and allow a valid inactive container.
-- Keep active-group navigation state transient and isolate it from Print composition.
-
-## Alt Dialogue member projection
-
-The opaque-only sentence in the Dual Dialogue and alternates entry of [FDX preservation and storage](../components/fdx-preservation-and-storage.md) is superseded only for supported inline Alts on an exact Dialogue-capability member. The member’s Alt state belongs to its ordinary screenplay owner; the FDX reader resolves referenced copies through the first direct root AltCollection using both numeric ID and durable paragraph ID. Inactive variants do not become nested screenplay members or affect dual membership, selection, layout, or output. Unsupported shapes and retained orphan copies remain opaque under the existing source policy. See [Alt Dialogue blueprint](alt-dialogue.md) for the focused ownership map.
+- Dual dialogue is a bounded grouping over ordinary elements — avoids a nested-story editor.
+- Membership and provenance are authoritative; sides derive from current types — a valid inactive group survives Type changes and remaps.
+- Active-group navigation state is transient — keeps Print and persistence independent of editor focus.

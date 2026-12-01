@@ -1,52 +1,42 @@
 # Feature Blueprint: Story Map
 
-## Ownership and semantic representation
+Requirements: [features/story-map.md](../../requirements/features/story-map.md)
 
-The model owns one private Story Map aggregate on `Project`: optional durable board UUID, bounded target pages, and ordered lane values. Each existing `BeatCard` owns its optional exact placement, keeping the ListItem as the sole semantic Beat owner shared by both roots. Lane UUID, Label, numeric Level, and exact Type remain distinct values; source order is preserved and Level has no ordering or placement meaning. Target and placement arithmetic is bounded and checked in integer eighth-page units. Project equality and complete candidate validation include target, board identity, lanes, and card placements. Validated whole-aggregate replacement clones and validates before installation. The existing stable-ID allocator continues to reserve card/paragraph session IDs only; durable native board/lane UUIDs are not StableIds and do not create a second namespace. Story Map changes do not replace layout identity or become Body pagination input.
+## Composition
+- [Document model](../components/document-model.md) — `crates/scriptcraft-model/src/story_map.rs`: Project aggregate (board UUID, target pages, lanes); placement lives on BeatCard.
+- [Editing session](../components/editing-session.md) — `crates/scriptcraft-session/src/editing/story_map.rs`: placement planner and target operation.
+- [FDX preservation and storage](../components/fdx-preservation-and-storage.md) — `crates/scriptcraft-fdx/src/story_map.rs` (import), `story_map_candidate.rs` (finalization), `story_map_output.rs` (output). Winner and reconcile rules live there.
+- [Layout and pagination](../components/layout-and-pagination.md) — `crates/scriptcraft-layout/src/story_map.rs`: timeline geometry and scene projection inputs; canonical Body layout is the source.
+- [Command contract](../components/command-contract.md) — `crates/scriptcraft-commands/src/command.rs::StoryMapTargetSet` and `StoryMapBeatPlacementSet`.
+- `apps/scriptcraft/src/views/story_map/` — root-level strip: viewport, ruler, scrollbar, script track, scene preview, target dialog, pointer/interaction.
+- `apps/scriptcraft/src/views/beat_drag.rs` — shared drag coordinator.
+- [Beat Board](beat-board.md) — card owner and drag source; Beat Board owns card text, selection, and FDX DisplayBoard rules.
 
-FDX owns source parsing, retained source, and disposable Story Map view state. The exact Open winner is the first direct root-namespace `DisplayBoards` container and its first direct same-namespace `DisplayBoard` with exactly one unqualified `Type="StoryMap"`. Target is projected only from a unique direct root-namespace `TargetScriptLength`; lanes come from the first direct same-namespace `Lanes` container and its direct same-namespace `Lane` children in source order. The target is bounded to 1–10,000 pages; missing or unusable input falls back in the projection to 120 pages while retaining the source spelling/nodes. Missing or unusable lane collections receive collision-checked Outline 1 (Level 7) then Outline 2 (Level 5) defaults at the import/generation boundary.
+## Flow
+- Place or move (REQ-MAP-008–012): drag release sends card identity, destination lane UUID, start and length eighths; the session planner computes the full result and publishes once.
+- Set target (REQ-MAP-006–007): ruler action and context menu share one dialog; the session operation rejects a reduction below the maximum placement end.
+- Scene projection (REQ-MAP-019–020): canonical Body layout, quiet deadline, atomic snapshot replacement.
+- Save (REQ-MAP-023–025): detached output reconciles the winning board; Save/Save As is the only write path.
 
-Placement import examines only direct same-namespace `SubordinateTo` children of semantic Beat ListItems. A supported child has exact unqualified PageGoal Type, unqualified Order zero, an unqualified Level that uniquely resolves to a lane's exact Type, and finite decimal unqualified Number/Length values exactly representable in eighths and contained by target. Duplicate lane Type strings do not resolve by position or Level; affected placements remain unprojected. Board/lane UUID and Type values must be bounded, nonempty where required, and XML-compatible; lane UUIDs are unique. Unsupported attributes, children, ancestry, foreign namespaces, unresolved references, later Story Map boards, and malformed values stay retained and unprojected.
+## Feature rules
+- Placement is owned by the BeatCard; there is no parallel placement map, history, dirty flag, or StableId namespace. Board and lane UUIDs are not StableIds.
+- Lane Level is metadata only; lane identity is the UUID, order is source order, and placement resolves lanes by exact Type.
+- Placements are checked integer eighth-page values bounded by the target.
+- Session placement takes a primary card, lane UUID, start, length; it never accepts a precomputed displaced list.
+- The planner computes the full follower and displacement cascade or rejects all changes; a rejection or no-op changes no Project, selection, history, or dirty state.
+- A card moves at most once per planner pass; a lower-lane move never pulls upward; resize collects no followers.
+- Target edit (`story-map.target.set`) is a non-Body, selection-independent edit: one typed value, one publication, no planner participation.
+- Visibility is a desktop presentation command with no semantic path.
+- Strip height, viewport width, ScrollOrigin, and ZoomLevel are disposable FDX view state captured on Save; hover, selection, capture, previews, and caches are never Project data.
+- Open never rewrites source, normalizes duplicates, dirties Project, or creates history; import fallbacks affect only the in-memory projection.
+- Whole-card deletion removes its placement; no independent placement deletion exists.
+- Single drag owner: a valid Story Map release claims the candidate and emits one placement operation; the Beat Board adapter cancels its local gesture. Invalid drops cancel without fallback.
+- Scene projection is a lightweight immutable derivation of canonical Body `ScreenplayLayout`, not a second paginator; zoom, scroll, height, and Beat-only actions do not rebuild it.
+- Failed refresh keeps the last valid same-document snapshot; document identity prevents cross-document reuse.
+- The scene preview is read-only: no editing, selection, caret, clipboard, IME, or native viewport.
+- Selection, focus, and text editing never migrate from the Beat card to the strip.
+- The strip composes below the toolbar and above the active root viewport, depending only on Project data, document view state, theme, and interaction interfaces.
 
-Height, actual timeline viewport Width, horizontal ScrollOrigin, and ZoomLevel are disposable FDX/document/save-context state, not Project data. Visibility, hover, selection, pointer capture, drag previews, popup state, and scene/cache projections are likewise outside the semantic aggregate. The default visibility preference is an optional global setting with missing-value default false.
-
-## Command and root-composition ownership
-
-The command catalog owns the append-only Outline Editor visibility command and typed Story Map placement and target operations. Visibility is a desktop presentation command with no semantic/headless execution path. Placement carries only the stable Beat-card identity, durable destination-lane UUID, and exact start/length eighths; central availability and execution resolve current targets, and the session planner computes the complete placement result. Command 92, `story-map.target.set`, carries only a typed `target_pages` value bounded to 1–10,000; command-envelope version 2 and IDs 1–91 remain unchanged. One UI-independent EditingSession operation checks the maximum checked end across existing placements before allowing a reduction, clones the complete Project, changes only target pages, validates through the existing Story Map replacement boundary, and publishes once through the Beat snapshot boundary. It returns Changed, NoOp, typed Rejected, or operational failure without partial publication; no collision/follower planner participates. Desktop execution treats the target edit as non-Body, keeps availability root- and selection-independent under existing global gates, and owns dialog/popup state transiently. The ruler action and context-menu action share one dialog-opening path, and transient state resets with document activation. Target-only edits add no canonical Body layout or scene-projection input.
-
-The desktop application owns one root-level Outline Editor composition boundary above the active root viewport. It consumes Project data, the document's disposable Story Map view state, shared theme values, and app-facing interaction interfaces; future root viewports can compose beneath it without depending on Script- or Beat-Board-specific internals.
-
-## Detached output and transactional boundaries
-
-Output operates on a detached candidate. It reconciles only the winning Story Map board, target, ordered lanes, and the recognized managed PageGoal child for each semantic Beat card. Number and Length serialize as exact decimal eighths, Level is the destination lane's exact Type, Order is zero, and Type is PageGoal. Target pages use the existing detached projection and semantic reread comparison. The dialog never writes FDX; ordinary Save/Save As remains the sole native publication path. A managed child is inserted before Content when required and removed only when its same semantic card no longer has placement. Unrelated ListItem values and unsupported `SubordinateTo` forms remain untouched. Source-backed and preservation-free output describe the same semantic result. Absent supported shells are generated only when semantics require them, with collision-checked native UUIDs.
-
-The first supported board wins; later Story Map duplicates remain inert and preserved, including through Save. Story Map does not inherit Beat duplicate normalization. Existing whole-card deletion removes its placement with the ListItem and removes only matching direct board Item references; no independent placement deletion path exists. View-only attribute changes do not authorize native graph changes. Semantic, identity, graph, normalized-source, destination-conflict, output-reread, and atomic-publication safeguards remain in force. Failed output, verification, activation, or save publishes neither a partial destination nor changed live semantics/view/session state.
-
-Successful Save/Save As captures the current clamped height, actual timeline viewport Width, horizontal ScrollOrigin, and ZoomLevel; direct source-backed serialization retains existing disposable values. Rebase carries placement with its durable card identity. Session snapshots inherit Story Map semantics through Project; there is no Story Map-specific history, dirty flag, revision, mutation token, or StableId allocation.
-
-## Timeline geometry and presentation inputs
-
-Let T be target pages, D the greater of T and the ceiling of the canonical final Body line bottom, W the timeline viewport width after the 90-point label column, Z zoom percent, and S horizontal origin. Unscaled domain width is `B = 2000D/T`. Fit minimum zoom is `Zfit = 100W/B`; effective minimum is `min(Zfit, 12T)`, maximum zoom is `12T`, page pitch is `(2000/T)Z/100`, scaled domain width is `BZ/100`, and maximum origin is `max(0, BZ/100 − W)`. Screen x is timeline-left plus page position times pitch minus S; pointer position is `(pointer x − timeline-left + S)/pitch`. Target-only behavior yields an unscaled width of 2,000, fit minimum W/20, maximum page pitch 240, and width 240T at maximum zoom. Overflow keeps 240 points per page at maximum zoom and extends maximum width to 240D.
-
-The strip is composed below toolbar and above either root viewport. Height is at least 90 points; the label column is 90 points, Page Ruler 24 points, and scrollbar row equals the status-panel height. Ordered dynamic lane rows plus Script share remaining height evenly, with Script immediately below the ruler. The ruler uses 6-point whole-page and 3-point eighth ticks, each one device pixel wide, and initial density thresholds 64/32/16 points per page. The scrollbar uses proportional visible-fraction geometry and a 24-point minimum thumb; visibility auto-hides after one second unless refreshed by qualifying pointer movement, effective zoom/origin change, capture, or pointer contact. Zoom centers on the viewport page; wheel/trackpad changes horizontal origin only. All navigation clamps immediately and is disposable.
-
-The displayed scene/caret projection is a lightweight immutable derivation of canonical Body `ScreenplayLayout`, not a second paginator. Exact scene-boundary metadata identifies headings. Start uses each heading's first canonical line box; end uses the next heading or the final Body line bottom. Caret position uses canonical focus/line geometry. Body edits, selection/caret changes, undo/redo, and document replacement invalidate the projection; actual keyboard/text/paste/IME/pointer activity resets a 250 ms quiet deadline. Due work requests canonical layout once and atomically replaces the snapshot. Zoom, scroll, height, and Beat-only actions do not rebuild it. Failed refresh retains the last valid same-document snapshot; document identity prevents reuse across activation.
-
-Scene blocks share the timeline transform and Script-row clipping. Painted headings remove trailing whole words until they fit without ellipsis or partial words; full canonical headings remain available. A foreground read-only preview is centered below the selected block and clamped to root content, with maximum body size 480 × 200 points. It shows the full heading, wrapping only when one line cannot fit, and only the immediate following Body paragraph. Outside primary press, Escape, activation, or missing source closes it; another scene transfers it. It has no editing, selection, caret, clipboard, IME, or native viewport path.
-
-## Placement operations and shared drag claiming
-
-Session receives an explicit primary card, destination lane UUID, start eighths, and length eighths. It clones Project, resolves identities, computes the complete follower/displacement result, validates the candidate, and publishes through the ordinary Beat snapshot path exactly once. A placement operation cannot accept a precomputed displaced-card list or maintain a parallel placement map.
-
-On move, followers are lower-lane cards whose original starts lie in the primary's original half-open interval; they shift by the primary delta. All lower lanes participate top-down, and a card moves at most once per planner pass. Collision resolution processes primary and carried followers as priorities, preserves each requested priority position, cascades ordinary same-lane cards rightward in current-start then durable-card-ID order, and applies the same start-overlap following rule to displaced upper-lane cards. A lower-lane move never pulls upward. Resize does not initially collect followers; tail growth uses same-lane displacement, shrink changes only primary. If any full cascade cannot fit within target, reject all changes. Exact no-op/rejection leaves Project, selection, history, redo, revision, mutation token, and dirty state unchanged.
-
-Desktop interaction stores only transient candidate, source, pointer, token, preview, and claim data. A three-point threshold distinguishes click from drag; the final five points form the tail-resize target. Requested starts/lengths snap to nearest eighth with nonnegative half-up ties. Initial placement from Beat Board uses one page (eight eighths), clamped to target. The shared Beat drag coordinator permits one owner: a valid Story Map release claims the candidate and emits one placement operation; the Beat Board adapter then cancels its local gesture without committing geometry. Invalid external drops cancel without fallback to the last clamped Beat rectangle. Story Map-originated moves use the same exactly-once/cancellation coordination. Selection, focus, text editing, IME, and card text do not migrate to Story Map.
-
-## Failure and preservation boundaries
-
-Open never rewrites source, resolves unsupported data, normalizes Story Map duplicates, dirties Project, or creates history. Import fallbacks affect only in-memory projection. Detached output retains malformed, unresolved, non-PageGoal, foreign-namespace, unrelated, and later-board material. No failed identity, validation, activation, rebase, save, or publication candidate partially changes destination or prior live state. View-state changes are not semantic graph changes. User-owned review determines rendered/native behavior, persistence/interoperability, and acceptance.
-
-## Related documents
-
-- [Story Map requirements](../../requirements/features/story-map.md)
-- [Beat Board feature blueprint](./beat-board.md)
+## Decisions
+- Placement on the existing BeatCard — one semantic Beat owner shared by both roots, no copy to keep in sync.
+- Reject-all on cascade overflow — partial placement results would silently reorder the writer's plan.

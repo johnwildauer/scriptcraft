@@ -1,42 +1,51 @@
-# Feature-Area Blueprint: Exports and Print
+# Feature Blueprint: Exports and Print
 
-> This feature composes immutable project snapshots, fixed Print geometry, output encoders, and native host adapters for explicitly requested review output.
+Requirements: [features/exports-and-print.md](../../requirements/features/exports-and-print.md)
 
-## Scope and requirements
+## Composition
+- [Layout and pagination](../components/layout-and-pagination.md) — canonical Print composition and document-point geometry
+- [Editing session](../components/editing-session.md) — immutable project snapshot for output
+- [Desktop adapters](../components/desktop-adapters.md) — native save and print panels, operation lifetimes, coordinator
+- `crates/scriptcraft-export/src/lib.rs` — reusable bounded encoders; depends on model and layout only
+- `crates/scriptcraft-export/src/pdf.rs`, `pdf_document.rs`, `pdf_font.rs`, `pdf_font_payload.rs`, `pdf_font_policy.rs` — PDF construction, complete-face font embedding, fallback reporting
+- `crates/scriptcraft-export/src/text.rs` — plain-text output and loss reporting
+- `crates/scriptcraft-export/src/fountain.rs::export_fountain` — Fountain serialization of semantic Project values
+- `apps/scriptcraft/src/documents/output.rs` — output request assembly
+- `apps/scriptcraft/src/platform/macos/macos_pdf_dialog.rs`, `macos_print_dialog.rs` — macOS save and Print panels, PDFKit operation
+- `apps/scriptcraft/src/platform/windows/windows_print.rs`, `windows_print_document.rs` — Windows Print UI and vector drawing
 
-- **Requirements:** [Exports and print](../../requirements/features/exports-and-print.md); [Dual dialogue](../../requirements/features/dual-dialogue.md) owns `REQ-WRITING-LOOP-013` for `AC-WRITING-013.7`.
-- **Technical context:** [Technical context](../technical-context.md)
-- **Requirements traced:** `REQ-WRITING-LOOP-004`, `REQ-WRITING-LOOP-013`; `AC-WRITING-004.1`–`AC-WRITING-004.6`, `AC-WRITING-013.7`.
-- **Area summary:** PDF, plain text, and supported native printing derive from Print-purpose content and never substitute for or mutate the native FDX source.
+## Flow
+### PDF and text
+1. Save As PDF enters the typed host-effect path; the native panel returns an accepted destination and, for PDF, the Include Title Page choice (REQ-EXPORT-010, REQ-EXPORT-011).
+2. Only after acceptance does the adapter request Print composition from an immutable snapshot (REQ-EXPORT-002).
+3. PDF takes one resolved-font environment plus exact face bytes and places lines and characters at canonical positions (REQ-EXPORT-006, REQ-EXPORT-007).
+4. Plain text emits display text from Print lines and states its loss (REQ-EXPORT-013, REQ-EXPORT-014).
+5. Bytes are written only to the accepted destination; session state is untouched (REQ-EXPORT-003).
 
-## Shared composition
+### Native Print
+1. Print opens the native panel asynchronously on the owner window (REQ-EXPORT-015, REQ-EXPORT-018).
+2. Cancel ends before any composition, PDF or operation (REQ-EXPORT-016).
+3. Acceptance binds panel settings to the pre-panel snapshot; then Print composition runs and one native operation is submitted.
+4. macOS builds PDF bytes from the same snapshot as PDF export and submits through PDFKit; accepted paper, orientation and scaling pass through unchanged.
+5. Windows draws immutable vector packages; preview and final share one package and drawing path.
+6. The adapter reports cancel, failure or success only as far as the host API supports (REQ-EXPORT-017, REQ-EXPORT-020).
 
-- [Layout and pagination](../components/layout-and-pagination.md) owns Print composition and canonical document-point geometry driven by the current definitions and resolved typography; [Editing session](../components/editing-session.md) supplies a stable project snapshot and owns native storage; [FDX preservation and storage](../components/fdx-preservation-and-storage.md) retains the codec/source boundary, with canonical and retained source values owned by [Document Model](../components/document-model.md).
-- [Command contract](../components/command-contract.md) carries PDF/Print activations and options; [Desktop adapters](../components/desktop-adapters.md) owns native destination/print panels and external operations.
-- The reusable bounded encoders belong to [`scriptcraft-export/src/lib.rs`](../../../crates/scriptcraft-export/src/lib.rs), with plain-text output and loss reporting in [`text.rs`](../../../crates/scriptcraft-export/src/text.rs) and PDF construction in [`pdf.rs`](../../../crates/scriptcraft-export/src/pdf.rs). The export package depends on model/layout and consumes immutable model plus Print-layout data; it owns no session mutation, destination picker, native print panel, filesystem publication policy, or platform adapter. This is package ownership within the feature composition, not a separate export component or navigation entry.
-- `scriptcraft-layout` and `scriptcraft-export` have a zero-permanent-test and zero-test-only-fixture-directory policy. Their production layout/environment/cache/geometry and text/PDF contracts below remain authoritative; test removal is not validation or acceptance evidence. Canonical Print composition, output fallback/reporting limits, and desktop/native print evidence boundaries are unchanged and remain user-owned for evidence decisions. Follow the [prevention guidelines](../../../.plan/2026-11-20-template-typography-pruning/future-agent-guidelines.md).
-
-## Capability realization
-
-### PDF and plain-text review copies
-
-- **Requirements:** `REQ-WRITING-LOOP-004`; `AC-WRITING-004.1`–`AC-WRITING-004.7`, `AC-WRITING-013.7`.
-- **Composition and flow:** On macOS, the app-owned coordinator presents Open/save panels asynchronously against the actual root owner window. Fountain export and both PDF routes use this shared save-panel path; ordinary PDF retains one integrated fresh default-on Include Title Page accessory, while options-resolved PDF carries its original typed options. Save As PDF enters the typed host-effect path. The native panel returns an accepted destination (and, for ordinary PDF, the checkbox choice); only then does the adapter request a Print composition from an immutable project snapshot. PDF receives one coherent resolved-font environment plus immutable exact face/byte payload. Packaged Courier Prime font programs are embedded complete and unmodified under OFL; eligible host/synthetic faces follow bounded licensing, format, metric, repertoire, and byte-budget policy. The shared complete-face encoder normalizes PDF FontDescriptor ascent, descent, cap height, and FontBBox coordinates from each face's actual units per em to 1000ths of an em; these PDF-unit metadata values do not rewrite the embedded font-program bytes. CID/GID/ToUnicode cover non-BMP mappings; missing embedded glyphs use GID 0 and are reported. Base-14 and `?` substitution are host-only fallbacks; packaged payload failures are errors. PDF bounds are 8 MiB per face, 24 MiB aggregate original font bytes, 4,096 scalars per face, 268 resources, 64 MiB output, and 16 report categories. Plain text emits display text from Print lines, remains environment-only, and reports its lossy nature. Absent color is black, supported explicit colors remain literal, and unsupported explicit colors are reported. Dual-dialogue Print composition is independent of transient editor group selection, and alternate payloads never enter output.
-- **Boundary:** Panel cancellation precedes PDF layout/construction/write and Fountain serialization/write. Output writes only to an accepted destination and cannot update session dirty/baseline/history, selection, zoom, or open views. Output uses canonical Print geometry without a second wrap/repagination policy. The export package does not claim universal Unicode/font support, exact visual parity, or physical print delivery. Platform limitations are explicit rather than replaced by a competing options workflow. macOS panels are document-modal sheets with asynchronous completion, not synchronous application-modal nested loops.
-
-Generated inline suffixes and measured marker rows are read from the fresh Print `ScreenplayLayout` visual geometry by PDF and native-print consumers; prepared font faces/scalars and geometry are carried through the existing coherent output request. These consumers do not derive their own relationships, wrap marker text, or paginate. Plain text follows authored source-line order and excludes generated geometry; Fountain and FDX serialize semantic Project values rather than Print geometry, so authored explicit continuation text remains while generated display text does not.
-
-### Native Print operation
-
-- **Requirements:** `AC-WRITING-004.6`, `AC-WRITING-013.7`.
-- **Composition and flow:** The parameterless Print command is accepted only by the supported host. On macOS the coordinator presents the native Print panel asynchronously as an owner-window sheet, retaining panel resources until its completion is routed on a later ordinary update. Cancellation terminates before PDF construction or native operation creation. Acceptance binds panel settings to the pre-panel immutable request-time snapshot; only the later accepted continuation requests canonical Print composition/builds PDF bytes and submits exactly one PDFKit-backed operation through its asynchronous window-modal completion API. The coordinator retains accepted settings, snapshot, request, byte data, PDF document, operation, and completion delegate until terminal callback cleanup. The native callback reports only operation identity and primitive success into the bounded completion slot and requests repaint. macOS PDF-backed Print retains the same Arc-backed environment-plus-payload snapshot used by PDF export; before its panel, the macOS adapter initializes paper size from the snapshot's effective dimensions, zero additional application margins, 100% native scaling, and horizontal/vertical centering off, while PDFKit adds no fit scaling. Non-centered placement is a pre-panel default, not a guarantee about accepted imageable bounds or absence of every host-specific translation. These are defaults only, and accepted paper, orientation, and scaling choices pass through unchanged. Windows receives environment-only inputs and draws immutable vector packages from the canonical baseline (line-box top plus retained offset) and scalar x; a measured no-wrap DirectWrite baseline only cancels the native row offset, and preview/final share the package/drawing path without line-box y clipping. Natural extents are compared with the actual leading-sized line box and remain observations; descent-aware fit belongs to WO-002.1. The adapter reports bounded family, face/shaping/coverage, missing-glyph, natural-extent and color observations, not canonical geometry uncertainty. The adapter reports cancellation/failure/success only at the level the host API supports.
-- **Boundary:** Print never routes through viewport painting, a temporary user-visible export, or a second settings panel. Editor-only invisibles marks are not consumed by Print, PDF, or plain-text composition and do not change canonical Print geometry or output fallback behavior. A reported operation success does not claim exact typography, spooling completion, or physical delivery; unsupported platforms return their explicit unavailable result.
-
-### Canonical decoration output
-
-PDF underline and strikethrough are checked filled rectangles derived from each positioned span's canonical scaled geometry, baseline, and x extents; flags must agree with geometry presence. Before complete-face embedding, both raw decoration metric pairs are compared with the exact parsed payload face, including its collection index/variation-aware values. A mismatch is a bounded payload error, not a fallback metric. macOS PDF-backed Print uses the same corrected PDF bytes and immutable environment/payload snapshot; no second decoration implementation is introduced. Windows immutable vector runs retain the same optional canonical geometry as positioned spans, and preview/final Direct2D drawing uses metric-derived rectangles through the shared package/drawing path. DirectWrite's measured baseline remains limited to native glyph row-offset cancellation.
+## Feature rules
+- Panel acceptance precedes Print composition; cancel does no layout, construction or write.
+- PDF, text and Print consume canonical Print layout; no output wraps, repaginates or rescales.
+- macOS Print reuses the PDF bytes path and immutable environment-plus-payload snapshot.
+- Output never mutates session state: dirty, baseline, history, selection, zoom, views.
+- Cue suffixes and marker rows come from Print layout visual geometry; consumers derive no relationships of their own (REQ-EXPORT-005).
+- Plain text follows authored source-line order and excludes generated geometry.
+- Fountain and FDX serialize semantic values, so authored continuation text stays and generated text does not.
+- Underline and strikethrough geometry is shared by PDF, macOS Print and Windows drawing; metric mismatch with the parsed payload face is an error (REQ-EXPORT-008, REQ-EXPORT-019).
+- Packaged Courier Prime embeds complete and unmodified; packaged payload failures are errors; Base-14 and `?` substitution are host-only fallbacks.
+- Missing embedded glyphs use GID 0 and are reported by category and count (REQ-EXPORT-009).
+- Editor invisibles, Beat cards and alternate dialogue payloads never enter output (REQ-EXPORT-004, REQ-EXPORT-021, REQ-EXPORT-023).
+- Print never goes through viewport painting, a temporary export file, or a second settings panel.
+- The export crate owns no session mutation, destination picker, print panel or platform adapter.
 
 ## Decisions
-
-- Share canonical, document-driven Print layout across PDF, text, and native printing; do not use transient viewport geometry or output-side reflow.
-- Keep native panels and operation lifetimes in desktop adapters while keeping document and session state read-only for export.
+- One canonical Print layout shared across PDF, text and native printing — no viewport geometry or output-side reflow.
+- Native panels and operation lifetimes stay in desktop adapters; export stays read-only over document and session state.
+- macOS panels are asynchronous document-modal sheets, not nested modal loops.

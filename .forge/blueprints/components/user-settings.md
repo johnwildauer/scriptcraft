@@ -1,47 +1,39 @@
 # Component Blueprint: User Settings
 
-> This component describes the approved target ownership and persistence boundary for global user preferences. It is a technical contract, not evidence that the implementation or any validation has occurred.
+## Responsibility
+Owns durable app-wide preferences: location, load, recovery, schema, and debounced atomic persistence. Consumed by the desktop app, which projects values into UI state. Requirements: [User Settings](../../requirements/features/user-settings.md).
 
-## Capability and ownership
+## Code
+- `apps/scriptcraft/src/settings.rs` — Serde/TOML `Settings`, `ThemeChoice`, `SettingsStore`, load/recovery, writer thread
+- Entry points: `apps/scriptcraft/src/settings.rs::SettingsStore`, `SettingsStore::load`, `SettingsStore::reset_to_defaults`, `load_from_path`, `recover_existing_file`, `backup_existing_file`, `start_writer`, `writer_loop`, `save_atomically`
 
-The desktop application owns the user's app-wide appearance choice, default new-document template ID, ruler-visibility preference, separate main/Title Page toolbar item arrays, and six SmartType choices. These values are not Project, EditingSession, FDX, layout, command-wire, or export state. Requirements are defined in [User Settings](../../requirements/features/user-settings.md).
+## Contracts
+- **Invariants:**
+  - Settings are not Project, EditingSession, FDX, layout, command-wire, or export state; changes never dirty or alter document history.
+  - One `SettingsStore` is owned by the app and used on the app thread only; filesystem work runs on one named writer thread.
+  - Location: `directories::ProjectDirs` ("com", "ScriptCraft", "ScriptCraft") config dir plus `settings.toml`; the resolved path is logged at startup.
+  - No project dirs: in-memory defaults, persistence off for the process; never the repo or working directory.
+  - Missing file loads defaults and creates nothing; partial files fill from struct defaults; unknown keys are tolerated and may be dropped on the next save.
+  - Missing schema version means 1; unknown theme strings resolve to System; unknown template IDs stay raw and fall back to Screenplay as an effective value only.
+  - Loading, fallback, and toolbar filtering never write settings.
+  - Malformed, unreadable, or incompatible files are moved to `settings.toml.bak` or the first free bounded numeric suffix via no-clobber hard link then unlink; recovery is synchronous before first render.
+  - Failed backup keeps defaults in memory and disables persistence for the process, so unrecovered data is never overwritten.
+  - Setters are no-op-aware: an unchanged value queues no write.
+  - Real changes publish owned snapshots over an MPSC channel; the writer waits a 350 ms quiet period (restarting on newer snapshots) and saves only the latest.
+  - Save is atomic: complete snapshot to a unique same-directory temp file, sync, rename over destination; a failure warns, removes only its own temp file, and keeps the prior file.
+  - Raw toolbar arrays are saved as held; filtering never mutates them.
+  - Reset restores all defaults and queues a snapshot even if already default; memory-only when persistence is unavailable.
+  - There is no shutdown flush: recent changes may be lost on exit. Concurrent processes do not merge; last completed save wins.
+- **Interfaces:**
+  - `schema_version` (1), `theme`, `template` (stable built-in ID string), `scroll_sensitivity`, `show_ruler`, `show_story_map`, `spell_checking_enabled`, six `smart_type_*` booleans, `toolbar`, `title_page_toolbar` (ordered ID string lists).
+  - Defaults live in `Settings::default`; wrong field types or non-string toolbar members trigger whole-file recovery.
+  - Template validation and loading belong to `crates/scriptcraft-fdx/src/builtin_templates.rs::BuiltinTemplateId`; the effective template is `SettingsStore::effective_template`.
+  - Toolbar ID resolution belongs to the toolbar item catalog in `apps/scriptcraft/src/chrome/toolbar_items.rs`; settings carry no labels, commands, or widget state.
+  - A supplied document path or explicit New from Template ID outranks the saved template; the saved template changes only after a successful New from Template spawn.
+  - `--reset-settings` at startup calls `SettingsStore::reset_to_defaults`; Lists/Options SmartType Reset only stages values until OK.
+- **Must not:** Own egui policy, item definitions, or template content; use an async runtime, locks, file watchers, or live broadcast; block the UI thread on writes.
 
-One app-private [`settings.rs`](../../../apps/scriptcraft/src/settings.rs) module, declared by [`main.rs`](../../../apps/scriptcraft/src/main.rs), owns the Serde/TOML `Settings` value, `ThemeChoice`, and `SettingsStore`. Version 1 includes `schema_version`, `theme`, the raw template ID string, `show_ruler` (default `true`), raw ordered string arrays `toolbar` and `title_page_toolbar`, and six flat SmartType booleans: scene, transition, and character matching; SmartType window visibility; dialogue-count character sorting; and Character-extension Tab. Their defaults are on except Character-extension Tab, which is off; the toolbar arrays default to the exact current layouts specified in [User Settings requirements](../../requirements/features/user-settings.md). Settings owns durable preference values only; it does not own egui presentation policy, item definitions, or template content. It introduces no package or internal dependency edge. The desktop app directly depends on Serde `=1.0.229` with derive support, TOML `=1.2.1`, and the current stable `directories` 6.x API.
-
-## Location, loading, and recovery
-
-Resolve the config directory with `directories::ProjectDirs` using qualifier `com`, organization `ScriptCraft`, and application `ScriptCraft`, then append `settings.toml`. Conventional locations are `~/Library/Application Support/com.ScriptCraft.ScriptCraft/settings.toml` on macOS and `%APPDATA%\ScriptCraft\ScriptCraft\config\settings.toml` on Windows; the exact resolved path is authoritative and is logged on each startup. If project directories are unavailable, use in-memory defaults, disable persistence for that process, and warn; do not use the repository or working directory. A missing file loads defaults without creating a file on launch. Struct-level defaults accept partial files, and unknown keys do not reject a file; a later ordinary serialization need not preserve unknown keys during alpha.
-
-Schema version 1 is the only emitted version. Missing schema version defaults to 1. Unknown theme strings resolve to System without discarding other valid fields. Unknown template IDs remain raw in the settings snapshot; the FDX catalog's [`BuiltinTemplateId::from_stable_id()`](../../../crates/scriptcraft-fdx/src/builtin_templates.rs) validates effective use, and [`instantiate_builtin_template()`](../../../crates/scriptcraft-fdx/src/builtin_templates.rs) remains the full loader. Unknown/retired IDs warn and use Screenplay only as a non-mutating effective fallback. No ordinary load or fallback automatically writes settings.
-
-Malformed, unreadable, or incompatible existing files are preserved under `settings.toml.bak`, then the first available bounded numeric suffix. Backup creation makes a same-directory hard link at the first unused candidate and then unlinks the original name; this no-clobber sequence never overwrites an existing backup. If backup fails, defaults remain in memory and ordinary persistence is disabled for that process so later changes cannot overwrite unrecovered data. Startup recovery is synchronous before presentation; ordinary writes are not performed on the UI thread.
-
-## Store and writer
-
-One `SettingsStore` is owned by `ScriptCraftApp`. Its load constructor is `load()`; the app-thread API comprises `settings()`, `config_path()`, `theme()`, `effective_template()`, `ruler_visible()`, no-op-aware `set_theme()`, `set_template()`, and `set_ruler_visible()`, `reset_to_defaults()`, and `persistence_available()`; filesystem and writer internals remain private to `settings.rs`. UI reads and updates stay on the app thread. Narrow no-op-aware setters publish owned snapshots over a standard unbounded MPSC channel to one named dedicated writer thread. A real update waits for a 350 ms quiet period, restarting the interval as newer snapshots arrive, then saves only the latest snapshot. No async runtime, `Arc<RwLock<_>>`, writer-driven repaint, or UI wait is used. A failed send or thread spawn leaves memory-only operation and logs once. Save failures warn without rolling back the active in-memory choice. Channel disconnect exits without a final flush; there is no shutdown command, Drop join, or shutdown flush.
-
-Each save creates the config directory if needed, serializes the complete snapshot—including the raw toolbar arrays held in memory—creates a unique same-directory temporary file using process ID and a bounded create-new counter, writes and syncs it, and renames it over the destination. It never follows a pre-existing temporary path or deletes the old destination first. Toolbar filtering does not mutate the snapshot, and an unrelated save does not sanitize raw item IDs. Failure logs a bounded warning, best-effort removes only the new temporary file, and retains the prior destination while the writer continues. Atomic replacement does not promise power-loss durability or cross-process transaction isolation.
-
-An explicit `--reset-settings` resets to System/Screenplay with ruler visibility shown, both toolbar arrays restored to their exact current-layout defaults, and all six SmartType choices restored to their requirements-defined defaults, then queues a defaults snapshot even when in-memory values are already defaults, provided persistence remains available. The Lists/Options Reset stages only the six SmartType values until OK. If backup recovery disabled persistence, reset is memory-only and logs why.
-
-## Integration boundaries
-
-- The default main IDs are `flexible-space`, `views`, `beat-board`, `flexible-space`, `title-page`, `elements`, `flexible-space`, `show-hide`, `export-text`, `export-pdf`, `flexible-space`, `overflow`. The Title Page default remains `flexible-space`, `styles`, `alignment`, `flexible-space`, `close-title-page`, `overflow`. `views` is a stable built-in ID; `new`, `open`, `save`, and `save-as` remain built-in IDs but are absent only from the default main array. Existing nonempty custom arrays are not migrated or rewritten, including those equal to the previous default. The new default affects fresh/default resolution, missing or explicitly empty arrays, all-unknown fallback, and reset only. Schema version remains 1; the additive SmartType fields and their persistence boundaries are described in [User Settings requirements](../../requirements/features/user-settings.md).
-- Startup loads and recovers settings before first rendered content, resolves the effective appearance/template, and installs appearance through the eframe creation callback. Existing `configure_appearance()` System tracking remains the live Day/Night authority; Midnight is explicit only.
-- A supplied startup document path wins over the global default. The persisted default is not an explicit template argument and does not pre-finalize the macOS cold-open initial slot. Existing staged-open activation remains authoritative, and opened document definitions/content are never changed by a global preference.
-- No-document launch and ordinary File → New use the effective saved ID; an unknown ID falls back to Screenplay without rewriting the raw value. New-document selector presentation starts from the effective saved default, while Apply retains its existing Screenplay initial presentation.
-- New from Template updates the parent preference only after successful independent child spawn. Its explicit child ID remains authoritative even if the parent's debounced save has not completed. Browsing, Cancel, Apply, failed spawn, and ordinary File New do not write the preference.
-- Appearance selection remains projected into existing app/UI state and persists only a real change applied through the existing typed command; it does not alter document semantics, dirty state, undo/history, layout identity, or export.
-- `show_ruler` is the additive version-1 global preference, defaults to `true`, and is read through `ruler_visible()` and changed through the no-op-aware `set_ruler_visible()` used by the real ruler toggle. Older settings files inherit shown visibility through the existing Serde defaults. No separate writer or write path is added; loading, fallback, menu composition, and frame rendering do not write settings. Reset restores shown visibility, and recovery, debounce, atomic replacement, process-isolation, and no-shutdown-flush limits remain unchanged.
-- The approved additive version-1 toolbar fields are raw `Vec<String>`-equivalent values named `toolbar` and `title_page_toolbar`. Missing or explicitly empty arrays use their hardcoded current-layout defaults. Presentation resolution belongs to the toolbar-item catalog, not SettingsStore: it omits unknown IDs from an effective list, preserves known order/repetitions, falls back to the default when the effective list is empty, and emits at most one bounded count-only startup warning per affected surface. Unknown raw strings remain in the settings snapshot; loading/filtering/fallback do not save, and an unrelated complete-snapshot save retains them. Wrong field types and non-string members use ordinary whole-file malformed-settings recovery. The existing reset and writer restore/save both arrays with the other fields; no toolbar-specific setter or persistence path is added.
-- Six app-global SmartType booleans carry the defaults and scopes in [User Settings requirements](../../requirements/features/user-settings.md). Lists/Options applies them as one no-op-aware batch through the existing complete-snapshot best-effort debounced writer only after the guarded document transaction succeeds or is a no-op; checkbox changes are staged, not written live. These choices remain outside Project, document history/dirty state, and FDX; transient runtime policy alone is projected to Session. Existing debounce, best-effort failure, no-shutdown-flush, and process-isolation limits continue to apply.
-- The app-owned configured-toolbar pair is resolved once during app construction from the already-loaded settings snapshot. Toolbar presentation retains the built-in catalog as the sole item-definition/behavior authority and projects current availability per frame; settings do not carry labels, graphics, commands, widths, or widget state. Overflow is an ordinary built-in item ID; omission from a custom list means no overflow indicator, while all other command entry points remain unchanged. The values remain process-global across document activation/replacement and independent per process.
-- The sole ordered built-in catalog and loader remain in `scriptcraft-fdx`; settings add no registry, parser, template-content ownership, file watcher, merge, lock, process broker, or live preference broadcast.
-
-Independent processes are best-effort: last completed atomic save wins. A child launched within the parent's debounce interval may observe older settings. No shutdown flush is promised, so a very recent preference may be lost on exit while an older valid file remains intact.
-
-## Related documents
-
-- [User settings requirements](../../requirements/features/user-settings.md)
-- [Desktop adapters](desktop-adapters.md)
-- [ScriptCraft Desktop container](../containers/scriptcraft-desktop.md)
+## Decisions
+- Debounced background writer — real changes are frequent and the UI must never wait on disk.
+- Raw values kept in the snapshot — unknown IDs and out-of-range values survive unrelated saves and fall back only at read time.
+- Backup and persistence-off on recovery failure — a later save must not destroy a file the user might repair.
