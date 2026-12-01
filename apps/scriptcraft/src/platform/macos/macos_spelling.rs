@@ -27,9 +27,10 @@ use crate::app::spelling::{
     DocumentTenure, LanguageCheckResult, LanguageId, NativeUtf16Range, ProviderCapability,
     ProviderCompletion, ProviderRefreshReason, ProviderRequest, ProviderStatus,
     ProviderSubmitError, ProviderUnavailableReason, RequestId, SpellingProvider,
-    MAX_COMPLETION_RANGE_BYTES, MAX_EFFECTIVE_LANGUAGES, MAX_LANGUAGE_ID_BYTES,
-    MAX_NATIVE_REQUESTS_IN_FLIGHT, MAX_RANGES_PER_COMPLETION, MAX_TOKEN_BYTES,
+    MAX_COMPLETION_RANGE_BYTES, MAX_EFFECTIVE_LANGUAGES, MAX_NATIVE_REQUESTS_IN_FLIGHT,
+    MAX_RANGES_PER_COMPLETION, MAX_TOKEN_BYTES,
 };
+use crate::presentation::spelling_wave::canonical_language_id;
 
 const COMPLETION_QUEUE_CAPACITY: usize = 8;
 const MAX_AVAILABLE_LANGUAGE_IDS: usize = 4_096;
@@ -327,42 +328,6 @@ impl Drop for MacOsSpellingProvider {
             self.checker.closeSpellDocumentWithTag(tag);
         }
     }
-}
-
-fn canonical_language_id(language: &str) -> Option<String> {
-    if language.is_empty() || language.len() > MAX_LANGUAGE_ID_BYTES {
-        return None;
-    }
-    let mut subtags = language.split('-');
-    let primary = subtags.next()?;
-    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
-    {
-        return None;
-    }
-    let mut canonical = primary.to_ascii_lowercase();
-    for subtag in subtags {
-        if subtag.is_empty()
-            || subtag.len() > 8
-            || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        {
-            return None;
-        }
-        canonical.push('-');
-        if subtag.len() == 4 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-            let mut chars = subtag.chars();
-            if let Some(first) = chars.next() {
-                canonical.push(first.to_ascii_uppercase());
-                canonical.extend(chars.map(|character| character.to_ascii_lowercase()));
-            }
-        } else if (subtag.len() == 2 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
-            || (subtag.len() == 3 && subtag.bytes().all(|byte| byte.is_ascii_digit()))
-        {
-            canonical.push_str(&subtag.to_ascii_uppercase());
-        } else {
-            canonical.push_str(&subtag.to_ascii_lowercase());
-        }
-    }
-    Some(canonical)
 }
 
 fn copy_spelling_ranges(results: &NSArray<NSTextCheckingResult>) -> LanguageCheckResult {

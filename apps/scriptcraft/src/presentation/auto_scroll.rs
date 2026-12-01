@@ -2,6 +2,8 @@
 
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 
+use crate::presentation::geometry::finite_pos;
+
 const RADIAL_DEAD_ZONE: f32 = 6.0;
 const LINEAR_GAIN_POINTS_PER_SECOND: f32 = 180.0;
 const MAX_AXIS_SPEED: f32 = 1_200.0;
@@ -105,16 +107,8 @@ impl AutoScrollGesture {
         self.mode != Mode::Inactive
     }
 
-    pub(crate) fn is_locked(&self) -> bool {
-        self.mode == Mode::Locked
-    }
-
     pub(crate) fn anchor(&self) -> Option<Pos2> {
         self.is_active().then_some(self.anchor).flatten()
-    }
-
-    pub(crate) fn velocity(&self) -> Vec2 {
-        self.velocity
     }
 
     /// Process raw egui events in order, removing only middle-button events
@@ -417,10 +411,6 @@ fn radial_distance(anchor: Pos2, pointer: Pos2) -> Option<f32> {
 
 fn finite_option(position: Pos2) -> Option<Pos2> {
     finite_pos(position).then_some(position)
-}
-
-fn finite_pos(position: Pos2) -> bool {
-    position.x.is_finite() && position.y.is_finite()
 }
 
 fn finite_vec(vector: Vec2) -> bool {

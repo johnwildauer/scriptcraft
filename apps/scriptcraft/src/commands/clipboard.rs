@@ -25,7 +25,7 @@ impl ScriptCraftApp {
             return self.dispatch_script_note_clipboard_command(command, ctx);
         }
         if self.root_document_view == crate::app::RootDocumentView::BeatBoard
-            && self.beat_text.focused
+            && self.beat_text.focused()
         {
             return self.dispatch_beat_clipboard_command(command, ctx);
         }

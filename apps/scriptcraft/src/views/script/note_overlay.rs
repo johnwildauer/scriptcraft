@@ -1,6 +1,6 @@
 //! Body-editor ScriptNote marker projection, paint, and ordered navigation.
 
-use crate::{chrome::status_bar::PresentedPage, commands::CommandInvocation};
+use crate::{commands::CommandInvocation, views::script::zoom_scroll::PresentedPage};
 use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect};
 use scriptcraft_commands::{Command, CommandOrigin, ScriptNoteIdValue, ScriptNotePresentValue};
 use scriptcraft_layout::ScreenplayLayout;
@@ -109,7 +109,7 @@ pub(super) fn project_visible_markers(
                 .get(line_key.page_index)?
                 .lines
                 .get(line_key.line_index)?;
-            let baseline = crate::views::script::page_policy::document_y_to_screen(
+            let baseline = crate::views::script::zoom_scroll::document_y_to_screen(
                 presented_page,
                 line.baseline_y().to_points_f32(),
                 scale,

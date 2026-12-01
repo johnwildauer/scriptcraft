@@ -6,7 +6,6 @@ use crate::commands::CommandInvocation;
 use crate::documents::lifecycle::show_native_lifecycle_error;
 use crate::documents::replacement_protocol as replacement_open;
 use crate::documents::save::fresh_document_title_for_template;
-use crate::documents::unsaved_changes;
 use crate::views::script::RevealIntent;
 use eframe::egui::{self, Vec2};
 use scriptcraft_commands::{Command, CommandOrigin, DocumentPath, EditorSurface, ImportResolution};
@@ -137,15 +136,6 @@ fn take_startup_document_once(
     }
     *consumed = true;
     startup_document.clone()
-}
-
-fn consume_initial_startup_document(
-    startup_document: &Option<StartupDocumentInput>,
-    consumed: &mut bool,
-    open_staged: impl FnOnce(&Path) -> StagedOpenOutcome,
-) -> Option<StagedOpenOutcome> {
-    let startup_document = take_startup_document_once(startup_document, consumed)?;
-    Some(open_staged(&startup_document.path))
 }
 
 fn write_startup_handoff_result(

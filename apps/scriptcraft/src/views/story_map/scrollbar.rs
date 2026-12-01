@@ -4,9 +4,11 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Pos2, Rect};
 use scriptcraft_fdx::StoryMapViewState;
-use scriptcraft_model::{BoardFixed, MAX_BOARD_DIMENSION};
 
-use super::{constants::*, geometry::TimelineGeometry};
+use super::{
+    geometry::{TimelineGeometry, *},
+    viewport::fixed_origin,
+};
 use crate::chrome::theme::EditorScrollbarPalette;
 
 #[derive(Debug, Clone, Copy)]
@@ -253,15 +255,6 @@ fn set_origin(view: &mut StoryMapViewState, geometry: &TimelineGeometry, origin:
     } else {
         false
     }
-}
-
-fn fixed_origin(value: f64, maximum: f64) -> Option<BoardFixed> {
-    if !value.is_finite() || !maximum.is_finite() || value < 0.0 || maximum < 0.0 {
-        return None;
-    }
-    let raw = (value.min(maximum) * BoardFixed::SCALE as f64).floor();
-    (raw.is_finite() && raw >= 0.0 && raw <= MAX_BOARD_DIMENSION.raw() as f64)
-        .then_some(BoardFixed::from_milli_pixels(raw as i64))
 }
 
 pub(crate) fn handle(

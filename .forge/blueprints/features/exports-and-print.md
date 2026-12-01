@@ -11,7 +11,7 @@ Requirements: [features/exports-and-print.md](../../requirements/features/export
 - `crates/scriptcraft-export/src/text.rs` — plain-text output and loss reporting
 - `crates/scriptcraft-export/src/fountain.rs::export_fountain` — Fountain serialization of semantic Project values
 - `apps/scriptcraft/src/documents/output.rs` — output request assembly
-- `apps/scriptcraft/src/platform/macos/macos_pdf_dialog.rs`, `macos_print_dialog.rs` — macOS save and Print panels, PDFKit operation
+- `apps/scriptcraft/src/platform/macos/macos_print_dialog.rs` — macOS save and Print panels, PDFKit operation
 - `apps/scriptcraft/src/platform/windows/windows_print.rs`, `windows_print_document.rs` — Windows Print UI and vector drawing
 
 ## Flow

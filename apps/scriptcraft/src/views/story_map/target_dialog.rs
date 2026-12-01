@@ -8,7 +8,7 @@ use scriptcraft_commands::{
     Command, CommandOrigin, CommandOutcome, CommandRejection, StoryMapTargetPagesValue,
 };
 
-use super::constants::{STORY_MAP_TARGET_DIALOG_HEIGHT, STORY_MAP_TARGET_DIALOG_WIDTH};
+use super::geometry::{STORY_MAP_TARGET_DIALOG_HEIGHT, STORY_MAP_TARGET_DIALOG_WIDTH};
 
 const VIEWPORT_NAME: &str = "scriptcraft-story-map-target-length";
 const CONTENT_PADDING: f32 = 12.0;
@@ -413,7 +413,7 @@ fn set_application_control_visuals(ui: &mut egui::Ui, palette: theme::Applicatio
     visuals.active.corner_radius = egui::CornerRadius::same(6);
 }
 
-fn clamp_origin(anchor: Pos2, size: Vec2, bounds: Rect) -> Pos2 {
+pub(super) fn clamp_origin(anchor: Pos2, size: Vec2, bounds: Rect) -> Pos2 {
     let maximum = bounds.max - size;
     Pos2::new(
         anchor.x.clamp(bounds.left(), maximum.x.max(bounds.left())),

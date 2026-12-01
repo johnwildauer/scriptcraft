@@ -163,7 +163,7 @@ impl ScriptCraftApp {
             root_document_view: self.root_document_view,
             body_surface_focused: self.view.surface_focused,
             title_view_state_swapped: self.title_view_state_swapped,
-            beat_text_focused: self.beat_text.focused,
+            beat_text_focused: self.beat_text.focused(),
             script_note_text_focused: self.script_note_workspace.focused
                 && self.script_note_workspace.viewport_focused
                 && self.session.script_note_selection_is_valid()
@@ -316,7 +316,7 @@ impl ScriptCraftApp {
                 | scriptcraft_commands::Command::BeatBoardRunFormattingSet { .. }
         ) {
             availability.beat_formatting = availability.beat_available
-                && self.beat_text.focused
+                && self.beat_text.focused()
                 && matches!(
                     self.session.beat_selection(),
                     scriptcraft_session::editing::BeatSelection::Text {
@@ -520,7 +520,7 @@ impl ScriptCraftApp {
         let beat_text_focus = self.root_document_view == RootDocumentView::BeatBoard
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
-            && self.beat_text.focused
+            && self.beat_text.focused()
             && !self.element_windows.owns_input()
             && !migration_pending
             && !replacement_pending
@@ -534,7 +534,7 @@ impl ScriptCraftApp {
         let beat_card_delete = self.root_document_view == RootDocumentView::BeatBoard
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
-            && !self.beat_text.focused
+            && !self.beat_text.focused()
             && !self.title_view.view.surface_focused
             && !self.element_windows.owns_input()
             && !migration_pending
@@ -630,7 +630,7 @@ impl ScriptCraftApp {
                 && !self.title_view_state_swapped
                 && !self.title_view.view.surface_focused
                 && !self.element_windows.owns_input(),
-            beat_text_focused: self.beat_text.focused,
+            beat_text_focused: self.beat_text.focused(),
             // Placement targets are rechecked per payload in command_dispatch_availability;
             // they do not depend on the active root, Story Map visibility, or selection.
             story_map_placement: true,
@@ -642,7 +642,7 @@ impl ScriptCraftApp {
                 && self.active_editor_surface == EditorSurface::Body
                 && !self.title_view_state_swapped
                 && !self.title_view.view.surface_focused
-                && self.beat_text.focused
+                && self.beat_text.focused()
                 && !self.element_windows.owns_input()
                 && !migration_pending
                 && !replacement_pending

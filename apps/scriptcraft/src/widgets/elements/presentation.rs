@@ -6,7 +6,6 @@ pub(super) const DEFAULT_INSPECTOR_SIZE: egui::Vec2 = egui::vec2(640.0, 480.0);
 pub(super) const MIN_INSPECTOR_SIZE: egui::Vec2 = egui::vec2(520.0, 360.0);
 pub(super) const DEFAULT_SELECTOR_SIZE: egui::Vec2 = egui::vec2(560.0, 360.0);
 pub(super) const MIN_SELECTOR_SIZE: egui::Vec2 = egui::vec2(480.0, 300.0);
-pub(super) const VIEWPORT_MARGIN: f32 = 32.0;
 pub(super) const LIST_COLUMN_WIDTH: f32 = 176.0;
 pub(super) const PANE_GAP: f32 = 10.0;
 pub(super) const LIST_INSET: i8 = 4;

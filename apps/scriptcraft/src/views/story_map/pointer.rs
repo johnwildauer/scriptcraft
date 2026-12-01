@@ -4,9 +4,10 @@ use eframe::egui::{self, Pos2, Rect, Sense};
 use scriptcraft_layout::{SceneProjection, StoryMapProjection};
 use scriptcraft_model::{Project, StableId};
 
+use crate::presentation::geometry::finite_pos;
+
 use super::{
-    constants::STORY_MAP_BEAT_TAIL_TARGET,
-    geometry::{placed_beat_rect, StripGeometry, TimelineGeometry},
+    geometry::{placed_beat_rect, StripGeometry, TimelineGeometry, STORY_MAP_BEAT_TAIL_TARGET},
     script_track::visible_scene_anchor,
 };
 
@@ -261,8 +262,4 @@ pub(crate) fn pointer_over_scene(
     point: egui::Pos2,
 ) -> bool {
     pointer_over_scene_geometry(strip, timeline, snapshot, ui.clip_rect(), point)
-}
-
-fn finite_pos(point: Pos2) -> bool {
-    point.x.is_finite() && point.y.is_finite()
 }

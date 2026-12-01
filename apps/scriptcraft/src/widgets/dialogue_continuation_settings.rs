@@ -3,6 +3,7 @@
 use crate::app::{state::DialogueContinuationSettingsDraft, ScriptCraftApp};
 use crate::chrome::{status_bar, theme};
 use crate::commands::CommandInvocation;
+use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_commands::{Command, CommandOrigin, DialogueContinuationSettingsValue};
 use scriptcraft_model::{DialogueContinuationSourceSupport, DialogueMarkerValueStatus};
@@ -27,7 +28,7 @@ fn viewport_builder() -> egui::ViewportBuilder {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

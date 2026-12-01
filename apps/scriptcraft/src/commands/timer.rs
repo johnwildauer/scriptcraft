@@ -1,5 +1,4 @@
 use crate::app::ScriptCraftApp;
-use crate::widgets::sprint_timer::notifications::NotificationSink;
 use eframe::egui;
 use scriptcraft_commands::{Command, CommandRejection, EditorSurface, SprintTimerMode};
 

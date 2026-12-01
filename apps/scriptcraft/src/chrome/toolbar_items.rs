@@ -54,22 +54,6 @@ impl IconSpec {
             disabled_color: None,
         }
     }
-
-    pub(super) const fn with_point_size(mut self, point_size: f32) -> Self {
-        self.point_size = Some(point_size);
-        self
-    }
-
-    pub(super) const fn with_variant(mut self, variant: ToolbarIconVariant) -> Self {
-        self.variant = Some(variant);
-        self
-    }
-
-    #[allow(dead_code)] // Catalog capability for declaring per-icon native font axes.
-    pub(super) const fn with_material_axes(mut self, axes: MaterialIconAxisOverrides) -> Self {
-        self.material_axes = Some(axes);
-        self
-    }
 }
 
 /// Returns non-default optical-size/grade combinations used by every built-in
@@ -115,11 +99,8 @@ pub(super) enum ToolbarGraphic {
     None,
     Icon(IconSpec),
     /// Icons are independently configurable and laid out left-to-right.
-    #[allow(dead_code)]
-    // Supported catalog capability for independently configured icon groups.
     Icons(&'static [IconSpec]),
     /// The disclosure icon has its own size and foreground overrides.
-    #[allow(dead_code)] // Supported so primary and disclosure icons can vary independently.
     IconDisclosure {
         primary: IconSpec,
         disclosure: IconSpec,
@@ -200,7 +181,6 @@ impl ViewsAction {
 pub(super) struct ViewsChoiceSpec {
     pub(super) id: &'static str,
     pub(super) label: &'static str,
-    pub(super) accessibility_name: &'static str,
     pub(super) icon: IconSpec,
     pub(super) action: Option<ViewsAction>,
 }
@@ -209,49 +189,45 @@ pub(super) const VIEWS_CHOICES: [ViewsChoiceSpec; 7] = [
     ViewsChoiceSpec {
         id: "script-normal",
         label: "Script - Normal View",
-        accessibility_name: "Script - Normal View",
         icon: IconSpec::new(ICON_LIST_2),
         action: Some(ViewsAction::ScriptMode(ScriptViewMode::Normal)),
     },
     ViewsChoiceSpec {
         id: "script-page",
         label: "Script - Page View",
-        accessibility_name: "Script - Page View",
         icon: IconSpec::new(ICON_ARTICLE),
         action: Some(ViewsAction::ScriptMode(ScriptViewMode::Page)),
     },
     ViewsChoiceSpec {
         id: "script-speed",
         label: "Script - Speed View",
-        accessibility_name: "Script - Speed View",
         icon: IconSpec::new(ICON_NOTES),
         action: Some(ViewsAction::ScriptMode(ScriptViewMode::Speed)),
     },
     ViewsChoiceSpec {
         id: "beat-board",
         label: "Beat Board",
-        accessibility_name: "Beat Board",
         icon: IconSpec::new(ICON_DASHBOARD),
         action: Some(ViewsAction::BeatBoard),
     },
     ViewsChoiceSpec {
         id: "scene-view",
         label: "Scene View",
-        accessibility_name: "Scene View",
         icon: IconSpec::new(ICON_VIEW_LIST),
         action: None,
     },
     ViewsChoiceSpec {
         id: "index-cards-script",
         label: "Index Cards - Script",
-        accessibility_name: "Index Cards - Script",
-        icon: IconSpec::new(ICON_GRID_VIEW).with_variant(ToolbarIconVariant::Filled),
+        icon: IconSpec {
+            variant: Some(ToolbarIconVariant::Filled),
+            ..IconSpec::new(ICON_GRID_VIEW)
+        },
         action: None,
     },
     ViewsChoiceSpec {
         id: "index-cards-summary",
         label: "Index Cards - Summary",
-        accessibility_name: "Index Cards - Summary",
         icon: IconSpec::new(ICON_GRID_VIEW),
         action: None,
     },
@@ -265,7 +241,7 @@ const fn script_view_item(choice: ViewsChoiceSpec) -> ToolbarItemSpec {
     ToolbarItemSpec {
         id: choice.id,
         label: choice.label,
-        accessibility_name: choice.accessibility_name,
+        accessibility_name: choice.label,
         caption_visible: true,
         graphic: ToolbarGraphic::Icon(choice.icon),
         behavior: ToolbarBehavior::ScriptView(mode),
@@ -370,7 +346,7 @@ const fn action(
     }
 }
 
-const STYLE_GROUP_ICONS: [IconSpec; 5] = [
+pub(super) const STYLE_GROUP_ICONS: [IconSpec; 5] = [
     IconSpec::new(ICON_FORMAT_BOLD),
     IconSpec::new(ICON_FORMAT_ITALIC),
     IconSpec::new(ICON_FORMAT_UNDERLINED),
@@ -378,7 +354,7 @@ const STYLE_GROUP_ICONS: [IconSpec; 5] = [
     IconSpec::new(ICON_FORMAT_STRIKETHROUGH),
 ];
 
-const ALIGNMENT_GROUP_ICONS: [IconSpec; 4] = [
+pub(super) const ALIGNMENT_GROUP_ICONS: [IconSpec; 4] = [
     IconSpec::new(ICON_FORMAT_ALIGN_LEFT),
     IconSpec::new(egui_material_icons::icons::ICON_FORMAT_ALIGN_CENTER),
     IconSpec::new(egui_material_icons::icons::ICON_FORMAT_ALIGN_RIGHT),
@@ -554,7 +530,6 @@ const BUILTIN_TOOLBAR_ITEM_CATALOG: [ToolbarItemSpec; 22] = [
 ];
 
 /// Reusable fixed spacing specification; it is not part of the temporary composition.
-#[allow(dead_code)] // Retained for later catalog compositions that request fixed spacing.
 pub(super) const SPACE_ITEM_SPEC: ToolbarItemSpec = ToolbarItemSpec {
     id: "space",
     label: "Space",

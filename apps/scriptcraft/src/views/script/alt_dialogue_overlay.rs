@@ -1,6 +1,6 @@
 //! Frame-local Script Body overlay geometry for alternate Dialogue variants.
 
-use crate::chrome::status_bar::PresentedPage;
+use crate::views::script::zoom_scroll::PresentedPage;
 use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke};
 use scriptcraft_layout::ScreenplayLayout;
 use scriptcraft_model::{dialogue_alts::DialogueAlternatives, Project};
@@ -18,7 +18,6 @@ pub(super) const COUNT_TEXT_SIZE: f32 = 11.0;
 pub(super) const COUNT_HOVER_TEXT_SIZE: f32 = 12.0;
 pub(super) const COUNT_BOX_SIZE: f32 = 16.0;
 pub(super) const ORDINAL_TEXT_SIZE: f32 = 11.0;
-const ORDINAL_INTERNAL_GAP: f32 = 0.0;
 const COUNT_BORDER_WIDTH: f32 = 1.0;
 const COUNT_HOVER_BORDER_WIDTH: f32 = 1.0;
 const COUNT_CORNER_RADIUS: f32 = 1.5;
@@ -164,7 +163,7 @@ pub(super) fn project_visible_controls(
                 + line.paragraph_bounds.width.to_points_f32())
                 * scale;
         let first_indent_left = page_rect.left() + line.unaligned_line_left.to_points_f32() * scale;
-        let line_center_y = crate::views::script::page_policy::document_y_to_screen(
+        let line_center_y = crate::views::script::zoom_scroll::document_y_to_screen(
             presented_page,
             line.paragraph_bounds.y.to_points_f32()
                 + line.paragraph_bounds.height.to_points_f32() * 0.5,
@@ -211,18 +210,15 @@ pub(super) fn project_visible_controls(
                 let ordinal_text = format!("{ordinal}/{total}");
                 let ordinal_width = text_width(painter, &ordinal_text, ORDINAL_TEXT_SIZE, scale);
                 let icon_width = ARROW_SIZE * scale;
-                let group_gap = ORDINAL_INTERNAL_GAP * scale;
-                let group_width = icon_width * 2.0 + ordinal_width + group_gap * 2.0;
+                let group_width = icon_width * 2.0 + ordinal_width;
                 let group_right = first_indent_left - ARROW_GAP * scale;
                 let group_left = group_right - group_width;
                 let previous_center = Pos2::new(
                     group_left + icon_width * 0.5,
                     center_y + ARROW_HEIGHT_OFFSET,
                 );
-                let ordinal_center = Pos2::new(
-                    group_left + icon_width + group_gap + ordinal_width * 0.5,
-                    center_y,
-                );
+                let ordinal_center =
+                    Pos2::new(group_left + icon_width + ordinal_width * 0.5, center_y);
                 let next_center = Pos2::new(
                     group_right - icon_width * 0.5,
                     center_y + ARROW_HEIGHT_OFFSET,

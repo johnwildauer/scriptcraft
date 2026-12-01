@@ -1,9 +1,8 @@
 //! Script View caret geometry, projection lookup, and blink presentation.
 
-use super::{page_policy::page_local_screen_origin, ScriptCraftApp};
+use super::{zoom_scroll::page_local_screen_origin, ScriptCraftApp};
 use crate::{
-    chrome::status_bar::PresentedPage, presentation::geometry as presentation_geometry,
-    views::script::RevealIntent,
+    presentation::geometry as presentation_geometry, views::script::zoom_scroll::PresentedPage,
 };
 use eframe::egui;
 use scriptcraft_commands::EditorSurface;
@@ -197,5 +196,44 @@ impl ScriptCraftApp {
                 })
                 .map(CaretPresentation::Projected)
         })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RevealIntent {
+    None,
+    Conditional,
+}
+
+pub(super) fn reveal_caret_if_needed(
+    ui: &mut egui::Ui,
+    reveal_intent: RevealIntent,
+    zoom_compensation_queued: bool,
+    caret_on_page: Option<(usize, CaretPresentation)>,
+    presented_pages: &[PresentedPage],
+    scale: f32,
+    editor_clip: egui::Rect,
+) {
+    if reveal_intent == RevealIntent::Conditional && !zoom_compensation_queued {
+        if let Some((page_index, caret)) = caret_on_page {
+            let presented_page = presented_pages[page_index];
+            let geometry = viewport_caret_rect(caret, presented_page, scale);
+            let caret_is_clipped_out = geometry
+                .clip
+                .is_some_and(|clip| !clip.intersects(geometry.visual_rect));
+            if !caret_is_clipped_out && !editor_clip.contains_rect(geometry.visual_rect) {
+                // `None` asks egui for nearest/minimal scrolling;
+                // centering would override the writer's viewport.
+                ui.scroll_to_rect(geometry.visual_rect, None);
+            }
+        }
+    }
+}
+
+impl ScriptCraftApp {
+    pub(super) fn reveal_intent_after_frame(&mut self, zoom_compensation_queued: bool) {
+        if !zoom_compensation_queued {
+            self.view.reveal_intent = RevealIntent::None;
+        }
     }
 }

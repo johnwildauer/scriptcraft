@@ -11,12 +11,12 @@ use crate::{
 };
 
 use super::{
-    constants::{
-        SCENE_BLOCK_CORNER_RADIUS, SCENE_BLOCK_HORIZONTAL_INSET, SCENE_BLOCK_LEFT_EDGE_WIDTH,
-        SCENE_BLOCK_VERTICAL_INSET, SCENE_CARET_STROKE_DEVICE_PIXELS,
+    geometry::{
+        visible_interval_screen_bounds, StripGeometry, TimelineGeometry, SCENE_BLOCK_CORNER_RADIUS,
+        SCENE_BLOCK_HORIZONTAL_INSET, SCENE_BLOCK_LEFT_EDGE_WIDTH, SCENE_BLOCK_VERTICAL_INSET,
+        SCENE_CARET_STROKE_DEVICE_PIXELS,
     },
-    geometry::{visible_interval_screen_bounds, StripGeometry, TimelineGeometry},
-    style,
+    paint::{generic_fallback, neutral_courier_fallback, resolve_definition_style},
 };
 
 pub(crate) fn paint(
@@ -108,16 +108,16 @@ fn paint_scene(
     let resolved = definition
         .and_then(|definition| {
             prepared_fonts.and_then(|prepared| {
-                style::resolve_definition_style(definition, prepared, heading_palette)
+                resolve_definition_style(definition, prepared, heading_palette)
             })
         })
         .filter(|resolved| font_for_active_family(ui, &resolved.font) == resolved.font)
         .or_else(|| {
             prepared_fonts
-                .and_then(|prepared| style::neutral_courier_fallback(prepared, heading_palette))
+                .and_then(|prepared| neutral_courier_fallback(prepared, heading_palette))
                 .filter(|resolved| font_for_active_family(ui, &resolved.font) == resolved.font)
         })
-        .unwrap_or_else(|| style::generic_fallback(heading_palette));
+        .unwrap_or_else(|| generic_fallback(heading_palette));
 
     let (Some(start_x), Some(end_x)) = (
         timeline.page_to_screen(scene.start_page),

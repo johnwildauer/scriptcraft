@@ -6,4 +6,4 @@ mod paint;
 mod state;
 pub(crate) use state::{SprintTimer, TimerMode};
 
-pub(crate) use interaction::{show_popup, show_popup_with_host_geometry};
+pub(crate) use interaction::show_popup;

@@ -6,6 +6,8 @@ use eframe::egui::Pos2;
 use scriptcraft_commands::Command;
 use scriptcraft_model::StableId;
 
+use crate::presentation::geometry::finite_pos;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BeatDragSource {
     BeatBoard,
@@ -352,8 +354,4 @@ impl BeatDragCoordinator {
             self.active = None;
         }
     }
-}
-
-fn finite_pos(position: Pos2) -> bool {
-    position.x.is_finite() && position.y.is_finite()
 }

@@ -4,8 +4,9 @@ use crate::app;
 use crate::app::{RootDocumentView, ScriptCraftApp};
 use crate::chrome::status_bar::status_modifiers_changed;
 use crate::chrome::status_bar::DiagnosticProjection;
-use crate::chrome::toolbar::toolbar_content_height;
+use crate::chrome::toolbar_layout::toolbar_content_height;
 use crate::commands::CommandInvocation;
+use crate::presentation::geometry::finite_pos;
 use crate::{
     chrome::{menu, shortcuts, status_bar, theme},
     documents::open::{show_fdx_migration_dialog, show_startup_open_failure, StagedOpenOutcome},
@@ -349,7 +350,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         && !app.story_map_context_menu.open
     {
         let host_geometry = app.sprint_timer_host_geometry(EditorSurface::Body);
-        sprint_timer::show_popup_with_host_geometry(&ctx, &mut app.sprint_timer, now, host_geometry)
+        sprint_timer::show_popup(&ctx, &mut app.sprint_timer, now, host_geometry)
     } else {
         Vec::new()
     };
@@ -708,12 +709,10 @@ impl eframe::App for ScriptCraftApp {
                             delta,
                             ..
                         } if self.body_auto_scroll_contains_route(ctx, pointer) => {
-                            if let Some(scaled) =
-                                crate::presentation::wheel_scroll::scale_line_delta(
-                                    *delta,
-                                    self.settings_store.scroll_sensitivity(),
-                                )
-                            {
+                            if let Some(scaled) = crate::presentation::wheel_zoom::scale_line_delta(
+                                *delta,
+                                self.settings_store.scroll_sensitivity(),
+                            ) {
                                 *delta = scaled;
                             }
                         }
@@ -864,10 +863,6 @@ pub(crate) fn ime_event_in_frame(ctx: &egui::Context) -> bool {
             .iter()
             .any(|event| matches!(event, egui::Event::Ime(_)))
     })
-}
-
-fn finite_pos(position: egui::Pos2) -> bool {
-    position.x.is_finite() && position.y.is_finite()
 }
 
 impl ScriptCraftApp {
@@ -1121,7 +1116,7 @@ impl ScriptCraftApp {
                 } = &event
                 {
                     let delta = if *unit == egui::MouseWheelUnit::Line {
-                        let Some(scaled) = crate::presentation::wheel_scroll::scale_line_delta(
+                        let Some(scaled) = crate::presentation::wheel_zoom::scale_line_delta(
                             *delta,
                             self.settings_store.scroll_sensitivity(),
                         ) else {
@@ -1188,7 +1183,7 @@ impl ScriptCraftApp {
         use crate::views::beat_board::geometry::{pixels, scale};
         use scriptcraft_session::editing::BeatTextField;
         let (card_id, field) = self.beat_text.field.as_ref()?;
-        if !self.beat_text.focused || *field != BeatTextField::Body {
+        if !self.beat_text.focused() || *field != BeatTextField::Body {
             return None;
         }
         let geometry = self.beat_viewport?;
@@ -1308,8 +1303,7 @@ impl ScriptCraftApp {
     fn update(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         let spelling_enabled = self.settings_store.spell_checking_enabled();
-        self.spelling
-            .initialize(&ctx, spelling_enabled, self.development_mode);
+        self.spelling.initialize(&ctx, spelling_enabled);
         let document_changed = self.reconcile_spelling_document();
         let application_focused = ctx.input(|input| input.viewport().focused != Some(false));
         if self.spelling.set_application_focused(application_focused) && !document_changed {

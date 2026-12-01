@@ -4,6 +4,8 @@ use eframe::egui::{self, Color32, Painter, Stroke};
 use scriptcraft_layout::DisplaySourceSegment;
 use std::ops::Range;
 
+use crate::app::spelling::MAX_LANGUAGE_ID_BYTES;
+
 const MAX_PROJECTED_DISPLAY_RANGES: usize = 4_096;
 const MAX_WAVE_SEGMENTS: usize = 512;
 const WAVE_AMPLITUDE: f32 = 0.9;
@@ -83,6 +85,43 @@ pub(crate) fn paint_source_ranges(
             paint_wave(painter, start_x, end_x, wave_y, color);
         }
     }
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub(crate) fn canonical_language_id(language: &str) -> Option<String> {
+    if language.is_empty() || language.len() > MAX_LANGUAGE_ID_BYTES {
+        return None;
+    }
+    let mut subtags = language.split('-');
+    let primary = subtags.next()?;
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
+        return None;
+    }
+    let mut canonical = primary.to_ascii_lowercase();
+    for subtag in subtags {
+        if subtag.is_empty()
+            || subtag.len() > 8
+            || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
+            return None;
+        }
+        canonical.push('-');
+        if subtag.len() == 4 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+            let mut chars = subtag.chars();
+            if let Some(first) = chars.next() {
+                canonical.push(first.to_ascii_uppercase());
+                canonical.extend(chars.map(|character| character.to_ascii_lowercase()));
+            }
+        } else if (subtag.len() == 2 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
+            || (subtag.len() == 3 && subtag.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            canonical.push_str(&subtag.to_ascii_uppercase());
+        } else {
+            canonical.push_str(&subtag.to_ascii_lowercase());
+        }
+    }
+    Some(canonical)
 }
 
 /// Paints a bounded, clipped wave over a canonical horizontal interval.

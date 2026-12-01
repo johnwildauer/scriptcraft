@@ -2,7 +2,8 @@
 
 use eframe::egui::{self, Pos2, Rect, Vec2};
 
-use super::constants::{STORY_MAP_CONTEXT_MENU_ROW_HEIGHT, STORY_MAP_CONTEXT_MENU_WIDTH};
+use super::geometry::{STORY_MAP_CONTEXT_MENU_ROW_HEIGHT, STORY_MAP_CONTEXT_MENU_WIDTH};
+use super::target_dialog::clamp_origin;
 
 #[derive(Debug, Default)]
 pub(crate) struct StoryMapContextMenuState {
@@ -115,12 +116,4 @@ pub(crate) fn show(
         state.close();
     }
     action
-}
-
-fn clamp_origin(anchor: Pos2, size: Vec2, bounds: Rect) -> Pos2 {
-    let maximum = bounds.max - size;
-    Pos2::new(
-        anchor.x.clamp(bounds.left(), maximum.x.max(bounds.left())),
-        anchor.y.clamp(bounds.top(), maximum.y.max(bounds.top())),
-    )
 }

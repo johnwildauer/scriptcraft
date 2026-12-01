@@ -1,9 +1,10 @@
 //! Desktop PDF export and native Print coordination.
 
-use super::{pdf, print};
+use super::print;
 use crate::app::ScriptCraftApp;
 use crate::presentation::document_font::PreparedDocumentFonts;
 use eframe::egui;
+use scriptcraft_commands::PdfExportOptions;
 use scriptcraft_export as exports;
 use scriptcraft_layout::LayoutEnvironment;
 use scriptcraft_model::typography::ResolvedFontSourceKind;
@@ -62,7 +63,7 @@ fn fountain_export_filename(active_path: Option<&Path>) -> String {
 
 #[derive(Debug)]
 enum PdfExportAdapterError {
-    Picker(pdf::PdfExportPickerFailure),
+    Picker(PdfExportPickerFailure),
     Path,
     Export(exports::ExportError),
     Write(scriptcraft_session::persistence::PersistenceError),
@@ -75,18 +76,18 @@ enum FountainExportFailure {
 }
 
 fn export_pdf_to_selected_path<F: FileSystem>(
-    picker_result: pdf::PdfExportPickerResult,
+    picker_result: PdfExportPickerResult,
     filesystem: &F,
     build_pdf: impl FnOnce(
         scriptcraft_commands::PdfExportOptions,
     ) -> Result<exports::PdfExport, exports::ExportError>,
 ) -> Result<Option<exports::PdfTypographyReport>, PdfExportAdapterError> {
     let (path, options) = match picker_result {
-        pdf::PdfExportPickerResult::Cancel => return Ok(None),
-        pdf::PdfExportPickerResult::Error(error) => {
+        PdfExportPickerResult::Cancel => return Ok(None),
+        PdfExportPickerResult::Error(error) => {
             return Err(PdfExportAdapterError::Picker(error));
         }
-        pdf::PdfExportPickerResult::Accept {
+        PdfExportPickerResult::Accept {
             destination,
             options,
         } => (destination, options),
@@ -213,8 +214,8 @@ impl ScriptCraftApp {
                 )
                 .is_err()
             {
-                self.finish_pdf_export(pdf::PdfExportPickerResult::Error(
-                    pdf::PdfExportPickerFailure::Unavailable,
+                self.finish_pdf_export(PdfExportPickerResult::Error(
+                    PdfExportPickerFailure::Unavailable,
                 ));
             }
         }
@@ -226,17 +227,14 @@ impl ScriptCraftApp {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
-            self.finish_pdf_export(pdf::PdfExportPickerResult::Error(
-                pdf::PdfExportPickerFailure::UnsupportedPlatform,
+            self.finish_pdf_export(PdfExportPickerResult::Error(
+                PdfExportPickerFailure::UnsupportedPlatform,
             ));
         }
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    fn export_pdf_with_picker(
-        &mut self,
-        show_picker: impl FnOnce(&str) -> pdf::PdfExportPickerResult,
-    ) {
+    fn export_pdf_with_picker(&mut self, show_picker: impl FnOnce(&str) -> PdfExportPickerResult) {
         let default_filename = pdf_export_filename(self.native_path.as_deref());
         let picker_result = show_picker(&default_filename);
         self.finish_pdf_export(picker_result);
@@ -275,8 +273,8 @@ impl ScriptCraftApp {
                 )
                 .is_err()
             {
-                self.finish_pdf_export(pdf::PdfExportPickerResult::Error(
-                    pdf::PdfExportPickerFailure::Unavailable,
+                self.finish_pdf_export(PdfExportPickerResult::Error(
+                    PdfExportPickerFailure::Unavailable,
                 ));
             }
             return;
@@ -288,8 +286,8 @@ impl ScriptCraftApp {
                 .add_filter("PDF document", &["pdf"])
                 .set_file_name(&default_filename)
                 .save_file()
-                .map_or(pdf::PdfExportPickerResult::Cancel, |destination| {
-                    pdf::PdfExportPickerResult::Accept {
+                .map_or(PdfExportPickerResult::Cancel, |destination| {
+                    PdfExportPickerResult::Accept {
                         destination,
                         options,
                     }
@@ -299,14 +297,14 @@ impl ScriptCraftApp {
         }
     }
 
-    pub(crate) fn finish_pdf_export(&mut self, picker_result: pdf::PdfExportPickerResult) {
+    pub(crate) fn finish_pdf_export(&mut self, picker_result: PdfExportPickerResult) {
         self.finish_pdf_export_with_optional_snapshot(picker_result, None);
     }
 
     #[cfg(target_os = "macos")]
     pub(crate) fn finish_pdf_export_with_snapshot(
         &mut self,
-        picker_result: pdf::PdfExportPickerResult,
+        picker_result: PdfExportPickerResult,
         snapshot: print::PrintCompositionSnapshot,
     ) {
         self.finish_pdf_export_with_optional_snapshot(picker_result, Some(snapshot));
@@ -314,7 +312,7 @@ impl ScriptCraftApp {
 
     fn finish_pdf_export_with_optional_snapshot(
         &mut self,
-        picker_result: pdf::PdfExportPickerResult,
+        picker_result: PdfExportPickerResult,
         snapshot: Option<print::PrintCompositionSnapshot>,
     ) {
         match export_pdf_to_selected_path(picker_result, &StdFileSystem, |selected_options| {
@@ -329,18 +327,19 @@ impl ScriptCraftApp {
                 "PDF_EXPORT_COMPLETED: {}; screenplay unchanged",
                 report.summary()
             )),
-            Err(PdfExportAdapterError::Picker(pdf::PdfExportPickerFailure::Unavailable)) => {
+            Err(PdfExportAdapterError::Picker(PdfExportPickerFailure::Unavailable)) => {
                 self.show_error(
                     "PDF_EXPORT_PICKER_UNAVAILABLE: destination picker unavailable; screenplay unchanged",
                 )
             }
-            Err(PdfExportAdapterError::Picker(pdf::PdfExportPickerFailure::Failed)) => {
+            Err(PdfExportAdapterError::Picker(PdfExportPickerFailure::Failed)) => {
                 self.show_error(
                     "PDF_EXPORT_PICKER_FAILED: destination selection failed; screenplay unchanged",
                 )
             }
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
             Err(PdfExportAdapterError::Picker(
-                pdf::PdfExportPickerFailure::UnsupportedPlatform,
+                PdfExportPickerFailure::UnsupportedPlatform,
             )) => self.show_error(
                 "PDF_EXPORT_UNSUPPORTED_PLATFORM: native PDF destination selection is unsupported on this platform; screenplay unchanged",
             ),
@@ -721,4 +720,30 @@ impl ScriptCraftApp {
         };
         self.show_error(message);
     }
+}
+
+/// Desktop-local result of obtaining a PDF destination and its request options.
+/// Adapter errors are categories only: they must never retain paths or document text.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum PdfExportPickerResult {
+    Cancel,
+    Accept {
+        destination: PathBuf,
+        options: PdfExportOptions,
+    },
+    Error(PdfExportPickerFailure),
+}
+
+impl PdfExportPickerResult {
+    pub(crate) fn failed() -> Self {
+        Self::Error(PdfExportPickerFailure::Failed)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PdfExportPickerFailure {
+    Unavailable,
+    Failed,
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    UnsupportedPlatform,
 }

@@ -44,7 +44,6 @@ pub(crate) struct PreparedDocumentFonts {
     pub(super) face_bytes: BTreeMap<ResolvedFontId, Arc<[u8]>>,
     pub(super) face_indices: BTreeMap<ResolvedFontId, u32>,
     pub(crate) fallback_faces: BTreeSet<(String, ResolvedFaceStyle)>,
-    signature: PreparationSignature,
 }
 
 impl PreparedDocumentFonts {
@@ -76,12 +75,7 @@ impl PreparedDocumentFonts {
             && face.family_label == "Courier Prime"
             && face.face_label == courier_style_name(face.style)
             && *face_index == 0
-            && bytes.as_ref()
-                == super::bundled_font_startup::courier_prime_faces()[expected_style_index]
-    }
-
-    pub(crate) fn signature_matches(&self, other: &Self) -> bool {
-        self.signature == other.signature && self.environment == other.environment
+            && bytes.as_ref() == super::document_font::courier_prime_faces()[expected_style_index]
     }
 }
 
@@ -124,7 +118,7 @@ impl DocumentFontPreparation {
         let mut family_names = BTreeMap::new();
         let mut data_keys = BTreeMap::new();
         let mut fallback_faces = BTreeSet::new();
-        let bundled = super::bundled_font_startup::courier_prime_faces();
+        let bundled = super::document_font::courier_prime_faces();
         let mut bundled_ids = [None, None, None, None];
         for style in ResolvedFaceStyle::ALL {
             let index = resolved_style_index(style);
@@ -275,19 +269,12 @@ impl DocumentFontPreparation {
             face_bytes,
             face_indices,
             fallback_faces,
-            signature: signature.clone(),
         };
         if self.prepared_cache.len() >= MAX_PREPARED_ENVIRONMENTS {
             self.prepared_cache.clear();
         }
         self.prepared_cache.insert(signature, prepared.clone());
         Ok(prepared)
-    }
-
-    pub(crate) fn invalidate_catalog(&mut self) {
-        self.catalog_generation = self.catalog_generation.saturating_add(1);
-        self.native_font_catalog.invalidate();
-        self.prepared_cache.clear();
     }
 }
 

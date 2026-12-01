@@ -3,10 +3,10 @@
 use super::alt_dialogue_overlay::{
     hovered_control as alt_control_at, AltOverlayAction, AltOverlayGeometry,
 };
-use super::{page_policy::screen_y_to_document, ScriptCraftApp};
-use crate::chrome::status_bar::PresentedPage;
+use super::{zoom_scroll::screen_y_to_document, ScriptCraftApp};
 use crate::commands::CommandInvocation;
 use crate::presentation::geometry as presentation_geometry;
+use crate::views::script::zoom_scroll::PresentedPage;
 use eframe::egui;
 use scriptcraft_commands::{
     Command, CommandOrigin, EditorSurface, HorizontalDirection, PointerPhase, ScriptNoteIdValue,

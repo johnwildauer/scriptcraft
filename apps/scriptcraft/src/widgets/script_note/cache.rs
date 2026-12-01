@@ -113,13 +113,4 @@ impl ScriptNoteLayoutCache {
         self.entries.insert(note.id.clone(), (key, layouts.clone()));
         Ok(layouts)
     }
-
-    pub(crate) fn retain_notes(&mut self, notes: impl Iterator<Item = StableId>) {
-        let retained = notes.collect::<std::collections::HashSet<_>>();
-        self.entries.retain(|id, _| retained.contains(id));
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
-    }
 }

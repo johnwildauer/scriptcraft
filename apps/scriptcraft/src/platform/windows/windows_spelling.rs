@@ -40,6 +40,7 @@ use crate::app::spelling::{
     MAX_COMPLETION_RANGE_BYTES, MAX_EFFECTIVE_LANGUAGES, MAX_LANGUAGE_ID_BYTES,
     MAX_NATIVE_REQUESTS_IN_FLIGHT, MAX_RANGES_PER_COMPLETION, MAX_TOKEN_BYTES,
 };
+use crate::presentation::spelling_wave::canonical_language_id;
 
 const CHECK_QUEUE_CAPACITY: usize = MAX_NATIVE_REQUESTS_IN_FLIGHT;
 const CONTROL_QUEUE_CAPACITY: usize = 1;
@@ -48,12 +49,6 @@ const MAX_LANGUAGE_PREFERENCES_SCANNED: u32 = 4_096;
 const MAX_CHECKER_ENUMERATION_STEPS: usize = MAX_RANGES_PER_COMPLETION + 1;
 const WORKER_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-fn emit_live_trace(enabled: bool, message: std::fmt::Arguments<'_>) {
-    if enabled {
-        use std::io::Write as _;
-        let _ = writeln!(std::io::stderr().lock(), "SC-SPELL-TRACE {message}");
-    }
-}
 #[derive(Clone)]
 struct RequestValidity {
     valid: Arc<AtomicBool>,
@@ -124,14 +119,13 @@ pub(crate) struct WindowsSpellingProvider {
     observed_notification_revision: u64,
     refresh_mailbox: Arc<Mutex<RefreshMailbox>>,
     discovery_generation: Option<u64>,
-    development_mode: bool,
     generation_exhausted: bool,
     worker_disconnected: bool,
     _worker: Option<JoinHandle<()>>,
 }
 
 impl WindowsSpellingProvider {
-    pub(crate) fn new(repaint_context: eframe::egui::Context, development_mode: bool) -> Self {
+    pub(crate) fn new(repaint_context: eframe::egui::Context) -> Self {
         let (control_sender, control_receiver) = mpsc::sync_channel(CONTROL_QUEUE_CAPACITY);
         let (check_sender, check_receiver) = mpsc::sync_channel(CHECK_QUEUE_CAPACITY);
         let (output_sender, output_receiver) = mpsc::sync_channel(COMPLETION_QUEUE_CAPACITY);
@@ -167,7 +161,6 @@ impl WindowsSpellingProvider {
             observed_notification_revision: 0,
             refresh_mailbox,
             discovery_generation: None,
-            development_mode,
             generation_exhausted: false,
             worker_disconnected: false,
             _worker: worker,
@@ -196,13 +189,6 @@ impl WindowsSpellingProvider {
         self.status = ProviderStatus::unavailable(
             self.status.generation,
             ProviderUnavailableReason::ProviderFailure,
-        );
-        emit_live_trace(
-            self.development_mode,
-            format_args!(
-                "disconnect generation={} outcome=unavailable reason=provider-failure",
-                self.status.generation
-            ),
         );
     }
 
@@ -254,14 +240,6 @@ impl WindowsSpellingProvider {
                             effective_languages,
                         }
                     };
-                    let (outcome, reason) = status_live_labels(&self.status);
-                    emit_live_trace(
-                        self.development_mode,
-                        format_args!(
-                            "refresh-accepted kind={} generation={generation} outcome={outcome} reason={reason}",
-                            refresh_kind_label(kind)
-                        ),
-                    );
                 }
                 Ok(WorkerOutput::Checked { id, result }) => {
                     let Some(in_flight) = self.in_flight.remove(&id) else {
@@ -319,29 +297,12 @@ impl SpellingProvider for WindowsSpellingProvider {
         let is_recheck = reason == ProviderRefreshReason::ProviderInvalidated;
         let old_capability = self.status.capability.clone();
         let Some(generation) = self.next_generation() else {
-            emit_live_trace(
-                self.development_mode,
-                format_args!(
-                    "refresh-request kind={} reason={} generation={} outcome=generation-exhausted",
-                    if is_recheck { "recheck" } else { "discover" },
-                    refresh_reason_label(reason),
-                    self.status.generation
-                ),
-            );
             self.status = ProviderStatus::unavailable(
                 self.status.generation,
                 ProviderUnavailableReason::ProviderFailure,
             );
             return;
         };
-        emit_live_trace(
-            self.development_mode,
-            format_args!(
-                "refresh-request kind={} reason={} generation={generation}",
-                if is_recheck { "recheck" } else { "discover" },
-                refresh_reason_label(reason)
-            ),
-        );
         let fallback = match &old_capability {
             ProviderCapability::Unavailable(reason) => *reason,
             ProviderCapability::Available => ProviderUnavailableReason::ProviderFailure,
@@ -501,15 +462,6 @@ impl SpellingProvider for WindowsSpellingProvider {
                 ProviderUnavailableReason::ProviderFailure
             },
         );
-        if generation.is_some() {
-            emit_live_trace(
-                self.development_mode,
-                format_args!(
-                    "watchdog generation={} outcome=unavailable reason=watchdog-expired",
-                    self.status.generation
-                ),
-            );
-        }
     }
 
     fn retire_document(&mut self, document: DocumentTenure) {
@@ -1023,73 +975,4 @@ fn is_unsupported_language_error(code: u32) -> bool {
     // CreateSpellChecker reports unsupported language tags as invalid argument
     // or not-found. Other HRESULTs remain provider failures, not rejections.
     code == 0x8007_0057 || code == 0x8007_0490
-}
-
-fn refresh_reason_label(reason: ProviderRefreshReason) -> &'static str {
-    match reason {
-        ProviderRefreshReason::Startup => "startup",
-        ProviderRefreshReason::Enable => "enable",
-        ProviderRefreshReason::DocumentActivation => "document-activation",
-        ProviderRefreshReason::ApplicationReactivation => "application-reactivation",
-        ProviderRefreshReason::SpellingWindowOpened => "spelling-window-opened",
-        ProviderRefreshReason::ProviderInvalidated => "native-invalidated",
-    }
-}
-
-fn refresh_kind_label(kind: RefreshKind) -> &'static str {
-    match kind {
-        RefreshKind::Discover => "discover",
-        RefreshKind::Recheck => "recheck",
-    }
-}
-
-fn status_live_labels(status: &ProviderStatus) -> (&'static str, &'static str) {
-    match &status.capability {
-        ProviderCapability::Available => ("available", "none"),
-        ProviderCapability::Unavailable(reason) => (
-            "unavailable",
-            match *reason {
-                ProviderUnavailableReason::UnsupportedPlatform => "unsupported-platform",
-                ProviderUnavailableReason::NoPreferredInstalledLanguage => "no-preferred-language",
-                ProviderUnavailableReason::ProviderFailure => "provider-failure",
-                ProviderUnavailableReason::WatchdogExpired => "watchdog-expired",
-            },
-        ),
-    }
-}
-
-fn canonical_language_id(language: &str) -> Option<String> {
-    if language.is_empty() || language.len() > MAX_LANGUAGE_ID_BYTES {
-        return None;
-    }
-    let mut subtags = language.split('-');
-    let primary = subtags.next()?;
-    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
-    {
-        return None;
-    }
-    let mut canonical = primary.to_ascii_lowercase();
-    for subtag in subtags {
-        if subtag.is_empty()
-            || subtag.len() > 8
-            || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        {
-            return None;
-        }
-        canonical.push('-');
-        if subtag.len() == 4 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-            let mut characters = subtag.chars();
-            if let Some(first) = characters.next() {
-                canonical.push(first.to_ascii_uppercase());
-                canonical.extend(characters.map(|character| character.to_ascii_lowercase()));
-            }
-        } else if (subtag.len() == 2 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
-            || (subtag.len() == 3 && subtag.bytes().all(|byte| byte.is_ascii_digit()))
-        {
-            canonical.push_str(&subtag.to_ascii_uppercase());
-        } else {
-            canonical.push_str(&subtag.to_ascii_lowercase());
-        }
-    }
-    Some(canonical)
 }

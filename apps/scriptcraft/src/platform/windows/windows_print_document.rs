@@ -157,10 +157,6 @@ impl VectorPage {
         self.number
     }
 
-    pub(super) fn is_title_page(&self) -> bool {
-        self.title_page
-    }
-
     pub(super) fn size(&self) -> (FixedPoint, FixedPoint) {
         (self.width, self.height)
     }
@@ -279,10 +275,6 @@ pub(super) struct WindowsPrintPackage {
 }
 
 impl WindowsPrintPackage {
-    pub(super) fn includes_title_page(&self) -> bool {
-        self.include_title_page
-    }
-
     pub(super) fn pages(&self) -> &[VectorPage] {
         &self.pages
     }

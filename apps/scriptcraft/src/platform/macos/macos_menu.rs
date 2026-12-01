@@ -4,7 +4,7 @@
 //! The custom Command-Q item enters the same FIFO as catalog activations and
 //! requests guarded root Close through the typed application command.
 
-use crate::chrome::element_choices::{DynamicElementMenuProjection, ElementChoicesSnapshot};
+use crate::chrome::dynamic_controls::{DynamicElementMenuProjection, ElementChoicesSnapshot};
 use crate::chrome::formatting_menu::FormattingMenuProjection;
 use crate::chrome::menu_items::{
     activation_for_action, command_for_action, menu_item_is_checked, menu_item_label,
@@ -707,7 +707,7 @@ fn append_zoom_menu_rows(
         PredefinedMenuItem::separator(),
         retained_predefined_items,
     )?;
-    for percent in crate::chrome::status_bar::ZOOM_PRESETS {
+    for percent in crate::views::script::zoom_scroll::ZOOM_PRESETS {
         let id = format!("view.zoom.preset.{percent}");
         let label = format!("{percent}%");
         let activation = activation_for_action(
@@ -749,7 +749,7 @@ fn synchronize_zoom_rows(
             item.set_enabled(availability.is_enabled(CommandId::ViewZoomSet));
         }
     }
-    for percent in crate::chrome::status_bar::ZOOM_PRESETS {
+    for percent in crate::views::script::zoom_scroll::ZOOM_PRESETS {
         let id = MenuId::new(format!("view.zoom.preset.{percent}"));
         if let Some((_, item)) = command_items.get(&id) {
             item.set_enabled(availability.is_enabled(CommandId::ViewZoomSet));
@@ -895,4 +895,33 @@ fn native_key(key: ShortcutKey) -> Code {
         ShortcutKey::Home => Code::Home,
         ShortcutKey::End => Code::End,
     }
+}
+
+#[allow(unsafe_code)]
+pub(super) fn retain_native_menu(
+    muda_root: &Menu,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSMenu>> {
+    use muda::ContextMenu;
+    // SAFETY: `ContextMenu::ns_menu` guarantees a valid underlying NSMenu pointer
+    // while `muda_root` is alive. The caller verified the AppKit main thread,
+    // and `Retained::retain` creates the owned reference kept by the adapter.
+    unsafe { objc2::rc::Retained::retain(muda_root.ns_menu().cast::<objc2_app_kit::NSMenu>()) }
+}
+
+pub(super) fn find_unique_item_by_title(
+    menu: &objc2_app_kit::NSMenu,
+    title: &str,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSMenuItem>> {
+    let expected_title = objc2_foundation::NSString::from_str(title);
+    let mut found = None;
+    for index in 0..menu.numberOfItems() {
+        let item = menu.itemAtIndex(index)?;
+        if item.title().isEqualToString(&expected_title) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(item);
+        }
+    }
+    found
 }

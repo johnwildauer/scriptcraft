@@ -1,7 +1,8 @@
 //! Main-thread-only AppKit SF Symbols images for selected native menu items.
 
+use super::macos_menu::{find_unique_item_by_title, retain_native_menu};
 use super::request_visible_menu_item_image;
-use muda::{ContextMenu, Menu};
+use muda::Menu;
 use objc2::rc::Retained;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSImage, NSMenu, NSMenuItem};
@@ -70,15 +71,9 @@ impl SfSymbolsAdapter {
     pub(super) fn install(root: &Menu) -> Self {
         let requests = requested_symbols();
         let Some(_main_thread) = MainThreadMarker::new() else {
-            for (_, item_id, symbol_name, _) in &requests {
-                warn_unavailable(item_id, symbol_name);
-            }
             return Self::empty();
         };
         let Some(root_menu) = retain_native_menu(root) else {
-            for (_, item_id, symbol_name, _) in &requests {
-                warn_unavailable(item_id, symbol_name);
-            }
             return Self::empty();
         };
 
@@ -104,13 +99,10 @@ impl SfSymbolsAdapter {
             }
         }
 
-        for (_, item_id, symbol_name, _) in &requests {
-            match (items.get(item_id), images.get(item_id)) {
-                (Some(item), Some(image)) => {
-                    item.setImage(Some(image));
-                    request_visible_menu_item_image(item);
-                }
-                _ => warn_unavailable(item_id, symbol_name),
+        for (_, item_id, _, _) in &requests {
+            if let (Some(item), Some(image)) = (items.get(item_id), images.get(item_id)) {
+                item.setImage(Some(image));
+                request_visible_menu_item_image(item);
             }
         }
 
@@ -154,39 +146,10 @@ fn requested_symbols() -> Vec<(&'static str, &'static str, &'static str, &'stati
         .collect()
 }
 
-#[allow(unsafe_code)]
-fn retain_native_menu(muda_root: &Menu) -> Option<Retained<NSMenu>> {
-    // SAFETY: `ContextMenu::ns_menu` guarantees a valid underlying NSMenu pointer
-    // while `muda_root` is alive. The caller verified the AppKit main thread,
-    // and `Retained::retain` creates the owned reference kept by this adapter.
-    unsafe { Retained::retain(muda_root.ns_menu().cast::<NSMenu>()) }
-}
-
-fn find_unique_item_by_title(menu: &NSMenu, title: &str) -> Option<Retained<NSMenuItem>> {
-    let expected_title = NSString::from_str(title);
-    let mut found = None;
-    for index in 0..menu.numberOfItems() {
-        let item = menu.itemAtIndex(index)?;
-        if item.title().isEqualToString(&expected_title) {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(item);
-        }
-    }
-    found
-}
-
 fn template_symbol_image(symbol_name: &str) -> Option<Retained<NSImage>> {
     let name = NSString::from_str(symbol_name);
     let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&name, None)?;
     image.setSize(NSSize::new(18.0, 18.0));
     image.setTemplate(true);
     Some(image)
-}
-
-fn warn_unavailable(item_id: &str, symbol_name: &str) {
-    eprintln!(
-        "ScriptCraft: optional native image unavailable (catalog={item_id}, symbol={symbol_name})"
-    );
 }

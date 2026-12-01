@@ -19,6 +19,7 @@ use objc2_foundation::{
     NSArray, NSData, NSDictionary, NSObjectProtocol, NSPoint, NSSet, NSSize, NSString,
 };
 use objc2_pdf_kit::{PDFDocument, PDFPrintScalingMode};
+use objc2_uniform_type_identifiers::{UTType, UTTypePDF};
 use scriptcraft_commands::PdfExportOptions;
 
 use crate::documents::print::PrintCompositionSnapshot;
@@ -84,7 +85,7 @@ pub(crate) fn prepare_print_panel(
     snapshot: PrintCompositionSnapshot,
     main_thread: MainThreadMarker,
 ) -> PrintPanelResources {
-    let checkbox = include_title_page_checkbox(main_thread);
+    let checkbox = include_title_page_checkbox(main_thread, Some(ACCESSORY_WIDTH));
     let accessory_controller = TitlePageAccessoryController::new(checkbox.clone(), main_thread);
     let print_info = NSPrintInfo::new();
     let (paper_width, paper_height) = snapshot.paper_size_points();
@@ -280,7 +281,10 @@ impl PrintDeliveryResources {
     }
 }
 
-fn include_title_page_checkbox(main_thread: MainThreadMarker) -> Retained<NSButton> {
+pub(crate) fn include_title_page_checkbox(
+    main_thread: MainThreadMarker,
+    width: Option<f64>,
+) -> Retained<NSButton> {
     let label = NSString::from_str("Include Title Page");
     // SAFETY: nil target/action leaves a standard self-tracking checkbox without
     // a callback crossing this adapter boundary; construction is main-thread-only.
@@ -292,10 +296,12 @@ fn include_title_page_checkbox(main_thread: MainThreadMarker) -> Retained<NSButt
     } else {
         NSControlStateValueOff
     });
-    checkbox.setFrame(objc2_foundation::NSRect::new(
-        NSPoint::new(0.0, 2.0),
-        NSSize::new(ACCESSORY_WIDTH, 24.0),
-    ));
+    if let Some(width) = width {
+        checkbox.setFrame(objc2_foundation::NSRect::new(
+            NSPoint::new(0.0, 2.0),
+            NSSize::new(width, 24.0),
+        ));
+    }
     checkbox
 }
 
@@ -434,4 +440,12 @@ impl PrintOperationCompletionDelegate {
         let delegate: Retained<Self> = unsafe { msg_send![super(this), init] };
         delegate
     }
+}
+
+/// Returns AppKit's immutable system PDF type constant.
+#[allow(unsafe_code)]
+pub(crate) fn pdf_content_type() -> &'static UTType {
+    // SAFETY: UTTypePDF is an immutable Uniform Type Identifiers framework
+    // constant with static storage duration, as declared by its binding.
+    unsafe { UTTypePDF }
 }

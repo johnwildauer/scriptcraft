@@ -155,7 +155,7 @@ impl ScriptCraftApp {
                 );
             }
         }
-        if !beat_auto_scroll_owns_input && self.beat_text.focused {
+        if !beat_auto_scroll_owns_input && self.beat_text.focused() {
             match self.session.beat_selection() {
                 scriptcraft_session::editing::BeatSelection::Text { card, field, .. } => {
                     let changed_target = self

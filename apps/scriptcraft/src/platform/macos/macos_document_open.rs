@@ -16,7 +16,9 @@ use eframe::egui;
 use scriptcraft_commands::DocumentPath;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
+
+use super::lock_recover;
 
 /// Maximum number of pending accepted events retained by one inbox.
 pub(super) const MAX_PENDING_EVENTS: usize = 16;
@@ -152,12 +154,6 @@ impl MacOsDocumentOpenInbox {
             context.request_repaint();
         }
     }
-}
-
-fn lock_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// One bounded drain result. Overflow is aggregated numerically rather than

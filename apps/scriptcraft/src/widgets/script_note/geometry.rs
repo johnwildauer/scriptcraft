@@ -13,7 +13,6 @@ pub(crate) const HORIZONTAL_INSET: f32 = 10.0;
 pub(crate) const BODY_VERTICAL_INSET: f32 = 0.0;
 pub(crate) const DELETE_GAP: f32 = 3.0;
 pub(crate) const CARD_RADIUS: f32 = 8.0;
-pub(crate) const BORDER_WIDTH: f32 = 1.0;
 pub(crate) const DELETE_SIZE: f32 = 18.0;
 pub(crate) const DELETE_HIT_SIZE: f32 = 24.0;
 pub(crate) const TITLE_TRAILING_RESERVE: f32 = DELETE_HIT_SIZE + DELETE_GAP;

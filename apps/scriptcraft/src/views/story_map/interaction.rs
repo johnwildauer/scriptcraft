@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::presentation::geometry::finite_pos;
 use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource, BeatPlacementPreview};
 use eframe::egui::{self, Pos2, Rect, Sense};
 use scriptcraft_commands::{
@@ -15,8 +16,7 @@ use scriptcraft_session::editing::{
 };
 
 use super::{
-    constants::STORY_MAP_BEAT_DRAG_THRESHOLD,
-    geometry::{placed_beat_rect, StripGeometry, TimelineGeometry},
+    geometry::{placed_beat_rect, StripGeometry, TimelineGeometry, STORY_MAP_BEAT_DRAG_THRESHOLD},
     pointer::{self, BeatPointerMode},
 };
 
@@ -537,14 +537,15 @@ impl StoryMapBeatInteractionState {
         }
         let lanes = &project.story_map().lanes;
         let target_pages = project.story_map().target_pages;
-        let lane_ids: Vec<String> = lanes.iter().map(|lane| lane.uuid.clone()).collect();
-        let lane_rects = strip.lane_rows.clone();
 
         if let Some(press) = self.press.as_ref() {
             let compatible = Arc::ptr_eq(&press.document_identity, &document_identity)
                 && press.mutation_token == mutation_token
                 && press.target_pages == target_pages
-                && press.lane_ids == lane_ids
+                && press
+                    .lane_ids
+                    .iter()
+                    .eq(lanes.iter().map(|lane| &lane.uuid))
                 && project.beat_board().cards.iter().any(|card| {
                     card.id == press.card_id
                         && card.story_map_placement.as_ref().is_some_and(|placement| {
@@ -559,7 +560,7 @@ impl StoryMapBeatInteractionState {
                 // Navigation/viewport changes only alter the presentation transform.
                 // Keep the exact semantic request key and remap the live pointer
                 // through the current geometry without rerunning a same-key plan.
-                press.lane_rects = lane_rects.clone();
+                press.lane_rects.clone_from(&strip.lane_rows);
                 press.timeline = *timeline;
             }
         }
@@ -629,8 +630,8 @@ impl StoryMapBeatInteractionState {
                             document_identity: Arc::clone(&document_identity),
                             mutation_token,
                             target_pages,
-                            lane_ids,
-                            lane_rects,
+                            lane_ids: lanes.iter().map(|lane| lane.uuid.clone()).collect(),
+                            lane_rects: strip.lane_rows.clone(),
                             timeline: *timeline,
                             mode,
                             crossed_threshold: false,
@@ -978,9 +979,9 @@ impl StoryMapBeatInteractionState {
         };
         let cached = self
             .planner_preview
-            .as_ref()
+            .take()
             .filter(|cached| cached.key.matches(&key))
-            .map(|cached| cached.plan.clone());
+            .map(|cached| cached.plan);
         let plan = cached.unwrap_or_else(|| {
             let request = StoryMapPlacementRequest {
                 card: card_id.clone(),
@@ -1040,14 +1041,14 @@ impl StoryMapBeatInteractionState {
                 Err(StoryMapPlacementPlanError::Failed(_)) => CachedPlan::Failed,
             }
         });
-        self.planner_preview = Some(PlannerPreviewCache {
-            key,
-            plan: plan.clone(),
-        });
+        let plan = &self
+            .planner_preview
+            .insert(PlannerPreviewCache { key, plan })
+            .plan;
         match plan {
             CachedPlan::Valid(ghosts) => BeatInteractionOutput {
                 suppressed_cards: ghosts.iter().map(|ghost| ghost.card_id.clone()).collect(),
-                ghosts,
+                ghosts: ghosts.clone(),
             },
             CachedPlan::NoOp | CachedPlan::Failed => BeatInteractionOutput::default(),
             CachedPlan::Rejected => {
@@ -1286,8 +1287,4 @@ fn make_command(card_id: &StableId, candidate: Candidate) -> Option<Command> {
         start_eighths,
         length_eighths,
     })
-}
-
-fn finite_pos(position: Pos2) -> bool {
-    position.x.is_finite() && position.y.is_finite()
 }

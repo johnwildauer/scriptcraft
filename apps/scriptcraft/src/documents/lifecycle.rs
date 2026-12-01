@@ -217,8 +217,7 @@ impl ScriptCraftApp {
                     return false;
                 }
 
-                let choice =
-                    super::unsaved_changes::prompt_unsaved_changes(&self.native_title, frame);
+                let choice = prompt_unsaved_changes(&self.native_title, frame);
                 let save_outcome = if matches!(choice, UnsavedChangesChoice::Save) {
                     Some(self.save_for_lifecycle(ctx))
                 } else {
@@ -277,5 +276,27 @@ impl ScriptCraftApp {
         } else if lifecycle_outcome == SaveOutcome::Saved {
             self.lifecycle_close_request_pending = true;
         }
+    }
+}
+
+/// Dispatches a native Save / Don't Save / Cancel prompt, failing safe to Cancel.
+pub(crate) fn prompt_unsaved_changes(title: &str, frame: &eframe::Frame) -> UnsavedChangesChoice {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = frame;
+        crate::platform::macos::macos_unsaved_changes_prompt::prompt_unsaved_changes(title)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::windows::windows_unsaved_changes_prompt::prompt_unsaved_changes(
+            title, frame,
+        )
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (title, frame);
+        UnsavedChangesChoice::Cancel
     }
 }

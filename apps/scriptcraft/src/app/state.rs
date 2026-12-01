@@ -2,13 +2,13 @@
 
 use super::responsiveness;
 use super::startup::StartupDocumentInput;
-use crate::chrome::status_bar::{ViewportCenterAnchor, ViewportPageTracker};
 use crate::documents::save::fresh_document_title_for_builtin_template;
 #[cfg(target_os = "macos")]
 use crate::platform::macos::{
     macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents, macos_print_dialog,
 };
 use crate::settings::{SettingsStore, SmartTypePreferences};
+use crate::views::script::zoom_scroll::{ViewportCenterAnchor, ViewportPageTracker};
 use crate::views::script::{RevealIntent, RulerState};
 use crate::{
     chrome::{

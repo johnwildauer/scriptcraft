@@ -9,9 +9,8 @@ use std::sync::Arc;
 use font_kit::family_name::FamilyName;
 use font_kit::font::Font as FontKitFont;
 use font_kit::handle::Handle;
-use font_kit::loader::Loader;
 use font_kit::properties::{Properties, Stretch, Style as FontStyle, Weight};
-use font_kit::source::{Source, SystemSource};
+use font_kit::source::SystemSource;
 
 const MAX_FAMILY_LABEL_BYTES: usize = 256;
 const MAX_CANDIDATES_PER_QUERY: usize = 16;
@@ -85,13 +84,9 @@ struct FontKitCandidate {
     bytes: Arc<Vec<u8>>,
 }
 
-trait FontSourceBackend: Send + Sync {
-    fn query(&self, family: &str, style: FaceStyle, limits: QueryLimits) -> BackendQuery;
-}
-
 struct FontKitSystemBackend;
 
-impl FontSourceBackend for FontKitSystemBackend {
+impl FontKitSystemBackend {
     fn query(&self, requested_family: &str, style: FaceStyle, limits: QueryLimits) -> BackendQuery {
         let source = SystemSource::new();
         let Ok(family) = source.select_family_by_name(requested_family) else {
@@ -527,7 +522,7 @@ struct QueryKey {
 /// invalidation, which clears results so the next lookup performs a fresh source
 /// query without promising automatic OS font-activation notifications.
 pub(crate) struct NativeFontCatalog {
-    backend: Arc<dyn FontSourceBackend>,
+    backend: FontKitSystemBackend,
     cache: HashMap<QueryKey, Option<NativeFontFace>>,
     generation: u64,
 }
@@ -544,19 +539,15 @@ impl fmt::Debug for NativeFontCatalog {
 
 impl Default for NativeFontCatalog {
     fn default() -> Self {
-        Self::with_backend(Arc::new(FontKitSystemBackend))
-    }
-}
-
-impl NativeFontCatalog {
-    fn with_backend(backend: Arc<dyn FontSourceBackend>) -> Self {
         Self {
-            backend,
+            backend: FontKitSystemBackend,
             cache: HashMap::new(),
             generation: 1,
         }
     }
+}
 
+impl NativeFontCatalog {
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
@@ -586,11 +577,6 @@ impl NativeFontCatalog {
             .validate(requested, style);
         self.cache.insert(key, result.clone());
         result
-    }
-
-    pub(crate) fn invalidate(&mut self) {
-        self.generation = self.generation.saturating_add(1);
-        self.cache.clear();
     }
 }
 

@@ -5,8 +5,7 @@ use scriptcraft_fdx::StoryMapViewState;
 use scriptcraft_model::{BoardFixed, MAX_BOARD_DIMENSION};
 
 use super::{
-    constants::*,
-    geometry::{StripGeometry, TimelineGeometry},
+    geometry::{StripGeometry, TimelineGeometry, *},
     paint,
     scrollbar::{self, StoryMapScrollbarState},
 };
@@ -23,7 +22,7 @@ fn fixed_milli(value: f64) -> Option<BoardFixed> {
         .then_some(BoardFixed::from_milli_pixels(raw as i64))
 }
 
-fn fixed_origin(value: f64, maximum: f64) -> Option<BoardFixed> {
+pub(super) fn fixed_origin(value: f64, maximum: f64) -> Option<BoardFixed> {
     if !value.is_finite() || !maximum.is_finite() || value < 0.0 || maximum < 0.0 {
         return None;
     }

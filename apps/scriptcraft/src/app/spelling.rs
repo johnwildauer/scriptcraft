@@ -252,15 +252,10 @@ impl Default for SpellingRuntime {
 }
 
 impl SpellingRuntime {
-    pub(crate) fn initialize(
-        &mut self,
-        context: &eframe::egui::Context,
-        enabled: bool,
-        development_mode: bool,
-    ) {
+    pub(crate) fn initialize(&mut self, context: &eframe::egui::Context, enabled: bool) {
         if !self.initialized {
             if enabled {
-                self.create_provider(context, development_mode);
+                self.create_provider(context);
                 // The Windows adapter queues Startup in `new`; other adapters
                 // need the coordinator to make the explicit startup refresh.
                 #[cfg(not(target_os = "windows"))]
@@ -271,7 +266,7 @@ impl SpellingRuntime {
             }
             self.initialized = true;
         } else if enabled && !self.provider_created {
-            self.create_provider(context, development_mode);
+            self.create_provider(context);
             self.coordinator.set_enabled(self.provider.as_mut(), true);
         } else {
             self.coordinator
@@ -279,9 +274,7 @@ impl SpellingRuntime {
         }
     }
 
-    fn create_provider(&mut self, context: &eframe::egui::Context, development_mode: bool) {
-        #[cfg(not(target_os = "windows"))]
-        let _ = development_mode;
+    fn create_provider(&mut self, context: &eframe::egui::Context) {
         #[cfg(target_os = "macos")]
         if let Some(main_thread) = objc2::MainThreadMarker::new() {
             self.provider = Box::new(
@@ -296,7 +289,6 @@ impl SpellingRuntime {
             self.provider = Box::new(
                 crate::platform::windows::windows_spelling::WindowsSpellingProvider::new(
                     context.clone(),
-                    development_mode,
                 ),
             );
         }
@@ -623,7 +615,7 @@ impl super::state::ScriptCraftApp {
                 return Some((key, focus.offset));
             }
         }
-        if self.beat_text.focused {
+        if self.beat_text.focused() {
             if let BeatSelection::Text {
                 card, field, focus, ..
             } = self.session.beat_selection()
@@ -731,7 +723,7 @@ impl super::state::ScriptCraftApp {
                 ));
             }
         }
-        if self.beat_text.focused {
+        if self.beat_text.focused() {
             if let BeatSelection::Text {
                 card,
                 field,

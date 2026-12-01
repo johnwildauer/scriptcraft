@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Pos2, Rect, Vec2};
 use scriptcraft_fdx::BeatBoardViewState;
-use scriptcraft_model::{BeatBoard, BeatPoint, BeatRect, BoardFixed, BOARD_SNAP_INCREMENT};
+use scriptcraft_model::{BeatBoard, BeatPoint, BeatRect, BoardFixed};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BoardArea {
@@ -213,8 +213,6 @@ impl ViewportGeometry {
     }
 }
 
-/// Later card paint can cull without converting canonical geometry to screen coordinates.
-#[allow(dead_code)]
 pub(crate) fn rect_visible(rect: BeatRect, visible: BoardArea) -> bool {
     match (rect.right(), rect.bottom()) {
         (Some(right), Some(bottom)) => {
@@ -225,39 +223,4 @@ pub(crate) fn rect_visible(rect: BeatRect, visible: BoardArea) -> bool {
         }
         _ => false,
     }
-}
-
-#[allow(dead_code)]
-pub(crate) fn snap_point(point: BeatPoint) -> Option<BeatPoint> {
-    fn axis(value: BoardFixed) -> Option<BoardFixed> {
-        let step = BOARD_SNAP_INCREMENT.raw();
-        let rounded = value
-            .raw()
-            .checked_add(step / 2)?
-            .div_euclid(step)
-            .checked_mul(step)?;
-        Some(BoardFixed::from_milli_pixels(rounded))
-    }
-    Some(BeatPoint {
-        x: axis(point.x)?,
-        y: axis(point.y)?,
-    })
-}
-
-#[allow(dead_code)]
-pub(crate) fn snap_rect(rect: BeatRect) -> Option<BeatRect> {
-    let origin = snap_point(BeatPoint {
-        x: rect.left,
-        y: rect.top,
-    })?;
-    let size = snap_point(BeatPoint {
-        x: rect.width,
-        y: rect.height,
-    })?;
-    Some(BeatRect {
-        left: origin.x,
-        top: origin.y,
-        width: size.x,
-        height: size.y,
-    })
 }

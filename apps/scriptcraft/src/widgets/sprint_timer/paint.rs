@@ -1,19 +1,13 @@
 use eframe::egui;
-use std::time::Duration;
 
 use super::geometry::{
     centered_active_display_panel_rect, mode_focus_rect, mode_switch_knob_center,
-    mode_switch_track_rect, PopupGeometryLedger, SprintTimerPopupPlacement,
-    POPUP_COUNTDOWN_EDITOR_HEIGHT, POPUP_COUNTDOWN_EDITOR_WIDTH, POPUP_MODE_SWITCH_KNOB_DIAMETER,
+    mode_switch_track_rect, SprintTimerPopupPlacement, POPUP_MODE_SWITCH_KNOB_DIAMETER,
 };
-use super::interaction::ModeSelectorAccessibility;
 use super::SprintTimer;
 
 pub(super) const POPUP_MODE_LABEL_FONT_SIZE: f32 = 13.0;
 const POPUP_FOCUS_STROKE_WIDTH: f32 = 2.0;
-const POPUP_FOCUS_COLOR_OVERRIDE: Option<egui::Color32> = None;
-const POPUP_DISPLAY_BACKGROUND_OVERRIDE: Option<egui::Color32> = None;
-const POPUP_DISPLAY_TEXT_OVERRIDE: Option<egui::Color32> = None;
 pub(super) const POPUP_MODE_FOCUS_CORNER_RADIUS: u8 = 4;
 const POPUP_MODE_SWITCH_TRACK_RADIUS: u8 = 11;
 pub(super) const POPUP_COUNTDOWN_EDITOR_FONT_SIZE: f32 = 23.0;
@@ -21,40 +15,16 @@ const POPUP_DISPLAY_CORNER_RADIUS: u8 = 2;
 const POPUP_RUNNING_READOUT_FONT_SIZE: f32 = 30.0;
 pub(super) const POPUP_COMPLETION_FONT_SIZE: f32 = 18.0;
 
-fn resolve_popup_focus_color(
-    visuals: &egui::Visuals,
-    override_color: Option<egui::Color32>,
-) -> egui::Color32 {
-    override_color.unwrap_or(visuals.hyperlink_color)
-}
-
-fn resolve_popup_display_background(
-    visuals: &egui::Visuals,
-    override_color: Option<egui::Color32>,
-) -> egui::Color32 {
-    override_color.unwrap_or(visuals.widgets.inactive.bg_fill)
-}
-
-fn resolve_popup_display_text(
-    visuals: &egui::Visuals,
-    override_color: Option<egui::Color32>,
-) -> egui::Color32 {
-    override_color.unwrap_or_else(|| visuals.text_color())
-}
-
 fn popup_focus_stroke(visuals: &egui::Visuals) -> egui::Stroke {
-    egui::Stroke::new(
-        POPUP_FOCUS_STROKE_WIDTH,
-        resolve_popup_focus_color(visuals, POPUP_FOCUS_COLOR_OVERRIDE),
-    )
+    egui::Stroke::new(POPUP_FOCUS_STROKE_WIDTH, visuals.hyperlink_color)
 }
 
 pub(super) fn popup_display_background(visuals: &egui::Visuals) -> egui::Color32 {
-    resolve_popup_display_background(visuals, POPUP_DISPLAY_BACKGROUND_OVERRIDE)
+    visuals.widgets.inactive.bg_fill
 }
 
 pub(super) fn popup_display_text(visuals: &egui::Visuals) -> egui::Color32 {
-    resolve_popup_display_text(visuals, POPUP_DISPLAY_TEXT_OVERRIDE)
+    visuals.text_color()
 }
 
 pub(super) fn mode_focus_stroke(visuals: &egui::Visuals) -> egui::Stroke {
@@ -224,44 +194,6 @@ pub(super) fn paint_noninteractive_active_display_panel(
         node.set_bounds(accesskit_bounds(panel));
     });
     panel
-}
-
-#[derive(Debug, Clone)]
-pub(super) struct SprintTimerPopupRenderSnapshot {
-    pub(super) body: egui::Rect,
-    pub(super) notch: egui::Rect,
-    pub(super) popup: egui::Rect,
-    pub(super) notch_tip: egui::Pos2,
-    pub(super) notch_visible: bool,
-    pub(super) toggle: egui::Rect,
-    pub(super) display: egui::Rect,
-    pub(super) feedback: egui::Rect,
-    pub(super) primary_action: egui::Rect,
-    pub(super) end_action: egui::Rect,
-    pub(super) display_text: String,
-    pub(super) display_accessible_name: String,
-    pub(super) duration_edit_rect: Option<egui::Rect>,
-    pub(super) duration_edit_id: Option<egui::Id>,
-    pub(super) duration_accessible_name: Option<&'static str>,
-    pub(super) duration_caption_rect: Option<egui::Rect>,
-    pub(super) active_display_panel_rect: Option<egui::Rect>,
-    pub(super) feedback_text: String,
-    pub(super) primary_label: &'static str,
-    pub(super) primary_id: egui::Id,
-    pub(super) end_enabled: bool,
-    pub(super) end_id: egui::Id,
-    pub(super) primary_active: bool,
-    pub(super) primary_has_focus: bool,
-    pub(super) primary_clicked: bool,
-    pub(super) end_active: bool,
-    pub(super) end_has_focus: bool,
-    pub(super) end_clicked: bool,
-    pub(super) selector_accessibility: ModeSelectorAccessibility,
-    pub(super) geometry: PopupGeometryLedger,
-    pub(super) opening_progress: f32,
-    pub(super) opening_scale: f32,
-    pub(super) opening_opacity: f32,
-    pub(super) layer_transform: egui::emath::TSTransform,
 }
 
 pub(super) fn apply_popup_content_style(ui: &mut egui::Ui) {

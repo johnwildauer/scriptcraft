@@ -20,7 +20,9 @@ use std::num::NonZeroU64;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
+
+use super::lock_recover;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct NativeOperationId(NonZeroU64);
@@ -237,7 +239,7 @@ impl NativeOperationCoordinator {
                 | NativeFilePanelContinuation::PdfExportWithOptions(_)
         ) {
             panel.setAllowedContentTypes(&NSArray::arrayWithObject(
-                crate::platform::macos::macos_pdf_dialog::pdf_content_type(),
+                crate::platform::macos::macos_print_dialog::pdf_content_type(),
             ));
             panel.setAllowsOtherFileTypes(false);
         } else {
@@ -251,8 +253,10 @@ impl NativeOperationCoordinator {
         }
 
         let accessory = request.include_title_page.then(|| {
-            let accessory =
-                crate::platform::macos::macos_pdf_dialog::include_title_page_checkbox(main_thread);
+            let accessory = crate::platform::macos::macos_print_dialog::include_title_page_checkbox(
+                main_thread,
+                None,
+            );
             panel.setAccessoryView(Some(&accessory));
             accessory
         });
@@ -581,10 +585,4 @@ fn acquire_root_owner(frame: &eframe::Frame) -> Option<Retained<NSWindow>> {
     // enough to ask AppKit for its owning window, which is returned retained.
     let view: &NSView = unsafe { view_pointer.as_ref() };
     view.window()
-}
-
-fn lock_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

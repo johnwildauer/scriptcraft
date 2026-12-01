@@ -1,18 +1,17 @@
 use super::{
-    cache::BeatLayoutCache,
-    constants,
     geometry::{rect_visible, ViewportGeometry},
-    paint,
+    paint::{self, BeatLayoutCache},
     pointer::BeatInteraction,
-    text_state::BeatTextState,
+    BeatTextState,
 };
+use crate::presentation::geometry::finite_rect;
 use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource};
 use crate::{
     app::spelling::{AuxiliarySpellingContextTarget, SpellingRuntime},
     chrome::theme::ScriptWorkspacePalette,
     presentation::document_font::PreparedDocumentFonts,
 };
-use eframe::egui::{self, Pos2, Rect};
+use eframe::egui::{self, Color32, Pos2, Rect};
 use scriptcraft_commands::Command;
 use scriptcraft_fdx::BeatBoardViewState;
 use scriptcraft_layout::{BeatCardMetrics, LayoutEnvironment};
@@ -89,15 +88,6 @@ impl BeatAutoScrollState {
     }
 }
 
-fn finite_rect(rect: Rect) -> bool {
-    rect.min.x.is_finite()
-        && rect.min.y.is_finite()
-        && rect.max.x.is_finite()
-        && rect.max.y.is_finite()
-        && rect.width().is_finite()
-        && rect.height().is_finite()
-}
-
 fn usable_geometry(geometry: ViewportGeometry) -> bool {
     finite_rect(geometry.viewport)
         && finite_rect(geometry.clip)
@@ -141,7 +131,7 @@ pub(crate) fn show(
     );
     let response = ui.interact(
         rect,
-        ui.id().with(constants::VIEWPORT_ID),
+        ui.id().with(VIEWPORT_ID),
         egui::Sense::click_and_drag(),
     );
     text_state.viewport_id = Some(response.id);
@@ -220,19 +210,19 @@ pub(crate) fn show(
         }
         text_state.blur();
     }
-    if coordinator.external_engaged() && text_state.focused {
+    if coordinator.external_engaged() && text_state.focused() {
         if let Some(id) = text_state.viewport_id {
             ui.ctx().memory_mut(|memory| memory.surrender_focus(id));
         }
         text_state.blur();
     }
     if !gesture_owns_input
-        && text_state.focused
+        && text_state.focused()
         && !ui.ctx().memory(|memory| memory.has_focus(response.id))
     {
         text_state.blur();
     }
-    let (outside, backdrop, grid_color) = constants::colors(palette);
+    let (outside, backdrop, grid_color) = colors(palette);
     ui.painter().rect_filled(rect, 0.0, outside);
     let board_clip = geometry.clip.intersect(geometry.board_screen_rect());
     if board_clip.is_positive() {
@@ -246,13 +236,10 @@ pub(crate) fn show(
                 1.0
             };
             let snap = |v: f32| ((v * pixels_per_point - 0.5).round() + 0.5) / pixels_per_point;
-            let grid =
-                egui::Stroke::new(constants::GRID_STROKE_PIXELS / pixels_per_point, grid_color);
+            let grid = egui::Stroke::new(GRID_STROKE_PIXELS / pixels_per_point, grid_color);
             let ordinals = |min: f64, max: f64| -> Option<(i64, i64)> {
-                let first = ((min - constants::GRID_FIRST_LINE) / constants::GRID_CELL)
-                    .ceil()
-                    .max(0.0);
-                let last = ((max - constants::GRID_FIRST_LINE) / constants::GRID_CELL).floor();
+                let first = ((min - GRID_FIRST_LINE) / GRID_CELL).ceil().max(0.0);
+                let last = ((max - GRID_FIRST_LINE) / GRID_CELL).floor();
                 (first.is_finite() && last.is_finite() && first <= last && last <= i64::MAX as f64)
                     .then_some((first as i64, last as i64))
             };
@@ -260,10 +247,7 @@ pub(crate) fn show(
                 for n in first..=last {
                     let x = snap(
                         geometry
-                            .board_to_screen(
-                                constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64,
-                                0.0,
-                            )
+                            .board_to_screen(GRID_FIRST_LINE + GRID_CELL * n as f64, 0.0)
                             .x,
                     );
                     painter.line_segment(
@@ -279,10 +263,7 @@ pub(crate) fn show(
                 for n in first..=last {
                     let y = snap(
                         geometry
-                            .board_to_screen(
-                                0.0,
-                                constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64,
-                            )
+                            .board_to_screen(0.0, GRID_FIRST_LINE + GRID_CELL * n as f64)
                             .y,
                     );
                     painter.line_segment(
@@ -312,7 +293,7 @@ pub(crate) fn show(
                 if let Some((environment, fonts)) = prepared {
                     match cache.get_or_build(card, environment, fonts, BeatCardMetrics::default()) {
                         Ok(layouts) => {
-                            super::text_viewport::reveal(&layouts.card, selection, text_state);
+                            super::text_input::reveal(&layouts.card, selection, text_state);
                             super::text_paint::paint(
                                 &painter,
                                 geometry,
@@ -480,7 +461,7 @@ pub(crate) fn show(
     }
     if commands.is_empty()
         && card_delete_keyboard_enabled
-        && !text_state.focused
+        && !text_state.focused()
         && matches!(selection, BeatSelection::Card { .. })
         && !scrollbar_consumed
         && ui.ctx().input(|input| {
@@ -494,7 +475,7 @@ pub(crate) fn show(
     {
         commands.push(Command::EditDelete);
     }
-    if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && !text_state.focused {
+    if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && !text_state.focused() {
         text_state.clear_field_view();
     }
     interaction.paint_scrollbars(ui, geometry, palette.editor_scrollbar);
@@ -509,4 +490,15 @@ pub(crate) fn show(
     crate::presentation::auto_scroll::set_active_cursor(ui.ctx(), gesture_frame.active);
     *published = Some(geometry);
     (success, commands, gesture_owns_input, spelling_action)
+}
+
+const GRID_CELL: f64 = 40.0;
+const GRID_FIRST_LINE: f64 = 20.0;
+const GRID_STROKE_PIXELS: f32 = 1.0;
+const VIEWPORT_ID: &str = "beat-board-viewport";
+pub(crate) const WHEEL_POINTS_PER_LINE: f32 = 40.0;
+
+// Keep the Beat grid appearance-specific; the shared page border belongs to Script/Title views.
+fn colors(palette: ScriptWorkspacePalette) -> (Color32, Color32, Color32) {
+    (palette.background, palette.page.paper, palette.beat.grid)
 }

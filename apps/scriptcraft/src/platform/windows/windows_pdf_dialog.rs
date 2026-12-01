@@ -20,7 +20,8 @@ use windows::Win32::UI::Shell::{
     FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_STRICTFILETYPES, SIGDN_FILESYSPATH,
 };
 
-use crate::documents::pdf::{PdfExportPickerFailure, PdfExportPickerResult};
+use super::wide_null_terminated;
+use crate::documents::output::{PdfExportPickerFailure, PdfExportPickerResult};
 
 const INCLUDE_TITLE_PAGE_CONTROL_ID: u32 = 0x5343;
 const PDF_DIALOG_CANCELLED: HRESULT = HRESULT(0x8007_04C7_u32 as i32);
@@ -166,10 +167,6 @@ impl Drop for ComApartment {
         // CoInitializeEx on the current thread and drops after all COM objects.
         unsafe { CoUninitialize() };
     }
-}
-
-fn wide_null_terminated(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn path_buf_from_wide_path(value: &[u16]) -> Option<PathBuf> {

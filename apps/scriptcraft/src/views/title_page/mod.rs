@@ -6,6 +6,7 @@
 //! menu controller, or save path is created here. Embedded fallback callbacks are
 //! rejected rather than rendered as an in-place editor.
 
+use crate::presentation::close_viewport;
 use crate::{
     app::{ScriptCraftApp, TitlePageViewState},
     chrome::{status_bar, theme},
@@ -34,7 +35,7 @@ fn accepts_viewport_class(class: egui::ViewportClass) -> bool {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 pub(crate) fn show_if_open(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
@@ -149,7 +150,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
     egui::Panel::top("title-page-toolbar")
         .frame(egui::Frame::NONE.fill(palette.toolbar.background))
         .show_separator_line(false)
-        .exact_size(crate::chrome::toolbar::toolbar_content_height(
+        .exact_size(crate::chrome::toolbar_layout::toolbar_content_height(
             &ctx.global_style(),
         ))
         .show_inside(ui, |ui| {
@@ -164,7 +165,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
                         egui::pos2(rect.right(), rect.bottom() - 0.5),
                     ],
                     egui::Stroke::new(
-                        crate::chrome::toolbar::TOOLBAR_BOTTOM_BORDER_WIDTH,
+                        crate::chrome::toolbar_layout::TOOLBAR_BOTTOM_BORDER_WIDTH,
                         palette.toolbar.border,
                     ),
                 );
@@ -241,12 +242,9 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
         && !app.dialogue_continuation_window_open
     {
         let host_geometry = app.sprint_timer_host_geometry(EditorSurface::TitlePage);
-        for command in crate::widgets::sprint_timer::show_popup_with_host_geometry(
-            ctx,
-            &mut app.sprint_timer,
-            now,
-            host_geometry,
-        ) {
+        for command in
+            crate::widgets::sprint_timer::show_popup(ctx, &mut app.sprint_timer, now, host_geometry)
+        {
             app.dispatch_command(CommandInvocation::new(command, CommandOrigin::Pointer), ctx);
         }
         if app.sprint_timer.take_popup_close_completion() {

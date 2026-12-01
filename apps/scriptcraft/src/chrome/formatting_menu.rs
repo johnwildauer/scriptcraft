@@ -42,6 +42,106 @@ struct RunValues {
     styles: RunStyleFlags,
 }
 
+const MENU_INLINE_SIZES: [InlineSizeValue; 8] = [
+    InlineSizeValue::Seven,
+    InlineSizeValue::Eight,
+    InlineSizeValue::Nine,
+    InlineSizeValue::Ten,
+    InlineSizeValue::Twelve,
+    InlineSizeValue::Fourteen,
+    InlineSizeValue::Eighteen,
+    InlineSizeValue::TwentyFour,
+];
+
+const MENU_INLINE_FONTS: [InlineFontValue; 4] = [
+    InlineFontValue::CourierFinalDraft,
+    InlineFontValue::CourierPrime,
+    InlineFontValue::Arial,
+    InlineFontValue::TimesNewRoman,
+];
+
+fn default_element_font() -> ElementFontSpec {
+    ElementFontSpec {
+        family: "Arial".to_owned(),
+        size: 12,
+        bold: false,
+        italic: false,
+        underline: false,
+        all_caps: false,
+        hidden_text: false,
+        color: None,
+        adornment_style: 0,
+        revision_id: 0,
+    }
+}
+
+fn push_palette_check(
+    checked: &mut Vec<MenuAction>,
+    color: Option<String>,
+    action: fn(InlineColorValue) -> MenuAction,
+) {
+    match color {
+        None => checked.push(action(InlineColorValue::ElementDefault)),
+        Some(value) => {
+            if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
+                .filter(|color| InlineColor::MENU_PALETTE.contains(color))
+            {
+                checked.push(action(InlineColorValue::from_core(color)));
+            }
+        }
+    }
+}
+
+fn push_run_checks(checked: &mut Vec<MenuAction>, runs: &[RunValues]) {
+    if uniform_field(runs, |value| Some(value.size_direct)) == Some(false) {
+        checked.push(MenuAction::ClearInlineSize);
+    }
+    if let Some(size) = uniform_field(runs, |value| value.size.filter(|_| value.size_direct)) {
+        checked.extend(
+            MENU_INLINE_SIZES
+                .into_iter()
+                .filter(|value| {
+                    FixedPoint::from_points(i64::from(value.as_core().points())) == size
+                })
+                .map(MenuAction::SetInlineSize),
+        );
+    }
+    if uniform_field(runs, |value| Some(value.font_direct)) == Some(false) {
+        checked.push(MenuAction::SetInlineFont(InlineFontValue::ElementDefault));
+    }
+    if let Some(font) = uniform_field(runs, |value| Some(value.font.clone())) {
+        checked.extend(
+            MENU_INLINE_FONTS
+                .into_iter()
+                .filter(|value| font == inline_font_name(*value).unwrap_or_default())
+                .map(MenuAction::SetInlineFont),
+        );
+    }
+    if let Some(color) = uniform_field(runs, |value| Some(value.color.clone())) {
+        push_palette_check(checked, color, MenuAction::SetInlineColor);
+    }
+    if let Some(background) = uniform_field(runs, |value| Some(value.background.clone())) {
+        push_palette_check(checked, background, MenuAction::SetInlineBackground);
+    }
+}
+
+fn push_style_checks(checked: &mut Vec<MenuAction>, runs: &[RunValues]) {
+    for (style, value) in [
+        (TitleTextStyle::Bold, RunStyle::Bold),
+        (TitleTextStyle::Italics, RunStyle::Italics),
+        (TitleTextStyle::Underline, RunStyle::Underline),
+        (TitleTextStyle::AllCaps, RunStyle::AllCaps),
+        (TitleTextStyle::Strikethrough, RunStyle::Strikethrough),
+    ] {
+        if uniform_field(runs, |run| Some(run.styles.contains(value))) == Some(true) {
+            checked.push(MenuAction::ToggleStyle(style));
+        }
+    }
+    if uniform_field(runs, |run| Some(run.styles == RunStyleFlags::default())) == Some(true) {
+        checked.push(MenuAction::ClearStyles);
+    }
+}
+
 pub(crate) fn project(
     session: &EditingSession,
     surface: EditorSurface,
@@ -67,101 +167,9 @@ pub(crate) fn project(
     }
 
     if surface == EditorSurface::Body {
-        if uniform_field(&runs, |value| Some(value.size_direct)) == Some(false) {
-            projection.checked_actions.push(MenuAction::ClearInlineSize);
-        }
-        if let Some(values) = uniform_field(&runs, |value| value.size.filter(|_| value.size_direct))
-        {
-            for size in [
-                InlineSizeValue::Seven,
-                InlineSizeValue::Eight,
-                InlineSizeValue::Nine,
-                InlineSizeValue::Ten,
-                InlineSizeValue::Twelve,
-                InlineSizeValue::Fourteen,
-                InlineSizeValue::Eighteen,
-                InlineSizeValue::TwentyFour,
-            ] {
-                if FixedPoint::from_points(i64::from(size.as_core().points())) == values {
-                    projection
-                        .checked_actions
-                        .push(MenuAction::SetInlineSize(size));
-                }
-            }
-        }
-        let font_values = uniform_field(&runs, |value| Some(value.font.clone()));
-        if uniform_field(&runs, |value| Some(value.font_direct)) == Some(false) {
-            projection
-                .checked_actions
-                .push(MenuAction::SetInlineFont(InlineFontValue::ElementDefault));
-        }
-        if let Some(font) = font_values {
-            for value in [
-                InlineFontValue::CourierFinalDraft,
-                InlineFontValue::CourierPrime,
-                InlineFontValue::Arial,
-                InlineFontValue::TimesNewRoman,
-            ] {
-                if font == inline_font_name(value).unwrap_or_default() {
-                    projection
-                        .checked_actions
-                        .push(MenuAction::SetInlineFont(value));
-                }
-            }
-        }
-        if let Some(color) = uniform_field(&runs, |value| Some(value.color.clone())) {
-            match color {
-                None => projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineColor(InlineColorValue::ElementDefault)),
-                Some(value) => {
-                    if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                        .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                    {
-                        projection.checked_actions.push(MenuAction::SetInlineColor(
-                            InlineColorValue::from_core(color),
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some(background) = uniform_field(&runs, |value| Some(value.background.clone())) {
-            match background {
-                None => projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineBackground(
-                        InlineColorValue::ElementDefault,
-                    )),
-                Some(value) => {
-                    if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                        .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                    {
-                        projection
-                            .checked_actions
-                            .push(MenuAction::SetInlineBackground(
-                                InlineColorValue::from_core(color),
-                            ));
-                    }
-                }
-            }
-        }
+        push_run_checks(&mut projection.checked_actions, &runs);
     }
-    for (style, value) in [
-        (TitleTextStyle::Bold, RunStyle::Bold),
-        (TitleTextStyle::Italics, RunStyle::Italics),
-        (TitleTextStyle::Underline, RunStyle::Underline),
-        (TitleTextStyle::AllCaps, RunStyle::AllCaps),
-        (TitleTextStyle::Strikethrough, RunStyle::Strikethrough),
-    ] {
-        if uniform_field(&runs, |run| Some(run.styles.contains(value))) == Some(true) {
-            projection
-                .checked_actions
-                .push(MenuAction::ToggleStyle(style));
-        }
-    }
-    if uniform_field(&runs, |run| Some(run.styles == RunStyleFlags::default())) == Some(true) {
-        projection.checked_actions.push(MenuAction::ClearStyles);
-    }
+    push_style_checks(&mut projection.checked_actions, &runs);
 
     let targets = selected_paragraphs(project, selection, title_surface);
     let paragraphs = targets
@@ -259,18 +267,7 @@ fn project_script_note(session: &EditingSession) -> FormattingMenuProjection {
     } else {
         (*focus, *anchor)
     };
-    let base = ElementFontSpec {
-        family: "Arial".to_owned(),
-        size: 12,
-        bold: false,
-        italic: false,
-        underline: false,
-        all_caps: false,
-        hidden_text: false,
-        color: None,
-        adornment_style: 0,
-        revision_id: 0,
-    };
+    let base = default_element_font();
     let mut runs = Vec::new();
     if start == end {
         if let Some(paragraph) = note.paragraphs.get(start.paragraph) {
@@ -305,98 +302,8 @@ fn project_script_note(session: &EditingSession) -> FormattingMenuProjection {
         return projection;
     }
 
-    if uniform_field(&runs, |value| Some(value.size_direct)) == Some(false) {
-        projection.checked_actions.push(MenuAction::ClearInlineSize);
-    }
-    if let Some(size) = uniform_field(&runs, |value| value.size.filter(|_| value.size_direct)) {
-        for value in [
-            InlineSizeValue::Seven,
-            InlineSizeValue::Eight,
-            InlineSizeValue::Nine,
-            InlineSizeValue::Ten,
-            InlineSizeValue::Twelve,
-            InlineSizeValue::Fourteen,
-            InlineSizeValue::Eighteen,
-            InlineSizeValue::TwentyFour,
-        ] {
-            if FixedPoint::from_points(i64::from(value.as_core().points())) == size {
-                projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineSize(value));
-            }
-        }
-    }
-    if uniform_field(&runs, |value| Some(value.font_direct)) == Some(false) {
-        projection
-            .checked_actions
-            .push(MenuAction::SetInlineFont(InlineFontValue::ElementDefault));
-    }
-    if let Some(font) = uniform_field(&runs, |value| Some(value.font.clone())) {
-        for value in [
-            InlineFontValue::CourierFinalDraft,
-            InlineFontValue::CourierPrime,
-            InlineFontValue::Arial,
-            InlineFontValue::TimesNewRoman,
-        ] {
-            if font == inline_font_name(value).unwrap_or_default() {
-                projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineFont(value));
-            }
-        }
-    }
-    if let Some(color) = uniform_field(&runs, |value| Some(value.color.clone())) {
-        match color {
-            None => projection
-                .checked_actions
-                .push(MenuAction::SetInlineColor(InlineColorValue::ElementDefault)),
-            Some(value) => {
-                if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                    .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                {
-                    projection.checked_actions.push(MenuAction::SetInlineColor(
-                        InlineColorValue::from_core(color),
-                    ));
-                }
-            }
-        }
-    }
-    if let Some(background) = uniform_field(&runs, |value| Some(value.background.clone())) {
-        match background {
-            None => projection
-                .checked_actions
-                .push(MenuAction::SetInlineBackground(
-                    InlineColorValue::ElementDefault,
-                )),
-            Some(value) => {
-                if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                    .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                {
-                    projection
-                        .checked_actions
-                        .push(MenuAction::SetInlineBackground(
-                            InlineColorValue::from_core(color),
-                        ));
-                }
-            }
-        }
-    }
-    for (style, value) in [
-        (TitleTextStyle::Bold, RunStyle::Bold),
-        (TitleTextStyle::Italics, RunStyle::Italics),
-        (TitleTextStyle::Underline, RunStyle::Underline),
-        (TitleTextStyle::AllCaps, RunStyle::AllCaps),
-        (TitleTextStyle::Strikethrough, RunStyle::Strikethrough),
-    ] {
-        if uniform_field(&runs, |run| Some(run.styles.contains(value))) == Some(true) {
-            projection
-                .checked_actions
-                .push(MenuAction::ToggleStyle(style));
-        }
-    }
-    if uniform_field(&runs, |run| Some(run.styles == RunStyleFlags::default())) == Some(true) {
-        projection.checked_actions.push(MenuAction::ClearStyles);
-    }
+    push_run_checks(&mut projection.checked_actions, &runs);
+    push_style_checks(&mut projection.checked_actions, &runs);
     projection
 }
 
@@ -426,18 +333,7 @@ fn project_beat(session: &EditingSession) -> FormattingMenuProjection {
     } else {
         (*focus, *anchor)
     };
-    let base = ElementFontSpec {
-        family: "Arial".to_owned(),
-        size: 12,
-        bold: false,
-        italic: false,
-        underline: false,
-        all_caps: false,
-        hidden_text: false,
-        color: None,
-        adornment_style: 0,
-        revision_id: 0,
-    };
+    let base = default_element_font();
     let mut runs = Vec::new();
     if start == end {
         if let Some(paragraph) = card.paragraphs.get(start.paragraph) {
@@ -472,99 +368,8 @@ fn project_beat(session: &EditingSession) -> FormattingMenuProjection {
         return projection;
     }
 
-    if uniform_field(&runs, |value| Some(value.size_direct)) == Some(false) {
-        projection.checked_actions.push(MenuAction::ClearInlineSize);
-    }
-    if let Some(size) = uniform_field(&runs, |value| value.size.filter(|_| value.size_direct)) {
-        for value in [
-            InlineSizeValue::Seven,
-            InlineSizeValue::Eight,
-            InlineSizeValue::Nine,
-            InlineSizeValue::Ten,
-            InlineSizeValue::Twelve,
-            InlineSizeValue::Fourteen,
-            InlineSizeValue::Eighteen,
-            InlineSizeValue::TwentyFour,
-        ] {
-            if FixedPoint::from_points(i64::from(value.as_core().points())) == size {
-                projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineSize(value));
-            }
-        }
-    }
-    let font_values = uniform_field(&runs, |value| Some(value.font.clone()));
-    if uniform_field(&runs, |value| Some(value.font_direct)) == Some(false) {
-        projection
-            .checked_actions
-            .push(MenuAction::SetInlineFont(InlineFontValue::ElementDefault));
-    }
-    if let Some(font) = font_values {
-        for value in [
-            InlineFontValue::CourierFinalDraft,
-            InlineFontValue::CourierPrime,
-            InlineFontValue::Arial,
-            InlineFontValue::TimesNewRoman,
-        ] {
-            if font == inline_font_name(value).unwrap_or_default() {
-                projection
-                    .checked_actions
-                    .push(MenuAction::SetInlineFont(value));
-            }
-        }
-    }
-    if let Some(color) = uniform_field(&runs, |value| Some(value.color.clone())) {
-        match color {
-            None => projection
-                .checked_actions
-                .push(MenuAction::SetInlineColor(InlineColorValue::ElementDefault)),
-            Some(value) => {
-                if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                    .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                {
-                    projection.checked_actions.push(MenuAction::SetInlineColor(
-                        InlineColorValue::from_core(color),
-                    ));
-                }
-            }
-        }
-    }
-    if let Some(background) = uniform_field(&runs, |value| Some(value.background.clone())) {
-        match background {
-            None => projection
-                .checked_actions
-                .push(MenuAction::SetInlineBackground(
-                    InlineColorValue::ElementDefault,
-                )),
-            Some(value) => {
-                if let Some(color) = InlineColor::from_normalized_fdx_value(&value)
-                    .filter(|color| InlineColor::MENU_PALETTE.contains(color))
-                {
-                    projection
-                        .checked_actions
-                        .push(MenuAction::SetInlineBackground(
-                            InlineColorValue::from_core(color),
-                        ));
-                }
-            }
-        }
-    }
-    for (style, value) in [
-        (TitleTextStyle::Bold, RunStyle::Bold),
-        (TitleTextStyle::Italics, RunStyle::Italics),
-        (TitleTextStyle::Underline, RunStyle::Underline),
-        (TitleTextStyle::AllCaps, RunStyle::AllCaps),
-        (TitleTextStyle::Strikethrough, RunStyle::Strikethrough),
-    ] {
-        if uniform_field(&runs, |run| Some(run.styles.contains(value))) == Some(true) {
-            projection
-                .checked_actions
-                .push(MenuAction::ToggleStyle(style));
-        }
-    }
-    if uniform_field(&runs, |run| Some(run.styles == RunStyleFlags::default())) == Some(true) {
-        projection.checked_actions.push(MenuAction::ClearStyles);
-    }
+    push_run_checks(&mut projection.checked_actions, &runs);
+    push_style_checks(&mut projection.checked_actions, &runs);
     projection
 }
 
@@ -977,7 +782,7 @@ fn inline_font_name(value: InlineFontValue) -> Option<&'static str> {
     }
 }
 
-fn ordered_positions(selection: Selection) -> (Position, Position) {
+pub(super) fn ordered_positions(selection: Selection) -> (Position, Position) {
     let key = |position: Position| (position.element, position.offset);
     if key(selection.anchor) <= key(selection.focus) {
         (selection.anchor, selection.focus)

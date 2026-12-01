@@ -6,6 +6,7 @@ use crate::app::{
     ScriptCraftApp,
 };
 use crate::chrome::{status_bar, theme};
+use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_model::{
     IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES,
@@ -40,7 +41,7 @@ pub(crate) fn viewport_id() -> egui::ViewportId {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {

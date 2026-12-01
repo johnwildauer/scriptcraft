@@ -5,7 +5,6 @@ use crate::chrome::menu;
 use crate::documents::{
     lifecycle::{self, show_native_lifecycle_error},
     replacement_protocol as replacement_open, replacement_transport as replacement_open_transport,
-    unsaved_changes,
 };
 use eframe::egui;
 use scriptcraft_commands::EditorSurface;
@@ -52,65 +51,14 @@ fn template_child_arguments(
     Ok(arguments)
 }
 
-fn launch_child_with(
-    executable: &Path,
-    arguments: &[OsString],
-    spawn: impl FnOnce(&Path, &[OsString]) -> std::io::Result<()>,
-) -> Result<(), ChildLaunchError> {
-    spawn(executable, arguments).map_err(|_| ChildLaunchError::SpawnFailed)
-}
-
-fn launch_child_for_app(
-    app: &ScriptCraftApp,
-    executable: &Path,
-    document_path: Option<&Path>,
-    spawn: impl FnOnce(&Path, &[OsString]) -> std::io::Result<()>,
-) -> Result<(), ChildLaunchError> {
-    let arguments = child_arguments(
-        app.development_mode,
-        app.menu_platform_choice,
-        document_path,
-    )?;
-    launch_child_with(executable, &arguments, spawn)
-}
-
-fn launch_template_child_for_app(
-    app: &ScriptCraftApp,
-    executable: &Path,
-    template: BuiltinTemplateId,
-    spawn: impl FnOnce(&Path, &[OsString]) -> std::io::Result<()>,
-) -> Result<(), ChildLaunchError> {
-    let arguments =
-        template_child_arguments(app.development_mode, app.menu_platform_choice, template)?;
-    launch_child_with(executable, &arguments, spawn)
-}
-
-fn spawn_current_child(
-    app: &ScriptCraftApp,
-    document_path: Option<&Path>,
-) -> Result<(), ChildLaunchError> {
+fn spawn_child(arguments: Vec<OsString>) -> Result<(), ChildLaunchError> {
     let executable =
         std::env::current_exe().map_err(|_| ChildLaunchError::ExecutableUnavailable)?;
-    launch_child_for_app(app, &executable, document_path, |executable, arguments| {
-        std::process::Command::new(executable)
-            .args(arguments)
-            .spawn()
-            .map(|_child| ())
-    })
-}
-
-fn spawn_current_template_child(
-    app: &ScriptCraftApp,
-    template: BuiltinTemplateId,
-) -> Result<(), ChildLaunchError> {
-    let executable =
-        std::env::current_exe().map_err(|_| ChildLaunchError::ExecutableUnavailable)?;
-    launch_template_child_for_app(app, &executable, template, |executable, arguments| {
-        std::process::Command::new(executable)
-            .args(arguments)
-            .spawn()
-            .map(|_child| ())
-    })
+    std::process::Command::new(executable)
+        .args(arguments)
+        .spawn()
+        .map(|_child| ())
+        .map_err(|_| ChildLaunchError::SpawnFailed)
 }
 
 /// One active replacement handoff owns its identity, deadline, and child
@@ -172,7 +120,11 @@ impl ScriptCraftApp {
         &self,
         document_path: Option<&Path>,
     ) -> Result<(), ChildLaunchError> {
-        spawn_current_child(self, document_path)
+        spawn_child(child_arguments(
+            self.development_mode,
+            self.menu_platform_choice,
+            document_path,
+        )?)
     }
 
     pub(crate) fn launch_blank_instance(&self) {
@@ -188,7 +140,11 @@ impl ScriptCraftApp {
         &self,
         template: BuiltinTemplateId,
     ) -> Result<(), ChildLaunchError> {
-        spawn_current_template_child(self, template)
+        spawn_child(template_child_arguments(
+            self.development_mode,
+            self.menu_platform_choice,
+            template,
+        )?)
     }
 
     pub(crate) fn process_staged_replacement_open(
@@ -205,8 +161,7 @@ impl ScriptCraftApp {
         }
 
         let is_dirty = self.session.dirty();
-        let choice =
-            is_dirty.then(|| unsaved_changes::prompt_unsaved_changes(&self.native_title, frame));
+        let choice = is_dirty.then(|| lifecycle::prompt_unsaved_changes(&self.native_title, frame));
         let save_outcome = if choice == Some(lifecycle::UnsavedChangesChoice::Save) {
             Some(self.save_for_lifecycle(ctx))
         } else {

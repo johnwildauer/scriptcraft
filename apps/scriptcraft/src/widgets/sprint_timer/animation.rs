@@ -2,11 +2,9 @@ use eframe::egui;
 use scriptcraft_commands::Command;
 use std::time::Duration;
 
-use super::geometry::{
-    retained_popup_area_size, sprint_timer_popup_placement, SprintTimerPopupPlacement,
-};
+use super::geometry::{sprint_timer_popup_placement, SprintTimerPopupPlacement};
 use super::interaction::show_popup_contents;
-use super::paint::{paint_popup_notch, SprintTimerPopupRenderSnapshot};
+use super::paint::paint_popup_notch;
 use super::SprintTimer;
 
 const POPUP_OPENING_DURATION: Duration = Duration::from_millis(140);
@@ -235,7 +233,7 @@ pub(super) fn show_closing_popup(
     viewport: egui::Rect,
     closing: PopupClosingTransition,
     egui_time: f64,
-) -> (Vec<Command>, Option<SprintTimerPopupRenderSnapshot>) {
+) -> Vec<Command> {
     let commands = Vec::new();
     let presentation = popup_closing_presentation(closing, egui_time);
     if !presentation.active {
@@ -245,7 +243,7 @@ pub(super) fn show_closing_popup(
         );
         timer.popup_rect = egui::Rect::NOTHING;
         timer.close_completion_pending = true;
-        return (commands, None);
+        return commands;
     }
     ctx.set_transform_layer(sprint_timer_popup_layer_id(), presentation.transform);
     if let Some(delay) = presentation.repaint_after {
@@ -259,16 +257,12 @@ pub(super) fn show_closing_popup(
         .show(ctx, |ui| {
             ui.set_opacity(presentation.opacity);
             ui.add_enabled_ui(false, |ui| {
-                let frame = egui::Frame::popup(ui.style())
+                egui::Frame::popup(ui.style())
                     .inner_margin(egui::Margin::ZERO)
                     .show(ui, |ui| {
                         show_popup_contents(ui, timer, now, &mut popup_commands)
                     });
-                let mut snapshot = frame.inner;
-                snapshot.geometry.frame_outer = frame.response.rect;
-                snapshot
-            })
-            .inner
+            });
         });
     paint_popup_notch(
         ctx,
@@ -277,18 +271,7 @@ pub(super) fn show_closing_popup(
         presentation.opacity,
     );
     timer.popup_rect = (presentation.transform * closing.rest.popup).intersect(viewport);
-    let mut snapshot = output.inner;
-    snapshot.geometry.area_response = output.response.rect;
-    snapshot.geometry.next_pass_retained_size = retained_popup_area_size(ctx);
-    snapshot.notch = closing.rest.notch;
-    snapshot.popup = closing.rest.popup;
-    snapshot.notch_tip = closing.rest.notch_tip;
-    snapshot.notch_visible = closing.rest.notch_visible;
-    snapshot.opening_progress = presentation.progress;
-    snapshot.opening_scale = presentation.scale;
-    snapshot.opening_opacity = presentation.opacity;
-    snapshot.layer_transform = presentation.transform;
-    (commands, Some(snapshot))
+    commands
 }
 
 pub(super) fn show_opening_popup(
@@ -297,7 +280,7 @@ pub(super) fn show_opening_popup(
     now: Duration,
     viewport: egui::Rect,
     egui_time: f64,
-) -> (Vec<Command>, Option<SprintTimerPopupRenderSnapshot>) {
+) -> Vec<Command> {
     let mut commands = Vec::new();
     let placement = sprint_timer_popup_placement(
         timer
@@ -330,32 +313,17 @@ pub(super) fn show_opening_popup(
     let output = area.fixed_pos(placement.body.min).show(ctx, |ui| {
         ui.set_opacity(opening.opacity);
         ui.add_enabled_ui(!opening.active, |ui| {
-            let frame = egui::Frame::popup(ui.style())
+            egui::Frame::popup(ui.style())
                 .inner_margin(egui::Margin::ZERO)
                 .show(ui, |ui| {
                     show_popup_contents(ui, timer, now, &mut popup_commands)
                 });
-            let mut snapshot = frame.inner;
-            snapshot.geometry.frame_outer = frame.response.rect;
-            snapshot
-        })
-        .inner
+        });
     });
     if !opening.active {
         commands.extend(popup_commands);
     }
     paint_popup_notch(ctx, output.response.layer_id, placement, opening.opacity);
     timer.popup_rect = (opening.transform * placement.popup).intersect(viewport);
-    let mut snapshot = output.inner;
-    snapshot.geometry.area_response = output.response.rect;
-    snapshot.geometry.next_pass_retained_size = retained_popup_area_size(ctx);
-    snapshot.notch = placement.notch;
-    snapshot.popup = placement.popup;
-    snapshot.notch_tip = placement.notch_tip;
-    snapshot.notch_visible = placement.notch_visible;
-    snapshot.opening_progress = opening.progress;
-    snapshot.opening_scale = opening.scale;
-    snapshot.opening_opacity = opening.opacity;
-    snapshot.layer_transform = opening.transform;
-    (commands, Some(snapshot))
+    commands
 }

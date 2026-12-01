@@ -432,12 +432,20 @@ const APPEARANCE_ENTRIES: &[MenuEntrySpec] = &[
     ),
 ];
 
-const APPEARANCE_MENU: MenuSpec = MenuSpec {
-    id: "view.appearance",
-    label: "Appearance",
-    accessibility_name: "Appearance",
-    entries: APPEARANCE_ENTRIES,
-};
+const fn menu(
+    id: &'static str,
+    label: &'static str,
+    entries: &'static [MenuEntrySpec],
+) -> MenuSpec {
+    MenuSpec {
+        id,
+        label,
+        accessibility_name: label,
+        entries,
+    }
+}
+
+const APPEARANCE_MENU: MenuSpec = menu("view.appearance", "Appearance", APPEARANCE_ENTRIES);
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const PRINT_ENTRY: MenuEntrySpec = command_item(
@@ -469,12 +477,7 @@ const EXPORT_ENTRIES: &[MenuEntrySpec] = &[command_item(
     CommandId::FileExportFountain,
 )];
 
-const EXPORT_MENU: MenuSpec = MenuSpec {
-    id: "file.export",
-    label: "Export",
-    accessibility_name: "Export",
-    entries: EXPORT_ENTRIES,
-};
+const EXPORT_MENU: MenuSpec = menu("file.export", "Export", EXPORT_ENTRIES);
 
 const FILE_ENTRIES: &[MenuEntrySpec] = &[
     command_item(
@@ -908,12 +911,7 @@ const VIEW_DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[command_item(
     CommandId::ViewInvisiblesToggle,
 )];
 
-const VIEW_DOCUMENT_MENU: MenuSpec = MenuSpec {
-    id: "view.document",
-    label: "Document",
-    accessibility_name: "Document",
-    entries: VIEW_DOCUMENT_ENTRIES,
-};
+const VIEW_DOCUMENT_MENU: MenuSpec = menu("view.document", "Document", VIEW_DOCUMENT_ENTRIES);
 
 const FORMAT_ENTRIES: &[MenuEntrySpec] = &[
     command_item(
@@ -1308,60 +1306,16 @@ const LEADING_ENTRIES: &[MenuEntrySpec] = &[
     ),
 ];
 
-const STYLE_MENU: MenuSpec = MenuSpec {
-    id: "format.style",
-    label: "Style",
-    accessibility_name: "Style",
-    entries: STYLE_ENTRIES,
-};
-const ALIGNMENT_MENU: MenuSpec = MenuSpec {
-    id: "format.alignment",
-    label: "Alignment",
-    accessibility_name: "Alignment",
-    entries: ALIGNMENT_ENTRIES,
-};
-const FONT_MENU: MenuSpec = MenuSpec {
-    id: "format.font",
-    label: "Font",
-    accessibility_name: "Font",
-    entries: FONT_ENTRIES,
-};
-const SIZE_MENU: MenuSpec = MenuSpec {
-    id: "format.size",
-    label: "Size",
-    accessibility_name: "Size",
-    entries: SIZE_ENTRIES,
-};
-const COLOR_MENU: MenuSpec = MenuSpec {
-    id: "format.color",
-    label: "Color",
-    accessibility_name: "Color",
-    entries: &COLOR_ENTRIES,
-};
-const HIGHLIGHT_MENU: MenuSpec = MenuSpec {
-    id: "format.highlight",
-    label: "Highlight",
-    accessibility_name: "Highlight",
-    entries: &HIGHLIGHT_ENTRIES,
-};
-const SPACING_MENU: MenuSpec = MenuSpec {
-    id: "format.spacing",
-    label: "Spacing",
-    accessibility_name: "Spacing",
-    entries: SPACING_ENTRIES,
-};
-const SPACE_BEFORE_MENU: MenuSpec = MenuSpec {
-    id: "format.space-before",
-    label: "Space Before",
-    accessibility_name: "Space Before",
-    entries: SPACE_BEFORE_ENTRIES,
-};
-const LEADING_MENU: MenuSpec = MenuSpec {
-    id: "format.leading",
-    label: "Leading",
-    accessibility_name: "Leading",
-    entries: LEADING_ENTRIES,
-};
+const STYLE_MENU: MenuSpec = menu("format.style", "Style", STYLE_ENTRIES);
+const ALIGNMENT_MENU: MenuSpec = menu("format.alignment", "Alignment", ALIGNMENT_ENTRIES);
+const FONT_MENU: MenuSpec = menu("format.font", "Font", FONT_ENTRIES);
+const SIZE_MENU: MenuSpec = menu("format.size", "Size", SIZE_ENTRIES);
+const COLOR_MENU: MenuSpec = menu("format.color", "Color", &COLOR_ENTRIES);
+const HIGHLIGHT_MENU: MenuSpec = menu("format.highlight", "Highlight", &HIGHLIGHT_ENTRIES);
+const SPACING_MENU: MenuSpec = menu("format.spacing", "Spacing", SPACING_ENTRIES);
+const SPACE_BEFORE_MENU: MenuSpec =
+    menu("format.space-before", "Space Before", SPACE_BEFORE_ENTRIES);
+const LEADING_MENU: MenuSpec = menu("format.leading", "Leading", LEADING_ENTRIES);
 
 const INSERT_ENTRIES: &[MenuEntrySpec] = &[
     command_item(
@@ -1988,64 +1942,14 @@ const HELP_ENTRIES: &[MenuEntrySpec] = &[
 /// The complete ordered catalog shared by the in-window and native renderers.
 /// macOS's standard Application menu is deliberately constructed separately.
 pub(crate) const MENU_CATALOG: &[MenuSpec] = &[
-    MenuSpec {
-        id: "file",
-        label: "File",
-        accessibility_name: "File",
-        entries: FILE_ENTRIES,
-    },
-    MenuSpec {
-        id: "edit",
-        label: "Edit",
-        accessibility_name: "Edit",
-        entries: EDIT_ENTRIES,
-    },
-    MenuSpec {
-        id: "view",
-        label: "View",
-        accessibility_name: "View",
-        entries: VIEW_ENTRIES,
-    },
-    MenuSpec {
-        id: "format",
-        label: "Format",
-        accessibility_name: "Format",
-        entries: FORMAT_ENTRIES,
-    },
-    MenuSpec {
-        id: "insert",
-        label: "Insert",
-        accessibility_name: "Insert",
-        entries: INSERT_ENTRIES,
-    },
-    MenuSpec {
-        id: "document",
-        label: "Document",
-        accessibility_name: "Document",
-        entries: DOCUMENT_ENTRIES,
-    },
-    MenuSpec {
-        id: "tools",
-        label: "Tools",
-        accessibility_name: "Tools",
-        entries: TOOLS_ENTRIES,
-    },
-    MenuSpec {
-        id: "production",
-        label: "Production",
-        accessibility_name: "Production",
-        entries: PRODUCTION_ENTRIES,
-    },
-    MenuSpec {
-        id: "window",
-        label: "Window",
-        accessibility_name: "Window",
-        entries: WINDOW_ENTRIES,
-    },
-    MenuSpec {
-        id: "help",
-        label: "Help",
-        accessibility_name: "Help",
-        entries: HELP_ENTRIES,
-    },
+    menu("file", "File", FILE_ENTRIES),
+    menu("edit", "Edit", EDIT_ENTRIES),
+    menu("view", "View", VIEW_ENTRIES),
+    menu("format", "Format", FORMAT_ENTRIES),
+    menu("insert", "Insert", INSERT_ENTRIES),
+    menu("document", "Document", DOCUMENT_ENTRIES),
+    menu("tools", "Tools", TOOLS_ENTRIES),
+    menu("production", "Production", PRODUCTION_ENTRIES),
+    menu("window", "Window", WINDOW_ENTRIES),
+    menu("help", "Help", HELP_ENTRIES),
 ];

@@ -2,15 +2,14 @@
 
 use eframe::egui::{self, FontId, Pos2, Rect, Stroke};
 
-use super::{
-    constants::{
-        RULER_EIGHTH_TICK_HEIGHT, RULER_LABEL_DENSITY_EVEN_PAGES, RULER_LABEL_DENSITY_EVERY_PAGE,
-        RULER_LABEL_DENSITY_FIFTH_PAGES, RULER_LABEL_FONT_SIZE, RULER_LABEL_INSET,
-        RULER_LABEL_TOP_INSET, RULER_STROKE_DEVICE_PIXELS, RULER_WHOLE_PAGE_TICK_HEIGHT,
-    },
-    geometry::{StripGeometry, TimelineGeometry},
+use super::geometry::{
+    StripGeometry, TimelineGeometry, RULER_EIGHTH_TICK_HEIGHT, RULER_LABEL_DENSITY_EVEN_PAGES,
+    RULER_LABEL_DENSITY_EVERY_PAGE, RULER_LABEL_DENSITY_FIFTH_PAGES, RULER_LABEL_FONT_SIZE,
+    RULER_LABEL_INSET, RULER_LABEL_TOP_INSET, RULER_STROKE_DEVICE_PIXELS,
+    RULER_WHOLE_PAGE_TICK_HEIGHT,
 };
 use crate::chrome::theme::StoryMapPalette;
+use crate::presentation::geometry::{bounded_u64, snap_to_device_pixel_center};
 
 #[derive(Clone, Copy)]
 enum LabelDensity {
@@ -42,20 +41,6 @@ fn show_page(density: LabelDensity, page: u64) -> bool {
         LabelDensity::FifthPages => page == 1 || page % 5 == 0,
         LabelDensity::TenthPages => page == 1 || page % 10 == 0,
     }
-}
-
-fn bounded_u64(value: f64) -> Option<u64> {
-    (value.is_finite() && value >= 0.0 && value < u64::MAX as f64).then_some(value as u64)
-}
-
-fn snap_to_device_pixel_center(x: f64, pixels_per_point: f64) -> Option<f32> {
-    if !x.is_finite() || !pixels_per_point.is_finite() || pixels_per_point <= 0.0 {
-        return None;
-    }
-    let device_center = (x * pixels_per_point - 0.5).round() + 0.5;
-    let snapped = device_center / pixels_per_point;
-    (snapped.is_finite() && snapped >= f64::from(f32::MIN) && snapped <= f64::from(f32::MAX))
-        .then_some(snapped as f32)
 }
 
 fn paint_ticks(

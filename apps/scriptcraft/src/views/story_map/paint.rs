@@ -1,22 +1,27 @@
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2};
-use scriptcraft_model::{BeatCard, Project, StoryMapLane};
+use scriptcraft_model::{
+    element_definition::ElementDefinition,
+    formatting::FixedPoint,
+    typography::{EffectiveTextStyle, FaceStyle},
+    BeatCard, Project, StoryMapLane,
+};
 
 use crate::chrome::theme::{ApplicationPalette, PagePalette, StoryMapPalette};
 use crate::presentation::document_font::PreparedDocumentFonts;
-use crate::presentation::span_paint::font_for_active_family;
+use crate::presentation::geometry::{bounded_u64, snap_to_device_pixel_center};
+use crate::presentation::span_paint::{
+    font_for_active_family, neutral_resolved_font, resolve_span_paint, ResolvedSpanPaint,
+};
 
 use super::{
-    constants::{
+    geometry::{
+        interval_intersects_visible_range, placed_beat_rect, StripGeometry, TimelineGeometry,
         LANE_LABEL_INSET, RULER_STROKE_DEVICE_PIXELS, STATIC_BEAT_CORNER_RADIUS,
         STATIC_BEAT_HORIZONTAL_INSET, STORY_MAP_BEAT_GHOST_BORDER_WIDTH,
         STORY_MAP_BEAT_GHOST_CORNER_RADIUS, STORY_MAP_TARGET_ICON_SIZE,
-        STORY_MAP_TARGET_ICON_WIDTH,
-    },
-    geometry::{
-        interval_intersects_visible_range, placed_beat_rect, StripGeometry, TimelineGeometry,
+        STORY_MAP_TARGET_ICON_WIDTH, STORY_MAP_TEXT_FONT_SIZE,
     },
     interaction::{BeatGroupRole, BeatInteractionOutput},
-    style,
 };
 
 pub(crate) fn paint_shell(
@@ -44,7 +49,7 @@ pub(crate) fn paint_shell(
             Pos2::new(geometry.label_column.right(), row.bottom()),
         ));
         let resolved =
-            style::resolve_lane_style(project, lane, prepared_fonts, palette.script_workspace.page);
+            resolve_lane_style(project, lane, prepared_fonts, palette.script_workspace.page);
         paint_label(ui, label_cell, &lane.label, resolved.font, resolved.color);
     }
     paint_row_separator(ui, geometry.ruler_row, story_palette.separator);
@@ -53,7 +58,7 @@ pub(crate) fn paint_shell(
         Pos2::new(geometry.label_column.right(), geometry.script_row.bottom()),
     ));
     let script_style =
-        style::resolve_scene_heading_style(project, prepared_fonts, palette.script_workspace.page);
+        resolve_scene_heading_style(project, prepared_fonts, palette.script_workspace.page);
     paint_label(
         ui,
         script_label_cell,
@@ -141,11 +146,10 @@ pub(crate) fn paint_dynamic_lane_grid(
     let Some((visible_start, visible_end)) = timeline.visible_page_range() else {
         return;
     };
-    let Some(first) = bounded_eighth_index((visible_start * 8.0).ceil()) else {
+    let Some(first) = bounded_u64((visible_start * 8.0).ceil()) else {
         return;
     };
-    let Some(last) = bounded_eighth_index((visible_end.min(timeline.domain_pages) * 8.0).floor())
-    else {
+    let Some(last) = bounded_u64((visible_end.min(timeline.domain_pages) * 8.0).floor()) else {
         return;
     };
     if first > last {
@@ -254,7 +258,7 @@ pub(crate) fn paint_static_beats(
             continue;
         }
         visible.rect_filled(block, STATIC_BEAT_CORNER_RADIUS, palette.beat_fill);
-        let resolved = style::resolve_lane_style(project, lane, prepared_fonts, page_palette);
+        let resolved = resolve_lane_style(project, lane, prepared_fonts, page_palette);
         paint_static_title(ui, block, &card.title, resolved.font, palette.beat_title);
     }
 }
@@ -339,7 +343,7 @@ pub(crate) fn paint_group_preview(
             Stroke::new(STORY_MAP_BEAT_GHOST_BORDER_WIDTH, border),
             StrokeKind::Inside,
         );
-        let resolved = style::resolve_lane_style(project, lane, prepared_fonts, page_palette);
+        let resolved = resolve_lane_style(project, lane, prepared_fonts, page_palette);
         paint_static_title(ui, block, &card.title, resolved.font, title);
     }
 }
@@ -397,21 +401,6 @@ fn paint_static_title(ui: &egui::Ui, block: Rect, title: &str, font: FontId, col
     let position = Pos2::new(title_rect.left(), title_rect.center().y - size.y * 0.5);
     painter.galley(position, galley, color);
 }
-
-fn bounded_eighth_index(value: f64) -> Option<u64> {
-    (value.is_finite() && value >= 0.0 && value < u64::MAX as f64).then_some(value as u64)
-}
-
-fn snap_to_device_pixel_center(x: f64, pixels_per_point: f64) -> Option<f32> {
-    if !x.is_finite() || !pixels_per_point.is_finite() || pixels_per_point <= 0.0 {
-        return None;
-    }
-    let device_center = (x * pixels_per_point - 0.5).round() + 0.5;
-    let snapped = device_center / pixels_per_point;
-    (snapped.is_finite() && snapped >= f64::from(f32::MIN) && snapped <= f64::from(f32::MAX))
-        .then_some(snapped as f32)
-}
-
 pub(crate) fn paint_zoom_slider_knob(
     ui: &egui::Ui,
     clip_rect: Rect,
@@ -541,5 +530,84 @@ fn paint_row_separator(ui: &egui::Ui, row: Rect, color: Color32) {
             ],
             Stroke::new(1.0, color),
         );
+    }
+}
+
+const SCENE_HEADING_DEFINITION: &str = "Scene Heading";
+
+pub(crate) fn resolve_definition_style(
+    definition: &ElementDefinition,
+    prepared: &PreparedDocumentFonts,
+    palette: PagePalette,
+) -> Option<ResolvedSpanPaint> {
+    let font = &definition.font;
+    let face_style = FaceStyle::from_flags(font.bold, font.italic);
+    let resolved_font_id = prepared
+        .environment
+        .resolve_face_id(&font.family, face_style, None)
+        .ok()?
+        .clone();
+    let effective = EffectiveTextStyle::new(
+        font.family.clone(),
+        font.color.clone(),
+        resolved_font_id,
+        FixedPoint::from_points(STORY_MAP_TEXT_FONT_SIZE as i64),
+        font.bold,
+        font.italic,
+        font.underline,
+        font.all_caps,
+        font.hidden_text,
+    )
+    .ok()?;
+    resolve_span_paint(&effective, STORY_MAP_TEXT_FONT_SIZE, palette, prepared)
+}
+
+pub(crate) fn resolve_lane_style(
+    project: &Project,
+    lane: &StoryMapLane,
+    prepared: Option<&PreparedDocumentFonts>,
+    palette: PagePalette,
+) -> ResolvedSpanPaint {
+    prepared
+        .and_then(|prepared| {
+            project
+                .element_definitions()
+                .get_by_label(&lane.lane_type)
+                .and_then(|definition| resolve_definition_style(definition, prepared, palette))
+        })
+        .unwrap_or_else(|| generic_fallback(palette))
+}
+
+pub(crate) fn resolve_scene_heading_style(
+    project: &Project,
+    prepared: Option<&PreparedDocumentFonts>,
+    palette: PagePalette,
+) -> ResolvedSpanPaint {
+    prepared
+        .and_then(|prepared| {
+            project
+                .element_definitions()
+                .get_by_label(SCENE_HEADING_DEFINITION)
+                .and_then(|definition| resolve_definition_style(definition, prepared, palette))
+        })
+        .unwrap_or_else(|| generic_fallback(palette))
+}
+
+pub(crate) fn neutral_courier_fallback(
+    prepared: &PreparedDocumentFonts,
+    palette: PagePalette,
+) -> Option<ResolvedSpanPaint> {
+    Some(ResolvedSpanPaint {
+        font: neutral_resolved_font(STORY_MAP_TEXT_FONT_SIZE, prepared)?,
+        color: palette.text,
+        unsupported_color: false,
+    })
+}
+
+pub(crate) fn generic_fallback(palette: PagePalette) -> ResolvedSpanPaint {
+    ResolvedSpanPaint {
+        font: FontId::proportional(STORY_MAP_TEXT_FONT_SIZE),
+        color: palette.text,
+        unsupported_color: false,
     }
 }

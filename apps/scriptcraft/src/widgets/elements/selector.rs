@@ -10,6 +10,7 @@ use super::state::{
     TemplateSelectorMode,
 };
 use crate::chrome::{status_bar, theme};
+use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_fdx::{
     builtin_template_metadata, builtin_template_preview_description, builtin_templates,
@@ -33,7 +34,7 @@ fn viewport_builder(mode: TemplateSelectorMode) -> egui::ViewportBuilder {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 pub(crate) fn send_focus(ctx: &egui::Context) {

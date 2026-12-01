@@ -2,6 +2,7 @@
 
 use super::{presentation, state::ElementsTab, summary::ElementDefinitionSummary};
 use crate::chrome::{status_bar, theme};
+use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_model::ElementTypeKey;
 
@@ -18,7 +19,7 @@ fn viewport_builder() -> egui::ViewportBuilder {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 pub(crate) fn send_focus(ctx: &egui::Context) {

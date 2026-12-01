@@ -1,16 +1,17 @@
 //! Main-thread-only static Color and Highlight swatches for native menus.
 
+use super::macos_menu::{find_unique_item_by_title, retain_native_menu};
 use super::request_visible_menu_item_image;
 use crate::chrome::menu_items::{MenuEntrySpec, MenuItemSpec, MenuSwatch, MENU_CATALOG};
 use block2::RcBlock;
-use muda::{ContextMenu, Menu};
+use muda::Menu;
 use objc2::rc::Retained;
 use objc2::{runtime::Bool, MainThreadMarker};
 use objc2_app_kit::{NSBezierPath, NSColor, NSImage, NSMenu, NSMenuItem};
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
-use std::{collections::HashMap, eprintln};
 
 /// Retains the installed menu tree, each adorned item, and its image for the
 /// controller lifetime. The marker confines AppKit handles to the main thread.
@@ -25,17 +26,14 @@ impl MenuSwatchesAdapter {
     pub(super) fn install(muda_root: &Menu) -> Self {
         let requests = swatch_requests();
         let Some(_main_thread) = MainThreadMarker::new() else {
-            warn_unavailable("format.color-highlight");
             return Self::empty();
         };
         let Some(root_menu) = retain_native_menu(muda_root) else {
-            warn_unavailable("format.color-highlight");
             return Self::empty();
         };
         let Some(format_menu) =
             find_unique_item_by_title(&root_menu, "Format").and_then(|item| item.submenu())
         else {
-            warn_unavailable("format.color-highlight");
             return Self::empty();
         };
 
@@ -58,14 +56,11 @@ impl MenuSwatchesAdapter {
                 cached_images.push((swatch, image.clone()));
                 image
             };
-            match (resolved, image) {
-                (Some(native_item), Some(image)) => {
-                    native_item.setImage(Some(&image));
-                    request_visible_menu_item_image(&native_item);
-                    items.insert(item.id, native_item);
-                    images.insert(item.id, image);
-                }
-                _ => warn_unavailable(item.id),
+            if let (Some(native_item), Some(image)) = (resolved, image) {
+                native_item.setImage(Some(&image));
+                request_visible_menu_item_image(&native_item);
+                items.insert(item.id, native_item);
+                images.insert(item.id, image);
             }
         }
 
@@ -110,28 +105,6 @@ fn swatch_requests() -> Vec<(&'static str, &'static MenuItemSpec)> {
         .collect()
 }
 
-#[allow(unsafe_code)]
-fn retain_native_menu(muda_root: &Menu) -> Option<Retained<NSMenu>> {
-    // SAFETY: muda exposes the valid NSMenu while `muda_root` remains alive;
-    // installation has verified the AppKit main thread and retains the handle.
-    unsafe { Retained::retain(muda_root.ns_menu().cast::<NSMenu>()) }
-}
-
-fn find_unique_item_by_title(menu: &NSMenu, title: &str) -> Option<Retained<NSMenuItem>> {
-    let expected_title = NSString::from_str(title);
-    let mut found = None;
-    for index in 0..menu.numberOfItems() {
-        let item = menu.itemAtIndex(index)?;
-        if item.title().isEqualToString(&expected_title) {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(item);
-        }
-    }
-    found
-}
-
 fn make_swatch_image(swatch: MenuSwatch) -> Option<Retained<NSImage>> {
     let size = NSSize::new(18.0, 18.0);
     let drawing_handler: RcBlock<dyn Fn(NSRect) -> Bool> = RcBlock::new(move |_rect: NSRect| {
@@ -166,8 +139,4 @@ fn make_swatch_image(swatch: MenuSwatch) -> Option<Retained<NSImage>> {
     let image = NSImage::imageWithSize_flipped_drawingHandler(size, false, &*drawing_handler);
     let actual_size = image.size();
     (actual_size.width == size.width && actual_size.height == size.height).then_some(image)
-}
-
-fn warn_unavailable(catalog_item: &str) {
-    eprintln!("ScriptCraft: optional native menu swatch unavailable (catalog={catalog_item})");
 }

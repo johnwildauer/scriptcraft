@@ -9,28 +9,28 @@ Every desktop view, widget and feature projection consumes it. Its state is tran
 - `apps/scriptcraft/src/app/` — `ScriptCraftApp` state, startup, update loop, window, surface/render, schedule, errors, responsiveness.
 - `apps/scriptcraft/src/commands/` — availability and command families; `dispatch.rs` is the single dispatcher.
 - `apps/scriptcraft/src/chrome/` — menu, toolbar, status bar, shortcuts, dynamic controls, theme, focus mode.
-- `apps/scriptcraft/src/presentation/` — document fonts, host catalog, renderer registration, span paint, geometry/style, wheel zoom, icons.
-- `apps/scriptcraft/src/views/script/` — Script View frame, page policy, paint, pointer, keyboard/IME, caret/reveal, zoom/scroll, ruler, context menu.
+- `apps/scriptcraft/src/presentation/` — document fonts, host catalog, renderer registration, span paint, geometry, wheel zoom, icons.
+- `apps/scriptcraft/src/views/script/` — Script View frame, paint, pointer, keyboard/IME, caret/reveal, zoom/scroll, ruler, context menu.
 - `apps/scriptcraft/src/views/title_page/` — Title Page native viewport.
 - `apps/scriptcraft/src/widgets/` — transient windows (`elements/`, `sprint_timer/`, settings and list windows).
-- `apps/scriptcraft/src/documents/` — lifecycle, open, save, replacement, output, PDF, print, unsaved changes.
+- `apps/scriptcraft/src/documents/` — lifecycle, open, save, replacement, output, print.
 - `apps/scriptcraft/src/platform/` — target-gated `macos/` and `windows/` adapters; the only home of host APIs.
 - Feature projections hosted here, rules in the feature blueprints: `apps/scriptcraft/src/views/beat_board/`, `apps/scriptcraft/src/views/story_map/`, `apps/scriptcraft/src/views/script/alt_dialogue_overlay.rs`, `apps/scriptcraft/src/views/script/note_overlay.rs`, `apps/scriptcraft/src/widgets/script_note/`.
 - Also feature-owned: `apps/scriptcraft/src/views/script/smart_type_popup.rs`, `apps/scriptcraft/src/widgets/smart_type_lists.rs`, `apps/scriptcraft/src/widgets/dialogue_continuation_settings.rs`, `apps/scriptcraft/src/widgets/spelling_window.rs`, `apps/scriptcraft/src/app/spelling.rs`, `apps/scriptcraft/src/presentation/spelling_wave.rs`.
-- Entry points: `apps/scriptcraft/src/commands/dispatch.rs::dispatch_command`, `apps/scriptcraft/src/presentation/document_font.rs::DocumentFontStore`, `apps/scriptcraft/src/chrome/status_bar.rs::ViewportPageTracker`, `apps/scriptcraft/src/platform/macos/macos_native_dialogs.rs::NativeOperationCoordinator`, `apps/scriptcraft/src/documents/output.rs::output_layout_environment`.
+- Entry points: `apps/scriptcraft/src/commands/dispatch.rs::dispatch_command`, `apps/scriptcraft/src/presentation/document_font.rs::DocumentFontStore`, `apps/scriptcraft/src/views/script/zoom_scroll.rs::ViewportPageTracker`, `apps/scriptcraft/src/platform/macos/macos_native_dialogs.rs::NativeOperationCoordinator`, `apps/scriptcraft/src/documents/output.rs::output_layout_environment`.
 
 ## Contracts
 - **Page geometry:** Script View allocates every layout page row for full scroll extent and paints only the viewport range plus one page of overscan each side.
-- Each row is one `PresentedPage` in `apps/scriptcraft/src/chrome/status_bar.rs`: allocated rect plus unscaled document-Y offset. Hit testing, selection, caret reveal, page status and zoom anchors use that collection.
+- Each row is one `PresentedPage` in `apps/scriptcraft/src/views/script/zoom_scroll.rs`: allocated rect plus unscaled document-Y offset. Hit testing, selection, caret reveal, page status and zoom anchors use that collection.
 - Y conversion is `rect.top + (document_y - offset) * scale` and its inverse; text, selection, caret, IME and reveal share it.
 - `ViewportPageTracker::publish` compares full old/new page values with revision, viewport, scale, clip and scroll offset, and requests repaint on change.
 - Render layout comes from validated-session cache entry points; zoom, palette, viewport, font atlas and galley state stay outside the layout key.
-- **Three modes:** Body mode (Page, Normal, Speed) is one root field, default Page per window; Title Page always resolves Page. Policy lives in `apps/scriptcraft/src/views/script/page_policy.rs`.
+- **Three modes:** Body mode (Page, Normal, Speed) is one root field, default Page per window; Title Page always resolves Page. Policy lives in `apps/scriptcraft/src/views/script/zoom_scroll.rs`.
 - Modes change only row height, gap, spacing and backdrop; they never repaginate, reflow or touch layout/output. Mode is initialized from and captured into FDX view state, not Project or session.
 - A real mode change captures the old center anchor before invalidating geometry; same-mode selection invalidates nothing. Presentation rules: [Page Layout](../features/page-layout.md).
 - **Transient state:** zoom, scroll, mode, appearance, focus mode, timer, menu, toolbar and status state never enter screenplay data, layout cache or exports.
 - **Scrollbars:** Body and Title Page central regions use one wrapper that saves/restores scroll style and paints the sole handle from `EditorScrollbarPalette`; the editor hit rect excludes the strip only on overflow.
-- **Fonts:** `DocumentFontStore` is the facade; startup install, exact preparation, and renderer registration live in `bundled_font_startup.rs`, `document_font_preparation.rs`, `renderer_font_registration.rs` under `apps/scriptcraft/src/presentation/`.
+- **Fonts:** `DocumentFontStore` in `document_font.rs` is the facade and owns bundled startup install; exact preparation and renderer registration live in `document_font_preparation.rs` and `renderer_font_registration.rs` under `apps/scriptcraft/src/presentation/`.
 - `apps/scriptcraft/src/presentation/host_font_catalog.rs` is the single bounded host-discovery authority. Host paths and document text never enter identities or diagnostics.
 - Declared families are document data; resolved faces, metrics and renderer bindings are transient. One resolved identity feeds layout and paint; the environment changes only on family, scalar or catalog-generation change.
 - Fallback order: sans Arial, Helvetica, Liberation Sans, Segoe UI; serif Times New Roman, Times, Liberation Serif, Georgia; Courier names and unavailable styles resolve to matching bundled Courier Prime.
@@ -38,6 +38,7 @@ Every desktop view, widget and feature projection consumes it. Its state is tran
 - Paint, selection, caret, pointer, decorations and IME use canonical display-boundary offsets; the galley supplies glyph rasterization only and never changes wrapping, pagination or geometry.
 - `apps/scriptcraft/src/presentation/span_paint.rs` paints from the resolved style on each positioned span; caret/IME fonts use the span style, with the neutral prepared font as last fallback.
 - Decoration metrics come from the exact selected face bytes; rectangles use the canonical baseline and span advance and widen only broad-phase culling. Absent color follows the theme; unsupported color falls back with a value-free diagnostic.
+- Shared finite, snap and clamp geometry helpers live in `apps/scriptcraft/src/presentation/geometry.rs`; views and widgets import them rather than defining local copies.
 - PDF and print receive the environment prepared once by `output_layout_environment`; workers never discover fonts. Pipeline: [Exports and Print](../features/exports-and-print.md).
 - **Menu presentation (in-window):** each popup gets a leading icon/check gutter only if its direct rows have icons or checks; parent and nested popups classify independently and share one indentation per popup.
 - Checks use the registered Material Symbols check; unchecked check-capable rows keep an equal-size empty atom. Color/Highlight swatches take a separate slot after the gutter, counted in measurement and paint.

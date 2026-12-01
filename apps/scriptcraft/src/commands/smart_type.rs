@@ -123,7 +123,7 @@ impl ScriptCraftApp {
                     && !self.title_view.view.surface_focused
                     && !self.element_windows.owns_input()
                     && !self.script_note_workspace.focused
-                    && !self.beat_text.focused
+                    && !self.beat_text.focused()
                     && !self.view.ime_active
                     && self.view.ime_preedit.is_empty()
                     && !self.smart_type_lists_open

@@ -2,7 +2,6 @@
 
 use super::{paint::ordered_selection, ScriptCraftApp};
 use crate::presentation::geometry as presentation_geometry;
-use eframe::egui;
 use scriptcraft_commands::{HorizontalDirection, LineEdge, VerticalDirection};
 use scriptcraft_session::editing::{EditError, Position, Selection};
 
@@ -103,7 +102,6 @@ impl ScriptCraftApp {
         &mut self,
         direction: VerticalDirection,
         extend: bool,
-        ctx: &egui::Context,
     ) -> Result<Selection, EditError> {
         let selection = self.session.selection();
         let current = selection.focus;
@@ -182,40 +180,24 @@ impl ScriptCraftApp {
             });
         }
         let scale = self.view.page_scale.unwrap_or(1.0);
-        let current_projection = self
-            .project_line_for_interaction(ctx, current_line, scale)
+        let current_projection = presentation_geometry::project_line(current_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
-        let target_projection = self
-            .project_line_for_interaction(ctx, target_line, scale)
+        let target_projection = presentation_geometry::project_line(target_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
         let existing_goal = self.view.preferred_vertical_x;
-        let current_fallback = current_projection
-            .is_none()
-            .then(|| presentation_geometry::project_line(current_line, scale).ok());
-        let current_projection = current_projection
-            .as_ref()
-            .or_else(|| current_fallback.as_ref().and_then(Option::as_ref));
         let goal = existing_goal.unwrap_or_else(|| {
             presentation_geometry::preferred_vertical_document_x(
                 current_line,
                 current.offset,
-                current_projection,
+                Some(&current_projection),
                 scale,
             )
             .unwrap_or(current_line.geometry.x.raw())
         });
         self.view.preferred_vertical_x = Some(goal);
-        let target_fallback = target_projection
-            .is_none()
-            .then(|| presentation_geometry::project_line(target_line, scale).ok());
-        let target_projection = target_projection
-            .as_ref()
-            .or_else(|| target_fallback.as_ref().and_then(Option::as_ref));
-        let target_display = target_projection
-            .and_then(|projection| {
-                presentation_geometry::projected_target_boundary(projection, goal, scale)
-            })
-            .ok_or(EditError::InvalidElement)?;
+        let target_display =
+            presentation_geometry::projected_target_boundary(&target_projection, goal, scale)
+                .ok_or(EditError::InvalidElement)?;
         let next = Position {
             element: target_line.element,
             offset: target_line.source_for_display_char(target_display),

@@ -17,6 +17,7 @@ use windows::Win32::UI::Controls::{
     TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW,
 };
 
+use super::wide_null_terminated;
 use crate::documents::lifecycle::UnsavedChangesChoice;
 
 const MAIN_INSTRUCTION: &str = "Unsaved Changes";
@@ -25,7 +26,6 @@ const INFORMATIVE_TEXT: &str = "Your changes will be lost if you don’t save th
 const UNTITLED_DOCUMENT_TITLE: &str = "Untitled Screenplay";
 const SAVE_BUTTON_ID: i32 = 1000;
 const DONT_SAVE_BUTTON_ID: i32 = 1001;
-const CANCEL_BUTTON_ID: i32 = 2;
 
 /// Presents the native Save / Don’t Save / Cancel choice, failing safe to Cancel.
 /// `display_title` is reduced to its final path component before it is used as
@@ -94,10 +94,6 @@ fn final_component(display_title: &str) -> &str {
         .rsplit(|character| character == '\\' || character == '/')
         .find(|component| !component.is_empty())
         .unwrap_or(UNTITLED_DOCUMENT_TITLE)
-}
-
-fn wide_null_terminated(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn choice_from_button_id(button_id: i32) -> UnsavedChangesChoice {

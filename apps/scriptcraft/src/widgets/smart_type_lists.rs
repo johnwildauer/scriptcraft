@@ -5,6 +5,7 @@ use crate::app::{
     ScriptCraftApp,
 };
 use crate::chrome::{status_bar, theme};
+use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_model::{
     SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
@@ -64,7 +65,7 @@ fn viewport_builder() -> egui::ViewportBuilder {
 }
 
 pub(crate) fn send_close(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Close);
+    close_viewport(ctx, viewport_id());
 }
 
 /// Composes from the immutable live Session plus one detached, identity-tagged draft.
@@ -312,7 +313,7 @@ fn render_lists_center(
         egui::Layout::left_to_right(egui::Align::Min),
         |panes| {
             let window_key = Arc::as_ptr(&draft.window_instance) as usize;
-            let category_well_height = list_well_height(height, right_width, draft.category);
+            let category_well_height = list_well_height(height, draft.category);
             let left_header_height = 20.0
                 + if matches!(
                     draft.category,
@@ -378,7 +379,7 @@ fn render_lists_center(
                     if let Some(label) = separator_label {
                         right.add_sized([right_width, 16.0], egui::Label::new(label).truncate());
                     }
-                    let list_height = list_well_height(height, right_width, draft.category);
+                    let list_height = list_well_height(height, draft.category);
                     let state_key = (window_key, draft.category);
                     render_value_well(
                         right,
@@ -765,7 +766,7 @@ fn render_feedback(ui: &mut egui::Ui, draft: &SmartTypeListsDraft, width: f32, h
     });
 }
 
-fn list_well_height(height: f32, _right_width: f32, category: SmartTypeCategory) -> f32 {
+fn list_well_height(height: f32, category: SmartTypeCategory) -> f32 {
     let separator_height = matches!(
         category,
         SmartTypeCategory::SceneIntros | SmartTypeCategory::Times

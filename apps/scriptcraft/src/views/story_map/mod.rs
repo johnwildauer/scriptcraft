@@ -1,4 +1,3 @@
-mod constants;
 pub(crate) mod context_menu;
 pub(crate) mod geometry;
 mod interaction;
@@ -9,7 +8,6 @@ pub(crate) mod projection;
 mod ruler;
 mod script_track;
 mod scrollbar;
-mod style;
 pub(crate) mod target_dialog;
 pub(crate) mod viewport;
 
@@ -21,7 +19,8 @@ use std::{sync::Arc, time::Instant};
 use crate::app::{update::finite_positive_rect, ScriptCraftApp};
 use crate::chrome::theme::ApplicationPalette;
 use crate::presentation::auto_scroll::{self, AutoScrollGesture};
-use crate::views::story_map::constants::{MIN_STRIP_HEIGHT, STORY_MAP_SCROLLBAR_ROW_HEIGHT};
+use crate::presentation::geometry::finite_pos;
+use crate::views::story_map::geometry::{MIN_STRIP_HEIGHT, STORY_MAP_SCROLLBAR_ROW_HEIGHT};
 
 #[derive(Debug, Default)]
 pub(crate) struct StoryMapResizeState {
@@ -34,6 +33,13 @@ pub(crate) struct StoryMapResizeState {
 pub(crate) struct StoryMapInteraction {
     pub(crate) scene_clicked: bool,
     pub(crate) pointer_on_scene_press: bool,
+}
+
+#[derive(Clone, Copy)]
+struct StoryMapFrameFlags {
+    interaction_area_usable: bool,
+    scrollbar_consumption_active: bool,
+    auto_scroll_was_active: bool,
 }
 
 impl StoryMapResizeState {
@@ -126,44 +132,11 @@ impl ScriptCraftApp {
     pub(crate) fn show_story_map(&mut self, ui: &mut egui::Ui) -> StoryMapInteraction {
         self.story_map_navigation.pinch_publication = None;
         self.story_map_navigation.auto_scroll_publication = None;
-        if self.root_document_view != crate::app::RootDocumentView::BeatBoard {
-            if self
-                .beat_drag_coordinator
-                .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
-                .is_some()
-            {
-                self.beat_interaction.cancel();
-            }
-            self.beat_drag_coordinator
-                .source_removed(crate::views::beat_drag::BeatDragSource::BeatBoard);
-        }
+        self.release_beat_board_drag_outside_beat_board();
         let visible = self.app_command_projection().story_map_visible;
-        let font_environment = self
-            .prepared_document_fonts
-            .as_ref()
-            .map(|prepared| Arc::clone(&prepared.environment));
-        self.story_map_projection.observe(
-            self.session.project(),
-            self.session.layout_inputs(),
-            self.session.selection().focus,
-            self.active_body_dual_dialogue_group.clone(),
-            font_environment,
-            self.session.revision(),
-            self.session.mutation_token(),
-            visible,
-            Instant::now(),
-            constants::PROJECTION_QUIET_DELAY,
-        );
+        self.observe_story_map_projection(visible);
         if !visible {
-            self.story_map_context_menu.close();
-            self.beat_drag_coordinator.cancel_external_if_hidden();
-            self.story_map_resize.reset();
-            self.story_map_navigation.reset();
-            let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction
-                .cancel_local_capture(primary_down, &mut self.beat_drag_coordinator);
-            self.story_map_preview.close();
-            return StoryMapInteraction::default();
+            return self.hide_story_map(ui);
         }
 
         let available = ui.available_size();
@@ -172,33 +145,10 @@ impl ScriptCraftApp {
             || available.x <= 0.0
             || available.y <= 0.0
         {
-            self.story_map_context_menu.close();
-            self.story_map_resize.reset();
-            self.story_map_navigation.reset();
-            let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction
-                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
-            self.schedule_story_map_projection_repaint(ui);
-            self.story_map_preview.close();
-            return StoryMapInteraction::default();
+            return self.abort_story_map_frame(ui);
         }
 
-        if available.x > constants::LABEL_COLUMN_WIDTH && available.y >= MIN_STRIP_HEIGHT {
-            let current = self.story_map_view_state;
-            if let Some(height) = geometry::clamp_height(current.height() as f32, available.y) {
-                if height != current.height() {
-                    if let Some(next) = scriptcraft_fdx::StoryMapViewState::new(
-                        height,
-                        current.width(),
-                        current.scroll_origin(),
-                        current.zoom_milli_percent(),
-                    ) {
-                        self.story_map_view_state = next;
-                        ui.ctx().request_repaint();
-                    }
-                }
-            }
-        }
+        self.clamp_story_map_height(ui, available);
 
         let strip_height = self.story_map_view_state.height() as f32;
         if !strip_height.is_finite() || strip_height <= 0.0 {
@@ -217,17 +167,129 @@ impl ScriptCraftApp {
         let Some(geometry) =
             geometry::allocate_strip(strip_rect, lane_count, STORY_MAP_SCROLLBAR_ROW_HEIGHT)
         else {
-            self.story_map_context_menu.close();
-            self.story_map_resize.reset();
-            self.story_map_navigation.reset();
-            let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction
-                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
-            self.schedule_story_map_projection_repaint(ui);
-            self.story_map_preview.close();
-            return StoryMapInteraction::default();
+            return self.abort_story_map_frame(ui);
         };
 
+        self.open_story_map_context_menu(ui, &geometry);
+
+        self.refresh_story_map_projection(ui);
+
+        let interaction_area_usable = available.y >= MIN_STRIP_HEIGHT
+            && geometry.timeline_viewport.width().is_finite()
+            && geometry.timeline_viewport.width() > 0.0;
+        if !interaction_area_usable {
+            self.story_map_resize.reset();
+            self.story_map_navigation.reset();
+        }
+
+        let scrollbar_consumption_active = self.story_map_navigation.scrollbars.consumes_pointer();
+        if scrollbar_consumption_active {
+            self.story_map_resize.reset();
+        }
+
+        let flags = StoryMapFrameFlags {
+            interaction_area_usable,
+            scrollbar_consumption_active,
+            auto_scroll_was_active: self.story_map_navigation.auto_scroll.is_active(),
+        };
+        self.update_story_map_resize(ui, &geometry, available.y, flags);
+
+        let palette: ApplicationPalette = self.theme_palette;
+        self.paint_story_map_shell(ui, &geometry, palette);
+        let (interaction, caret_paint_input) = if interaction_area_usable {
+            self.show_story_map_timeline(ui, &geometry, palette, flags)
+        } else {
+            self.cancel_story_map_interaction(ui);
+            (StoryMapInteraction::default(), None)
+        };
+        self.paint_story_map_overlays(ui, &geometry, caret_paint_input, palette);
+        interaction
+    }
+
+    fn release_beat_board_drag_outside_beat_board(&mut self) {
+        if self.root_document_view != crate::app::RootDocumentView::BeatBoard {
+            if self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
+                .is_some()
+            {
+                self.beat_interaction.cancel();
+            }
+            self.beat_drag_coordinator
+                .source_removed(crate::views::beat_drag::BeatDragSource::BeatBoard);
+        }
+    }
+
+    fn observe_story_map_projection(&mut self, visible: bool) {
+        let font_environment = self
+            .prepared_document_fonts
+            .as_ref()
+            .map(|prepared| Arc::clone(&prepared.environment));
+        self.story_map_projection.observe(
+            self.session.project(),
+            self.session.layout_inputs(),
+            self.session.selection().focus,
+            self.active_body_dual_dialogue_group.clone(),
+            font_environment,
+            self.session.revision(),
+            self.session.mutation_token(),
+            visible,
+            Instant::now(),
+            geometry::PROJECTION_QUIET_DELAY,
+        );
+    }
+
+    fn hide_story_map(&mut self, ui: &egui::Ui) -> StoryMapInteraction {
+        self.story_map_context_menu.close();
+        self.beat_drag_coordinator.cancel_external_if_hidden();
+        self.story_map_resize.reset();
+        self.story_map_navigation.reset();
+        let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
+        self.story_map_beat_interaction
+            .cancel_local_capture(primary_down, &mut self.beat_drag_coordinator);
+        self.story_map_preview.close();
+        StoryMapInteraction::default()
+    }
+
+    fn abort_story_map_frame(&mut self, ui: &egui::Ui) -> StoryMapInteraction {
+        self.story_map_context_menu.close();
+        self.story_map_resize.reset();
+        self.story_map_navigation.reset();
+        let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
+        self.story_map_beat_interaction
+            .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+        self.schedule_story_map_projection_repaint(ui);
+        self.story_map_preview.close();
+        StoryMapInteraction::default()
+    }
+
+    fn cancel_story_map_interaction(&mut self, ui: &egui::Ui) {
+        let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
+        self.story_map_beat_interaction
+            .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+        self.story_map_preview.close();
+    }
+
+    fn clamp_story_map_height(&mut self, ui: &egui::Ui, available: Vec2) {
+        if available.x > geometry::LABEL_COLUMN_WIDTH && available.y >= MIN_STRIP_HEIGHT {
+            let current = self.story_map_view_state;
+            if let Some(height) = geometry::clamp_height(current.height() as f32, available.y) {
+                if height != current.height() {
+                    if let Some(next) = scriptcraft_fdx::StoryMapViewState::new(
+                        height,
+                        current.width(),
+                        current.scroll_origin(),
+                        current.zoom_milli_percent(),
+                    ) {
+                        self.story_map_view_state = next;
+                        ui.ctx().request_repaint();
+                    }
+                }
+            }
+        }
+    }
+
+    fn open_story_map_context_menu(&mut self, ui: &egui::Ui, geometry: &geometry::StripGeometry) {
         let (secondary_released, pointer_position) = ui.ctx().input(|input| {
             (
                 input
@@ -246,24 +308,17 @@ impl ScriptCraftApp {
                 ui.ctx().request_repaint();
             }
         }
+    }
 
-        self.refresh_story_map_projection(ui);
-
-        let interaction_area_usable = available.y >= MIN_STRIP_HEIGHT
-            && geometry.timeline_viewport.width().is_finite()
-            && geometry.timeline_viewport.width() > 0.0;
-        if !interaction_area_usable {
-            self.story_map_resize.reset();
-            self.story_map_navigation.reset();
-        }
-
-        let scrollbar_consumption_active = self.story_map_navigation.scrollbars.consumes_pointer();
-        if scrollbar_consumption_active {
-            self.story_map_resize.reset();
-        }
-
+    fn update_story_map_resize(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        available_y: f32,
+        flags: StoryMapFrameFlags,
+    ) {
         let mut resize_response = None;
-        if interaction_area_usable && geometry.resize_band.is_positive() {
+        if flags.interaction_area_usable && geometry.resize_band.is_positive() {
             let resize_cursor = if self.story_map_view_state.height() as f32 <= MIN_STRIP_HEIGHT {
                 egui::CursorIcon::ResizeSouth
             } else {
@@ -284,9 +339,11 @@ impl ScriptCraftApp {
             .input(|input| input.viewport().focused != Some(false));
         let pointer_down = ui.ctx().input(|input| input.pointer.primary_down());
         let pointer_pos = ui.ctx().input(|input| input.pointer.interact_pos());
-        let auto_scroll_was_active = self.story_map_navigation.auto_scroll.is_active();
         if let Some(response) = resize_response.as_ref() {
-            if response.drag_started() && !scrollbar_consumption_active && !auto_scroll_was_active {
+            if response.drag_started()
+                && !flags.scrollbar_consumption_active
+                && !flags.auto_scroll_was_active
+            {
                 if let Some(pos) = pointer_pos.filter(|pos| finite_pos(*pos)) {
                     self.story_map_resize.active = true;
                     self.story_map_resize.start_y = pos.y;
@@ -300,7 +357,7 @@ impl ScriptCraftApp {
                 if let Some(pos) = pointer_pos.filter(|pos| finite_pos(*pos)) {
                     let requested = self.story_map_resize.start_height as f32
                         + (pos.y - self.story_map_resize.start_y);
-                    if let Some(height) = geometry::clamp_height(requested, available.y) {
+                    if let Some(height) = geometry::clamp_height(requested, available_y) {
                         let current = self.story_map_view_state;
                         if height != current.height() {
                             if let Some(next) = scriptcraft_fdx::StoryMapViewState::new(
@@ -326,307 +383,362 @@ impl ScriptCraftApp {
         } else {
             self.story_map_resize.reset();
         }
+    }
 
-        let palette: ApplicationPalette = self.theme_palette;
+    fn paint_story_map_shell(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        palette: ApplicationPalette,
+    ) {
         paint::paint_shell(
             ui,
-            &geometry,
+            geometry,
             self.session.project(),
             self.prepared_document_fonts.as_ref(),
             palette,
         );
-        if let Some(response) = paint::paint_target_length_button(ui, &geometry, palette.story_map)
-        {
+        if let Some(response) = paint::paint_target_length_button(ui, geometry, palette.story_map) {
             if response.clicked() && !self.story_map_preview_input_blocked(ui.ctx()) {
                 let _ = target_dialog::open(self, ui.ctx(), response.rect.center());
             }
         }
-        let mut scene_clicked = false;
-        let mut pointer_on_scene_press = false;
-        let mut caret_paint_input = None;
-        if interaction_area_usable {
-            let target_pages = f64::from(self.session.project().story_map().target_pages);
-            let domain_pages = self
-                .story_map_projection
-                .displayed_domain_pages(self.session.project().story_map().target_pages);
-            let shared_timeline = viewport::compose_navigation(
-                ui,
-                &geometry,
-                target_pages,
-                domain_pages,
+    }
+
+    fn show_story_map_timeline(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        palette: ApplicationPalette,
+        flags: StoryMapFrameFlags,
+    ) -> (
+        StoryMapInteraction,
+        Option<(geometry::TimelineGeometry, f64)>,
+    ) {
+        let target_pages = f64::from(self.session.project().story_map().target_pages);
+        let domain_pages = self
+            .story_map_projection
+            .displayed_domain_pages(self.session.project().story_map().target_pages);
+        let shared_timeline = viewport::compose_navigation(
+            ui,
+            geometry,
+            target_pages,
+            domain_pages,
+            &mut self.story_map_view_state,
+            &mut self.story_map_pinch_zoom_percent,
+            &mut self.story_map_navigation.scrollbars,
+            &mut self.story_map_navigation.auto_scroll,
+            palette,
+            self.settings_store.scroll_sensitivity(),
+        );
+        let Some((timeline, _, navigation_consumed, manual_navigation)) = shared_timeline else {
+            self.story_map_navigation.reset();
+            self.cancel_story_map_interaction(ui);
+            return (StoryMapInteraction::default(), None);
+        };
+        let (timeline, gesture_suppresses_navigation) = self.update_story_map_auto_scroll(
+            ui,
+            geometry,
+            timeline,
+            flags,
+            navigation_consumed,
+            manual_navigation,
+        );
+        let pixels_per_point = f64::from(ui.ctx().pixels_per_point());
+        let navigation_blocked = navigation_consumed || gesture_suppresses_navigation;
+        self.paint_story_map_lanes(
+            ui,
+            geometry,
+            &timeline,
+            pixels_per_point,
+            palette,
+            navigation_blocked,
+        );
+        let interaction =
+            self.handle_story_map_scene_pointer(ui, geometry, &timeline, navigation_blocked);
+        (interaction, Some((timeline, pixels_per_point)))
+    }
+
+    fn update_story_map_auto_scroll(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        mut timeline: geometry::TimelineGeometry,
+        flags: StoryMapFrameFlags,
+        navigation_consumed: bool,
+        manual_navigation: bool,
+    ) -> (geometry::TimelineGeometry, bool) {
+        let interaction_rect = geometry.rect.intersect(ui.clip_rect());
+        let clip = ui.clip_rect();
+        let focus_lost_event = ui.ctx().input(|input| {
+            input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::WindowFocused(false)))
+        });
+        let document_identity = self.session.project().layout_identity().clone();
+        let signature = AutoScrollGeometrySignature {
+            strip: geometry.clone(),
+            clip,
+            target_pages: timeline.target_pages,
+            domain_pages: timeline.domain_pages,
+            timeline_left: timeline.timeline_left,
+            viewport_width: timeline.viewport_width,
+            zoom_percent: timeline.zoom_percent,
+            page_pitch: timeline.page_pitch,
+            max_origin: timeline.max_origin,
+            document_identity: document_identity.clone(),
+            root_view: self.root_document_view,
+        };
+        let incompatible_geometry = self
+            .story_map_navigation
+            .auto_scroll_signature
+            .as_ref()
+            .is_some_and(|previous| !previous.compatible(&signature));
+        if incompatible_geometry {
+            if self.story_map_navigation.auto_scroll.is_active() {
+                self.story_map_navigation.auto_scroll.cancel();
+            } else {
+                self.story_map_navigation.auto_scroll.reset();
+            }
+        }
+        let higher_priority_owner = !flags.interaction_area_usable
+            || !finite_positive_rect(interaction_rect)
+            || self.story_map_resize.active
+            || self.story_map_preview.is_open()
+            || self.story_map_preview_input_blocked(ui.ctx())
+            || ui.ctx().input(|input| input.viewport().close_requested())
+            || focus_lost_event
+            || flags.scrollbar_consumption_active
+            || navigation_consumed
+            || self.story_map_beat_interaction.blocks_auto_scroll()
+            || self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::StoryMap)
+                .is_some()
+            || self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
+                .is_some();
+        if higher_priority_owner {
+            if self.story_map_navigation.auto_scroll.is_active() {
+                self.story_map_navigation.auto_scroll.cancel();
+            } else {
+                self.story_map_navigation.auto_scroll.reset();
+            }
+            self.story_map_navigation.auto_scroll_signature = None;
+            self.story_map_navigation.auto_scroll_publication = None;
+        } else {
+            self.story_map_navigation.auto_scroll_signature = Some(signature);
+        }
+        let allow_auto_scroll = !higher_priority_owner
+            && !incompatible_geometry
+            && !manual_navigation
+            && !navigation_consumed;
+        if !allow_auto_scroll && self.story_map_navigation.auto_scroll.is_active() {
+            self.story_map_navigation.auto_scroll.cancel();
+        }
+        let auto_frame = self
+            .story_map_navigation
+            .auto_scroll
+            .process_frame(ui.ctx(), |point| {
+                allow_auto_scroll
+                    && pointer::middle_auto_scroll_eligible(
+                        geometry,
+                        &timeline,
+                        self.session.project(),
+                        self.story_map_projection.snapshot(),
+                        clip,
+                        point,
+                    )
+            });
+        let gesture_suppresses_navigation = auto_frame.active
+            || auto_frame.owned_input
+            || (flags.auto_scroll_was_active
+                && (manual_navigation || navigation_consumed || incompatible_geometry));
+        if auto_frame.active && allow_auto_scroll {
+            if let Some(committed) = viewport::commit_auto_scroll_delta(
+                ui.ctx(),
+                timeline,
+                auto_frame.delta,
                 &mut self.story_map_view_state,
-                &mut self.story_map_pinch_zoom_percent,
                 &mut self.story_map_navigation.scrollbars,
                 &mut self.story_map_navigation.auto_scroll,
-                palette,
-                self.settings_store.scroll_sensitivity(),
-            );
-            if let Some((mut timeline, _, navigation_consumed, manual_navigation)) = shared_timeline
-            {
-                let interaction_rect = geometry.rect.intersect(ui.clip_rect());
-                let clip = ui.clip_rect();
-                let focus_lost_event = ui.ctx().input(|input| {
-                    input
-                        .events
-                        .iter()
-                        .any(|event| matches!(event, egui::Event::WindowFocused(false)))
-                });
-                let document_identity = self.session.project().layout_identity().clone();
-                let signature = AutoScrollGeometrySignature {
+            ) {
+                timeline = committed;
+            } else {
+                self.story_map_navigation.auto_scroll.reset();
+            }
+        }
+        if !higher_priority_owner {
+            self.story_map_navigation.auto_scroll_publication =
+                Some(OutlineAutoScrollPublication {
                     strip: geometry.clone(),
                     clip,
-                    target_pages: timeline.target_pages,
-                    domain_pages: timeline.domain_pages,
-                    timeline_left: timeline.timeline_left,
-                    viewport_width: timeline.viewport_width,
-                    zoom_percent: timeline.zoom_percent,
-                    page_pitch: timeline.page_pitch,
-                    max_origin: timeline.max_origin,
-                    document_identity: document_identity.clone(),
+                    timeline,
+                    document_identity,
                     root_view: self.root_document_view,
-                };
-                let incompatible_geometry = self
-                    .story_map_navigation
-                    .auto_scroll_signature
-                    .as_ref()
-                    .is_some_and(|previous| !previous.compatible(&signature));
-                if incompatible_geometry {
-                    if self.story_map_navigation.auto_scroll.is_active() {
-                        self.story_map_navigation.auto_scroll.cancel();
-                    } else {
-                        self.story_map_navigation.auto_scroll.reset();
-                    }
-                }
-                let higher_priority_owner = !interaction_area_usable
-                    || !finite_positive_rect(interaction_rect)
-                    || self.story_map_resize.active
-                    || self.story_map_preview.is_open()
-                    || self.story_map_preview_input_blocked(ui.ctx())
-                    || ui.ctx().input(|input| input.viewport().close_requested())
-                    || focus_lost_event
-                    || scrollbar_consumption_active
-                    || navigation_consumed
-                    || self.story_map_beat_interaction.blocks_auto_scroll()
-                    || self
-                        .beat_drag_coordinator
-                        .active_for(crate::views::beat_drag::BeatDragSource::StoryMap)
-                        .is_some()
-                    || self
-                        .beat_drag_coordinator
-                        .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
-                        .is_some();
-                if higher_priority_owner {
-                    if self.story_map_navigation.auto_scroll.is_active() {
-                        self.story_map_navigation.auto_scroll.cancel();
-                    } else {
-                        self.story_map_navigation.auto_scroll.reset();
-                    }
-                    self.story_map_navigation.auto_scroll_signature = None;
-                    self.story_map_navigation.auto_scroll_publication = None;
-                } else {
-                    self.story_map_navigation.auto_scroll_signature = Some(signature);
-                }
-                let allow_auto_scroll = !higher_priority_owner
-                    && !incompatible_geometry
-                    && !manual_navigation
-                    && !navigation_consumed;
-                if !allow_auto_scroll && self.story_map_navigation.auto_scroll.is_active() {
-                    self.story_map_navigation.auto_scroll.cancel();
-                }
-                let auto_frame =
-                    self.story_map_navigation
-                        .auto_scroll
-                        .process_frame(ui.ctx(), |point| {
-                            allow_auto_scroll
-                                && pointer::middle_auto_scroll_eligible(
-                                    &geometry,
-                                    &timeline,
-                                    self.session.project(),
-                                    self.story_map_projection.snapshot(),
-                                    clip,
-                                    point,
-                                )
-                        });
-                let gesture_suppresses_navigation = auto_frame.active
-                    || auto_frame.owned_input
-                    || (auto_scroll_was_active
-                        && (manual_navigation || navigation_consumed || incompatible_geometry));
-                if auto_frame.active && allow_auto_scroll {
-                    if let Some(committed) = viewport::commit_auto_scroll_delta(
-                        ui.ctx(),
-                        timeline,
-                        auto_frame.delta,
-                        &mut self.story_map_view_state,
-                        &mut self.story_map_navigation.scrollbars,
-                        &mut self.story_map_navigation.auto_scroll,
-                    ) {
-                        timeline = committed;
-                    } else {
-                        self.story_map_navigation.auto_scroll.reset();
-                    }
-                }
-                if !higher_priority_owner {
-                    self.story_map_navigation.auto_scroll_publication =
-                        Some(OutlineAutoScrollPublication {
-                            strip: geometry.clone(),
-                            clip,
-                            timeline,
-                            document_identity,
-                            root_view: self.root_document_view,
-                        });
-                }
-                if interaction_area_usable
-                    && !self.story_map_resize.active
-                    && !self.story_map_preview.is_open()
-                    && !self.story_map_preview_input_blocked(ui.ctx())
-                    && finite_positive_rect(interaction_rect)
-                {
-                    let pointer = ui
-                        .ctx()
-                        .input(|input| input.pointer.hover_pos())
-                        .filter(|position| finite_pos(*position));
-                    self.story_map_navigation.pinch_publication = Some(OutlinePinchPublication {
-                        interaction_rect,
-                        timeline,
-                        pointer,
-                    });
-                }
-                if navigation_consumed {
-                    self.story_map_resize.reset();
-                }
-                let pixels_per_point = f64::from(ui.ctx().pixels_per_point());
-                caret_paint_input = Some((timeline, pixels_per_point));
-                ruler::paint(
-                    ui,
-                    &geometry,
-                    &timeline,
-                    pixels_per_point,
-                    palette.story_map,
-                );
-                paint::paint_dynamic_lane_grid(
-                    ui,
-                    &geometry,
-                    &timeline,
-                    pixels_per_point,
-                    palette.story_map,
-                );
-                let project = self.session.project();
-                let story_map = project.story_map();
-                let beat_enabled = !self.story_map_preview.is_open()
-                    && !self.story_map_preview_input_blocked(ui.ctx())
-                    && !self.story_map_resize.active
-                    && !navigation_consumed
-                    && !gesture_suppresses_navigation;
-                let beat_interaction = self.story_map_beat_interaction.process(
-                    ui,
-                    project,
-                    project.layout_identity().clone(),
-                    self.session.mutation_token(),
-                    &geometry,
-                    &timeline,
-                    beat_enabled,
-                    &mut self.beat_drag_coordinator,
-                );
-                paint::paint_static_beats(
-                    ui,
-                    &geometry,
-                    project,
-                    &story_map.lanes,
-                    &project.beat_board().cards,
-                    story_map.target_pages,
-                    &timeline,
-                    palette.story_map,
-                    palette.script_workspace.page,
-                    self.prepared_document_fonts.as_ref(),
-                    &beat_interaction.suppressed_cards,
-                );
-                paint::paint_group_preview(
-                    ui,
-                    &geometry,
-                    project,
-                    &story_map.lanes,
-                    &project.beat_board().cards,
-                    &beat_interaction,
-                    story_map.target_pages,
-                    &timeline,
-                    palette.story_map,
-                    palette.script_workspace.page,
-                    self.prepared_document_fonts.as_ref(),
-                );
-                script_track::paint(
-                    ui,
-                    &geometry,
-                    &timeline,
-                    pixels_per_point,
-                    palette.story_map,
-                    palette.script_workspace.page,
-                    project,
-                    self.story_map_projection.snapshot(),
-                    self.prepared_document_fonts.as_ref(),
-                );
-                let snapshot = self.story_map_projection.snapshot();
-                if let Some(snapshot) = snapshot {
-                    let (primary_pressed, pointer_position) = ui.ctx().input(|input| {
-                        (
-                            input.pointer.primary_pressed(),
-                            input.pointer.interact_pos(),
-                        )
-                    });
-                    pointer_on_scene_press = !navigation_consumed
-                        && !gesture_suppresses_navigation
-                        && primary_pressed
-                        && pointer_position.is_some_and(|point| {
-                            pointer::pointer_over_scene(ui, &geometry, &timeline, snapshot, point)
-                        });
-                    if let Some(click) = (!navigation_consumed && !gesture_suppresses_navigation)
-                        .then(|| {
-                            pointer::primary_scene_click(
-                                ui,
-                                &geometry,
-                                &timeline,
-                                snapshot,
-                                !self.story_map_preview_input_blocked(ui.ctx()),
-                            )
-                        })
-                        .flatten()
-                    {
-                        self.story_map_preview.open_scene(
-                            snapshot.document_identity.clone(),
-                            click.element_index,
-                            click.owner_id,
-                            click.anchor,
-                        );
-                        scene_clicked = true;
-                    }
-                }
-                let project = self.session.project();
-                let snapshot = self.story_map_projection.snapshot();
-                let _ = self.story_map_preview.resolve(project, snapshot, |scene| {
-                    pointer::current_anchor(ui, &geometry, &timeline, scene)
                 });
-            } else {
-                self.story_map_navigation.reset();
-                let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-                self.story_map_beat_interaction
-                    .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
-                self.story_map_preview.close();
-            }
-        } else {
-            let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction
-                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
-            self.story_map_preview.close();
         }
+        if flags.interaction_area_usable
+            && !self.story_map_resize.active
+            && !self.story_map_preview.is_open()
+            && !self.story_map_preview_input_blocked(ui.ctx())
+            && finite_positive_rect(interaction_rect)
+        {
+            let pointer = ui
+                .ctx()
+                .input(|input| input.pointer.hover_pos())
+                .filter(|position| finite_pos(*position));
+            self.story_map_navigation.pinch_publication = Some(OutlinePinchPublication {
+                interaction_rect,
+                timeline,
+                pointer,
+            });
+        }
+        if navigation_consumed {
+            self.story_map_resize.reset();
+        }
+        (timeline, gesture_suppresses_navigation)
+    }
+
+    fn paint_story_map_lanes(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        timeline: &geometry::TimelineGeometry,
+        pixels_per_point: f64,
+        palette: ApplicationPalette,
+        navigation_blocked: bool,
+    ) {
+        ruler::paint(ui, geometry, timeline, pixels_per_point, palette.story_map);
+        paint::paint_dynamic_lane_grid(ui, geometry, timeline, pixels_per_point, palette.story_map);
+        let project = self.session.project();
+        let story_map = project.story_map();
+        let beat_enabled = !self.story_map_preview.is_open()
+            && !self.story_map_preview_input_blocked(ui.ctx())
+            && !self.story_map_resize.active
+            && !navigation_blocked;
+        let beat_interaction = self.story_map_beat_interaction.process(
+            ui,
+            project,
+            project.layout_identity().clone(),
+            self.session.mutation_token(),
+            geometry,
+            timeline,
+            beat_enabled,
+            &mut self.beat_drag_coordinator,
+        );
+        paint::paint_static_beats(
+            ui,
+            geometry,
+            project,
+            &story_map.lanes,
+            &project.beat_board().cards,
+            story_map.target_pages,
+            timeline,
+            palette.story_map,
+            palette.script_workspace.page,
+            self.prepared_document_fonts.as_ref(),
+            &beat_interaction.suppressed_cards,
+        );
+        paint::paint_group_preview(
+            ui,
+            geometry,
+            project,
+            &story_map.lanes,
+            &project.beat_board().cards,
+            &beat_interaction,
+            story_map.target_pages,
+            timeline,
+            palette.story_map,
+            palette.script_workspace.page,
+            self.prepared_document_fonts.as_ref(),
+        );
+        script_track::paint(
+            ui,
+            geometry,
+            timeline,
+            pixels_per_point,
+            palette.story_map,
+            palette.script_workspace.page,
+            project,
+            self.story_map_projection.snapshot(),
+            self.prepared_document_fonts.as_ref(),
+        );
+    }
+
+    fn handle_story_map_scene_pointer(
+        &mut self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        timeline: &geometry::TimelineGeometry,
+        navigation_blocked: bool,
+    ) -> StoryMapInteraction {
+        let mut scene_clicked = false;
+        let mut pointer_on_scene_press = false;
+        let snapshot = self.story_map_projection.snapshot();
+        if let Some(snapshot) = snapshot {
+            let (primary_pressed, pointer_position) = ui.ctx().input(|input| {
+                (
+                    input.pointer.primary_pressed(),
+                    input.pointer.interact_pos(),
+                )
+            });
+            pointer_on_scene_press = !navigation_blocked
+                && primary_pressed
+                && pointer_position.is_some_and(|point| {
+                    pointer::pointer_over_scene(ui, geometry, timeline, snapshot, point)
+                });
+            if let Some(click) = (!navigation_blocked)
+                .then(|| {
+                    pointer::primary_scene_click(
+                        ui,
+                        geometry,
+                        timeline,
+                        snapshot,
+                        !self.story_map_preview_input_blocked(ui.ctx()),
+                    )
+                })
+                .flatten()
+            {
+                self.story_map_preview.open_scene(
+                    snapshot.document_identity.clone(),
+                    click.element_index,
+                    click.owner_id,
+                    click.anchor,
+                );
+                scene_clicked = true;
+            }
+        }
+        let project = self.session.project();
+        let snapshot = self.story_map_projection.snapshot();
+        let _ = self.story_map_preview.resolve(project, snapshot, |scene| {
+            pointer::current_anchor(ui, geometry, timeline, scene)
+        });
+        StoryMapInteraction {
+            scene_clicked,
+            pointer_on_scene_press,
+        }
+    }
+
+    fn paint_story_map_overlays(
+        &self,
+        ui: &mut egui::Ui,
+        geometry: &geometry::StripGeometry,
+        caret_paint_input: Option<(geometry::TimelineGeometry, f64)>,
+        palette: ApplicationPalette,
+    ) {
         paint::paint_lane_foreground_and_divider(
             ui,
-            &geometry,
+            geometry,
             f64::from(ui.ctx().pixels_per_point()),
             palette.story_map,
         );
         if let Some((timeline, pixels_per_point)) = caret_paint_input {
             script_track::paint_caret(
                 ui,
-                &geometry,
+                geometry,
                 &timeline,
                 pixels_per_point,
                 self.story_map_projection.snapshot(),
@@ -641,10 +753,6 @@ impl ScriptCraftApp {
                 palette.story_map.ruler_mark,
             );
             auto_scroll::set_active_cursor(ui.ctx(), true);
-        }
-        StoryMapInteraction {
-            scene_clicked,
-            pointer_on_scene_press,
         }
     }
 
@@ -794,8 +902,4 @@ impl ScriptCraftApp {
             ui.ctx().request_repaint_after(delay);
         }
     }
-}
-
-fn finite_pos(pos: Pos2) -> bool {
-    pos.x.is_finite() && pos.y.is_finite()
 }

@@ -1,7 +1,7 @@
 //! Surface-local app state operations and zoom coordination.
 
 use super::{RootDocumentView, ScriptCraftApp, SurfaceViewState};
-use crate::chrome::status_bar::ZoomPolicy;
+use crate::views::script::zoom_scroll::ZoomPolicy;
 use crate::views::script::RevealIntent;
 use eframe::egui;
 use scriptcraft_commands::EditorSurface;

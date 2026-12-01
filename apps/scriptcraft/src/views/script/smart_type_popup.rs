@@ -206,7 +206,7 @@ impl ScriptCraftApp {
             && !self.title_view_state_swapped
             && !self.title_view.view.surface_focused
             && !self.script_note_workspace.focused
-            && !self.beat_text.focused
+            && !self.beat_text.focused()
             && !self.smart_type_lists_open
             && self.spelling_window.is_none()
             && !self.dialogue_continuation_window_open
@@ -949,17 +949,13 @@ impl ScriptCraftApp {
             .position(|entry| SmartTypeIdentity::from_entry(entry).ok().as_ref() == Some(identity))
     }
 
-    fn dismiss_current_smart_type_context(&mut self) {
+    pub(super) fn dismiss_current_smart_type_context(&mut self) {
         if let Some(ownership) = self.smart_type_popup_state.ownership.clone() {
             self.smart_type_popup_state.dismissed =
                 Some((ownership, self.smart_type_popup_state.edit_serial));
         }
         self.smart_type_popup_state.clear_presentation();
         self.dismiss_smart_type_popup();
-    }
-
-    pub(super) fn dismiss_smart_type_popup_anchor_missing(&mut self) {
-        self.dismiss_current_smart_type_context();
     }
 
     pub(super) fn reset_smart_type_popup_context(&mut self) {

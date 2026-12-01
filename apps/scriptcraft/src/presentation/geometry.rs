@@ -804,3 +804,30 @@ fn singleline_galley(
     });
     Ok(Arc::new(galley))
 }
+
+pub(crate) fn finite_pos(position: egui::Pos2) -> bool {
+    position.x.is_finite() && position.y.is_finite()
+}
+
+pub(crate) fn finite_rect(rect: egui::Rect) -> bool {
+    rect.min.x.is_finite()
+        && rect.min.y.is_finite()
+        && rect.max.x.is_finite()
+        && rect.max.y.is_finite()
+        && rect.width().is_finite()
+        && rect.height().is_finite()
+}
+
+pub(crate) fn bounded_u64(value: f64) -> Option<u64> {
+    (value.is_finite() && value >= 0.0 && value < u64::MAX as f64).then_some(value as u64)
+}
+
+pub(crate) fn snap_to_device_pixel_center(x: f64, pixels_per_point: f64) -> Option<f32> {
+    if !x.is_finite() || !pixels_per_point.is_finite() || pixels_per_point <= 0.0 {
+        return None;
+    }
+    let device_center = (x * pixels_per_point - 0.5).round() + 0.5;
+    let snapped = device_center / pixels_per_point;
+    (snapped.is_finite() && snapped >= f64::from(f32::MIN) && snapped <= f64::from(f32::MAX))
+        .then_some(snapped as f32)
+}

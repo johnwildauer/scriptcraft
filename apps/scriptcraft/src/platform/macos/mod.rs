@@ -11,7 +11,6 @@ pub(crate) mod macos_native_dialogs;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_open_documents;
 #[cfg(target_os = "macos")]
-pub(crate) mod macos_pdf_dialog;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_print_dialog;
 #[cfg(target_os = "macos")]
@@ -22,6 +21,13 @@ pub(crate) mod macos_spelling;
 pub(crate) mod macos_unsaved_changes_prompt;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_work_area;
+
+#[cfg(target_os = "macos")]
+pub(super) fn lock_recover<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]

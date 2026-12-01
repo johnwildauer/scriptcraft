@@ -262,21 +262,18 @@ impl ScriptCraftApp {
     }
 
     fn dynamic_shortcuts_allowed(&mut self, surface: EditorSurface) -> bool {
-        if !dynamic_shortcut_surface_allowed(
-            surface,
-            self.view.surface_focused,
-            self.active_editor_surface(),
-            self.replacement_open_pending(),
-        ) {
+        if surface != EditorSurface::Body
+            || !self.view.surface_focused
+            || self.active_editor_surface() != EditorSurface::Body
+            || self.replacement_open_pending()
+        {
             return false;
         }
         let availability = self.app_command_availability();
-        dynamic_shortcut_availability_allowed(
-            availability.modal_blocked,
-            availability.replacement_pending,
-            availability.native_output_active,
-            availability.body_only,
-        )
+        !availability.modal_blocked
+            && !availability.replacement_pending
+            && !availability.native_output_active
+            && availability.body_only
     }
 
     pub(crate) fn handle_surface_input(&mut self, ctx: &egui::Context, surface: EditorSurface) {
@@ -305,12 +302,10 @@ impl ScriptCraftApp {
             self.view.pending_zoom_anchor = None;
             self.view.reveal_intent = RevealIntent::None;
         }
-        if !surface_input_is_dispatchable(
-            self.view.surface_focused,
-            self.active_editor_surface(),
-            surface,
-            self.element_windows.owns_input(),
-        ) {
+        if self.element_windows.owns_input()
+            || !self.view.surface_focused
+            || self.active_editor_surface() != surface
+        {
             return;
         }
         if self.menu_policy.in_window_shortcuts_owned()
@@ -327,34 +322,4 @@ impl ScriptCraftApp {
             self.request_repaint(ctx);
         }
     }
-}
-
-fn surface_input_is_dispatchable(
-    surface_focused: bool,
-    active_surface: EditorSurface,
-    requested_surface: EditorSurface,
-    element_windows_own_input: bool,
-) -> bool {
-    !element_windows_own_input && surface_focused && active_surface == requested_surface
-}
-
-fn dynamic_shortcut_surface_allowed(
-    requested_surface: EditorSurface,
-    surface_focused: bool,
-    active_surface: EditorSurface,
-    replacement_pending: bool,
-) -> bool {
-    requested_surface == EditorSurface::Body
-        && surface_focused
-        && active_surface == EditorSurface::Body
-        && !replacement_pending
-}
-
-fn dynamic_shortcut_availability_allowed(
-    modal_blocked: bool,
-    replacement_pending: bool,
-    native_output_active: bool,
-    body_only: bool,
-) -> bool {
-    !modal_blocked && !replacement_pending && !native_output_active && body_only
 }

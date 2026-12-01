@@ -47,7 +47,7 @@ impl ScriptCraftApp {
                 surface,
             } => {
                 let previous_vertical_goal = self.preferred_vertical_x_for(surface);
-                match self.navigation_selection_vertical_for(surface, direction, extend, ctx) {
+                match self.navigation_selection_vertical_for(surface, direction, extend) {
                     Ok(selection) => {
                         let outcome =
                             self.execute_navigation_selection(selection, surface, true, ctx);
@@ -170,10 +170,9 @@ impl ScriptCraftApp {
         surface: EditorSurface,
         direction: VerticalDirection,
         extend: bool,
-        ctx: &egui::Context,
     ) -> Result<Selection, EditError> {
         if surface == EditorSurface::Body {
-            return self.navigation_selection_vertical(direction, extend, ctx);
+            return self.navigation_selection_vertical(direction, extend);
         }
         let current = self.session.title_selection();
         let focus = current.focus;
@@ -215,27 +214,22 @@ impl ScriptCraftApp {
             .surface_view(EditorSurface::TitlePage)
             .page_scale
             .unwrap_or(1.0);
-        let current_projection = self
-            .project_line_for_interaction(ctx, current_line, scale)
+        let current_projection = crate::presentation::geometry::project_line(current_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
-        let target_projection = self
-            .project_line_for_interaction(ctx, target_line, scale)
+        let target_projection = crate::presentation::geometry::project_line(target_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
         let goal = self.preferred_vertical_x_for(surface).unwrap_or_else(|| {
             crate::presentation::geometry::preferred_vertical_document_x(
                 current_line,
                 focus.offset,
-                current_projection.as_ref(),
+                Some(&current_projection),
                 scale,
             )
             .unwrap_or(current_line.geometry.x.raw())
         });
         self.set_preferred_vertical_x_for(surface, Some(goal));
-        let target_projection = target_projection
-            .as_ref()
-            .ok_or(EditError::InvalidElement)?;
         let display_boundary = crate::presentation::geometry::projected_target_boundary(
-            target_projection,
+            &target_projection,
             goal,
             scale,
         )
@@ -296,7 +290,7 @@ impl ScriptCraftApp {
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
         {
-            if self.beat_text.focused {
+            if self.beat_text.focused() {
                 if let Some(id) = self.beat_text.viewport_id {
                     ctx.memory_mut(|memory| memory.request_focus(id));
                     ctx.request_repaint();

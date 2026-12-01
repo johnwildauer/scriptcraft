@@ -1,7 +1,7 @@
 //! Body Script View context popup, composed on the editor's single response.
 
 use super::ScriptCraftApp;
-use crate::chrome::element_choices::DynamicElementMenuProjection;
+use crate::chrome::dynamic_controls::DynamicElementMenuProjection;
 use crate::chrome::menu::{
     available_popup_inner_viewport_height, menu_check_atom, menu_popup_row_height,
     popup_rows_content_height, render_popup_content,

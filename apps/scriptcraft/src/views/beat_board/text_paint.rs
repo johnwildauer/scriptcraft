@@ -2,7 +2,7 @@
 
 use super::{
     geometry::{pixels, scale, ViewportGeometry},
-    text_state::BeatTextState,
+    BeatTextState,
 };
 use crate::chrome::theme::PagePalette;
 use crate::{
@@ -114,12 +114,12 @@ pub(super) fn paint_spelling(
 ) {
     let zoom = scale(geometry.view) as f32;
     let origin = geometry.board_to_screen(pixels(card.rect.left), pixels(card.rect.top));
-    let editing_title = state.focused
+    let editing_title = state.focused()
         && state
             .field
             .as_ref()
             .is_some_and(|(id, field)| id == &card.id && *field == BeatTextField::Title);
-    let editing_body = state.focused
+    let editing_body = state.focused()
         && state
             .field
             .as_ref()
@@ -296,7 +296,7 @@ pub(super) fn paint(
         ),
     )
     .intersect(painter.clip_rect());
-    let focused = state.focused
+    let focused = state.focused()
         && state
             .field
             .as_ref()

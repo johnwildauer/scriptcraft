@@ -212,7 +212,6 @@ impl<'de> Deserialize<'de> for ThemeChoice {
 /// App-thread-owned snapshot and its optional persistence channel.
 pub(crate) struct SettingsStore {
     settings: Settings,
-    path: Option<PathBuf>,
     writer: Option<Sender<Settings>>,
 }
 
@@ -223,7 +222,6 @@ impl SettingsStore {
             eprintln!("Warning: settings directory is unavailable; using in-memory defaults");
             return Self {
                 settings: Settings::default(),
-                path: None,
                 writer: None,
             };
         };
@@ -244,11 +242,7 @@ impl SettingsStore {
             None
         };
 
-        Self {
-            settings,
-            path: Some(path),
-            writer,
-        }
+        Self { settings, writer }
     }
 
     pub(crate) fn settings(&self) -> &Settings {
@@ -263,10 +257,6 @@ impl SettingsStore {
         } else {
             ScrollSensitivity::default().0
         }
-    }
-
-    pub(crate) fn config_path(&self) -> Option<&Path> {
-        self.path.as_deref()
     }
 
     pub(crate) fn theme(&self) -> ThemeChoice {
@@ -294,12 +284,7 @@ impl SettingsStore {
     /// Publishes the global spelling preference through the existing best-effort
     /// settings snapshot channel. This is never a document/history mutation.
     pub(crate) fn set_spell_checking_enabled(&mut self, enabled: bool) -> bool {
-        if self.settings.spell_checking_enabled == enabled {
-            return false;
-        }
-        self.settings.spell_checking_enabled = enabled;
-        self.publish_snapshot();
-        true
+        self.update(enabled, |s| &mut s.spell_checking_enabled)
     }
 
     pub(crate) fn smart_type_preferences(&self) -> SmartTypePreferences {
@@ -334,42 +319,22 @@ impl SettingsStore {
 
     /// Updates the active theme and publishes only a real change.
     pub(crate) fn set_theme(&mut self, theme: ThemeChoice) -> bool {
-        if self.settings.theme == theme {
-            return false;
-        }
-        self.settings.theme = theme;
-        self.publish_snapshot();
-        true
+        self.update(theme, |s| &mut s.theme)
     }
 
     /// Updates the raw stable template ID and publishes only a real change.
     pub(crate) fn set_template(&mut self, template: String) -> bool {
-        if self.settings.template == template {
-            return false;
-        }
-        self.settings.template = template;
-        self.publish_snapshot();
-        true
+        self.update(template, |s| &mut s.template)
     }
 
     /// Updates ruler visibility and publishes only a real change.
     pub(crate) fn set_ruler_visible(&mut self, visible: bool) -> bool {
-        if self.settings.show_ruler == visible {
-            return false;
-        }
-        self.settings.show_ruler = visible;
-        self.publish_snapshot();
-        true
+        self.update(visible, |s| &mut s.show_ruler)
     }
 
     /// Updates global Outline Editor visibility and publishes only a real change.
     pub(crate) fn set_story_map_visible(&mut self, visible: bool) -> bool {
-        if self.settings.show_story_map == visible {
-            return false;
-        }
-        self.settings.show_story_map = visible;
-        self.publish_snapshot();
-        true
+        self.update(visible, |s| &mut s.show_story_map)
     }
 
     /// Restores version-1 defaults and forces a write even when already equal.
@@ -381,8 +346,18 @@ impl SettingsStore {
         self.publish_snapshot();
     }
 
-    pub(crate) fn persistence_available(&self) -> bool {
-        self.writer.is_some()
+    fn update<T: PartialEq>(
+        &mut self,
+        value: T,
+        field: impl FnOnce(&mut Settings) -> &mut T,
+    ) -> bool {
+        let slot = field(&mut self.settings);
+        if *slot == value {
+            return false;
+        }
+        *slot = value;
+        self.publish_snapshot();
+        true
     }
 
     fn publish_snapshot(&mut self) {

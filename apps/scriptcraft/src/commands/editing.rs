@@ -198,7 +198,7 @@ impl ScriptCraftApp {
                         }
                         scriptcraft_session::editing::BeatSelection::Text {
                             anchor, focus, ..
-                        } if self.beat_text.focused => {
+                        } if self.beat_text.focused() => {
                             if anchor != focus {
                                 return self.execute_editor(
                                     &Command::BeatBoardTextEdit {
@@ -213,7 +213,7 @@ impl ScriptCraftApp {
                                 super::DesktopUnavailableReason::Selection,
                             );
                         }
-                        _ if self.beat_text.focused => {
+                        _ if self.beat_text.focused() => {
                             return super::DesktopCommandOutcome::Unavailable(
                                 super::DesktopUnavailableReason::Selection,
                             )
@@ -269,7 +269,7 @@ impl ScriptCraftApp {
                     return self.execute_editor(&command, RevealIntent::None, ctx);
                 }
                 if self.root_document_view == crate::app::RootDocumentView::BeatBoard
-                    && self.beat_text.focused
+                    && self.beat_text.focused()
                 {
                     if let scriptcraft_session::editing::BeatSelection::Text {
                         card, field, ..

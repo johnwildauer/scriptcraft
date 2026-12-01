@@ -1,7 +1,7 @@
 //! App-level polling seam for the shared macOS native-operation coordinator.
 
 use crate::app::ScriptCraftApp;
-use crate::documents::{lifecycle::SaveOutcome, pdf::PdfExportPickerResult};
+use crate::documents::{lifecycle::SaveOutcome, output::PdfExportPickerResult};
 use crate::platform::macos::macos_native_dialogs::{
     CompletedNativeOperation, NativeFilePanelContinuation, NativeFilePanelSelection,
     NativeOperationKind,
@@ -89,14 +89,10 @@ impl ScriptCraftApp {
                     if let Some(snapshot) = pdf_snapshot {
                         self.finish_pdf_export_with_snapshot(picker_result, snapshot);
                     } else {
-                        self.finish_pdf_export(PdfExportPickerResult::Error(
-                            crate::documents::pdf::PdfExportPickerFailure::Failed,
-                        ));
+                        self.finish_pdf_export(PdfExportPickerResult::failed());
                     }
                 } else {
-                    self.finish_pdf_export(PdfExportPickerResult::Error(
-                        crate::documents::pdf::PdfExportPickerFailure::Failed,
-                    ));
+                    self.finish_pdf_export(PdfExportPickerResult::failed());
                 }
             }
             (NativeFilePanelContinuation::PdfExportWithOptions(options), NativeFilePanelSelection::Accepted { destination, .. }) => {
@@ -104,18 +100,14 @@ impl ScriptCraftApp {
                 if let Some(snapshot) = pdf_snapshot {
                     self.finish_pdf_export_with_snapshot(picker_result, snapshot);
                 } else {
-                    self.finish_pdf_export(PdfExportPickerResult::Error(
-                        crate::documents::pdf::PdfExportPickerFailure::Failed,
-                    ));
+                    self.finish_pdf_export(PdfExportPickerResult::failed());
                 }
             }
-            (NativeFilePanelContinuation::PdfExport | NativeFilePanelContinuation::PdfExportWithOptions(_), NativeFilePanelSelection::Cancelled) => {
+            (NativeFilePanelContinuation::PdfExport |NativeFilePanelContinuation::PdfExportWithOptions(_), NativeFilePanelSelection::Cancelled) => {
                 self.finish_pdf_export(PdfExportPickerResult::Cancel);
             }
             (NativeFilePanelContinuation::PdfExport | NativeFilePanelContinuation::PdfExportWithOptions(_), NativeFilePanelSelection::Failed) => {
-                self.finish_pdf_export(PdfExportPickerResult::Error(
-                    crate::documents::pdf::PdfExportPickerFailure::Failed,
-                ));
+                self.finish_pdf_export(PdfExportPickerResult::failed());
             }
         }
     }

@@ -1,6 +1,6 @@
 //! Menu presentation policy and the shared ordered desktop-command handoff.
 
-use super::element_choices::DynamicElementMenuProjection;
+use super::dynamic_controls::DynamicElementMenuProjection;
 use super::element_shortcuts::ReservedElementChords;
 use super::formatting_menu::FormattingMenuProjection;
 pub(crate) use super::menu_items::MenuActivation;
@@ -10,7 +10,7 @@ use super::menu_items::{
     PlaceholderKind, SemanticIcon, ShortcutKey, ViewMenuProjection, ZoomStepDirection,
     MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
-use super::shortcuts::{shortcut_matches, ShortcutPlatform};
+use super::shortcuts::{key_letter_or_digit_label, shortcut_matches, ShortcutPlatform};
 use crate::commands::{command_for_id, AppCommandAvailability, CommandInvocation};
 use eframe::egui;
 use scriptcraft_commands::{
@@ -259,32 +259,12 @@ pub(crate) fn in_window_menu_popup_open(ctx: &egui::Context) -> bool {
         .is_some_and(|popup_id| egui::Popup::is_id_open(ctx, popup_id))
 }
 
-/// Resolves catalog shortcuts and the Windows-only Redo alias from the logical
-/// key and modifiers carried by the pressed key event.
-pub(super) fn command_for_key_event(
-    key: egui::Key,
-    modifiers: egui::Modifiers,
-) -> Option<CommandId> {
-    command_for_key_event_on_platform(key, modifiers, ShortcutPlatform::current())
-}
-
 pub(crate) fn command_for_key_event_command(
     key: egui::Key,
     modifiers: egui::Modifiers,
 ) -> Option<Command> {
     match command_for_shortcut_event_on_platform(key, modifiers, ShortcutPlatform::current())? {
         MenuActivation::Command(command) => Some(command),
-        MenuActivation::ZoomStep(_) => None,
-    }
-}
-
-fn command_for_key_event_on_platform(
-    key: egui::Key,
-    modifiers: egui::Modifiers,
-    platform: ShortcutPlatform,
-) -> Option<CommandId> {
-    match command_for_shortcut_event_on_platform(key, modifiers, platform)? {
-        MenuActivation::Command(command) => Some(command.id()),
         MenuActivation::ZoomStep(_) => None,
     }
 }
@@ -433,7 +413,7 @@ struct MenuContentMetrics {
     desired_content_height: f32,
 }
 
-fn nonnegative_finite_dimension(value: f32) -> f32 {
+pub(super) fn nonnegative_finite_dimension(value: f32) -> f32 {
     if value.is_finite() {
         value.max(0.0)
     } else {
@@ -441,7 +421,7 @@ fn nonnegative_finite_dimension(value: f32) -> f32 {
     }
 }
 
-fn add_finite_dimensions(left: f32, right: f32) -> f32 {
+pub(super) fn add_finite_dimensions(left: f32, right: f32) -> f32 {
     let sum = nonnegative_finite_dimension(left) + nonnegative_finite_dimension(right);
     if sum.is_finite() {
         sum
@@ -973,14 +953,14 @@ fn render_menu_entries(
             MenuEntrySpec::Item(item) => {
                 let activation = menu_item_activation(item);
                 let enabled = match item.behavior {
-                    MenuItemBehavior::Command(command) => command_enabled(command, availability),
+                    MenuItemBehavior::Command(command) => availability.is_enabled(command),
                     MenuItemBehavior::MenuCommand(_) => {
                         activation.as_ref().is_some_and(|activation| {
                             let command_id = match activation {
                                 MenuActivation::Command(command) => command.id(),
                                 MenuActivation::ZoomStep(_) => CommandId::ViewZoomSet,
                             };
-                            command_enabled(command_id, availability)
+                            availability.is_enabled(command_id)
                         })
                     }
                     MenuItemBehavior::DisabledPlaceholder(_) => false,
@@ -1098,37 +1078,42 @@ fn paint_menu_swatch(
     }
 }
 
-fn zoom_menu_metrics(ui: &egui::Ui, metrics: MenuPresentationMetrics) -> MenuContentMetrics {
-    let font = menu_font_id(ui, metrics.item_text_size);
+fn measured_row_width(
+    ui: &egui::Ui,
+    metrics: MenuPresentationMetrics,
+    label: &str,
+    shortcut: Option<&str>,
+) -> f32 {
     let spacing = ui.spacing();
     let padding_x = nonnegative_finite_dimension(spacing.button_padding.x);
     let gap_x = nonnegative_finite_dimension(spacing.item_spacing.x);
-    let measure_row = |width: f32, label: &str, shortcut: Option<&str>| {
-        let label_width = measured_menu_text_width(ui, label, font.clone());
-        let mut row_width = add_finite_dimensions(
-            add_finite_dimensions(metrics.icon_slot_width, gap_x),
-            label_width,
+    let label_width = measured_menu_text_width(ui, label, menu_font_id(ui, metrics.item_text_size));
+    let mut row_width = add_finite_dimensions(
+        add_finite_dimensions(metrics.icon_slot_width, gap_x),
+        label_width,
+    );
+    if let Some(shortcut) = shortcut {
+        row_width = add_finite_dimensions(
+            add_finite_dimensions(row_width, gap_x),
+            measured_menu_text_width(ui, shortcut, menu_font_id(ui, metrics.shortcut_text_size)),
         );
-        if let Some(shortcut) = shortcut {
-            row_width = add_finite_dimensions(
-                add_finite_dimensions(row_width, gap_x),
-                measured_menu_text_width(
-                    ui,
-                    shortcut,
-                    menu_font_id(ui, metrics.shortcut_text_size),
-                ),
-            );
-        }
-        width.max(add_finite_dimensions(row_width, padding_x + padding_x))
+    }
+    add_finite_dimensions(row_width, padding_x + padding_x)
+}
+
+fn zoom_menu_metrics(ui: &egui::Ui, metrics: MenuPresentationMetrics) -> MenuContentMetrics {
+    let spacing = ui.spacing();
+    let measure_row = |width: f32, label: &str, shortcut: Option<&str>| {
+        width.max(measured_row_width(ui, metrics, label, shortcut))
     };
     let mut width = 0.0;
     for item in ZOOM_STEP_ITEMS {
         width = measure_row(width, item.label, Some(&menu_shortcut_label(&item)));
     }
-    for percent in crate::chrome::status_bar::ZOOM_PRESETS {
+    for percent in crate::views::script::zoom_scroll::ZOOM_PRESETS {
         width = measure_row(width, &format!("{percent}%"), None);
     }
-    let row_count = 2 + crate::chrome::status_bar::ZOOM_PRESETS.len();
+    let row_count = 2 + crate::views::script::zoom_scroll::ZOOM_PRESETS.len();
     let separator_height = nonnegative_finite_dimension(metrics.separator_spacing);
     let spacing_y = nonnegative_finite_dimension(spacing.item_spacing.y);
     let desired_content_height = popup_content_height(
@@ -1182,7 +1167,7 @@ fn render_zoom_menu_popup(
                     .spacing(metrics.separator_spacing)
                     .horizontal(),
             );
-            for percent in crate::chrome::status_bar::ZOOM_PRESETS {
+            for percent in crate::views::script::zoom_scroll::ZOOM_PRESETS {
                 let label = format!("{percent}%");
                 let action = MenuAction::SetZoom(percent);
                 let activation = activation_for_action(action, EditorSurface::Body);
@@ -1248,22 +1233,12 @@ fn dynamic_element_menu_metrics(
     projection: &DynamicElementMenuProjection,
     metrics: MenuPresentationMetrics,
 ) -> MenuContentMetrics {
-    let font = menu_font_id(ui, metrics.item_text_size);
     let spacing = ui.spacing();
-    let padding_x = nonnegative_finite_dimension(spacing.button_padding.x);
-    let gap_x = nonnegative_finite_dimension(spacing.item_spacing.x);
-    let mut width = 0.0_f32;
-    for choice in projection.choices() {
-        let label_width = measured_menu_text_width(ui, choice.label(), font.clone());
-        let row_width = add_finite_dimensions(
-            add_finite_dimensions(metrics.icon_slot_width, gap_x),
-            label_width,
-        );
-        width = width.max(add_finite_dimensions(
-            row_width,
-            add_finite_dimensions(padding_x, padding_x),
-        ));
-    }
+    let width = projection
+        .choices()
+        .iter()
+        .map(|choice| measured_row_width(ui, metrics, choice.label(), None))
+        .fold(0.0_f32, f32::max);
     let row_height = nonnegative_finite_dimension(metrics.row_height);
     let row_count = projection.choices().len();
     MenuContentMetrics {
@@ -1407,10 +1382,6 @@ fn material_icon(icon: SemanticIcon) -> egui_material_icons::MaterialIcon {
     }
 }
 
-fn command_enabled(command: CommandId, availability: AppCommandAvailability) -> bool {
-    availability.is_enabled(command)
-}
-
 fn menu_shortcut_label(item: &MenuItemSpec) -> String {
     if item.behavior == MenuItemBehavior::Command(CommandId::EditorDualDialogueToggle) {
         return match ShortcutPlatform::current() {
@@ -1434,33 +1405,7 @@ fn menu_shortcut_label(item: &MenuItemSpec) -> String {
 /// The in-window catalog preserves its Windows-style shortcut annotations;
 /// actual shortcut matching continues to resolve against the host platform.
 fn shortcut_label(shortcut: LogicalShortcut) -> String {
-    let key = match shortcut.key {
-        ShortcutKey::A => "A",
-        ShortcutKey::B => "B",
-        ShortcutKey::C => "C",
-        ShortcutKey::D => "D",
-        ShortcutKey::E => "E",
-        ShortcutKey::F => "F",
-        ShortcutKey::G => "G",
-        ShortcutKey::H => "H",
-        ShortcutKey::I => "I",
-        ShortcutKey::J => "J",
-        ShortcutKey::K => "K",
-        ShortcutKey::L => "L",
-        ShortcutKey::M => "M",
-        ShortcutKey::N => "N",
-        ShortcutKey::O => "O",
-        ShortcutKey::P => "P",
-        ShortcutKey::Q => "Q",
-        ShortcutKey::R => "R",
-        ShortcutKey::S => "S",
-        ShortcutKey::T => "T",
-        ShortcutKey::U => "U",
-        ShortcutKey::V => "V",
-        ShortcutKey::W => "W",
-        ShortcutKey::X => "X",
-        ShortcutKey::Y => "Y",
-        ShortcutKey::Z => "Z",
+    let key = key_letter_or_digit_label(shortcut.key).unwrap_or(match shortcut.key {
         ShortcutKey::Comma => ",",
         ShortcutKey::Semicolon => ";",
         ShortcutKey::Colon => ":",
@@ -1472,29 +1417,6 @@ fn shortcut_label(shortcut: LogicalShortcut) -> String {
         ShortcutKey::Tab => "Tab",
         ShortcutKey::Backspace => "Backspace",
         ShortcutKey::Delete => "Delete",
-        ShortcutKey::Digit0 => "0",
-        ShortcutKey::Digit1 => "1",
-        ShortcutKey::Digit2 => "2",
-        ShortcutKey::Digit3 => "3",
-        ShortcutKey::Digit4 => "4",
-        ShortcutKey::Digit5 => "5",
-        ShortcutKey::Digit6 => "6",
-        ShortcutKey::Digit7 => "7",
-        ShortcutKey::Digit8 => "8",
-        ShortcutKey::Digit9 => "9",
-        ShortcutKey::Tab => "Tab",
-        ShortcutKey::Backspace => "Backspace",
-        ShortcutKey::Delete => "Delete",
-        ShortcutKey::Digit0 => "0",
-        ShortcutKey::Digit1 => "1",
-        ShortcutKey::Digit2 => "2",
-        ShortcutKey::Digit3 => "3",
-        ShortcutKey::Digit4 => "4",
-        ShortcutKey::Digit5 => "5",
-        ShortcutKey::Digit6 => "6",
-        ShortcutKey::Digit7 => "7",
-        ShortcutKey::Digit8 => "8",
-        ShortcutKey::Digit9 => "9",
         ShortcutKey::BracketLeft => "[",
         ShortcutKey::BracketRight => "]",
         ShortcutKey::Backslash => "\\",
@@ -1505,7 +1427,8 @@ fn shortcut_label(shortcut: LogicalShortcut) -> String {
         ShortcutKey::ArrowDown => "↓",
         ShortcutKey::Home => "Home",
         ShortcutKey::End => "End",
-    };
+        _ => "",
+    });
     let mut parts = Vec::with_capacity(4);
     if shortcut.control {
         parts.push("Control");
@@ -1554,9 +1477,9 @@ impl crate::app::ScriptCraftApp {
 fn zoom_step_target(
     current: u16,
     direction: ZoomStepDirection,
-    policy: crate::chrome::status_bar::ZoomPolicy,
+    policy: crate::views::script::zoom_scroll::ZoomPolicy,
 ) -> u16 {
-    let presets = crate::chrome::status_bar::ZOOM_PRESETS;
+    let presets = crate::views::script::zoom_scroll::ZOOM_PRESETS;
     match direction {
         ZoomStepDirection::In => presets
             .into_iter()

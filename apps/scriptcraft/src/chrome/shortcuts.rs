@@ -297,7 +297,36 @@ pub(crate) fn element_shortcut_label(
     if shortcut.shift {
         parts.push("Shift");
     }
-    parts.push(match shortcut.key {
+    parts.push(
+        key_letter_or_digit_label(shortcut.key).unwrap_or(match shortcut.key {
+            ShortcutKey::Semicolon | ShortcutKey::Colon => ";",
+            ShortcutKey::Comma => ",",
+            ShortcutKey::Period => ".",
+            ShortcutKey::Plus => "+",
+            ShortcutKey::Equals => "=",
+            ShortcutKey::Minus => "-",
+            ShortcutKey::Enter => "Enter",
+            ShortcutKey::Tab => "Tab",
+            ShortcutKey::Backspace => "Backspace",
+            ShortcutKey::Delete => "Delete",
+            ShortcutKey::ArrowRight => "ArrowRight",
+            ShortcutKey::ArrowLeft => "ArrowLeft",
+            ShortcutKey::ArrowUp => "ArrowUp",
+            ShortcutKey::ArrowDown => "ArrowDown",
+            ShortcutKey::Home => "Home",
+            ShortcutKey::End => "End",
+            ShortcutKey::BracketLeft => "[",
+            ShortcutKey::BracketRight => "]",
+            ShortcutKey::Backslash => "\\",
+            ShortcutKey::Pipe => "|",
+            _ => "",
+        }),
+    );
+    parts.join("+")
+}
+
+pub(super) fn key_letter_or_digit_label(key: ShortcutKey) -> Option<&'static str> {
+    Some(match key {
         ShortcutKey::A => "A",
         ShortcutKey::B => "B",
         ShortcutKey::C => "C",
@@ -334,28 +363,8 @@ pub(crate) fn element_shortcut_label(
         ShortcutKey::Digit7 => "7",
         ShortcutKey::Digit8 => "8",
         ShortcutKey::Digit9 => "9",
-        ShortcutKey::Semicolon | ShortcutKey::Colon => ";",
-        ShortcutKey::Comma => ",",
-        ShortcutKey::Period => ".",
-        ShortcutKey::Plus => "+",
-        ShortcutKey::Equals => "=",
-        ShortcutKey::Minus => "-",
-        ShortcutKey::Enter => "Enter",
-        ShortcutKey::Tab => "Tab",
-        ShortcutKey::Backspace => "Backspace",
-        ShortcutKey::Delete => "Delete",
-        ShortcutKey::ArrowRight => "ArrowRight",
-        ShortcutKey::ArrowLeft => "ArrowLeft",
-        ShortcutKey::ArrowUp => "ArrowUp",
-        ShortcutKey::ArrowDown => "ArrowDown",
-        ShortcutKey::Home => "Home",
-        ShortcutKey::End => "End",
-        ShortcutKey::BracketLeft => "[",
-        ShortcutKey::BracketRight => "]",
-        ShortcutKey::Backslash => "\\",
-        ShortcutKey::Pipe => "|",
-    });
-    parts.join("+")
+        _ => return None,
+    })
 }
 
 /// Resolves editor-local bindings without consulting the menu catalog. The

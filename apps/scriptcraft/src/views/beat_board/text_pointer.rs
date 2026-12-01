@@ -2,7 +2,7 @@
 
 use super::{
     geometry::{pixels, scale, ViewportGeometry},
-    text_state::BeatTextState,
+    BeatTextState,
 };
 use crate::app::spelling::{
     source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingRuntime,

@@ -9,22 +9,23 @@ use super::{
     note_overlay::{
         highlight_color, highlight_display_range, paint_markers, NoteLineKey, NoteMarkerGeometry,
     },
-    page_policy::{
+    zoom_scroll::PresentationMetrics,
+    zoom_scroll::{
         document_y_to_screen, normal_view_page_bottom_rule_geometry,
         normal_view_page_bottom_rule_visible, page_chrome_visible, page_local_screen_origin,
         NORMAL_VIEW_PAGE_BOTTOM_RULE_WIDTH,
     },
-    zoom_scroll::PresentationMetrics,
     ScriptCraftApp,
 };
 use crate::app::spelling::{source_owner_key, SourceOwnerKey, SpellingField, SpellingSurface};
 use crate::{
-    chrome::status_bar::PresentedPage,
     presentation::{
+        document_font::PreparedDocumentFonts,
         geometry as presentation_geometry,
-        span_paint::{neutral_resolved_font, resolve_span_paint},
+        span_paint::{neutral_resolved_font, resolve_span_paint, ResolvedSpanPaint},
         spelling_wave,
     },
+    views::script::zoom_scroll::PresentedPage,
 };
 use eframe::egui::{self, Color32, Stroke};
 use scriptcraft_commands::{Command, EditorSurface, ScriptViewMode};
@@ -32,10 +33,38 @@ use scriptcraft_layout::{
     Caret, FixedRect, GeneratedVisualItemRef, MeasuredTextLine, PositionedStyledSpan,
     ScreenplayLayout,
 };
+use scriptcraft_model::ScriptNoteRange;
 use scriptcraft_session::editing::{Position, Selection};
 use std::ops::Range;
 
 const PAGE_BORDER_WIDTH: f32 = 2.5;
+
+#[derive(Clone, Copy)]
+struct PageContext<'a> {
+    painter: &'a egui::Painter,
+    layout: &'a ScreenplayLayout,
+    page_index: usize,
+    presented_page: PresentedPage,
+    metrics: PresentationMetrics,
+    palette: crate::chrome::theme::PagePalette,
+    surface: EditorSurface,
+}
+
+#[derive(Clone, Copy)]
+struct LinePaint<'a> {
+    line_painter: &'a egui::Painter,
+    projection: &'a presentation_geometry::PresentationLine<'a>,
+    resolved_paints: &'a [ResolvedSpanPaint],
+    projected_decorations: &'a [(Option<egui::Rect>, Option<egui::Rect>)],
+    note_highlight: Option<(ScriptNoteRange, Color32)>,
+    selection: Option<(usize, usize)>,
+    spelling_ranges: &'a [Range<usize>],
+    spelling_wave_y: f32,
+    page_origin: egui::Pos2,
+    line_top_screen: f32,
+    line_box_height: f32,
+    glyph_clip: egui::Rect,
+}
 
 impl ScriptCraftApp {
     fn cached_script_spelling_ranges(
@@ -72,7 +101,10 @@ impl ScriptCraftApp {
         self.spelling.cached_ranges(key, source_range)
     }
 
-    fn post_typography_diagnostic_once(&mut self, prefix: &str, message: &str) {
+    fn post_typography_diagnostic_once(&mut self, message: &str) {
+        let prefix = message
+            .split_once(':')
+            .map_or(message, |(code, _)| &message[..=code.len()]);
         let already_visible = self
             .diagnostic_message
             .as_ref()
@@ -173,7 +205,6 @@ impl ScriptCraftApp {
         hovered_alt_control: Option<AltOverlayAction>,
         editor_clip: egui::Rect,
     ) {
-        let scale = metrics.scale;
         let page_rect = presented_page.rect;
         let painter = ui.painter_at(page_rect);
         let palette = self.theme_palette.script_workspace.page;
@@ -195,6 +226,56 @@ impl ScriptCraftApp {
             })
             .flatten();
         let invisibles_color = show_invisibles.then(|| self.invisibles_color());
+        Self::paint_page_frame(
+            ui,
+            &painter,
+            page_rect,
+            palette,
+            presentation_mode,
+            page_index,
+            layout.pages.len(),
+        );
+        let ctx = PageContext {
+            painter: &painter,
+            layout,
+            page_index,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+        };
+        Self::paint_group_boundaries(ui, ctx);
+        for (line_index, line) in layout.pages[page_index].lines.iter().enumerate() {
+            self.paint_line(
+                ctx,
+                line_index,
+                line,
+                projections,
+                note_highlight,
+                invisibles_color,
+            );
+        }
+        self.paint_generated_lines(ctx);
+        Self::paint_overlays(
+            ctx,
+            editor_clip,
+            note_markers,
+            hovered_note_marker,
+            alt_controls,
+            hovered_alt_control,
+        );
+        self.paint_caret(ui, ctx, editor_id, caret_page_index, caret_geometry);
+    }
+
+    fn paint_page_frame(
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        page_rect: egui::Rect,
+        palette: crate::chrome::theme::PagePalette,
+        presentation_mode: ScriptViewMode,
+        page_index: usize,
+        page_count: usize,
+    ) {
         if page_chrome_visible(presentation_mode) {
             painter.rect_filled(page_rect, 2.0, palette.paper);
             painter.rect_stroke(
@@ -204,14 +285,26 @@ impl ScriptCraftApp {
                 egui::StrokeKind::Middle,
             );
         }
-        if normal_view_page_bottom_rule_visible(presentation_mode, page_index, layout.pages.len()) {
+        if normal_view_page_bottom_rule_visible(presentation_mode, page_index, page_count) {
             let rule_painter = ui.painter().with_clip_rect(ui.clip_rect());
             rule_painter.line_segment(
                 normal_view_page_bottom_rule_geometry(page_rect),
                 Stroke::new(NORMAL_VIEW_PAGE_BOTTOM_RULE_WIDTH, palette.text),
             );
         }
+    }
 
+    fn paint_group_boundaries(ui: &egui::Ui, ctx: PageContext<'_>) {
+        let PageContext {
+            painter,
+            layout,
+            page_index,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+        } = ctx;
+        let scale = metrics.scale;
         if surface == EditorSurface::Body
             && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
         {
@@ -231,7 +324,7 @@ impl ScriptCraftApp {
                         let (start_x, end_x, y) =
                             boundary_screen_geometry(presented_page, geometry, scale);
                         paint_dotted_boundary(
-                            &painter,
+                            painter,
                             start_x,
                             end_x,
                             y,
@@ -242,54 +335,75 @@ impl ScriptCraftApp {
                 }
             }
         }
+    }
 
-        'paint_lines: for (line_index, line) in layout.pages[page_index].lines.iter().enumerate() {
-            let selection =
-                self.selection_range(line.source.start, line.source.end, line.element, surface);
-            let Some(projection) = projections.get(line_index).and_then(Option::as_ref) else {
-                match presentation_geometry::project_line(line, scale) {
-                    Err(presentation_geometry::PresentationProjectionError::InvalidVerticalGeometry) => {
-                        self.post_typography_diagnostic_once(
-                            "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
+    fn paint_line(
+        &mut self,
+        ctx: PageContext<'_>,
+        line_index: usize,
+        line: &scriptcraft_layout::LayoutLine,
+        projections: &[Option<presentation_geometry::PresentationLine<'_>>],
+        note_highlight: Option<(ScriptNoteRange, Color32)>,
+        invisibles_color: Option<Color32>,
+    ) {
+        let PageContext {
+            painter,
+            layout,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+            ..
+        } = ctx;
+        let scale = metrics.scale;
+        let page_rect = presented_page.rect;
+        let selection =
+            self.selection_range(line.source.start, line.source.end, line.element, surface);
+        let Some(projection) = projections.get(line_index).and_then(Option::as_ref) else {
+            match presentation_geometry::project_line(line, scale) {
+                Err(
+                    presentation_geometry::PresentationProjectionError::InvalidVerticalGeometry,
+                ) => {
+                    self.post_typography_diagnostic_once(
                             "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: canonical vertical projection unavailable",
                         );
-                    }
-                    Err(presentation_geometry::PresentationProjectionError::InvalidDecorationGeometry) => {
-                        self.post_typography_diagnostic_once(
-                            "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID:",
+                }
+                Err(
+                    presentation_geometry::PresentationProjectionError::InvalidDecorationGeometry,
+                ) => {
+                    self.post_typography_diagnostic_once(
                             "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID: canonical decoration projection unavailable",
                         );
-                    }
-                    _ => self.post_typography_diagnostic_once(
-                        "TYPOGRAPHY_PROJECTION_UNAVAILABLE:",
-                        "TYPOGRAPHY_PROJECTION_UNAVAILABLE: canonical line projection failed",
-                    ),
                 }
-                continue 'paint_lines;
-            };
-            debug_assert!(std::ptr::eq(projection.core, line));
-            let page_origin = page_local_screen_origin(presented_page, scale);
-            let metric_cull_bounds = projection
-                .metric_cull_bounds
-                .translate(page_origin.to_vec2());
-            if !metric_cull_bounds.intersects(painter.clip_rect()) {
-                continue 'paint_lines;
+                _ => self.post_typography_diagnostic_once(
+                    "TYPOGRAPHY_PROJECTION_UNAVAILABLE: canonical line projection failed",
+                ),
             }
-            let glyph_clip = egui::Rect::from_min_max(
-                egui::pos2(
-                    page_origin.x + projection.horizontal_clip_x[0],
-                    page_rect.top(),
-                ),
-                egui::pos2(
-                    page_origin.x + projection.horizontal_clip_x[1],
-                    page_rect.bottom(),
-                ),
-            )
-            .intersect(painter.clip_rect());
-            let line_painter = painter.with_clip_rect(glyph_clip);
-            let line_top_screen = page_origin.y + projection.line_box_top;
-            let line_box_height = projection.line_box_height;
-            let projected_decorations = projection
+            return;
+        };
+        debug_assert!(std::ptr::eq(projection.core, line));
+        let page_origin = page_local_screen_origin(presented_page, scale);
+        let metric_cull_bounds = projection
+            .metric_cull_bounds
+            .translate(page_origin.to_vec2());
+        if !metric_cull_bounds.intersects(painter.clip_rect()) {
+            return;
+        }
+        let glyph_clip = egui::Rect::from_min_max(
+            egui::pos2(
+                page_origin.x + projection.horizontal_clip_x[0],
+                page_rect.top(),
+            ),
+            egui::pos2(
+                page_origin.x + projection.horizontal_clip_x[1],
+                page_rect.bottom(),
+            ),
+        )
+        .intersect(painter.clip_rect());
+        let line_painter = painter.with_clip_rect(glyph_clip);
+        let line_top_screen = page_origin.y + projection.line_box_top;
+        let line_box_height = projection.line_box_height;
+        let projected_decorations = projection
                 .spans
                 .iter()
                 .map(|projected| {
@@ -326,206 +440,262 @@ impl ScriptCraftApp {
                     Ok((underline, strikethrough))
                 })
                 .collect::<Result<Vec<_>, _>>();
-            let Ok(projected_decorations) = projected_decorations else {
-                self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID:",
+        let Ok(projected_decorations) = projected_decorations else {
+            self.post_typography_diagnostic_once(
                     "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID: canonical decoration projection unavailable",
                 );
-                continue 'paint_lines;
-            };
-            let Some(prepared_fonts) = self.prepared_document_fonts.clone() else {
-                self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_FACE_UNAVAILABLE:",
-                    "TYPOGRAPHY_FACE_UNAVAILABLE: prepared font environment missing",
-                );
-                continue 'paint_lines;
-            };
-            let resolved_paints = line
-                .spans
-                .iter()
-                .map(|span| {
-                    resolve_span_paint(
-                        &span.resolved_text_style,
-                        span.resolved_text_style.size.to_points_f32() * scale,
-                        palette,
-                        &prepared_fonts,
-                    )
-                })
-                .collect::<Option<Vec<_>>>();
-            let Some(resolved_paints) = resolved_paints else {
-                self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_FACE_UNAVAILABLE:",
-                    "TYPOGRAPHY_FACE_UNAVAILABLE: prepared resolved face missing",
-                );
-                continue 'paint_lines;
-            };
-            let spelling_ranges = if layout.purpose == scriptcraft_layout::LayoutPurpose::Editor {
-                self.cached_script_spelling_ranges(
-                    surface,
-                    line.element,
-                    line.source.start..line.source.end,
+            return;
+        };
+        let Some(prepared_fonts) = self.prepared_document_fonts.clone() else {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_FACE_UNAVAILABLE: prepared font environment missing",
+            );
+            return;
+        };
+        let resolved_paints = line
+            .spans
+            .iter()
+            .map(|span| {
+                resolve_span_paint(
+                    &span.resolved_text_style,
+                    span.resolved_text_style.size.to_points_f32() * scale,
+                    palette,
+                    &prepared_fonts,
                 )
-            } else {
-                Vec::new()
-            };
-            let spelling_wave_y = (page_origin.y + projection.baseline_y
-                - line.vertical_metrics.natural_descent.to_points_f32() * scale * 0.5)
-                .min(line_top_screen + line_box_height - 1.5);
-            if resolved_paints
-                .iter()
-                .any(|resolved| resolved.unsupported_color)
-            {
-                self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_COLOR_FALLBACK:",
-                    "TYPOGRAPHY_COLOR_FALLBACK: unsupported explicit color uses the theme text palette",
-                );
-            }
-            for ((projected, resolved), (underline_rect, strikethrough_rect)) in projection
-                .spans
-                .iter()
-                .zip(&resolved_paints)
-                .zip(&projected_decorations)
-            {
-                let span = projected.core;
-                let span_origin =
-                    egui::pos2(page_rect.left() + projected.origin_x, line_top_screen);
-                if let Some((note_range, note_color)) = note_highlight {
-                    if let Some((from, to)) =
-                        highlight_display_range(self.session.project(), note_range, span)
-                    {
-                        let boundaries = &projected.display_boundary_offsets;
-                        let start = from.min(boundaries.len().saturating_sub(1));
-                        let end = to.min(boundaries.len().saturating_sub(1));
-                        let highlight_rect = egui::Rect::from_min_max(
-                            egui::pos2(span_origin.x + boundaries[start], line_top_screen),
-                            egui::pos2(
-                                span_origin.x + boundaries[end],
-                                line_top_screen + line_box_height,
-                            ),
-                        );
-                        if highlight_rect.width() > 0.0 && highlight_rect.height() > 0.0 {
-                            line_painter.rect_filled(highlight_rect, 0.0, note_color);
-                        }
-                    }
-                }
-                let selected_display = Self::selected_display_range(span, selection);
-                if let Some((from, to)) = selected_display {
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(resolved_paints) = resolved_paints else {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_FACE_UNAVAILABLE: prepared resolved face missing",
+            );
+            return;
+        };
+        let spelling_ranges = if layout.purpose == scriptcraft_layout::LayoutPurpose::Editor {
+            self.cached_script_spelling_ranges(
+                surface,
+                line.element,
+                line.source.start..line.source.end,
+            )
+        } else {
+            Vec::new()
+        };
+        let spelling_wave_y = (page_origin.y + projection.baseline_y
+            - line.vertical_metrics.natural_descent.to_points_f32() * scale * 0.5)
+            .min(line_top_screen + line_box_height - 1.5);
+        if resolved_paints
+            .iter()
+            .any(|resolved| resolved.unsupported_color)
+        {
+            self.post_typography_diagnostic_once(
+                "TYPOGRAPHY_COLOR_FALLBACK: unsupported explicit color uses the theme text palette",
+            );
+        }
+        let line_paint = LinePaint {
+            line_painter: &line_painter,
+            projection,
+            resolved_paints: &resolved_paints,
+            projected_decorations: &projected_decorations,
+            note_highlight,
+            selection,
+            spelling_ranges: &spelling_ranges,
+            spelling_wave_y,
+            page_origin,
+            line_top_screen,
+            line_box_height,
+            glyph_clip,
+        };
+        self.paint_spans(ctx, &line_paint);
+        self.paint_line_invisibles(ctx, &line_paint, line, &prepared_fonts, invisibles_color);
+    }
+
+    fn paint_spans(&mut self, ctx: PageContext<'_>, line_paint: &LinePaint<'_>) {
+        let PageContext {
+            painter,
+            presented_page,
+            palette,
+            ..
+        } = ctx;
+        let page_rect = presented_page.rect;
+        let LinePaint {
+            line_painter,
+            projection,
+            resolved_paints,
+            projected_decorations,
+            note_highlight,
+            selection,
+            spelling_ranges,
+            spelling_wave_y,
+            page_origin,
+            line_top_screen,
+            line_box_height,
+            glyph_clip,
+        } = *line_paint;
+        for ((projected, resolved), (underline_rect, strikethrough_rect)) in projection
+            .spans
+            .iter()
+            .zip(resolved_paints)
+            .zip(projected_decorations)
+        {
+            let span = projected.core;
+            let span_origin = egui::pos2(page_rect.left() + projected.origin_x, line_top_screen);
+            if let Some((note_range, note_color)) = note_highlight {
+                if let Some((from, to)) =
+                    highlight_display_range(self.session.project(), note_range, span)
+                {
                     let boundaries = &projected.display_boundary_offsets;
                     let start = from.min(boundaries.len().saturating_sub(1));
                     let end = to.min(boundaries.len().saturating_sub(1));
-                    let selected_rect = egui::Rect::from_min_max(
+                    let highlight_rect = egui::Rect::from_min_max(
                         egui::pos2(span_origin.x + boundaries[start], line_top_screen),
                         egui::pos2(
                             span_origin.x + boundaries[end],
                             line_top_screen + line_box_height,
                         ),
                     );
-                    if selected_rect.width() > 0.0 {
-                        line_painter.rect_filled(selected_rect, 0.0, palette.selection);
-                        line_painter.rect_stroke(
-                            selected_rect,
-                            0.0,
-                            Stroke::new(1.0, palette.selection_boundary),
-                            egui::StrokeKind::Inside,
-                        );
+                    if highlight_rect.width() > 0.0 && highlight_rect.height() > 0.0 {
+                        line_painter.rect_filled(highlight_rect, 0.0, note_color);
                     }
                 }
+            }
+            let selected_display = Self::selected_display_range(span, selection);
+            if let Some((from, to)) = selected_display {
+                let boundaries = &projected.display_boundary_offsets;
+                let start = from.min(boundaries.len().saturating_sub(1));
+                let end = to.min(boundaries.len().saturating_sub(1));
+                let selected_rect = egui::Rect::from_min_max(
+                    egui::pos2(span_origin.x + boundaries[start], line_top_screen),
+                    egui::pos2(
+                        span_origin.x + boundaries[end],
+                        line_top_screen + line_box_height,
+                    ),
+                );
+                if selected_rect.width() > 0.0 {
+                    line_painter.rect_filled(selected_rect, 0.0, palette.selection);
+                    line_painter.rect_stroke(
+                        selected_rect,
+                        0.0,
+                        Stroke::new(1.0, palette.selection_boundary),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
 
-                let galley = match presentation_geometry::canonical_singleline_galley(
-                    &line_painter,
-                    &span.display_text,
-                    &resolved.font,
-                    &projected.display_boundary_offsets,
-                    resolved.color,
-                    line_box_height,
-                    projection.baseline_y - projection.line_box_top,
-                ) {
-                    Ok(galley) => galley,
-                    Err(presentation_geometry::CanonicalGalleyError::InvalidVerticalGeometry) => {
-                        self.post_typography_diagnostic_once(
-                            "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
+            let galley = match presentation_geometry::canonical_singleline_galley(
+                line_painter,
+                &span.display_text,
+                &resolved.font,
+                &projected.display_boundary_offsets,
+                resolved.color,
+                line_box_height,
+                projection.baseline_y - projection.line_box_top,
+            ) {
+                Ok(galley) => galley,
+                Err(presentation_geometry::CanonicalGalleyError::InvalidVerticalGeometry) => {
+                    self.post_typography_diagnostic_once(
                             "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: canonical galley vertical geometry was not painted",
                         );
-                        continue;
-                    }
-                    Err(_) => {
-                        self.post_typography_diagnostic_once(
-                            "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED:",
+                    continue;
+                }
+                Err(_) => {
+                    self.post_typography_diagnostic_once(
                             "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED: canonical span topology was not painted",
                         );
-                        continue;
-                    }
-                };
-                if !spelling_ranges.is_empty() {
-                    spelling_wave::paint_source_ranges(
-                        &line_painter,
-                        &spelling_ranges,
-                        &span.display_source_map,
-                        &projected.display_boundary_offsets,
-                        span_origin.x,
-                        spelling_wave_y,
-                        Color32::from_rgb(220, 45, 55),
-                    );
+                    continue;
                 }
-                line_painter.galley(span_origin, galley.clone(), resolved.color);
-                if let Some((from, to)) = selected_display {
-                    let boundaries = &projected.display_boundary_offsets;
-                    let start = from.min(boundaries.len().saturating_sub(1));
-                    let end = to.min(boundaries.len().saturating_sub(1));
-                    let selected_rect = egui::Rect::from_min_max(
-                        egui::pos2(span_origin.x + boundaries[start], line_top_screen),
-                        egui::pos2(
-                            span_origin.x + boundaries[end],
-                            line_top_screen + line_box_height,
-                        ),
+            };
+            if !spelling_ranges.is_empty() {
+                spelling_wave::paint_source_ranges(
+                    line_painter,
+                    spelling_ranges,
+                    &span.display_source_map,
+                    &projected.display_boundary_offsets,
+                    span_origin.x,
+                    spelling_wave_y,
+                    Color32::from_rgb(220, 45, 55),
+                );
+            }
+            line_painter.galley(span_origin, galley.clone(), resolved.color);
+            if let Some((from, to)) = selected_display {
+                let boundaries = &projected.display_boundary_offsets;
+                let start = from.min(boundaries.len().saturating_sub(1));
+                let end = to.min(boundaries.len().saturating_sub(1));
+                let selected_rect = egui::Rect::from_min_max(
+                    egui::pos2(span_origin.x + boundaries[start], line_top_screen),
+                    egui::pos2(
+                        span_origin.x + boundaries[end],
+                        line_top_screen + line_box_height,
+                    ),
+                );
+                let selected_x_clip = egui::Rect::from_min_max(
+                    egui::pos2(selected_rect.left(), glyph_clip.top()),
+                    egui::pos2(selected_rect.right(), glyph_clip.bottom()),
+                );
+                let selected_clip = glyph_clip.intersect(selected_x_clip);
+                if selected_rect.width() > 0.0
+                    && selected_clip.width() > 0.0
+                    && selected_clip.height() > 0.0
+                {
+                    let selected_galley =
+                        presentation_geometry::recolor_galley(&galley, palette.selection_text);
+                    painter.with_clip_rect(selected_clip).galley(
+                        span_origin,
+                        selected_galley,
+                        palette.selection_text,
                     );
-                    let selected_x_clip = egui::Rect::from_min_max(
-                        egui::pos2(selected_rect.left(), glyph_clip.top()),
-                        egui::pos2(selected_rect.right(), glyph_clip.bottom()),
-                    );
-                    let selected_clip = glyph_clip.intersect(selected_x_clip);
-                    if selected_rect.width() > 0.0
-                        && selected_clip.width() > 0.0
-                        && selected_clip.height() > 0.0
-                    {
-                        let selected_galley =
-                            presentation_geometry::recolor_galley(&galley, palette.selection_text);
-                        painter.with_clip_rect(selected_clip).galley(
-                            span_origin,
-                            selected_galley,
-                            palette.selection_text,
-                        );
-                    }
-                }
-
-                for rect in [*underline_rect, *strikethrough_rect].into_iter().flatten() {
-                    if rect.width() > 0.0 && rect.height() > 0.0 {
-                        line_painter.rect_filled(
-                            rect.translate(page_origin.to_vec2()),
-                            0.0,
-                            resolved.color,
-                        );
-                    }
                 }
             }
 
-            if let Some(color) = invisibles_color {
-                let paragraph_text = match surface {
-                    EditorSurface::Body => self
-                        .session
-                        .project()
-                        .elements
-                        .get(line.element)
-                        .map(|element| element.text.as_str()),
-                    EditorSurface::TitlePage => self
-                        .session
-                        .project()
-                        .title_page
-                        .get(line.element)
-                        .map(|paragraph| paragraph.text.as_str()),
-                };
-                match paint_invisibles_overlay(
-                    &line_painter,
+            for rect in [*underline_rect, *strikethrough_rect].into_iter().flatten() {
+                if rect.width() > 0.0 && rect.height() > 0.0 {
+                    line_painter.rect_filled(
+                        rect.translate(page_origin.to_vec2()),
+                        0.0,
+                        resolved.color,
+                    );
+                }
+            }
+        }
+    }
+
+    fn paint_line_invisibles(
+        &mut self,
+        ctx: PageContext<'_>,
+        line_paint: &LinePaint<'_>,
+        line: &scriptcraft_layout::LayoutLine,
+        prepared_fonts: &PreparedDocumentFonts,
+        invisibles_color: Option<Color32>,
+    ) {
+        let PageContext {
+            presented_page,
+            metrics,
+            surface,
+            ..
+        } = ctx;
+        let LinePaint {
+            line_painter,
+            projection,
+            line_top_screen,
+            ..
+        } = *line_paint;
+        let scale = metrics.scale;
+        let page_rect = presented_page.rect;
+        if let Some(color) = invisibles_color {
+            let paragraph_text = match surface {
+                EditorSurface::Body => self
+                    .session
+                    .project()
+                    .elements
+                    .get(line.element)
+                    .map(|element| element.text.as_str()),
+                EditorSurface::TitlePage => self
+                    .session
+                    .project()
+                    .title_page
+                    .get(line.element)
+                    .map(|paragraph| paragraph.text.as_str()),
+            };
+            match paint_invisibles_overlay(
+                    line_painter,
                     page_rect.left(),
                     line_top_screen,
                     projection,
@@ -533,35 +703,43 @@ impl ScriptCraftApp {
                     scale,
                     metrics,
                     color,
-                    &prepared_fonts,
+                    prepared_fonts,
                 ) {
                     Ok(_) => {}
                     Err(OverlayPaintError::MissingNeutralFont) => self
                         .post_typography_diagnostic_once(
-                            "TYPOGRAPHY_FACE_UNAVAILABLE:",
                             "TYPOGRAPHY_FACE_UNAVAILABLE: prepared neutral face missing for invisibles",
                         ),
                     Err(OverlayPaintError::InvalidVerticalGeometry) => self
                         .post_typography_diagnostic_once(
-                            "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
                             "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: invisibles baseline projection unavailable",
                         ),
                     Err(OverlayPaintError::UnsupportedGlyphTopology) => self
                         .post_typography_diagnostic_once(
-                            "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED:",
                             "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED: invisibles glyph was not painted",
                         ),
                 }
-            }
         }
+    }
 
+    fn paint_generated_lines(&mut self, ctx: PageContext<'_>) {
+        let PageContext {
+            painter,
+            layout,
+            page_index,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+        } = ctx;
+        let scale = metrics.scale;
         if surface == EditorSurface::Body
             && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
         {
             for item in layout.pages[page_index].generated_visual_order() {
                 match item {
                     GeneratedVisualItemRef::Inline(fragment) => self.paint_generated_line(
-                        &painter,
+                        painter,
                         presented_page,
                         scale,
                         &fragment.line,
@@ -570,7 +748,7 @@ impl ScriptCraftApp {
                     GeneratedVisualItemRef::Row(row) => {
                         for line in row.measured.lines.iter() {
                             self.paint_generated_line(
-                                &painter,
+                                painter,
                                 presented_page,
                                 scale,
                                 line,
@@ -581,12 +759,32 @@ impl ScriptCraftApp {
                 }
             }
         }
+    }
 
+    fn paint_overlays(
+        ctx: PageContext<'_>,
+        editor_clip: egui::Rect,
+        note_markers: &[NoteMarkerGeometry],
+        hovered_note_marker: Option<NoteLineKey>,
+        alt_controls: &[AltOverlayGeometry],
+        hovered_alt_control: Option<AltOverlayAction>,
+    ) {
+        let PageContext {
+            painter,
+            layout,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+            ..
+        } = ctx;
+        let scale = metrics.scale;
+        let page_rect = presented_page.rect;
         if surface == EditorSurface::Body
             && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
         {
             paint_markers(
-                &painter,
+                painter,
                 page_rect,
                 scale,
                 palette.paper,
@@ -595,7 +793,7 @@ impl ScriptCraftApp {
                 hovered_note_marker,
             );
             paint_alt_controls(
-                &painter,
+                painter,
                 page_rect,
                 editor_clip,
                 scale,
@@ -604,7 +802,26 @@ impl ScriptCraftApp {
                 hovered_alt_control,
             );
         }
+    }
 
+    fn paint_caret(
+        &mut self,
+        ui: &egui::Ui,
+        ctx: PageContext<'_>,
+        editor_id: egui::Id,
+        caret_page_index: Option<usize>,
+        caret_geometry: Option<CaretPresentation>,
+    ) {
+        let PageContext {
+            painter,
+            layout,
+            page_index,
+            presented_page,
+            metrics,
+            palette,
+            surface,
+        } = ctx;
+        let scale = metrics.scale;
         let selection = match surface {
             EditorSurface::Body => self.session.selection(),
             EditorSurface::TitlePage => self.session.title_selection(),
@@ -696,24 +913,20 @@ impl ScriptCraftApp {
                                 }
                                 Err(presentation_geometry::CanonicalGalleyError::InvalidVerticalGeometry) => {
                                     self.post_typography_diagnostic_once(
-                                        "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
                                         "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: IME galley vertical geometry was not painted",
                                     );
                                 }
                                 Err(_) => self.post_typography_diagnostic_once(
-                                    "TYPOGRAPHY_IME_TOPOLOGY_UNSUPPORTED:",
                                     "TYPOGRAPHY_IME_TOPOLOGY_UNSUPPORTED: preedit topology was not painted",
                                 ),
                             }
                         } else {
                             self.post_typography_diagnostic_once(
-                                "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
                                 "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: IME baseline geometry was unavailable",
                             );
                         }
                     } else {
                         self.post_typography_diagnostic_once(
-                            "TYPOGRAPHY_IME_FACE_UNAVAILABLE:",
                             "TYPOGRAPHY_IME_FACE_UNAVAILABLE: prepared resolved face missing",
                         );
                     }
@@ -734,21 +947,18 @@ impl ScriptCraftApp {
             Ok(projection) => projection,
             Err(presentation_geometry::PresentationProjectionError::InvalidVerticalGeometry) => {
                 self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
                     "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: generated line projection unavailable",
                 );
                 return;
             }
             Err(presentation_geometry::PresentationProjectionError::InvalidDecorationGeometry) => {
                 self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID:",
                     "TYPOGRAPHY_DECORATION_GEOMETRY_INVALID: generated decoration projection unavailable",
                 );
                 return;
             }
             Err(_) => {
                 self.post_typography_diagnostic_once(
-                    "TYPOGRAPHY_PROJECTION_UNAVAILABLE:",
                     "TYPOGRAPHY_PROJECTION_UNAVAILABLE: generated measured geometry was not painted",
                 );
                 return;
@@ -777,7 +987,6 @@ impl ScriptCraftApp {
         let line_top_screen = page_origin.y + projection.line_box_top;
         let Some(prepared_fonts) = self.prepared_document_fonts.clone() else {
             self.post_typography_diagnostic_once(
-                "TYPOGRAPHY_FACE_UNAVAILABLE:",
                 "TYPOGRAPHY_FACE_UNAVAILABLE: prepared font environment missing for generated text",
             );
             return;
@@ -796,14 +1005,12 @@ impl ScriptCraftApp {
             .collect::<Option<Vec<_>>>();
         let Some(resolved) = resolved else {
             self.post_typography_diagnostic_once(
-                "TYPOGRAPHY_FACE_UNAVAILABLE:",
                 "TYPOGRAPHY_FACE_UNAVAILABLE: prepared resolved face missing for generated text",
             );
             return;
         };
         if resolved.iter().any(|paint| paint.unsupported_color) {
             self.post_typography_diagnostic_once(
-                "TYPOGRAPHY_COLOR_FALLBACK:",
                 "TYPOGRAPHY_COLOR_FALLBACK: generated text uses the theme text palette",
             );
         }
@@ -821,14 +1028,12 @@ impl ScriptCraftApp {
                 Ok(galley) => galley,
                 Err(presentation_geometry::CanonicalGalleyError::InvalidVerticalGeometry) => {
                     self.post_typography_diagnostic_once(
-                        "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID:",
                         "TYPOGRAPHY_VERTICAL_GEOMETRY_INVALID: generated galley baseline was not painted",
                     );
                     continue;
                 }
                 Err(_) => {
                     self.post_typography_diagnostic_once(
-                        "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED:",
                         "TYPOGRAPHY_GLYPH_TOPOLOGY_UNSUPPORTED: generated glyph topology was not painted",
                     );
                     continue;

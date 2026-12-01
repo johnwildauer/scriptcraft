@@ -10,7 +10,8 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - `apps/scriptcraft/src/chrome/menu.rs`, `apps/scriptcraft/src/chrome/menu_items.rs` — shared menu catalog, in-window renderer, check projection, pending command queue
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors
 - `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar and overflow rendering, Show/Hide and Views dropdowns
-- `apps/scriptcraft/src/chrome/status_bar.rs` — status bar, guidance projection, zoom policy, diagnostics row
+- `apps/scriptcraft/src/chrome/toolbar_layout.rs` — toolbar metrics, allocation, icon paint, formatting-group geometry
+- `apps/scriptcraft/src/chrome/status_bar.rs` — status bar, guidance projection, diagnostics row
 - `apps/scriptcraft/src/chrome/focus_mode.rs::FocusModeController` — pending/confirmed fullscreen state
 - `apps/scriptcraft/src/commands/dispatch.rs` — the single desktop dispatcher
 - `apps/scriptcraft/src/commands/timer.rs` — Sprint Timer popup open/close/finalize and completion notification

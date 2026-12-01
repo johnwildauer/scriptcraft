@@ -19,10 +19,6 @@ pub(crate) enum NotificationResult {
     Unavailable,
 }
 
-pub(crate) trait NotificationSink {
-    fn request(&mut self, notice: CompletionNotification) -> NotificationResult;
-}
-
 pub(crate) struct NativeNotificationSink {
     results_tx: Sender<(u64, NotificationResult)>,
     repaint_context: Option<egui::Context>,
@@ -43,10 +39,8 @@ impl NativeNotificationSink {
     pub(crate) fn set_repaint_context(&mut self, ctx: &egui::Context) {
         self.repaint_context = Some(ctx.clone());
     }
-}
 
-impl NotificationSink for NativeNotificationSink {
-    fn request(&mut self, notice: CompletionNotification) -> NotificationResult {
+    pub(crate) fn request(&mut self, notice: CompletionNotification) -> NotificationResult {
         #[cfg(target_os = "macos")]
         {
             let message = if notice.minutes == 1 {

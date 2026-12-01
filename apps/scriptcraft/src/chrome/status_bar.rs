@@ -5,17 +5,17 @@ use crate::chrome::shortcuts::{
     ElementHintChord, ShortcutPlatform,
 };
 use crate::chrome::theme::{AppearanceMode, StatusPalette};
-use crate::chrome::toolbar::{toolbar_cursor_icon, toolbar_icon_hover_rect};
+use crate::chrome::toolbar_layout::{toolbar_cursor_icon, toolbar_icon_hover_rect};
+use crate::views::script::zoom_scroll::{VisiblePage, ZoomPolicy, MAX_ZOOM_PERCENT, ZOOM_PRESETS};
 use eframe::egui::{
-    self, Align, Color32, Direction, FontSelection, Pos2, Rect, Sense, Vec2, WidgetInfo,
-    WidgetText, WidgetType,
+    self, Align, Color32, Direction, FontSelection, Rect, Sense, Vec2, WidgetInfo, WidgetText,
+    WidgetType,
 };
 use egui_material_icons::{
     icons::{ICON_LOCATION_SEARCHING, ICON_MODE_NIGHT, ICON_TIMER},
     MaterialIcon,
 };
 use scriptcraft_commands::{Appearance, Command, ZoomPercent};
-use scriptcraft_model::ElementTypeKey;
 use scriptcraft_session::editing::{EditingSession, ParagraphKeyTarget};
 
 pub(crate) fn status_modifiers_changed(
@@ -23,46 +23,6 @@ pub(crate) fn status_modifiers_changed(
     current: egui::Modifiers,
 ) -> bool {
     previous != current
-}
-
-pub(crate) const MIN_ZOOM_PERCENT: u16 = 75;
-pub(crate) const MAX_ZOOM_PERCENT: u16 = 300;
-pub(crate) const ZOOM_PRESETS: [u16; 9] = [75, 90, 100, 125, 150, 175, 200, 250, 300];
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ZoomPolicy {
-    pub(crate) min: u16,
-    pub(crate) max: u16,
-    pub(crate) label: &'static str,
-}
-
-impl ZoomPolicy {
-    pub(crate) const PAGE: Self = Self {
-        min: MIN_ZOOM_PERCENT,
-        max: MAX_ZOOM_PERCENT,
-        label: "Page zoom",
-    };
-    pub(crate) const BEAT: Self = Self {
-        min: 5,
-        max: MAX_ZOOM_PERCENT,
-        label: "Beat Board zoom",
-    };
-
-    pub(crate) fn normalize(self, value: f64) -> u16 {
-        if !value.is_finite() {
-            return 100;
-        }
-        value
-            .round()
-            .clamp(f64::from(self.min), f64::from(self.max)) as u16
-    }
-
-    pub(crate) fn after_factor(self, current: f64, factor: f32) -> Option<f64> {
-        if !current.is_finite() || !factor.is_finite() || factor <= 0.0 {
-            return None;
-        }
-        Some((current * f64::from(factor)).clamp(f64::from(self.min), f64::from(self.max)))
-    }
 }
 
 /// Status-only presentation values. Keep these independent of toolbar and
@@ -108,26 +68,16 @@ mod presentation {
     /// Status zoom slider rail thickness, inherited as 8 logical points.
     /// Adjust this status-only value manually if a thinner rail is desired.
     pub(super) const ZOOM_SLIDER_RAIL_HEIGHT: f32 = 4.0;
-    /// Optional app override for every status-owned default/idle text and icon.
-    /// Leave `None` to follow the active Appearance theme's text foreground.
-    pub(super) const DEFAULT_FOREGROUND_OVERRIDE: Option<Color32> = None;
-    /// Optional center-message-only foreground override. Leave `None` to use
-    /// the status default foreground without changing other status text colors.
-    pub(super) const CENTER_FOREGROUND_OVERRIDE: Option<Color32> = None;
-    /// Optional app override shared by every interactive status hover foreground.
-    /// Leave `None` to follow the active Appearance theme's hovered-widget text.
-    pub(super) const HOVERED_FOREGROUND_OVERRIDE: Option<Color32> = None;
-
     pub(super) fn default_foreground(ui: &egui::Ui) -> Color32 {
-        DEFAULT_FOREGROUND_OVERRIDE.unwrap_or_else(|| ui.visuals().text_color())
+        ui.visuals().text_color()
     }
 
     pub(super) fn center_foreground(ui: &egui::Ui) -> Color32 {
-        CENTER_FOREGROUND_OVERRIDE.unwrap_or_else(|| default_foreground(ui))
+        default_foreground(ui)
     }
 
     pub(super) fn hovered_foreground(ui: &egui::Ui) -> Color32 {
-        HOVERED_FOREGROUND_OVERRIDE.unwrap_or_else(|| ui.visuals().widgets.hovered.text_color())
+        ui.visuals().widgets.hovered.text_color()
     }
 }
 
@@ -200,8 +150,7 @@ fn with_center_text_style<R>(
         if let Some(font) = ui.style_mut().text_styles.get_mut(&egui::TextStyle::Body) {
             font.size = text_size;
         }
-        ui.visuals_mut().override_text_color =
-            Some(presentation::CENTER_FOREGROUND_OVERRIDE.unwrap_or(center_foreground));
+        ui.visuals_mut().override_text_color = Some(center_foreground);
         contents(ui)
     })
     .inner
@@ -333,10 +282,6 @@ pub(crate) fn ui_zoom_factor(native: Option<f32>) -> f32 {
     resolved_ui_pixels_per_point(valid_native) / valid_native.unwrap_or(1.0)
 }
 
-pub(crate) fn normalized_zoom_percent(value: f64) -> u16 {
-    ZoomPolicy::PAGE.normalize(value)
-}
-
 fn zoom_controls(
     ui: &mut egui::Ui,
     palette: StatusPalette,
@@ -444,9 +389,9 @@ fn paint_zoom_slider_knob(
 
     let visuals = ui.style().interact(response);
     let foreground = if response.hovered() {
-        presentation::HOVERED_FOREGROUND_OVERRIDE.unwrap_or(palette.slider_knob_hover)
+        palette.slider_knob_hover
     } else {
-        presentation::DEFAULT_FOREGROUND_OVERRIDE.unwrap_or(palette.slider_knob)
+        palette.slider_knob
     };
     let painter = ui.painter().with_clip_rect(clip_rect);
     painter.circle(
@@ -530,65 +475,7 @@ fn zoom_presets_button(
     chosen
 }
 
-#[allow(dead_code)] // WO-002 defines reusable interaction capabilities without assigning actions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum StatusItemKind {
-    Text,
-    ClickableText,
-    ClickableIcon,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct StatusItem {
-    pub(super) id: &'static str,
-    pub(super) label: String,
-    pub(super) accessible_name: String,
-    pub(super) kind: StatusItemKind,
-}
-
-impl StatusItem {
-    #[allow(dead_code)] // The reusable text capability is reserved for status-item consumers.
-    pub(super) fn text(id: &'static str, label: impl Into<String>) -> Self {
-        let label = label.into();
-        Self {
-            id,
-            accessible_name: label.clone(),
-            label,
-            kind: StatusItemKind::Text,
-        }
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn clickable_text(
-        id: &'static str,
-        label: impl Into<String>,
-        accessible_name: impl Into<String>,
-    ) -> Self {
-        Self {
-            id,
-            label: label.into(),
-            accessible_name: accessible_name.into(),
-            kind: StatusItemKind::ClickableText,
-        }
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn clickable_icon(
-        id: &'static str,
-        icon: impl Into<String>,
-        accessible_name: impl Into<String>,
-    ) -> Self {
-        Self {
-            id,
-            label: icon.into(),
-            accessible_name: accessible_name.into(),
-            kind: StatusItemKind::ClickableIcon,
-        }
-    }
-}
-
 #[derive(Debug)]
-#[allow(dead_code)] // WO-002 exposes interaction capabilities without inventing actions.
 pub(super) struct StatusItemResponse {
     pub(super) response: egui::Response,
     pub(super) activated: bool,
@@ -642,7 +529,7 @@ fn status_icon_control(
             let icon_control_rect = Rect::from_center_size(slot_rect.center(), icon_control_size);
             let hover_rect = toolbar_icon_hover_rect(
                 icon_control_rect,
-                crate::chrome::toolbar::ToolbarIconHoverPadding::uniform(padding),
+                crate::chrome::toolbar_layout::ToolbarIconHoverPadding::uniform(padding),
             )
             .intersect(ui.max_rect())
             .intersect(ui.clip_rect());
@@ -662,55 +549,6 @@ fn status_icon_control(
         .inner
     })
     .inner
-}
-
-/// Render a status-item capability without assigning it an application action.
-/// The caller may route the activation result; no action is stored or invented here.
-#[allow(dead_code)] // Kept as the renderer for the reusable status-item capability model.
-pub(super) fn render_item(ui: &mut egui::Ui, item: &StatusItem) -> Option<StatusItemResponse> {
-    match item.kind {
-        StatusItemKind::Text => {
-            ui.push_id(item.id, |ui| {
-                with_status_text_style(ui, |ui| {
-                    paint_noninteractive_text(
-                        ui,
-                        item.id,
-                        &item.label,
-                        presentation::default_foreground(ui),
-                    );
-                });
-            });
-            None
-        }
-        StatusItemKind::ClickableText => {
-            let response = ui
-                .push_id(item.id, |ui| {
-                    ui.scope(|ui| {
-                        ui.spacing_mut().interact_size.y = presentation::STATUS_ROW_HEIGHT;
-                        ui.button(&item.label)
-                    })
-                    .inner
-                })
-                .inner;
-            Some(interactive_response(ui, response, &item.accessible_name))
-        }
-        StatusItemKind::ClickableIcon => {
-            let response = ui
-                .push_id(item.id, |ui| {
-                    ui.add_sized(
-                        Vec2::new(
-                            ui.spacing().interact_size.x,
-                            presentation::STATUS_ROW_HEIGHT,
-                        ),
-                        egui::Button::new(&item.label)
-                            .frame(false)
-                            .sense(Sense::click()),
-                    )
-                })
-                .inner;
-            Some(interactive_response(ui, response, &item.accessible_name))
-        }
-    }
 }
 
 /// Lay out and paint a label without creating an egui `Response` or pointer hit
@@ -789,318 +627,6 @@ fn paint_noninteractive_text(
         });
     });
     bounds
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VisiblePage {
-    Available { one_based: usize, total: usize },
-    Unavailable,
-}
-
-impl VisiblePage {
-    pub(super) fn label(self) -> String {
-        match self {
-            Self::Available { one_based, total } => format!("{one_based} of {total}"),
-            Self::Unavailable => "Page unavailable".to_owned(),
-        }
-    }
-}
-
-fn valid_rect(rect: Rect) -> bool {
-    let min = rect.min;
-    let max = rect.max;
-    min.x.is_finite()
-        && min.y.is_finite()
-        && max.x.is_finite()
-        && max.y.is_finite()
-        && max.x > min.x
-        && max.y > min.y
-}
-
-/// Select the rendered sheet with the greatest vertical overlap against the
-/// actual editor clip. Empty overlap selects the nearest sheet interval.
-pub(super) fn select_visible_page(pages: &[PresentedPage], clip: Rect) -> VisiblePage {
-    if pages.is_empty() || !valid_rect(clip) || pages.iter().any(|page| !valid_rect(page.rect)) {
-        return VisiblePage::Unavailable;
-    }
-
-    let clip_top = clip.top();
-    let clip_bottom = clip.bottom();
-    let mut best_index = 0;
-    let mut best_overlap = 0.0_f32;
-
-    for (index, page) in pages.iter().enumerate() {
-        let page = page.rect;
-        let overlap = (page.bottom().min(clip_bottom) - page.top().max(clip_top)).max(0.0);
-        if overlap > best_overlap {
-            best_overlap = overlap;
-            best_index = index;
-        }
-    }
-
-    if best_overlap == 0.0 {
-        let distance = |page: &PresentedPage| {
-            let page = page.rect;
-            if clip_bottom < page.top() {
-                page.top() - clip_bottom
-            } else if clip_top > page.bottom() {
-                clip_top - page.bottom()
-            } else {
-                0.0
-            }
-        };
-        let mut nearest = f32::INFINITY;
-        for (index, page) in pages.iter().enumerate() {
-            let candidate = distance(page);
-            if candidate < nearest {
-                nearest = candidate;
-                best_index = index;
-            }
-        }
-    }
-
-    match best_index.checked_add(1) {
-        Some(one_based) => VisiblePage::Available {
-            one_based,
-            total: pages.len(),
-        },
-        None => VisiblePage::Unavailable,
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PresentedPage {
-    pub(crate) rect: Rect,
-    pub(crate) document_y_offset: f32,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct GeometrySnapshot {
-    published_frame: u64,
-    layout_revision: u64,
-    viewport_rect: Rect,
-    scale: f32,
-    pages: Vec<PresentedPage>,
-    clip: Rect,
-    scroll_offset: Vec2,
-}
-
-/// The viewport-center point expressed relative to a bounded page coordinate.
-/// `outside_page_offset_points` retains any gap or edge distance separately,
-/// so a center in a gap never becomes a fabricated screenplay position.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ViewportCenterAnchor {
-    pub(crate) page_index: usize,
-    pub(crate) page_local_document_point: Vec2,
-    pub(crate) outside_page_offset_points: Vec2,
-    pub(super) viewport_center: Pos2,
-}
-
-/// Caches only actual page and scroll-clip geometry published by the editor.
-/// The footer runs first, so it consumes a snapshot only on the immediately
-/// following frame and only while its independent geometry inputs still match.
-#[derive(Debug, Default)]
-pub(crate) struct ViewportPageTracker {
-    published: Option<GeometrySnapshot>,
-    last_valid: Option<VisiblePage>,
-    repaint_after_publish: bool,
-}
-
-impl ViewportPageTracker {
-    pub(crate) fn capture_center_anchor(
-        &self,
-        frame: u64,
-        layout_revision: u64,
-        viewport_rect: Rect,
-        scale: f32,
-    ) -> Option<ViewportCenterAnchor> {
-        let snapshot = self.published.as_ref()?;
-        let age = frame.checked_sub(snapshot.published_frame)?;
-        if age > 1
-            || snapshot.layout_revision != layout_revision
-            || snapshot.viewport_rect != viewport_rect
-            || !scale.is_finite()
-            || scale <= 0.0
-            || (snapshot.scale - scale).abs() > f32::EPSILON
-            || !valid_geometry_rect(snapshot.clip)
-            || snapshot.pages.is_empty()
-            || snapshot
-                .pages
-                .iter()
-                .any(|page| !page.document_y_offset.is_finite())
-            || !snapshot.scroll_offset.x.is_finite()
-            || !snapshot.scroll_offset.y.is_finite()
-            || snapshot.scroll_offset.x < 0.0
-            || snapshot.scroll_offset.y < 0.0
-            || snapshot
-                .pages
-                .iter()
-                .any(|page| !valid_geometry_rect(page.rect))
-        {
-            return None;
-        }
-
-        let viewport_center = snapshot.clip.center();
-        let content_point = viewport_center + snapshot.scroll_offset;
-        // egui 0.29 lays out ScrollArea children from `inner_rect.min - offset`,
-        // so allocated rectangles move with the viewport. Normalize them into
-        // content coordinates before comparing with the offset-adjusted center.
-        let (page_index, page_rect) = snapshot
-            .pages
-            .iter()
-            .enumerate()
-            .map(|(index, page)| (index, page.rect.translate(snapshot.scroll_offset)))
-            .find(|(_, rect)| rect.contains(content_point))
-            .or_else(|| {
-                snapshot
-                    .pages
-                    .iter()
-                    .enumerate()
-                    .map(|(index, page)| (index, page.rect.translate(snapshot.scroll_offset)))
-                    .min_by(|(_, left), (_, right)| {
-                        distance_squared_to_rect(content_point, *left)
-                            .total_cmp(&distance_squared_to_rect(content_point, *right))
-                    })
-            })?;
-
-        let bounded_point = Pos2::new(
-            content_point.x.clamp(page_rect.left(), page_rect.right()),
-            content_point.y.clamp(page_rect.top(), page_rect.bottom()),
-        );
-        let page_document_y_offset = snapshot.pages.get(page_index)?.document_y_offset;
-        Some(ViewportCenterAnchor {
-            page_index,
-            page_local_document_point: Vec2::new(
-                (bounded_point.x - page_rect.left()) / scale,
-                page_document_y_offset + (bounded_point.y - page_rect.top()) / scale,
-            ),
-            outside_page_offset_points: (content_point - bounded_point),
-            viewport_center,
-        })
-    }
-
-    pub(crate) fn visible_page(
-        &mut self,
-        frame: u64,
-        layout_revision: u64,
-        viewport_rect: Rect,
-        scale: f32,
-        invalidated: bool,
-    ) -> VisiblePage {
-        if invalidated {
-            self.published = None;
-            self.repaint_after_publish = true;
-            return self.last_valid.unwrap_or(VisiblePage::Unavailable);
-        }
-        let Some(snapshot) = self.published.as_ref() else {
-            self.repaint_after_publish = true;
-            return self.last_valid.unwrap_or(VisiblePage::Unavailable);
-        };
-        if frame.checked_sub(snapshot.published_frame) != Some(1)
-            || snapshot.layout_revision != layout_revision
-            || snapshot.viewport_rect != viewport_rect
-            || !scale.is_finite()
-            || (snapshot.scale - scale).abs() > f32::EPSILON
-            || snapshot.pages.is_empty()
-            || snapshot
-                .pages
-                .iter()
-                .any(|page| !page.document_y_offset.is_finite())
-        {
-            self.repaint_after_publish = true;
-            return self.last_valid.unwrap_or(VisiblePage::Unavailable);
-        }
-        let selected = select_visible_page(&snapshot.pages, snapshot.clip);
-        if matches!(selected, VisiblePage::Available { .. }) {
-            self.last_valid = Some(selected);
-            selected
-        } else {
-            self.repaint_after_publish = true;
-            self.last_valid.unwrap_or(VisiblePage::Unavailable)
-        }
-    }
-
-    // One combined page allocation replaces parallel rectangle/offset vectors.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn publish(
-        &mut self,
-        frame: u64,
-        layout_revision: u64,
-        viewport_rect: Rect,
-        scale: f32,
-        pages: &[PresentedPage],
-        clip: Rect,
-        scroll_offset: Vec2,
-    ) -> bool {
-        if pages.iter().any(|page| !page.document_y_offset.is_finite()) {
-            self.published = None;
-            self.repaint_after_publish = true;
-            return true;
-        }
-        let next = GeometrySnapshot {
-            published_frame: frame,
-            layout_revision,
-            viewport_rect,
-            scale,
-            pages: pages.to_vec(),
-            clip,
-            scroll_offset,
-        };
-        let changed = self.published.as_ref().is_none_or(|old| {
-            old.layout_revision != next.layout_revision
-                || old.viewport_rect != next.viewport_rect
-                || old.scale != next.scale
-                || old.pages != next.pages
-                || old.clip != next.clip
-                || old.scroll_offset != next.scroll_offset
-        });
-        self.published = Some(next);
-        let request_repaint = changed || self.repaint_after_publish;
-        self.repaint_after_publish = false;
-        request_repaint
-    }
-
-    pub(crate) fn invalidate(&mut self) {
-        self.published = None;
-        self.repaint_after_publish = true;
-    }
-
-    pub(crate) fn reset_for_document_replacement(&mut self) {
-        self.published = None;
-        self.last_valid = None;
-        self.repaint_after_publish = true;
-    }
-
-    pub(crate) fn clip(&self) -> Option<Rect> {
-        self.published.as_ref().map(|snapshot| snapshot.clip)
-    }
-}
-
-fn valid_geometry_rect(rect: Rect) -> bool {
-    rect.min.x.is_finite()
-        && rect.min.y.is_finite()
-        && rect.max.x.is_finite()
-        && rect.max.y.is_finite()
-        && rect.width() > 0.0
-        && rect.height() > 0.0
-}
-
-fn distance_squared_to_rect(point: Pos2, rect: Rect) -> f32 {
-    let dx = if point.x < rect.left() {
-        rect.left() - point.x
-    } else if point.x > rect.right() {
-        point.x - rect.right()
-    } else {
-        0.0
-    };
-    let dy = if point.y < rect.top() {
-        rect.top() - point.y
-    } else if point.y > rect.bottom() {
-        point.y - rect.bottom()
-    } else {
-        0.0
-    };
-    dx * dx + dy * dy
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
