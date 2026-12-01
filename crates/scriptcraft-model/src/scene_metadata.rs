@@ -231,8 +231,9 @@ pub fn scene_arc_names(
     for child in &arcs.children {
         match child {
             PreservedNode::Element(beat) if beat.name.local_name == "CharacterArcBeat" => {
-                let (_, name, _) = recognized_beat_with_extensions(beat, &namespace, extension_presets)
-                    .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
+                let (_, name, _) =
+                    recognized_beat_with_extensions(beat, &namespace, extension_presets)
+                        .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
                 names.push(name);
             }
             PreservedNode::Text(text) | PreservedNode::CData(text) if text.trim().is_empty() => {}

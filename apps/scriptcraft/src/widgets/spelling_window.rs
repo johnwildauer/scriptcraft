@@ -1,9 +1,15 @@
 //! Immediate, document-scoped native Spelling viewport.
 
-use crate::app::{spelling::{ProviderCapability, ProviderStatus, ProviderUnavailableReason}, state::SpellingWindowState, ScriptCraftApp};
+use crate::app::{
+    spelling::{ProviderCapability, ProviderStatus, ProviderUnavailableReason},
+    state::SpellingWindowState,
+    ScriptCraftApp,
+};
 use crate::chrome::{status_bar, theme};
 use eframe::egui;
-use scriptcraft_model::{IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES};
+use scriptcraft_model::{
+    IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES,
+};
 use scriptcraft_session::editing::EditingSession;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -40,11 +46,17 @@ pub(crate) fn send_close(ctx: &egui::Context) {
 pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     if std::mem::take(&mut app.spelling_window_native_close_pending) {
         send_close(ctx);
-        app.appearance_applications.clear(theme::AppearanceContext::Spelling);
+        app.appearance_applications
+            .clear(theme::AppearanceContext::Spelling);
         return;
     }
-    let Some(window) = app.spelling_window.as_ref() else { return; };
-    if !Arc::ptr_eq(&window.document_identity, app.session.project().layout_identity()) {
+    let Some(window) = app.spelling_window.as_ref() else {
+        return;
+    };
+    if !Arc::ptr_eq(
+        &window.document_identity,
+        app.session.project().layout_identity(),
+    ) {
         app.spelling_window_native_close_pending = true;
         app.spelling_window = None;
         app.spelling_window_focus_requested = false;
@@ -56,7 +68,9 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     let provider = app.spelling.status().clone();
     let work_pending = app.spelling_work_pending;
     let mutations_available = app.app_command_availability().ignored_words_mutable;
-    let Some(window) = app.spelling_window.as_mut() else { return; };
+    let Some(window) = app.spelling_window.as_mut() else {
+        return;
+    };
     let (intent, appearance) = show_window(
         ctx,
         &app.session,
@@ -67,9 +81,11 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
         mutations_available,
         focus_requested,
         app.appearance_mode,
-        app.appearance_applications.get(theme::AppearanceContext::Spelling),
+        app.appearance_applications
+            .get(theme::AppearanceContext::Spelling),
     );
-    app.appearance_applications.set(theme::AppearanceContext::Spelling, appearance);
+    app.appearance_applications
+        .set(theme::AppearanceContext::Spelling, appearance);
     if let Some(intent) = intent {
         app.dispatch_spelling_window_intent(intent, ctx);
     }
@@ -252,27 +268,53 @@ fn viewport_builder() -> egui::ViewportBuilder {
 
 fn logical_rows(words: &IgnoredWords) -> Vec<(IgnoredWordIdentity, String)> {
     let mut seen = HashSet::new();
-    words.words().iter().filter_map(|word| {
-        let identity = IgnoredWordIdentity::from_word(word).ok()?;
-        seen.insert(identity.clone()).then(|| (identity, word.clone()))
-    }).collect()
+    words
+        .words()
+        .iter()
+        .filter_map(|word| {
+            let identity = IgnoredWordIdentity::from_word(word).ok()?;
+            seen.insert(identity.clone())
+                .then(|| (identity, word.clone()))
+        })
+        .collect()
 }
 
 fn provider_status(enabled: bool, status: &ProviderStatus, work_pending: bool) -> String {
-    let languages = status.effective_languages.iter().map(|language| language.as_str()).collect::<Vec<_>>().join(", ");
+    let languages = status
+        .effective_languages
+        .iter()
+        .map(|language| language.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     let base = match (&status.capability, enabled) {
-        (ProviderCapability::Available, false) => format!("Spell checking is disabled. Effective languages: {languages}"),
-        (ProviderCapability::Available, true) => format!("Spell checking is enabled. Effective languages: {languages}"),
-        (ProviderCapability::Unavailable(reason), false) => format!("Spell checking is disabled. Provider unavailable: {}", unavailable_reason(*reason)),
-        (ProviderCapability::Unavailable(reason), true) => format!("Spell checking is enabled, but unavailable: {}", unavailable_reason(*reason)),
+        (ProviderCapability::Available, false) => {
+            format!("Spell checking is disabled. Effective languages: {languages}")
+        }
+        (ProviderCapability::Available, true) => {
+            format!("Spell checking is enabled. Effective languages: {languages}")
+        }
+        (ProviderCapability::Unavailable(reason), false) => format!(
+            "Spell checking is disabled. Provider unavailable: {}",
+            unavailable_reason(*reason)
+        ),
+        (ProviderCapability::Unavailable(reason), true) => format!(
+            "Spell checking is enabled, but unavailable: {}",
+            unavailable_reason(*reason)
+        ),
     };
-    if enabled && work_pending { format!("{base}. Spelling checks are pending.") } else { base }
+    if enabled && work_pending {
+        format!("{base}. Spelling checks are pending.")
+    } else {
+        base
+    }
 }
 
 fn unavailable_reason(reason: ProviderUnavailableReason) -> &'static str {
     match reason {
         ProviderUnavailableReason::UnsupportedPlatform => "no provider on this platform",
-        ProviderUnavailableReason::NoPreferredInstalledLanguage => "no preferred installed spelling language",
+        ProviderUnavailableReason::NoPreferredInstalledLanguage => {
+            "no preferred installed spelling language"
+        }
         ProviderUnavailableReason::ProviderFailure => "the native provider is unavailable",
         ProviderUnavailableReason::WatchdogExpired => "the native provider did not respond",
     }

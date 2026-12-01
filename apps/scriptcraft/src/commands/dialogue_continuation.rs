@@ -48,20 +48,35 @@ impl ScriptCraftApp {
                 DesktopCommandOutcome::EffectDispatched
             }
             Command::DocumentDialogueBreaksSet { request } => {
-                if !self.dialogue_continuation_draft.as_ref().is_some_and(|draft| {
-                    Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity())
-                        && draft.expected == *request.expected()
-                        && draft.updated == *request.updated()
-                }) || !request.validate_for_project(self.session.project())
+                if !self
+                    .dialogue_continuation_draft
+                    .as_ref()
+                    .is_some_and(|draft| {
+                        Arc::ptr_eq(
+                            &draft.document_identity,
+                            self.session.project().layout_identity(),
+                        ) && draft.expected == *request.expected()
+                            && draft.updated == *request.updated()
+                    })
+                    || !request.validate_for_project(self.session.project())
                 {
                     if let Some(draft) = self.dialogue_continuation_draft.as_mut() {
-                        draft.error = Some("The active document or settings changed; this draft was not applied.".to_owned());
+                        draft.error = Some(
+                            "The active document or settings changed; this draft was not applied."
+                                .to_owned(),
+                        );
                     }
                     return DesktopCommandOutcome::Unavailable(DesktopUnavailableReason::Selection);
                 }
-                let outcome = self.execute_editor(&Command::DocumentDialogueBreaksSet { request }, RevealIntent::None, ctx);
+                let outcome = self.execute_editor(
+                    &Command::DocumentDialogueBreaksSet { request },
+                    RevealIntent::None,
+                    ctx,
+                );
                 match outcome {
-                    outcome @ DesktopCommandOutcome::Editor(CommandOutcome::Changed | CommandOutcome::NoOp) => {
+                    outcome @ DesktopCommandOutcome::Editor(
+                        CommandOutcome::Changed | CommandOutcome::NoOp,
+                    ) => {
                         self.close_dialogue_continuation_settings(ctx);
                         outcome
                     }
@@ -78,7 +93,9 @@ impl ScriptCraftApp {
                     _ => outcome,
                 }
             }
-            other => DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id())),
+            other => {
+                DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
+            }
         }
     }
 
@@ -98,7 +115,10 @@ impl ScriptCraftApp {
 
     pub(crate) fn dialogue_continuation_draft_command(&self) -> Option<Command> {
         let draft = self.dialogue_continuation_draft.as_ref()?;
-        if !Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity()) {
+        if !Arc::ptr_eq(
+            &draft.document_identity,
+            self.session.project().layout_identity(),
+        ) {
             return None;
         }
         Some(Command::DocumentDialogueBreaksSet {

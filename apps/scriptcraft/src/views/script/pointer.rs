@@ -1,9 +1,9 @@
 //! Script View pointer hit testing and selection activation.
 
-use super::{page_policy::screen_y_to_document, ScriptCraftApp};
 use super::alt_dialogue_overlay::{
     hovered_control as alt_control_at, AltOverlayAction, AltOverlayGeometry,
 };
+use super::{page_policy::screen_y_to_document, ScriptCraftApp};
 use crate::chrome::status_bar::PresentedPage;
 use crate::commands::CommandInvocation;
 use crate::presentation::geometry as presentation_geometry;
@@ -12,10 +12,9 @@ use scriptcraft_commands::{
     Command, CommandOrigin, EditorSurface, HorizontalDirection, PointerPhase, ScriptNoteIdValue,
     ScriptNotePresentValue,
 };
-use scriptcraft_layout::{InteractionQueryDiagnostics, ScreenplayLayout};
+use scriptcraft_layout::ScreenplayLayout;
 use scriptcraft_model::formatting::FixedPoint;
 use scriptcraft_session::editing::{Position, Selection};
-use std::time::Instant;
 
 use super::note_overlay::{marker_at, NoteMarkerGeometry};
 use super::smart_type_popup::popup_pointer_owns;
@@ -42,17 +41,20 @@ impl ScriptCraftApp {
             (!layout_page.title_page)
                 .then(|| {
                     layout_page.generated_rows.iter().find_map(|row| {
-                        row.measured.lines.iter().any(|line| {
-                            let left = line.geometry.x.raw();
-                            let right = left.saturating_add(line.geometry.width.raw());
-                            let top = line.geometry.y.raw();
-                            let bottom = top.saturating_add(line.geometry.height.raw());
-                            local_x.raw() >= left
-                                && local_x.raw() <= right
-                                && local_y.raw() >= top
-                                && local_y.raw() < bottom
-                        })
-                        .then_some(&row.source_owner.id)
+                        row.measured
+                            .lines
+                            .iter()
+                            .any(|line| {
+                                let left = line.geometry.x.raw();
+                                let right = left.saturating_add(line.geometry.width.raw());
+                                let top = line.geometry.y.raw();
+                                let bottom = top.saturating_add(line.geometry.height.raw());
+                                local_x.raw() >= left
+                                    && local_x.raw() <= right
+                                    && local_y.raw() >= top
+                                    && local_y.raw() < bottom
+                            })
+                            .then_some(&row.source_owner.id)
                     })
                 })
                 .flatten()
@@ -72,16 +74,8 @@ impl ScriptCraftApp {
                 });
             }
         }
-        let started = Instant::now();
-        self.performance.caret_lookups = self.performance.caret_lookups.saturating_add(1);
-        let mut query_diagnostics = InteractionQueryDiagnostics::default();
-        let result = layout
-            .nearest_line_location_fixed_with_diagnostics(
-                page,
-                local_x,
-                local_y,
-                &mut query_diagnostics,
-            )
+        layout
+            .nearest_line_location_fixed(page, local_x, local_y)
             .and_then(|located| {
                 let line_index = layout
                     .pages
@@ -114,20 +108,7 @@ impl ScriptCraftApp {
             .map(|caret| Position {
                 element: caret.element,
                 offset: caret.offset,
-            });
-        self.performance.indexed_interaction_queries = self
-            .performance
-            .indexed_interaction_queries
-            .saturating_add(1);
-        self.performance.interaction_index_entries_examined = self
-            .performance
-            .interaction_index_entries_examined
-            .saturating_add(query_diagnostics.index_entries_examined);
-        self.performance.caret_lookup_nanos = self
-            .performance
-            .caret_lookup_nanos
-            .saturating_add(started.elapsed().as_nanos());
-        result
+            })
     }
 
     fn pointer_surface_page(
@@ -171,9 +152,8 @@ impl ScriptCraftApp {
         smart_type_popup_rect: Option<egui::Rect>,
     ) {
         let pointer = response.interact_pointer_pos();
-        let (popup_press_origin, pointer_position) = ui.input(|input| {
-            (input.pointer.press_origin(), input.pointer.latest_pos())
-        });
+        let (popup_press_origin, pointer_position) =
+            ui.input(|input| (input.pointer.press_origin(), input.pointer.latest_pos()));
         let popup_gesture_owned = self.smart_type_popup_press_owns_pointer(ui.ctx());
         if popup_gesture_owned
             || popup_pointer_owns(smart_type_popup_rect, pointer)
@@ -182,10 +162,11 @@ impl ScriptCraftApp {
         {
             return;
         }
-        let middle_owned = gesture_owned_middle || (match surface {
-            EditorSurface::Body => self.body_auto_scroll_owns_middle(ui.ctx(), None),
-            EditorSurface::TitlePage => self.title_auto_scroll_owns_middle(ui.ctx(), None),
-        })
+        let middle_owned = gesture_owned_middle
+            || (match surface {
+                EditorSurface::Body => self.body_auto_scroll_owns_middle(ui.ctx(), None),
+                EditorSurface::TitlePage => self.title_auto_scroll_owns_middle(ui.ctx(), None),
+            })
             || (ui.input(|input| {
                 input.pointer.button_down(egui::PointerButton::Middle)
                     || input.events.iter().any(|event| {
@@ -197,13 +178,10 @@ impl ScriptCraftApp {
                             }
                         )
                     })
-            })
-                && match surface {
-                    EditorSurface::Body => self.body_auto_scroll_owns_middle(ui.ctx(), pointer),
-                    EditorSurface::TitlePage => {
-                        self.title_auto_scroll_owns_middle(ui.ctx(), pointer)
-                    }
-                });
+            }) && match surface {
+                EditorSurface::Body => self.body_auto_scroll_owns_middle(ui.ctx(), pointer),
+                EditorSurface::TitlePage => self.title_auto_scroll_owns_middle(ui.ctx(), pointer),
+            });
         if !middle_owned {
             match surface {
                 EditorSurface::Body => self.editor_surface_id = Some(editor_id),
@@ -213,11 +191,11 @@ impl ScriptCraftApp {
         }
         let surface_focused = response.has_focus();
         if !middle_owned {
-            if surface_focused != self.surface_focused {
+            if surface_focused != self.view.surface_focused {
                 self.update_caret_blink_focus(ui.ctx(), surface_focused);
                 self.request_repaint(ui.ctx());
             }
-            self.surface_focused = surface_focused;
+            self.view.surface_focused = surface_focused;
             if surface_focused {
                 self.set_active_editor_surface(surface);
             } else {
@@ -247,96 +225,76 @@ impl ScriptCraftApp {
                 || body_primary_dragged
                 || (response.hovered() && body_primary_down));
         if (alt_hit_current.is_some() || alt_hit_origin.is_some()) && alt_pointer_action {
-            if self.development_mode {
-                if response.clicked_by(egui::PointerButton::Primary) {
-                    let classification = if response.triple_clicked() {
-                        crate::app::responsiveness::AltPointerClass::Triple
-                    } else if response.double_clicked() {
-                        crate::app::responsiveness::AltPointerClass::Double
-                    } else {
-                        crate::app::responsiveness::AltPointerClass::Ordinary
-                    };
-                    self.responsiveness
-                        .record_alt_pointer_classification(classification);
-                }
-            }
             if response.clicked_by(egui::PointerButton::Primary) {
                 if let Some(action) = alt_hit_current {
                     match action {
-                    AltOverlayAction::Add => {
-                        if self.development_mode {
-                            self.responsiveness.record_alt_pointer_submitted();
-                        }
-                        self.dispatch_command(
-                            CommandInvocation::new(
-                                Command::EditorDialogueAltAdd,
-                                CommandOrigin::Pointer,
-                            ),
-                            ui.ctx(),
-                        );
-                    }
-                    AltOverlayAction::Delete => {
-                        if self.development_mode {
-                            self.responsiveness.record_alt_pointer_submitted();
-                        }
-                        self.dispatch_command(
-                            CommandInvocation::new(
-                                Command::EditorDialogueAltDelete,
-                                CommandOrigin::Pointer,
-                            ),
-                            ui.ctx(),
-                        );
-                    }
-                    AltOverlayAction::Previous | AltOverlayAction::Next => {
-                        if self.development_mode {
-                            self.responsiveness.record_alt_pointer_submitted();
-                        }
-                        let direction = if action == AltOverlayAction::Previous {
-                            HorizontalDirection::Left
-                        } else {
-                            HorizontalDirection::Right
-                        };
-                        self.dispatch_command(
-                            CommandInvocation::new(
-                                Command::EditorDialogueAltNavigate { direction },
-                                CommandOrigin::Pointer,
-                            ),
-                            ui.ctx(),
-                        );
-                    }
-                    AltOverlayAction::FocusAtTextEnd {
-                        element_index,
-                        text_end,
-                    } => {
-                        self.set_active_editor_surface(EditorSurface::Body);
-                        self.dispatch_command(
-                            CommandInvocation::new(
-                                Command::EditorFocus,
-                                CommandOrigin::Pointer,
-                            ),
-                            ui.ctx(),
-                        );
-                        let position = Position {
-                            element: element_index,
-                            offset: text_end,
-                        };
-                        let selection = Selection {
-                            anchor: position,
-                            focus: position,
-                        };
-                        if let Ok(selection) = scriptcraft_commands::Selection::from_core(selection) {
+                        AltOverlayAction::Add => {
                             self.dispatch_command(
                                 CommandInvocation::new(
-                                    Command::EditorSelectionSet {
-                                        selection,
-                                        surface: EditorSurface::Body,
-                                    },
+                                    Command::EditorDialogueAltAdd,
                                     CommandOrigin::Pointer,
                                 ),
                                 ui.ctx(),
                             );
                         }
-                    }
+                        AltOverlayAction::Delete => {
+                            self.dispatch_command(
+                                CommandInvocation::new(
+                                    Command::EditorDialogueAltDelete,
+                                    CommandOrigin::Pointer,
+                                ),
+                                ui.ctx(),
+                            );
+                        }
+                        AltOverlayAction::Previous | AltOverlayAction::Next => {
+                            let direction = if action == AltOverlayAction::Previous {
+                                HorizontalDirection::Left
+                            } else {
+                                HorizontalDirection::Right
+                            };
+                            self.dispatch_command(
+                                CommandInvocation::new(
+                                    Command::EditorDialogueAltNavigate { direction },
+                                    CommandOrigin::Pointer,
+                                ),
+                                ui.ctx(),
+                            );
+                        }
+                        AltOverlayAction::FocusAtTextEnd {
+                            element_index,
+                            text_end,
+                        } => {
+                            self.set_active_editor_surface(EditorSurface::Body);
+                            self.dispatch_command(
+                                CommandInvocation::new(
+                                    Command::EditorFocus,
+                                    CommandOrigin::Pointer,
+                                ),
+                                ui.ctx(),
+                            );
+                            let position = Position {
+                                element: element_index,
+                                offset: text_end,
+                            };
+                            let selection = Selection {
+                                anchor: position,
+                                focus: position,
+                            };
+                            if let Ok(selection) =
+                                scriptcraft_commands::Selection::from_core(selection)
+                            {
+                                self.dispatch_command(
+                                    CommandInvocation::new(
+                                        Command::EditorSelectionSet {
+                                            selection,
+                                            surface: EditorSurface::Body,
+                                        },
+                                        CommandOrigin::Pointer,
+                                    ),
+                                    ui.ctx(),
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -358,15 +316,14 @@ impl ScriptCraftApp {
                     .cloned();
                 if let Some(note) = note {
                     if let Some(marker) = marker_hit {
-                        self.script_note_workspace.marker_anchor = Some(
-                            crate::widgets::script_note::state::MarkerAnchor {
+                        self.script_note_workspace.marker_anchor =
+                            Some(crate::widgets::script_note::state::MarkerAnchor {
                                 line_key: (marker.line_key.page_index, marker.line_key.line_index),
                                 baseline: marker.baseline,
                                 marker_left: marker.marker_left,
                                 marker_right: marker.marker_right,
                                 baseline_visible: marker.baseline_visible,
-                            },
-                        );
+                            });
                     }
                     self.dispatch_command(
                         CommandInvocation::new(
@@ -410,10 +367,6 @@ impl ScriptCraftApp {
             );
         }
         if !middle_owned && response.secondary_clicked() {
-            self.native_input_diagnostics.pointer_activations = self
-                .native_input_diagnostics
-                .pointer_activations
-                .saturating_add(1);
             self.set_active_editor_surface(surface);
             if surface == EditorSurface::Body {
                 self.dispatch_command(
@@ -422,12 +375,9 @@ impl ScriptCraftApp {
                 );
             }
             if let Some(pointer) = pointer {
-                if let Some(page_index) = Self::pointer_surface_page(
-                    layout,
-                    presented_pages,
-                    pointer,
-                    surface,
-                ) {
+                if let Some(page_index) =
+                    Self::pointer_surface_page(layout, presented_pages, pointer, surface)
+                {
                     if let Some(position) = self.caret_from_pointer(
                         layout,
                         page_index,
@@ -440,9 +390,8 @@ impl ScriptCraftApp {
                             EditorSurface::Body => self.session.selection(),
                             EditorSurface::TitlePage => self.session.title_selection(),
                         };
-                        let (start, end) = if
-                            (selection.anchor.element, selection.anchor.offset)
-                                <= (selection.focus.element, selection.focus.offset)
+                        let (start, end) = if (selection.anchor.element, selection.anchor.offset)
+                            <= (selection.focus.element, selection.focus.offset)
                         {
                             (selection.anchor, selection.focus)
                         } else {
@@ -479,10 +428,6 @@ impl ScriptCraftApp {
                     || body_primary_dragged
                     || (response.hovered() && body_primary_down));
             if pointer_active {
-                self.native_input_diagnostics.pointer_activations = self
-                    .native_input_diagnostics
-                    .pointer_activations
-                    .saturating_add(1);
                 self.set_active_editor_surface(surface);
                 self.dispatch_command(
                     CommandInvocation::new(Command::EditorFocus, CommandOrigin::Pointer),

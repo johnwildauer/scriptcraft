@@ -10,12 +10,11 @@ use super::geometry::{
     POPUP_COUNTDOWN_EDITOR_HEIGHT, POPUP_COUNTDOWN_EDITOR_WIDTH,
 };
 use super::paint::{
-    apply_popup_content_style, mode_focus_stroke, paint_mode_switch,
-    paint_completion_message, paint_noninteractive_active_display_panel,
-    paint_noninteractive_stage_label, paint_popup_feedback, popup_display_background,
-    popup_display_text, popup_feedback_text, SprintTimerPopupRenderSnapshot,
-    POPUP_COUNTDOWN_EDITOR_FONT_SIZE, POPUP_MODE_FOCUS_CORNER_RADIUS,
-    POPUP_MODE_LABEL_FONT_SIZE,
+    apply_popup_content_style, mode_focus_stroke, paint_completion_message, paint_mode_switch,
+    paint_noninteractive_active_display_panel, paint_noninteractive_stage_label,
+    paint_popup_feedback, popup_display_background, popup_display_text, popup_feedback_text,
+    SprintTimerPopupRenderSnapshot, POPUP_COUNTDOWN_EDITOR_FONT_SIZE,
+    POPUP_MODE_FOCUS_CORNER_RADIUS, POPUP_MODE_LABEL_FONT_SIZE,
 };
 use super::state::TimerMode;
 use super::SprintTimer;
@@ -311,108 +310,106 @@ pub(super) fn show_popup_contents(
     let mut duration_caption_rect = None;
     let mut active_display_panel_rect = None;
     if let Some(message) = completion_message.as_deref() {
-        let completion_region = egui::Rect::from_min_max(
-            toggle.left_top(),
-            feedback.right_bottom(),
-        );
+        let completion_region =
+            egui::Rect::from_min_max(toggle.left_top(), feedback.right_bottom());
         paint_completion_message(ui, completion_region, message);
         display_text = message.to_owned();
         display_accessible_name = message.to_owned();
     } else {
-      match timer.mode {
-        TimerMode::Countdown if timer.is_idle() => {
-            let edit_rect = egui::Rect::from_center_size(
-                egui::pos2(display.center().x, display.top() + 20.0),
-                egui::vec2(POPUP_COUNTDOWN_EDITOR_WIDTH, POPUP_COUNTDOWN_EDITOR_HEIGHT),
-            );
-            let editor_background = popup_display_background(ui.visuals());
-            let editor_text = popup_display_text(ui.visuals());
-            let mut minutes_input = timer.minutes_input.clone();
-            geometry.editor_assigned = Some(edit_rect);
-            geometry.editor_parent_before = PopupGeometryCheckpoint::capture(ui);
-            let mut editor_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id(egui::Id::new("sprint-timer-minutes-child"))
-                    .max_rect(edit_rect)
-                    .layout(egui::Layout::centered_and_justified(
-                        egui::Direction::TopDown,
-                    )),
-            );
-            let response = editor_ui.add(
-                egui::TextEdit::singleline(&mut minutes_input)
-                    .id(egui::Id::new("sprint-timer-minutes"))
-                    .desired_width(edit_rect.width())
-                    .font(egui::FontId::proportional(POPUP_COUNTDOWN_EDITOR_FONT_SIZE))
-                    .background_color(editor_background)
-                    .text_color(editor_text)
-                    .horizontal_align(egui::Align::Center)
-                    .vertical_align(egui::Align::Center)
-                    .hint_text("25"),
-            );
-            geometry.editor_child_min = Some(editor_ui.min_rect());
-            geometry.editor_response = Some(response.rect);
-            geometry.editor_parent_after = PopupGeometryCheckpoint::capture(ui);
-            response.widget_info(|| {
-                WidgetInfo::labeled(
-                    WidgetType::TextEdit,
-                    true,
-                    "Sprint duration in minutes".to_owned(),
-                )
-            });
-            if response.changed() {
-                commands.push(Command::ToolsSprintTimerSetMinutes {
-                    text: minutes_input,
+        match timer.mode {
+            TimerMode::Countdown if timer.is_idle() => {
+                let edit_rect = egui::Rect::from_center_size(
+                    egui::pos2(display.center().x, display.top() + 20.0),
+                    egui::vec2(POPUP_COUNTDOWN_EDITOR_WIDTH, POPUP_COUNTDOWN_EDITOR_HEIGHT),
+                );
+                let editor_background = popup_display_background(ui.visuals());
+                let editor_text = popup_display_text(ui.visuals());
+                let mut minutes_input = timer.minutes_input.clone();
+                geometry.editor_assigned = Some(edit_rect);
+                geometry.editor_parent_before = PopupGeometryCheckpoint::capture(ui);
+                let mut editor_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id(egui::Id::new("sprint-timer-minutes-child"))
+                        .max_rect(edit_rect)
+                        .layout(egui::Layout::centered_and_justified(
+                            egui::Direction::TopDown,
+                        )),
+                );
+                let response = editor_ui.add(
+                    egui::TextEdit::singleline(&mut minutes_input)
+                        .id(egui::Id::new("sprint-timer-minutes"))
+                        .desired_width(edit_rect.width())
+                        .font(egui::FontId::proportional(POPUP_COUNTDOWN_EDITOR_FONT_SIZE))
+                        .background_color(editor_background)
+                        .text_color(editor_text)
+                        .horizontal_align(egui::Align::Center)
+                        .vertical_align(egui::Align::Center)
+                        .hint_text("25"),
+                );
+                geometry.editor_child_min = Some(editor_ui.min_rect());
+                geometry.editor_response = Some(response.rect);
+                geometry.editor_parent_after = PopupGeometryCheckpoint::capture(ui);
+                response.widget_info(|| {
+                    WidgetInfo::labeled(
+                        WidgetType::TextEdit,
+                        true,
+                        "Sprint duration in minutes".to_owned(),
+                    )
                 });
-            }
-            let enter = (response.has_focus() || response.lost_focus())
-                && ui.input(|input| input.key_pressed(Key::Enter));
-            if enter {
-                commands.push(Command::ToolsSprintTimerStart);
-            }
+                if response.changed() {
+                    commands.push(Command::ToolsSprintTimerSetMinutes {
+                        text: minutes_input,
+                    });
+                }
+                let enter = (response.has_focus() || response.lost_focus())
+                    && ui.input(|input| input.key_pressed(Key::Enter));
+                if enter {
+                    commands.push(Command::ToolsSprintTimerStart);
+                }
 
-            let caption_rect = egui::Rect::from_min_max(
-                egui::pos2(display.left(), edit_rect.bottom()),
-                egui::pos2(display.right(), display.bottom()),
-            );
-            paint_noninteractive_stage_label(
-                ui,
-                caption_rect,
-                "Minutes",
-                "Minutes",
-                "minutes-caption",
-                egui::TextStyle::Body.resolve(ui.style()),
-                ui.visuals().weak_text_color(),
-            );
-            duration_caption_rect = Some(caption_rect);
-            duration_edit_rect = Some(response.rect);
-            duration_edit_id = Some(response.id);
-            duration_accessible_name = Some("Sprint duration in minutes");
-            display_text = timer.minutes_input.clone();
-            display_accessible_name = "Sprint duration in minutes".to_owned();
+                let caption_rect = egui::Rect::from_min_max(
+                    egui::pos2(display.left(), edit_rect.bottom()),
+                    egui::pos2(display.right(), display.bottom()),
+                );
+                paint_noninteractive_stage_label(
+                    ui,
+                    caption_rect,
+                    "Minutes",
+                    "Minutes",
+                    "minutes-caption",
+                    egui::TextStyle::Body.resolve(ui.style()),
+                    ui.visuals().weak_text_color(),
+                );
+                duration_caption_rect = Some(caption_rect);
+                duration_edit_rect = Some(response.rect);
+                duration_edit_id = Some(response.id);
+                duration_accessible_name = Some("Sprint duration in minutes");
+                display_text = timer.minutes_input.clone();
+                display_accessible_name = "Sprint duration in minutes".to_owned();
+            }
+            TimerMode::Countdown => {
+                display_text = timer.countdown_display(now);
+                display_accessible_name = format!("Countdown remaining time {}", display_text);
+                active_display_panel_rect = Some(paint_noninteractive_active_display_panel(
+                    ui,
+                    display,
+                    &display_text,
+                    &display_accessible_name,
+                    "countdown-readout",
+                ));
+            }
+            TimerMode::Stopwatch => {
+                display_text = timer.stopwatch_display(now);
+                display_accessible_name = format!("Stopwatch elapsed time {}", display_text);
+                active_display_panel_rect = Some(paint_noninteractive_active_display_panel(
+                    ui,
+                    display,
+                    &display_text,
+                    &display_accessible_name,
+                    "stopwatch-readout",
+                ));
+            }
         }
-        TimerMode::Countdown => {
-            display_text = timer.countdown_display(now);
-            display_accessible_name = format!("Countdown remaining time {}", display_text);
-            active_display_panel_rect = Some(paint_noninteractive_active_display_panel(
-                ui,
-                display,
-                &display_text,
-                &display_accessible_name,
-                "countdown-readout",
-            ));
-        }
-        TimerMode::Stopwatch => {
-            display_text = timer.stopwatch_display(now);
-            display_accessible_name = format!("Stopwatch elapsed time {}", display_text);
-            active_display_panel_rect = Some(paint_noninteractive_active_display_panel(
-                ui,
-                display,
-                &display_text,
-                &display_accessible_name,
-                "stopwatch-readout",
-            ));
-        }
-      }
     }
 
     geometry.after_display = PopupGeometryCheckpoint::capture(ui);

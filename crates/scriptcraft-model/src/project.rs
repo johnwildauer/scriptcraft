@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::{
     beat_board::BeatBoard,
-    dual_dialogue::DualDialogueGroup,
     dialogue_continuation::DialogueContinuationSettings,
+    dual_dialogue::DualDialogueGroup,
     element::{body_owners_equal, BodyOwner},
     element_definitions::DocumentElementDefinitions,
     element_semantics::{BehaviorTargetResolution, ElementSemantics, ParagraphBehaviorKey},
@@ -15,8 +15,8 @@ use crate::{
     layout_inputs::DocumentPageLayout,
     preservation::PreservationState,
     script_notes::ScriptNotes,
-    spelling::IgnoredWords,
     smart_type::SmartTypeSettings,
+    spelling::IgnoredWords,
     story_map::StoryMap,
     title_page::TitlePageParagraph,
     validation::validate_document_page_layout,
@@ -160,10 +160,7 @@ impl Project {
 
     /// Atomically installs a complete detached SmartType candidate only after
     /// full Project validation; this model boundary is not a Session transaction.
-    pub fn replace_smart_type(
-        &mut self,
-        smart_type: SmartTypeSettings,
-    ) -> Result<(), ModelError> {
+    pub fn replace_smart_type(&mut self, smart_type: SmartTypeSettings) -> Result<(), ModelError> {
         let mut candidate = self.clone();
         candidate.smart_type = smart_type;
         candidate.validate()?;
@@ -222,8 +219,8 @@ impl Project {
         &mut self,
         replacement: crate::script_notes::BodyTextReplacement,
     ) -> Result<(), ModelError> {
-        let document_len = crate::body_offsets::flat_document_len(self)
-            .ok_or(ModelError::InvalidNumber)?;
+        let document_len =
+            crate::body_offsets::flat_document_len(self).ok_or(ModelError::InvalidNumber)?;
         if replacement.post_edit_document_len() != Some(document_len) {
             return Err(ModelError::InvalidNumber);
         }
@@ -248,8 +245,8 @@ impl Project {
         &mut self,
         replacements: &[(StableId, crate::script_notes::ScriptNoteRange)],
     ) -> Result<(), ModelError> {
-        let document_len = crate::body_offsets::flat_document_len(self)
-            .ok_or(ModelError::InvalidNumber)?;
+        let document_len =
+            crate::body_offsets::flat_document_len(self).ok_or(ModelError::InvalidNumber)?;
         let notes = self
             .script_notes
             .with_replaced_ranges(replacements)

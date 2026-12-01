@@ -5,10 +5,14 @@ use scriptcraft_model::{
     dialogue_continuation::DialogueContinuationSettings,
     dual_dialogue::DualDialogueGroup,
     formatting::{SourceLayoutSettings, SourceParagraphOverrides},
-    typography::DocumentFontEnvironment, BodyOwner, DocumentElementDefinitions,
-    DocumentPageLayout, LayoutInputs, Position, Project, StableId,
+    typography::DocumentFontEnvironment,
+    BodyOwner, DocumentElementDefinitions, DocumentPageLayout, LayoutInputs, Position, Project,
+    StableId,
 };
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct BodyOwnerStamp {
@@ -57,8 +61,7 @@ impl ProjectionInputs {
                 .map(|preservation| preservation.source_layout_settings().clone()),
             definitions: project.element_definitions().clone(),
             direct_paragraph_overrides: project.direct_paragraph_overrides.clone(),
-            dual_dialogue_paragraph_overrides:
-                project.dual_dialogue_paragraph_overrides.clone(),
+            dual_dialogue_paragraph_overrides: project.dual_dialogue_paragraph_overrides.clone(),
             dual_dialogue_groups: project.dual_dialogue_groups.clone(),
             active_body_group,
         }
@@ -75,12 +78,10 @@ impl ProjectionInputs {
             && self.source_layout_settings == other.source_layout_settings
             && self.definitions == other.definitions
             && self.direct_paragraph_overrides == other.direct_paragraph_overrides
-            && self.dual_dialogue_paragraph_overrides
-                == other.dual_dialogue_paragraph_overrides
+            && self.dual_dialogue_paragraph_overrides == other.dual_dialogue_paragraph_overrides
             && self.dual_dialogue_groups == other.dual_dialogue_groups
             && self.active_body_group == other.active_body_group
     }
-
 }
 
 /// Quiet scheduler plus one atomically replaced canonical projection snapshot.
@@ -114,14 +115,13 @@ impl StoryMapProjectionState {
         let inputs = self.snapshot_inputs.as_ref()?;
         (Arc::ptr_eq(&snapshot.document_identity, identity)
             && Arc::ptr_eq(&inputs.document_identity, identity))
-            .then_some(snapshot)
+        .then_some(snapshot)
     }
 
     pub(crate) fn displayed_domain_pages(&self, target_pages: u32) -> f64 {
-        self.snapshot()
-            .map_or(f64::from(target_pages), |snapshot| {
-                snapshot.displayed_domain_pages(target_pages)
-            })
+        self.snapshot().map_or(f64::from(target_pages), |snapshot| {
+            snapshot.displayed_domain_pages(target_pages)
+        })
     }
 
     pub(crate) fn note_body_activity(&mut self) {
@@ -181,9 +181,10 @@ impl StoryMapProjectionState {
             previous.body_focus != body_focus
                 || previous.active_body_group.as_ref() != active_body_group.as_ref()
         });
-        let cheap_body_changed = self.observed_inputs.as_ref().is_none_or(|previous| {
-            !body_owners_match(&previous.body_owners, &project.elements)
-        });
+        let cheap_body_changed = self
+            .observed_inputs
+            .as_ref()
+            .is_none_or(|previous| !body_owners_match(&previous.body_owners, &project.elements));
         let derived_input_changed = self.observed_inputs.as_ref().is_none_or(|previous| {
             previous.layout_inputs != *layout_inputs
                 || previous.dialogue_continuation != *project.dialogue_continuation()

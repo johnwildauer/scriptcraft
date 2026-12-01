@@ -1,8 +1,8 @@
 //! Primary-click intents for visible read-only scene blocks.
 
 use eframe::egui::{self, Pos2, Rect, Sense};
-use scriptcraft_model::{Project, StableId};
 use scriptcraft_layout::{SceneProjection, StoryMapProjection};
+use scriptcraft_model::{Project, StableId};
 
 use super::{
     constants::STORY_MAP_BEAT_TAIL_TARGET,
@@ -27,7 +27,9 @@ pub(crate) fn hit_placed_beat(
 ) -> Option<(StableId, BeatPointerMode)> {
     let clip = beat_clip(strip, ui.clip_rect());
     for (card_id, rect) in visible_placed_beats(strip, timeline, project, clip) {
-        if !ui.is_rect_visible(rect) { continue; }
+        if !ui.is_rect_visible(rect) {
+            continue;
+        }
         let mode = if point.x >= (rect.right() - STORY_MAP_BEAT_TAIL_TARGET).max(rect.left()) {
             BeatPointerMode::TailResize
         } else {
@@ -65,11 +67,20 @@ fn visible_placed_beats(
     let story_map = project.story_map();
     let mut visible = Vec::new();
     for card in project.beat_board().cards.iter().rev() {
-        let Some(placement) = card.story_map_placement.as_ref() else { continue };
-        let mut matching = story_map.lanes.iter().enumerate()
+        let Some(placement) = card.story_map_placement.as_ref() else {
+            continue;
+        };
+        let mut matching = story_map
+            .lanes
+            .iter()
+            .enumerate()
             .filter(|(_, lane)| lane.uuid == placement.lane_uuid);
-        let Some((lane_index, _)) = matching.next() else { continue };
-        if matching.next().is_some() { continue; }
+        let Some((lane_index, _)) = matching.next() else {
+            continue;
+        };
+        if matching.next().is_some() {
+            continue;
+        }
         let Some(rect) = placed_beat_rect(
             strip,
             lane_index,
@@ -78,14 +89,19 @@ fn visible_placed_beats(
             story_map.target_pages,
             timeline,
             clip,
-        ) else { continue };
+        ) else {
+            continue;
+        };
         visible.push((card.id.clone(), rect));
     }
     visible
 }
 
 fn beat_clip(strip: &StripGeometry, ui_clip: Rect) -> Rect {
-    let mut clip = strip.timeline_viewport.intersect(strip.rect).intersect(ui_clip);
+    let mut clip = strip
+        .timeline_viewport
+        .intersect(strip.rect)
+        .intersect(ui_clip);
     clip.max.y = clip.max.y.min(strip.resize_band.top());
     clip
 }
@@ -144,7 +160,10 @@ pub(crate) fn middle_auto_scroll_eligible(
     {
         return false;
     }
-    let timeline_clip = strip.timeline_viewport.intersect(strip.rect).intersect(clip);
+    let timeline_clip = strip
+        .timeline_viewport
+        .intersect(strip.rect)
+        .intersect(clip);
     let in_lane = strip.lane_rows.iter().any(|row| {
         row.intersect(timeline_clip).is_positive() && row.intersect(timeline_clip).contains(point)
     });
@@ -159,7 +178,9 @@ pub(crate) fn middle_auto_scroll_eligible(
         return false;
     }
     if in_script {
-        let Some(snapshot) = snapshot else { return false };
+        let Some(snapshot) = snapshot else {
+            return false;
+        };
         if pointer_over_scene_geometry(strip, timeline, snapshot, clip, point) {
             return false;
         }
@@ -200,7 +221,8 @@ pub(crate) fn primary_scene_click(
         };
         let response = ui.interact(
             anchor,
-            ui.id().with(("story-map-scene-preview", scene.element_index)),
+            ui.id()
+                .with(("story-map-scene-preview", scene.element_index)),
             egui::Sense::click(),
         );
         if response.clicked_by(egui::PointerButton::Primary) {

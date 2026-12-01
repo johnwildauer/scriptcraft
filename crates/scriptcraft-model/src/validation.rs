@@ -6,12 +6,12 @@ use crate::{
         BeatBoard, MAX_BOARD_DIMENSION, MAX_CARD_HEIGHT, MAX_CARD_WIDTH, MIN_CARD_HEIGHT,
         MIN_CARD_WIDTH,
     },
-    dual_dialogue::{self, DualDialogueError},
     dialogue_alts::{
-        DialogueAlternatives, MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT,
-        MAX_DIALOGUE_ALT_ATTRIBUTE_BYTES_PER_PROJECT, MAX_DIALOGUE_ALT_TEXT_BYTES_PER_PROJECT,
+        DialogueAlternatives, MAX_DIALOGUE_ALT_ATTRIBUTE_BYTES_PER_PROJECT,
+        MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT, MAX_DIALOGUE_ALT_TEXT_BYTES_PER_PROJECT,
         MAX_DIALOGUE_ALT_VARIANTS_PER_OWNER, MAX_DIALOGUE_ALT_VARIANTS_PER_PROJECT,
     },
+    dual_dialogue::{self, DualDialogueError},
     element::{
         ScreenplayElement, TextRun, MAX_PROVENANCE_STRING_BYTES, MAX_RUNS_PER_ELEMENT,
         MAX_RUN_ATTRIBUTES, MAX_RUN_ATTRIBUTE_BYTES,
@@ -121,7 +121,11 @@ fn validate_beat_board(
     if board.cards.len() > MAX_ELEMENTS {
         return Err(ModelError::TooManyElements);
     }
-    let card_stable_ids = board.cards.iter().map(|card| &card.id).collect::<BTreeSet<_>>();
+    let card_stable_ids = board
+        .cards
+        .iter()
+        .map(|card| &card.id)
+        .collect::<BTreeSet<_>>();
     let creation_ids = board.card_creation_order.iter().collect::<BTreeSet<_>>();
     if card_stable_ids.len() != board.cards.len()
         || creation_ids.len() != board.card_creation_order.len()
@@ -194,7 +198,10 @@ fn validate_story_map_placement(
     story_map: &StoryMap,
 ) -> Result<(), ModelError> {
     validate_bounded_xml_string(&placement.lane_uuid, MAX_STORY_MAP_STRING_BYTES)?;
-    foreign_identity(ForeignIdDomain::Other("StoryMapLane".to_owned()), &placement.lane_uuid)?;
+    foreign_identity(
+        ForeignIdDomain::Other("StoryMapLane".to_owned()),
+        &placement.lane_uuid,
+    )?;
     let lane_matches = story_map
         .lanes
         .iter()
@@ -307,7 +314,8 @@ fn validate_script_notes(
     if notes.len() > MAX_ELEMENTS {
         return Err(ModelError::TooManyElements);
     }
-    let body_length = crate::body_offsets::flat_document_len(project).ok_or(ModelError::InvalidNumber)?;
+    let body_length =
+        crate::body_offsets::flat_document_len(project).ok_or(ModelError::InvalidNumber)?;
     let mut total_values = notes.len();
     let mut source_note_ordinals = BTreeSet::new();
     let mut durable_note_ids = BTreeSet::new();
@@ -318,7 +326,10 @@ fn validate_script_notes(
         if !ids.insert(note.id.clone()) {
             return Err(ModelError::DuplicateId);
         }
-        if note.source_note_ordinal.is_some_and(|ordinal| !source_note_ordinals.insert(ordinal)) {
+        if note
+            .source_note_ordinal
+            .is_some_and(|ordinal| !source_note_ordinals.insert(ordinal))
+        {
             return Err(ModelError::DuplicateId);
         }
         if let Some(identity) = note.durable_identity() {
@@ -382,9 +393,10 @@ fn validate_script_notes(
             if !ids.insert(paragraph.id.clone()) {
                 return Err(ModelError::DuplicateId);
             }
-            if paragraph.source_paragraph_ordinal.is_some_and(|ordinal| {
-                !source_paragraph_ordinals.insert(ordinal)
-            }) {
+            if paragraph
+                .source_paragraph_ordinal
+                .is_some_and(|ordinal| !source_paragraph_ordinals.insert(ordinal))
+            {
                 return Err(ModelError::DuplicateId);
             }
             if let Some(durable_id) = paragraph.durable_id.as_deref() {
@@ -533,9 +545,11 @@ impl Project {
                     .checked_add(item.runs.len())
                     .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
                     .ok_or(ModelError::TooManyRuns)?;
-                let active_attribute_count = item.runs.iter().try_fold(0usize, |count, run| {
-                    count.checked_add(run.attributes.len())
-                }).ok_or(ModelError::TooManyRunAttributes)?;
+                let active_attribute_count = item
+                    .runs
+                    .iter()
+                    .try_fold(0usize, |count, run| count.checked_add(run.attributes.len()))
+                    .ok_or(ModelError::TooManyRunAttributes)?;
                 dialogue_alt_run_values = dialogue_alt_run_values
                     .checked_add(active_attribute_count)
                     .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
@@ -558,9 +572,11 @@ impl Project {
                         .checked_add(alternative.runs.len())
                         .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
                         .ok_or(ModelError::TooManyRuns)?;
-                    let attribute_count = alternative.runs.iter().try_fold(0usize, |count, run| {
-                        count.checked_add(run.attributes.len())
-                    }).ok_or(ModelError::TooManyRunAttributes)?;
+                    let attribute_count = alternative
+                        .runs
+                        .iter()
+                        .try_fold(0usize, |count, run| count.checked_add(run.attributes.len()))
+                        .ok_or(ModelError::TooManyRunAttributes)?;
                     dialogue_alt_run_values = dialogue_alt_run_values
                         .checked_add(attribute_count)
                         .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
@@ -570,7 +586,9 @@ impl Project {
                             dialogue_alt_attribute_bytes = dialogue_alt_attribute_bytes
                                 .checked_add(attribute.name.len())
                                 .and_then(|count| count.checked_add(attribute.value.len()))
-                                .filter(|count| *count <= MAX_DIALOGUE_ALT_ATTRIBUTE_BYTES_PER_PROJECT)
+                                .filter(|count| {
+                                    *count <= MAX_DIALOGUE_ALT_ATTRIBUTE_BYTES_PER_PROJECT
+                                })
                                 .ok_or(ModelError::StringTooLong)?;
                         }
                     }

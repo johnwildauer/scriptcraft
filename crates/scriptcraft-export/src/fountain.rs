@@ -109,7 +109,11 @@ impl FountainWriter {
         Ok(())
     }
 
-    fn push_body_block(&mut self, value: &str, contiguous_dialogue: bool) -> Result<(), ExportError> {
+    fn push_body_block(
+        &mut self,
+        value: &str,
+        contiguous_dialogue: bool,
+    ) -> Result<(), ExportError> {
         if value.is_empty() && self.body_blocks != 0 {
             // Empty semantic paragraphs still need an explicit Fountain marker
             // from their type-specific writer; this is only a defensive guard.
@@ -186,8 +190,7 @@ pub fn export_fountain(project: &Project) -> Result<String, ExportError> {
 
         let kind = element.element_type.as_str();
         let mut next_dialogue_live = false;
-        let contiguous = writer.dialogue_live
-            && matches!(kind, "Dialogue" | "Parenthetical");
+        let contiguous = writer.dialogue_live && matches!(kind, "Dialogue" | "Parenthetical");
         let serialized = match kind {
             "Scene Heading" => {
                 let value = inline_text(&element.text, &element.runs, base)?;
@@ -217,16 +220,14 @@ pub fn export_fountain(project: &Project) -> Result<String, ExportError> {
                 let value = inline_text(&element.text, &element.runs, base)?;
                 parenthetical(&value.replace('\n', " "))
             }
-            "Dialogue" | "Parenthetical" => {
-                forced_action(&element.text, &element.runs, base)?
-            }
+            "Dialogue" | "Parenthetical" => forced_action(&element.text, &element.runs, base)?,
             "Transition" => {
                 let value = inline_text(&element.text, &element.runs, base)?;
                 format!(">{}", value.replace('\n', " "))
             }
             "Lyrics" => prefixed_lines(&element.text, &element.runs, base, "~", false)?,
             "Action" => action_text(&element.text, &element.runs, base, alignment)?,
-            "Note" if !element.text.contains("]]" ) => {
+            "Note" if !element.text.contains("]]") => {
                 let mut value = inline_text(&element.text, &element.runs, base)?;
                 value = blank_lines_two_spaces(&value);
                 format!("[[{value}]]")
@@ -321,16 +322,22 @@ fn inline_text(
             }
             if run.style.all_caps {
                 for uppercase in value.to_uppercase() {
-                    lines.last_mut().ok_or(ExportError::InvalidFountainSource)?.push(StyledChar {
-                        value: uppercase,
-                        style: run.style,
-                    });
+                    lines
+                        .last_mut()
+                        .ok_or(ExportError::InvalidFountainSource)?
+                        .push(StyledChar {
+                            value: uppercase,
+                            style: run.style,
+                        });
                 }
             } else {
-                lines.last_mut().ok_or(ExportError::InvalidFountainSource)?.push(StyledChar {
-                    value,
-                    style: run.style,
-                });
+                lines
+                    .last_mut()
+                    .ok_or(ExportError::InvalidFountainSource)?
+                    .push(StyledChar {
+                        value,
+                        style: run.style,
+                    });
             }
         }
     }
@@ -367,7 +374,10 @@ fn render_styled_line(output: &mut String, line: &[StyledChar]) -> Result<(), Ex
             end += 1;
         }
         let segment = &line[cursor..end];
-        let leading = segment.iter().take_while(|item| item.value.is_whitespace()).count();
+        let leading = segment
+            .iter()
+            .take_while(|item| item.value.is_whitespace())
+            .count();
         let trailing_start = segment
             .iter()
             .rposition(|item| !item.value.is_whitespace())
@@ -399,7 +409,10 @@ fn push_escaped(output: &mut String, value: char) -> Result<(), ExportError> {
     append_bounded(output, value.encode_utf8(&mut buffer))
 }
 
-fn body_base_style(project: &Project, element: &ScreenplayElement) -> Result<EffectiveStyle, ExportError> {
+fn body_base_style(
+    project: &Project,
+    element: &ScreenplayElement,
+) -> Result<EffectiveStyle, ExportError> {
     let definition = project
         .element_definitions()
         .get(&element.element_type)
@@ -441,7 +454,11 @@ fn inline_paragraph(
     project: &Project,
     paragraph: &TitlePageParagraph,
 ) -> Result<String, ExportError> {
-    inline_text(&paragraph.text, &paragraph.runs, title_base_style(project, paragraph)?)
+    inline_text(
+        &paragraph.text,
+        &paragraph.runs,
+        title_base_style(project, paragraph)?,
+    )
 }
 
 #[derive(Debug)]
@@ -516,10 +533,7 @@ fn write_title_page(project: &Project, writer: &mut FountainWriter) -> Result<()
                         append_bounded(&mut plain_value, "\n")?;
                     }
                     let paragraph = &project.title_page[*paragraph_index];
-                    append_bounded(
-                        &mut value,
-                        &inline_paragraph(project, paragraph)?,
-                    )?;
+                    append_bounded(&mut value, &inline_paragraph(project, paragraph)?)?;
                     append_bounded(
                         &mut plain_value,
                         &paragraph.text.replace("\r\n", "\n").replace('\r', "\n"),
@@ -532,9 +546,13 @@ fn write_title_page(project: &Project, writer: &mut FountainWriter) -> Result<()
                     "Title"
                 } else if centered && previous_was_credit {
                     "Author"
-                } else if centered && (lower == "written by" || lower == "by" || lower.starts_with("by ")) {
+                } else if centered
+                    && (lower == "written by" || lower == "by" || lower.starts_with("by "))
+                {
                     "Credit"
-                } else if centered && (lower.starts_with("based on") || lower.starts_with("story by")) {
+                } else if centered
+                    && (lower.starts_with("based on") || lower.starts_with("story by"))
+                {
                     "Source"
                 } else if !centered && saw_centered && !contact_assigned {
                     contact_assigned = true;
@@ -562,7 +580,11 @@ fn title_key(key: &ElementTypeKey) -> String {
             let sanitized = custom
                 .chars()
                 .map(|character| {
-                    if character == ':' || character == '\r' || character == '\n' || character.is_control() {
+                    if character == ':'
+                        || character == '\r'
+                        || character == '\n'
+                        || character.is_control()
+                    {
                         ' '
                     } else {
                         character
@@ -623,7 +645,11 @@ fn prefixed_lines(
     flatten: bool,
 ) -> Result<String, ExportError> {
     let value = inline_text(text, runs, base)?;
-    let value = if flatten { value.replace('\n', " ") } else { value };
+    let value = if flatten {
+        value.replace('\n', " ")
+    } else {
+        value
+    };
     Ok(value
         .split('\n')
         .map(|line| format!("{prefix}{line}"))
@@ -689,7 +715,11 @@ fn action_text(
         .join("\n"))
 }
 
-fn forced_action(text: &str, runs: &[TextRun], base: EffectiveStyle) -> Result<String, ExportError> {
+fn forced_action(
+    text: &str,
+    runs: &[TextRun],
+    base: EffectiveStyle,
+) -> Result<String, ExportError> {
     let value = inline_text(text, runs, base)?.replace('\t', "    ");
     Ok(value
         .split('\n')
@@ -732,7 +762,10 @@ fn action_line_should_force(lines: &[&str], index: usize) -> bool {
 }
 
 fn force_scene_heading(value: &str) -> String {
-    if let Some((index, _)) = value.char_indices().find(|(_, character)| character.is_alphanumeric()) {
+    if let Some((index, _)) = value
+        .char_indices()
+        .find(|(_, character)| character.is_alphanumeric())
+    {
         let mut forced = String::with_capacity(value.len() + 1);
         forced.push_str(&value[..index]);
         forced.push('.');

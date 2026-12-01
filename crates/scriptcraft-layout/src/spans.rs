@@ -4,9 +4,7 @@ use super::{
 };
 use scriptcraft_model::{
     formatting::FixedPoint,
-    typography::{
-        EffectiveTextStyle as ResolvedTextStyle, ScaledDecorationGeometry,
-    },
+    typography::{EffectiveTextStyle as ResolvedTextStyle, ScaledDecorationGeometry},
 };
 use std::sync::Arc;
 

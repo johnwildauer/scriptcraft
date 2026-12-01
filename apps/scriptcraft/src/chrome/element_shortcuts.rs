@@ -461,4 +461,3 @@ fn chord_category(key: ShortcutKey) -> ElementShortcutChordCategory {
         _ => ElementShortcutChordCategory::NamedKey,
     }
 }
-

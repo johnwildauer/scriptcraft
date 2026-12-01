@@ -19,7 +19,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - `apps/scriptcraft/src/widgets/elements/selector.rs` — template selector viewport
 - `apps/scriptcraft/src/widgets/elements/state.rs::ElementWindowState` — transient dialog state
 - `apps/scriptcraft/src/widgets/elements/summary.rs::element_definition_summaries` — read-only definition projection
-- `apps/scriptcraft/src/app/diagnostics.rs`, `apps/scriptcraft/src/app/responsiveness.rs::ResponsivenessDiagnostics` — `--dev` diagnostics
+- `apps/scriptcraft/src/app/responsiveness.rs::Responsiveness` — `--dev` update and edit-to-paint timings
 
 ## Flow
 
@@ -66,7 +66,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - The Views check is projected from root and mode; no view state is persisted.
 - Elements and selector windows use `CentralPanel` native immediate viewports with per-dialog appearance; unsupported viewport classes give value-free feedback and no embedded fallback.
 - Elements and selector state is cleared on document activation and authorized root close.
-- Diagnostics exist only under `--dev`, show timings and counters only, and never gate behavior.
+- Diagnostics exist only under `--dev`, show timings only, and never gate behavior.
 
 ## Decisions
 - One typed dispatcher for all actions — availability and routing are decided once, whatever the source.

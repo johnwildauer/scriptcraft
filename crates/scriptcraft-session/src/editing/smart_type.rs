@@ -1,11 +1,10 @@
 //! Disposable, bounded SmartType projections over current Body content.
 
-use super::EditingSession;
 use super::smart_type_learning::SmartTypeLearningState;
 use super::smart_type_ranking::SmartTypeRankingState;
+use super::EditingSession;
 use scriptcraft_model::{
-    Project,
-    SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
+    Project, SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
     SmartTypeSuppressionAvailability, MAX_SMARTTYPE_ENTRIES_PER_CATEGORY,
     MAX_SMARTTYPE_ENTRY_BYTES, MAX_SMARTTYPE_TEXT_BYTES,
 };
@@ -92,18 +91,19 @@ impl CurrentSmartTypeList {
 
     /// Prefix query independent of clocks/widgets. The current incomplete owner
     /// is excluded only when it is the sole live contributor to a name.
-    pub fn matching_prefix(
-        &self,
-        prefix: &str,
-        _current_owner: Option<&str>,
-    ) -> Vec<String> {
+    pub fn matching_prefix(&self, prefix: &str, _current_owner: Option<&str>) -> Vec<String> {
         if prefix.len() > MAX_SMARTTYPE_ENTRY_BYTES {
             return Vec::new();
         }
         let folded_prefix = prefix.to_lowercase();
-        self.component_keys.iter().zip(&self.entries)
-            .filter_map(|(key, entry)| smart_type_component_key_starts_with(key, &folded_prefix).then_some(entry.clone()))
-            .take(MAX_QUERY_RESULTS).collect()
+        self.component_keys
+            .iter()
+            .zip(&self.entries)
+            .filter_map(|(key, entry)| {
+                smart_type_component_key_starts_with(key, &folded_prefix).then_some(entry.clone())
+            })
+            .take(MAX_QUERY_RESULTS)
+            .collect()
     }
 }
 
@@ -139,9 +139,11 @@ impl CurrentSmartTypeProjection {
 
     /// Returns the effective persistent-list authority for every category.
     pub fn list(&self, category: SmartTypeCategory) -> Option<&CurrentSmartTypeList> {
-        Some(&self.lists[SmartTypeCategory::ALL
-            .iter()
-            .position(|candidate| *candidate == category)?])
+        Some(
+            &self.lists[SmartTypeCategory::ALL
+                .iter()
+                .position(|candidate| *candidate == category)?],
+        )
     }
 }
 
@@ -217,7 +219,8 @@ impl SmartTypeProjectionState {
         }
         let settings_changed = !before.smart_type().same_projection_as(after.smart_type());
         if self.runtime_policy.sort_characters_by_dialogue_count || settings_only {
-            self.ranking.note_project_change(before, after, settings_only, precise_owner);
+            self.ranking
+                .note_project_change(before, after, settings_only, precise_owner);
         } else {
             self.ranking.note_disabled_project_change();
         }
@@ -261,20 +264,32 @@ impl SmartTypeProjectionState {
     }
 
     fn nonretryable(summary: SmartTypeProjectionWorkSummary) -> SmartTypeProjectionWorkSummary {
-        SmartTypeProjectionWorkSummary { retryable: false, ..summary }
+        SmartTypeProjectionWorkSummary {
+            retryable: false,
+            ..summary
+        }
     }
 }
 
 fn bounded_increment(value: usize) -> usize {
-    value.saturating_add(1).min(MAX_SMARTTYPE_ENTRIES_PER_CATEGORY)
+    value
+        .saturating_add(1)
+        .min(MAX_SMARTTYPE_ENTRIES_PER_CATEGORY)
 }
 
 fn extension_inner(value: &str) -> &str {
-    value.strip_prefix('(').and_then(|inner| inner.strip_suffix(')')).unwrap_or(value)
+    value
+        .strip_prefix('(')
+        .and_then(|inner| inner.strip_suffix(')'))
+        .unwrap_or(value)
 }
 
 fn smart_type_component_key(category: SmartTypeCategory, value: &str) -> String {
-    let component = if category == SmartTypeCategory::Extensions { extension_inner(value) } else { value };
+    let component = if category == SmartTypeCategory::Extensions {
+        extension_inner(value)
+    } else {
+        value
+    };
     component.to_lowercase()
 }
 
@@ -282,9 +297,16 @@ fn smart_type_component_key_starts_with(key: &str, folded_prefix: &str) -> bool 
     key.starts_with(folded_prefix)
 }
 
-pub(super) fn smart_type_component_matches_prefix(category: SmartTypeCategory, value: &str, prefix: &str) -> bool {
+pub(super) fn smart_type_component_matches_prefix(
+    category: SmartTypeCategory,
+    value: &str,
+    prefix: &str,
+) -> bool {
     prefix.len() <= MAX_SMARTTYPE_ENTRY_BYTES
-        && smart_type_component_key_starts_with(&smart_type_component_key(category, value), &prefix.to_lowercase())
+        && smart_type_component_key_starts_with(
+            &smart_type_component_key(category, value),
+            &prefix.to_lowercase(),
+        )
 }
 
 fn effective_smart_type_row_identity(
@@ -293,7 +315,9 @@ fn effective_smart_type_row_identity(
     seen: &mut BTreeSet<String>,
 ) -> Option<SmartTypeIdentity> {
     if entry.len() > MAX_SMARTTYPE_ENTRY_BYTES
-        || entry.chars().any(|character| matches!(character, '\n' | '\r'))
+        || entry
+            .chars()
+            .any(|character| matches!(character, '\n' | '\r'))
     {
         return None;
     }
@@ -324,7 +348,8 @@ fn effective_stored_lists(project: &Project) -> [CurrentSmartTypeList; 6] {
         let suppressed = suppression.identities(category);
         let mut seen = BTreeSet::new();
         for entry in source.entries() {
-            let Some(identity) = effective_smart_type_row_identity(entry, suppressed, &mut seen) else {
+            let Some(identity) = effective_smart_type_row_identity(entry, suppressed, &mut seen)
+            else {
                 if SmartTypeIdentity::from_entry(entry).is_err() {
                     list.overflow_count = bounded_increment(list.overflow_count);
                 }
@@ -332,7 +357,8 @@ fn effective_stored_lists(project: &Project) -> [CurrentSmartTypeList; 6] {
             };
             if list.entries.len() >= MAX_SMARTTYPE_ENTRIES_PER_CATEGORY
                 || entry.len() > MAX_SMARTTYPE_ENTRY_BYTES
-                || identity_bytes.checked_add(identity.as_str().len())
+                || identity_bytes
+                    .checked_add(identity.as_str().len())
                     .is_none_or(|bytes| bytes > MAX_SMARTTYPE_TEXT_BYTES)
             {
                 list.overflow_count = bounded_increment(list.overflow_count);
@@ -340,17 +366,15 @@ fn effective_stored_lists(project: &Project) -> [CurrentSmartTypeList; 6] {
             }
             identity_bytes += identity.as_str().len();
             list.identities.push(identity.as_str().to_owned());
-            list.component_keys.push(smart_type_component_key(category, entry));
+            list.component_keys
+                .push(smart_type_component_key(category, entry));
             list.entries.push(entry.clone());
         }
         list
     })
 }
 
-fn cached_smart_type_suggestions(
-    list: &CurrentSmartTypeList,
-    prefix: &str,
-) -> Vec<String> {
+fn cached_smart_type_suggestions(list: &CurrentSmartTypeList, prefix: &str) -> Vec<String> {
     if !list.is_available() {
         return Vec::new();
     }
@@ -375,22 +399,33 @@ impl EditingSession {
             return Vec::new();
         }
         let _ = current_owner;
-        self.smart_type_projection.snapshot.list(category).map_or_else(Vec::new, |list| {
-            let ranked = (category == SmartTypeCategory::Characters
-                && policy.sort_characters_by_dialogue_count)
-                .then(|| self.smart_type_projection.ranking.order()).flatten();
-            if let Some(order) = ranked {
-                if prefix.len() > MAX_SMARTTYPE_ENTRY_BYTES { return Vec::new(); }
-                let folded = prefix.to_lowercase();
-                order.iter().filter_map(|index| {
-                    let key = list.component_keys.get(*index)?;
-                    let entry = list.entries.get(*index)?;
-                    smart_type_component_key_starts_with(key, &folded).then(|| entry.clone())
-                }).take(MAX_QUERY_RESULTS).collect()
-            } else {
-                cached_smart_type_suggestions(list, prefix)
-            }
-        })
+        self.smart_type_projection
+            .snapshot
+            .list(category)
+            .map_or_else(Vec::new, |list| {
+                let ranked = (category == SmartTypeCategory::Characters
+                    && policy.sort_characters_by_dialogue_count)
+                    .then(|| self.smart_type_projection.ranking.order())
+                    .flatten();
+                if let Some(order) = ranked {
+                    if prefix.len() > MAX_SMARTTYPE_ENTRY_BYTES {
+                        return Vec::new();
+                    }
+                    let folded = prefix.to_lowercase();
+                    order
+                        .iter()
+                        .filter_map(|index| {
+                            let key = list.component_keys.get(*index)?;
+                            let entry = list.entries.get(*index)?;
+                            smart_type_component_key_starts_with(key, &folded)
+                                .then(|| entry.clone())
+                        })
+                        .take(MAX_QUERY_RESULTS)
+                        .collect()
+                } else {
+                    cached_smart_type_suggestions(list, prefix)
+                }
+            })
     }
 
     /// Uncapped exact-component predicate over the complete current effective
@@ -406,9 +441,16 @@ impl EditingSession {
             return false;
         }
         let key = component.to_lowercase();
-        self.smart_type_projection.snapshot.list(category).is_some_and(|list| {
-            list.is_available() && list.component_keys.iter().any(|candidate| candidate == &key)
-        })
+        self.smart_type_projection
+            .snapshot
+            .list(category)
+            .is_some_and(|list| {
+                list.is_available()
+                    && list
+                        .component_keys
+                        .iter()
+                        .any(|candidate| candidate == &key)
+            })
     }
 
     /// Value-free quiet-refresh state for the desktop scheduler.
@@ -456,9 +498,7 @@ impl EditingSession {
                 state.learning.invalidate();
             }
         }
-        if previous.sort_characters_by_dialogue_count
-            && !policy.sort_characters_by_dialogue_count
-        {
+        if previous.sort_characters_by_dialogue_count && !policy.sort_characters_by_dialogue_count {
             let had_overlay = state.ranking.clear_overlay();
             if had_overlay {
                 state.bump_generation();
@@ -502,7 +542,6 @@ impl EditingSession {
             SmartTypeProjectionState::nonretryable(summary)
         }
     }
-
 }
 
 /// Returns the first usable stored representative for an effective identity.
@@ -516,7 +555,9 @@ pub(super) fn effective_smart_type_selected_entry<'a>(
     if !matches!(source.availability(), SmartTypeAvailability::Available)
         || settings.suppression().availability() != SmartTypeSuppressionAvailability::Available
         || selected_item.len() > MAX_SMARTTYPE_ENTRY_BYTES
-        || selected_item.chars().any(|character| matches!(character, '\n' | '\r'))
+        || selected_item
+            .chars()
+            .any(|character| matches!(character, '\n' | '\r'))
     {
         return None;
     }
@@ -526,13 +567,21 @@ pub(super) fn effective_smart_type_selected_entry<'a>(
         return None;
     }
     let mut seen = BTreeSet::new();
-    for entry in source.entries().iter().take(MAX_SMARTTYPE_ENTRIES_PER_CATEGORY) {
+    for entry in source
+        .entries()
+        .iter()
+        .take(MAX_SMARTTYPE_ENTRIES_PER_CATEGORY)
+    {
         if entry.len() > MAX_SMARTTYPE_ENTRY_BYTES
-            || entry.chars().any(|character| matches!(character, '\n' | '\r'))
+            || entry
+                .chars()
+                .any(|character| matches!(character, '\n' | '\r'))
         {
             continue;
         }
-        let Some(identity) = effective_smart_type_row_identity(entry, suppressed, &mut seen) else { continue; };
+        let Some(identity) = effective_smart_type_row_identity(entry, suppressed, &mut seen) else {
+            continue;
+        };
         if identity == selected_identity {
             return (entry == selected_item).then_some(entry.as_str());
         }
@@ -548,9 +597,11 @@ pub(super) fn fresh_smart_type_suggestions(
     current_owner: Option<&str>,
 ) -> Option<Vec<String>> {
     let _ = current_owner;
-    let list = effective_stored_lists(project)
-        .into_iter()
-        .nth(SmartTypeCategory::ALL.iter().position(|value| *value == category)?)?;
+    let list = effective_stored_lists(project).into_iter().nth(
+        SmartTypeCategory::ALL
+            .iter()
+            .position(|value| *value == category)?,
+    )?;
     if !list.is_available() {
         return None;
     }

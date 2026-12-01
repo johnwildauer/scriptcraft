@@ -175,18 +175,22 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
     }
 
     let page_layout = raw_root_page_layout(root);
-    let mut project = Project::empty_projection_with_page_layout(page_layout)
-        .map_err(map_model_error)?;
+    let mut project =
+        Project::empty_projection_with_page_layout(page_layout).map_err(map_model_error)?;
     project
         .replace_smart_type(crate::smart_type::import_smart_type(root, root_namespace)?)
         .map_err(map_model_error)?;
     project
-        .replace_ignored_words(crate::ignored_words::import_ignored_words(root, root_namespace))
+        .replace_ignored_words(crate::ignored_words::import_ignored_words(
+            root,
+            root_namespace,
+        ))
         .map_err(map_model_error)?;
     project
-        .replace_dialogue_continuation(
-            crate::smart_type::import_dialogue_continuation(root, root_namespace)?,
-        )
+        .replace_dialogue_continuation(crate::smart_type::import_dialogue_continuation(
+            root,
+            root_namespace,
+        )?)
         .map_err(map_model_error)?;
     crate::element_settings_import::complete_document_definitions(
         root,
@@ -293,7 +297,9 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
     project.validate().map_err(map_model_error)?;
     let (mut beat_board, beat_board_view_state) = crate::beat_board::import(root, &project)?;
     let story_map_view_state = crate::story_map::import(root, &mut project, &mut beat_board)?;
-    project.replace_beat_board(beat_board).map_err(map_model_error)?;
+    project
+        .replace_beat_board(beat_board)
+        .map_err(map_model_error)?;
     crate::script_notes::import(root, &mut project)?;
     project.validate().map_err(map_model_error)?;
     let text_state = raw_root_text_state(root, &project);
@@ -697,7 +703,8 @@ fn make_element<R: std::io::BufRead>(
         let raw_name = utf8(attribute.key.as_ref())?.to_owned();
         let best_effort_view_attribute =
             matches!(raw_name.as_str(), "ShowInvisibles" | "InvisiblesColor")
-                || (direct_display_board && matches!(raw_name.as_str(), "Type" | "ScrollOrigin" | "ZoomLevel"));
+                || (direct_display_board
+                    && matches!(raw_name.as_str(), "Type" | "ScrollOrigin" | "ZoomLevel"));
         if !seen_raw_attributes.insert(raw_name.clone())
             && (!document_root || raw_name != "Version")
             && !(direct_root_script_note && raw_name == "Range")
@@ -722,11 +729,16 @@ fn make_element<R: std::io::BufRead>(
         } else {
             let best_effort_view_attribute = attribute_namespace.is_none()
                 && (matches!(local_name.as_str(), "ShowInvisibles" | "InvisiblesColor")
-                    || (direct_display_board && matches!(local_name.as_str(), "Type" | "ScrollOrigin" | "ZoomLevel")));
+                    || (direct_display_board
+                        && matches!(local_name.as_str(), "Type" | "ScrollOrigin" | "ZoomLevel")));
             if !seen_expanded_attributes.insert((attribute_namespace.clone(), local_name.clone()))
                 && (!document_root || attribute_namespace.is_some() || local_name != "Version")
-                && !(direct_root_script_note && attribute_namespace.is_none() && local_name == "Range")
-                && !(direct_root_script_note && attribute_namespace.is_none() && local_name == "RefId")
+                && !(direct_root_script_note
+                    && attribute_namespace.is_none()
+                    && local_name == "Range")
+                && !(direct_root_script_note
+                    && attribute_namespace.is_none()
+                    && local_name == "RefId")
                 && !best_effort_view_attribute
             {
                 return Err(FdxError::MalformedXml);

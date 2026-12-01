@@ -1,9 +1,16 @@
 //! Single app-private immediate native ScriptNote viewport.
 
-use super::{geometry::{self, CardRegions}, paint, properties, state::ScriptNoteWorkspaceState, text_input, text_paint, text_viewport};
+use super::{
+    geometry::{self, CardRegions},
+    paint, properties,
+    state::ScriptNoteWorkspaceState,
+    text_input, text_paint, text_viewport,
+};
 use crate::{
     app::{
-        spelling::{source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingSurface},
+        spelling::{
+            source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingSurface,
+        },
         RootDocumentView, ScriptCraftApp,
     },
     chrome::theme,
@@ -48,18 +55,27 @@ pub(crate) fn apply_property_menu_action(
     root_ctx: &egui::Context,
     action: properties::PropertyMenuAction,
 ) {
-    let Some(note) = app.script_note_workspace.open_note.as_ref()
+    let Some(note) = app
+        .script_note_workspace
+        .open_note
+        .as_ref()
         .and_then(|id| app.session.project().script_notes().get(id))
         .cloned()
-    else { return };
+    else {
+        return;
+    };
     let command = match action {
         properties::PropertyMenuAction::Color(color) => {
-            let Some(color) = ScriptNoteColorValue::from_core(color) else { return };
+            let Some(color) = ScriptNoteColorValue::from_core(color) else {
+                return;
+            };
             note_properties_command(&note, Some(color), note.note_type.clone())
         }
-        properties::PropertyMenuAction::ColorDefault => {
-            note_properties_command(&note, Some(ScriptNoteColorValue::ThemeDefault), note.note_type.clone())
-        }
+        properties::PropertyMenuAction::ColorDefault => note_properties_command(
+            &note,
+            Some(ScriptNoteColorValue::ThemeDefault),
+            note.note_type.clone(),
+        ),
         properties::PropertyMenuAction::Type(properties::TypeMenuChoice::New) => {
             app.script_note_workspace.type_draft.clear();
             app.script_note_workspace.type_return_focus = app.script_note_workspace.field;
@@ -75,7 +91,10 @@ pub(crate) fn apply_property_menu_action(
         }
     };
     if let Some(command) = command {
-        let _ = app.dispatch_command(CommandInvocation::new(command, CommandOrigin::Pointer), root_ctx);
+        let _ = app.dispatch_command(
+            CommandInvocation::new(command, CommandOrigin::Pointer),
+            root_ctx,
+        );
     } else {
         app.show_error("ScriptNote timestamp could not be represented; note unchanged");
     }
@@ -108,26 +127,81 @@ fn capture_note_spelling_target(
     regions: CardRegions,
     state: &ScriptNoteWorkspaceState,
 ) -> Option<AuxiliarySpellingContextTarget> {
-    if !state.ime_preedit.is_empty() { return None; }
-    let ScriptNoteSelection::Text { note: selected_note, field: selected_field, anchor, focus } = selection else { return None };
-    if selected_note != &note.id || *selected_field != field { return None; }
-    let (start, end) = if anchor <= focus { (*anchor, *focus) } else { (*focus, *anchor) };
-    if start >= end { return None; }
+    if !state.ime_preedit.is_empty() {
+        return None;
+    }
+    let ScriptNoteSelection::Text {
+        note: selected_note,
+        field: selected_field,
+        anchor,
+        focus,
+    } = selection
+    else {
+        return None;
+    };
+    if selected_note != &note.id || *selected_field != field {
+        return None;
+    }
+    let (start, end) = if anchor <= focus {
+        (*anchor, *focus)
+    } else {
+        (*focus, *anchor)
+    };
+    if start >= end {
+        return None;
+    }
     let clicked = text_viewport::selection_at(
-        layout, regions, field, pointer, state.body_offset, state.title_offset, 1,
-        &note.title, &note.paragraphs,
-    )?.1;
+        layout,
+        regions,
+        field,
+        pointer,
+        state.body_offset,
+        state.title_offset,
+        1,
+        &note.title,
+        &note.paragraphs,
+    )?
+    .1;
     let (key, text, selected_range) = match field {
         ScriptNoteField::Title => {
-            if !regions.title.contains(pointer) || start.paragraph != 0 || end.paragraph != 0 || clicked.paragraph != 0
-                || clicked.offset < start.offset || clicked.offset > end.offset { return None; }
-            (source_owner_key(SpellingSurface::ScriptNote, note.id.as_str(), SpellingField::Title), note.title.as_str(), start.offset..end.offset)
+            if !regions.title.contains(pointer)
+                || start.paragraph != 0
+                || end.paragraph != 0
+                || clicked.paragraph != 0
+                || clicked.offset < start.offset
+                || clicked.offset > end.offset
+            {
+                return None;
+            }
+            (
+                source_owner_key(
+                    SpellingSurface::ScriptNote,
+                    note.id.as_str(),
+                    SpellingField::Title,
+                ),
+                note.title.as_str(),
+                start.offset..end.offset,
+            )
         }
         ScriptNoteField::Body => {
-            if !regions.body.contains(pointer) || start.paragraph != end.paragraph || clicked.paragraph != start.paragraph
-                || clicked.offset < start.offset || clicked.offset > end.offset { return None; }
+            if !regions.body.contains(pointer)
+                || start.paragraph != end.paragraph
+                || clicked.paragraph != start.paragraph
+                || clicked.offset < start.offset
+                || clicked.offset > end.offset
+            {
+                return None;
+            }
             let paragraph = note.paragraphs.get(start.paragraph)?;
-            (source_owner_key(SpellingSurface::ScriptNote, paragraph.id.as_str(), SpellingField::Body), paragraph.text.as_str(), start.offset..end.offset)
+            (
+                source_owner_key(
+                    SpellingSurface::ScriptNote,
+                    paragraph.id.as_str(),
+                    SpellingField::Body,
+                ),
+                paragraph.text.as_str(),
+                start.offset..end.offset,
+            )
         }
     };
     spelling.capture_auxiliary_context_target(key, text, selected_range, document_identity)
@@ -153,7 +227,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     };
     if app.root_document_view != RootDocumentView::Script
         || app.active_editor_surface() != scriptcraft_commands::EditorSurface::Body
-        || app.title_view.surface_focused
+        || app.title_view.view.surface_focused
         || app.element_windows.owns_input()
         || app.smart_type_lists_open
         || app.spelling_window.is_some()
@@ -169,30 +243,46 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         app.dismiss_script_note(root_ctx);
         return;
     };
-    let prepared = match app.document_font_store.prepare_document(app.session.project()) {
+    let prepared = match app
+        .document_font_store
+        .prepare_document(app.session.project())
+    {
         Ok(prepared) => prepared,
         Err(_) => {
-            app.show_error("SCRIPT_NOTE_FONT_PREPARATION_FAILED: card unavailable; document unchanged");
+            app.show_error(
+                "SCRIPT_NOTE_FONT_PREPARATION_FAILED: card unavailable; document unchanged",
+            );
             return;
         }
     };
-    match app.document_font_store.register_prepared_fonts(root_ctx, &prepared) {
+    match app
+        .document_font_store
+        .register_prepared_fonts(root_ctx, &prepared)
+    {
         Ok(true) => {}
         Ok(false) => {
             root_ctx.request_repaint();
             return;
         }
         Err(_) => {
-            app.show_error("SCRIPT_NOTE_FONT_REGISTRATION_FAILED: card unavailable; document unchanged");
+            app.show_error(
+                "SCRIPT_NOTE_FONT_REGISTRATION_FAILED: card unavailable; document unchanged",
+            );
             // Dismiss the transient card after this bounded diagnostic so a
             // persistent registration error cannot flood every subsequent frame.
             app.dismiss_script_note(root_ctx);
             return;
         }
     }
-    let environment = LayoutEnvironment::new(app.session.layout_inputs().page_only(), prepared.environment.clone());
+    let environment = LayoutEnvironment::new(
+        app.session.layout_inputs().page_only(),
+        prepared.environment.clone(),
+    );
     let layouts = match app.script_note_layout_cache.get_or_build(
-        &note, &environment, &prepared, ScriptNoteMetrics::default(),
+        &note,
+        &environment,
+        &prepared,
+        ScriptNoteMetrics::default(),
     ) {
         Ok(layouts) => layouts,
         Err(_) => {
@@ -210,10 +300,12 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         app.dismiss_script_note(root_ctx);
         return;
     }
-    let (root_outer_rect, root_focused) = root_ctx.input(|input| (
-        input.viewport().outer_rect,
-        input.viewport().focused == Some(true),
-    ));
+    let (root_outer_rect, root_focused) = root_ctx.input(|input| {
+        (
+            input.viewport().outer_rect,
+            input.viewport().focused == Some(true),
+        )
+    });
     let outer_origin = root_outer_rect.map_or(Pos2::ZERO, |rect| rect.min);
     let content_origin = root_ctx.content_rect().min;
     let baseline = global_position_from_root(
@@ -223,7 +315,10 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     );
     let marker_left = outer_origin.x + anchor.marker_left - content_origin.x;
     let marker_right = outer_origin.x + anchor.marker_right - content_origin.x;
-    let work_bounds = app.script_note_workspace.work_bounds.map(|bounds| bounds.rect());
+    let work_bounds = app
+        .script_note_workspace
+        .work_bounds
+        .map(|bounds| bounds.rect());
     let position = geometry::place_card(
         baseline.y,
         marker_left,
@@ -234,7 +329,10 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     let position_changed = app.script_note_workspace.native_position != Some(position);
     if position_changed {
         app.script_note_workspace.native_position = Some(position);
-        root_ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::OuterPosition(position));
+        root_ctx.send_viewport_cmd_to(
+            viewport_id(),
+            egui::ViewportCommand::OuterPosition(position),
+        );
     }
     let position = app.script_note_workspace.native_position;
     let view_id = viewport_id();
@@ -266,20 +364,40 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             return;
         }
         let ctx = viewport_ui.ctx().clone();
-        app.script_note_workspace.viewport_focused = ctx.input(|input| input.viewport().focused) == Some(true);
+        app.script_note_workspace.viewport_focused =
+            ctx.input(|input| input.viewport().focused) == Some(true);
         let native_scale = ctx.input(|input| input.viewport().native_pixels_per_point);
         ctx.set_zoom_factor(crate::chrome::status_bar::ui_zoom_factor(native_scale));
         let (_, _, child_palette) = theme::configure_appearance(
-            &ctx, app.appearance_mode, app.appearance_applications.get(theme::AppearanceContext::Root),
+            &ctx,
+            app.appearance_mode,
+            app.appearance_applications
+                .get(theme::AppearanceContext::Root),
         );
-        let mut root = viewport_ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, geometry::CARD_SIZE)));
+        let mut root = viewport_ui.new_child(
+            egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, geometry::CARD_SIZE)),
+        );
         root.set_min_size(geometry::CARD_SIZE);
         let regions = CardRegions::at(Pos2::ZERO);
         let (previous_enabled, next_enabled) =
             navigation_enabled(app.session.project(), Some(&note_id_copy));
         let dialog_topmost = app.script_note_workspace.new_type_dialog_open;
         let painter = root.painter().with_clip_rect(regions.card);
-        paint::paint(&painter, regions, &note, &layout, placeholder_layout.as_ref(), &prepared, child_palette.script_workspace.page, &app.script_note_workspace, &note_id_copy, &current_selection, previous_enabled, next_enabled, &app.spelling);
+        paint::paint(
+            &painter,
+            regions,
+            &note,
+            &layout,
+            placeholder_layout.as_ref(),
+            &prepared,
+            child_palette.script_workspace.page,
+            &app.script_note_workspace,
+            &note_id_copy,
+            &current_selection,
+            previous_enabled,
+            next_enabled,
+            &app.spelling,
+        );
 
         let color_presentation = properties::resolve_color(
             note.color_projection(),
@@ -291,28 +409,40 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             .interact(
                 color_rect,
                 root.id().with(COLOR_CONTROL_ID),
-                if dialog_topmost { Sense::hover() } else { Sense::click() },
+                if dialog_topmost {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                },
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        color_response.widget_info(|| egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            !dialog_topmost,
-            color_name.clone(),
-        ));
+        color_response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                !dialog_topmost,
+                color_name.clone(),
+            )
+        });
         let type_name = note.note_type.as_deref().unwrap_or("None");
         let type_accessible_name = format!("Type: {type_name}");
         let type_response = root
             .interact(
                 regions.type_region,
                 root.id().with(TYPE_CONTROL_ID),
-                if dialog_topmost { Sense::hover() } else { Sense::click() },
+                if dialog_topmost {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                },
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        type_response.widget_info(|| egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            !dialog_topmost,
-            type_accessible_name.clone(),
-        ));
+        type_response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                !dialog_topmost,
+                type_accessible_name.clone(),
+            )
+        });
         if !dialog_topmost && color_response.clicked() {
             if app.script_note_workspace.color_menu_open {
                 app.script_note_workspace.color_menu_open = false;
@@ -341,55 +471,153 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         }
 
         let title_edit_rect = regions.title;
-        let title_response = root.interact(title_edit_rect, root.id().with("script-note-title"), if dialog_topmost { Sense::hover() } else { Sense::click_and_drag() })
+        let title_response = root
+            .interact(
+                title_edit_rect,
+                root.id().with("script-note-title"),
+                if dialog_topmost {
+                    Sense::hover()
+                } else {
+                    Sense::click_and_drag()
+                },
+            )
             .on_hover_cursor(egui::CursorIcon::Text);
-        let body_response = root.interact(regions.body, root.id().with("script-note-body"), if dialog_topmost { Sense::hover() } else { Sense::click_and_drag() })
+        let body_response = root
+            .interact(
+                regions.body,
+                root.id().with("script-note-body"),
+                if dialog_topmost {
+                    Sense::hover()
+                } else {
+                    Sense::click_and_drag()
+                },
+            )
             .on_hover_cursor(egui::CursorIcon::Text);
-        let delete_response = root.interact(regions.delete, root.id().with("script-note-delete"), if dialog_topmost { Sense::hover() } else { Sense::click() })
+        let delete_response = root
+            .interact(
+                regions.delete,
+                root.id().with("script-note-delete"),
+                if dialog_topmost {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                },
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let previous_response = root.add_enabled_ui(previous_enabled && !dialog_topmost, |ui| ui.interact(regions.previous, ui.id().with("script-note-previous"), Sense::click())).inner;
-        let next_response = root.add_enabled_ui(next_enabled && !dialog_topmost, |ui| ui.interact(regions.next, ui.id().with("script-note-next"), Sense::click())).inner;
-        app.script_note_workspace.delete_hovered = delete_response.hovered() || delete_response.is_pointer_button_down_on();
+        let previous_response = root
+            .add_enabled_ui(previous_enabled && !dialog_topmost, |ui| {
+                ui.interact(
+                    regions.previous,
+                    ui.id().with("script-note-previous"),
+                    Sense::click(),
+                )
+            })
+            .inner;
+        let next_response = root
+            .add_enabled_ui(next_enabled && !dialog_topmost, |ui| {
+                ui.interact(
+                    regions.next,
+                    ui.id().with("script-note-next"),
+                    Sense::click(),
+                )
+            })
+            .inner;
+        app.script_note_workspace.delete_hovered =
+            delete_response.hovered() || delete_response.is_pointer_button_down_on();
 
-        for (field, response) in [(ScriptNoteField::Title, title_response), (ScriptNoteField::Body, body_response)] {
+        for (field, response) in [
+            (ScriptNoteField::Title, title_response),
+            (ScriptNoteField::Body, body_response),
+        ] {
             if !dialog_topmost && (response.clicked() || response.drag_started()) {
                 if let Some(pointer) = response.interact_pointer_pos() {
-                    let click_count = if response.triple_clicked() { 3 } else if response.double_clicked() { 2 } else { 1 };
+                    let click_count = if response.triple_clicked() {
+                        3
+                    } else if response.double_clicked() {
+                        2
+                    } else {
+                        1
+                    };
                     if let Some((anchor, focus)) = text_viewport::selection_at(
-                        &layout, regions, field, pointer, app.script_note_workspace.body_offset,
+                        &layout,
+                        regions,
+                        field,
+                        pointer,
+                        app.script_note_workspace.body_offset,
                         app.script_note_workspace.title_offset,
-                        click_count, &note.title, &note.paragraphs,
+                        click_count,
+                        &note.title,
+                        &note.paragraphs,
                     ) {
                         app.script_note_workspace.field = Some(field);
                         app.script_note_workspace.focused = true;
                         app.script_note_workspace.pointer_captured = response.drag_started();
                         app.script_note_workspace.text_drag_anchor = Some(anchor);
-                        commands.push(Command::ScriptNoteSelectionSet { selection: ScriptNoteSelectionValue::Text {
-                            note: ScriptNoteIdValue::from_core(note_id_copy.clone()),
-                            field: match field { ScriptNoteField::Title => scriptcraft_commands::ScriptNoteFieldValue::Title, ScriptNoteField::Body => scriptcraft_commands::ScriptNoteFieldValue::Body },
-                            anchor: ScriptNoteTextPositionValue { paragraph: anchor.paragraph as u32, offset: anchor.offset as u32 },
-                            focus: ScriptNoteTextPositionValue { paragraph: focus.paragraph as u32, offset: focus.offset as u32 },
-                        }});
+                        commands.push(Command::ScriptNoteSelectionSet {
+                            selection: ScriptNoteSelectionValue::Text {
+                                note: ScriptNoteIdValue::from_core(note_id_copy.clone()),
+                                field: match field {
+                                    ScriptNoteField::Title => {
+                                        scriptcraft_commands::ScriptNoteFieldValue::Title
+                                    }
+                                    ScriptNoteField::Body => {
+                                        scriptcraft_commands::ScriptNoteFieldValue::Body
+                                    }
+                                },
+                                anchor: ScriptNoteTextPositionValue {
+                                    paragraph: anchor.paragraph as u32,
+                                    offset: anchor.offset as u32,
+                                },
+                                focus: ScriptNoteTextPositionValue {
+                                    paragraph: focus.paragraph as u32,
+                                    offset: focus.offset as u32,
+                                },
+                            },
+                        });
                     }
                 }
             }
             if !dialog_topmost && response.dragged() && app.script_note_workspace.pointer_captured {
                 if let Some(pointer) = response.interact_pointer_pos() {
                     if let Some((anchor, focus)) = text_viewport::selection_at(
-                        &layout, regions, field, pointer, app.script_note_workspace.body_offset,
+                        &layout,
+                        regions,
+                        field,
+                        pointer,
+                        app.script_note_workspace.body_offset,
                         app.script_note_workspace.title_offset,
-                        1, &note.title, &note.paragraphs,
+                        1,
+                        &note.title,
+                        &note.paragraphs,
                     ) {
-                        let selection_anchor = app.script_note_workspace.text_drag_anchor.unwrap_or_else(|| match &current_selection {
-                            ScriptNoteSelection::Text { anchor, .. } => *anchor,
-                            _ => anchor,
+                        let selection_anchor = app
+                            .script_note_workspace
+                            .text_drag_anchor
+                            .unwrap_or_else(|| match &current_selection {
+                                ScriptNoteSelection::Text { anchor, .. } => *anchor,
+                                _ => anchor,
+                            });
+                        commands.push(Command::ScriptNoteSelectionSet {
+                            selection: ScriptNoteSelectionValue::Text {
+                                note: ScriptNoteIdValue::from_core(note_id_copy.clone()),
+                                field: match field {
+                                    ScriptNoteField::Title => {
+                                        scriptcraft_commands::ScriptNoteFieldValue::Title
+                                    }
+                                    ScriptNoteField::Body => {
+                                        scriptcraft_commands::ScriptNoteFieldValue::Body
+                                    }
+                                },
+                                anchor: ScriptNoteTextPositionValue {
+                                    paragraph: selection_anchor.paragraph as u32,
+                                    offset: selection_anchor.offset as u32,
+                                },
+                                focus: ScriptNoteTextPositionValue {
+                                    paragraph: focus.paragraph as u32,
+                                    offset: focus.offset as u32,
+                                },
+                            },
                         });
-                        commands.push(Command::ScriptNoteSelectionSet { selection: ScriptNoteSelectionValue::Text {
-                            note: ScriptNoteIdValue::from_core(note_id_copy.clone()),
-                            field: match field { ScriptNoteField::Title => scriptcraft_commands::ScriptNoteFieldValue::Title, ScriptNoteField::Body => scriptcraft_commands::ScriptNoteFieldValue::Body },
-                            anchor: ScriptNoteTextPositionValue { paragraph: selection_anchor.paragraph as u32, offset: selection_anchor.offset as u32 },
-                            focus: ScriptNoteTextPositionValue { paragraph: focus.paragraph as u32, offset: focus.offset as u32 },
-                        }});
                     }
                 }
             }
@@ -398,28 +626,31 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
                 app.script_note_workspace.text_drag_anchor = None;
             }
             if !dialog_topmost && response.secondary_clicked() {
-                app.script_note_workspace.spelling_context_target = response.interact_pointer_pos().and_then(|pointer| {
-                    capture_note_spelling_target(
-                        &app.spelling,
-                        app.session.project().layout_identity().clone(),
-                        &note,
-                        &current_selection,
-                        field,
-                        pointer,
-                        &layout,
-                        regions,
-                        &app.script_note_workspace,
-                    )
-                });
+                app.script_note_workspace.spelling_context_target =
+                    response.interact_pointer_pos().and_then(|pointer| {
+                        capture_note_spelling_target(
+                            &app.spelling,
+                            app.session.project().layout_identity().clone(),
+                            &note,
+                            &current_selection,
+                            field,
+                            pointer,
+                            &layout,
+                            regions,
+                            &app.script_note_workspace,
+                        )
+                    });
             }
             if !dialog_topmost && app.script_note_workspace.spelling_context_target.is_some() {
                 let mut ignore_all = false;
-                let popup_open = response.context_menu(|menu| {
-                    if menu.button("Ignore All").clicked() {
-                        ignore_all = true;
-                        menu.close();
-                    }
-                }).is_some();
+                let popup_open = response
+                    .context_menu(|menu| {
+                        if menu.button("Ignore All").clicked() {
+                            ignore_all = true;
+                            menu.close();
+                        }
+                    })
+                    .is_some();
                 app.script_note_workspace.spelling_popup_open = popup_open;
                 if ignore_all {
                     spelling_action = app.script_note_workspace.spelling_context_target.take();
@@ -430,35 +661,59 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             }
         }
         if !dialog_topmost && delete_response.clicked() {
-            commands.push(Command::ScriptNoteDelete { note: ScriptNoteIdValue::from_core(note_id_copy.clone()) });
+            commands.push(Command::ScriptNoteDelete {
+                note: ScriptNoteIdValue::from_core(note_id_copy.clone()),
+            });
             dismiss = true;
         }
-        if !dialog_topmost && previous_response.clicked() { navigation = Some(NoteNavigationDirection::Previous); }
-        if !dialog_topmost && next_response.clicked() { navigation = Some(NoteNavigationDirection::Next); }
+        if !dialog_topmost && previous_response.clicked() {
+            navigation = Some(NoteNavigationDirection::Previous);
+        }
+        if !dialog_topmost && next_response.clicked() {
+            navigation = Some(NoteNavigationDirection::Next);
+        }
 
         let is_closed = ctx.input(|input| input.viewport().close_requested());
-        if !dialog_topmost && !spelling_popup_was_open && !app.script_note_workspace.spelling_popup_open
+        if !dialog_topmost
+            && !spelling_popup_was_open
+            && !app.script_note_workspace.spelling_popup_open
             && (is_closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)))
         {
             dismiss = true;
         }
-        if !dialog_topmost { if let Some(pointer) = ctx.input(|input| input.pointer.hover_pos()) {
-            for event in ctx.input(|input| input.events.clone()) {
-                if let egui::Event::MouseWheel { unit, delta, .. } = event {
-                    let wheel = match unit {
-                        egui::MouseWheelUnit::Point => delta.y,
-                        egui::MouseWheelUnit::Line => delta.y * 24.0,
-                        egui::MouseWheelUnit::Page => delta.y * regions.body.height(),
-                    };
-                    if text_viewport::body_wheel_scroll(&mut app.script_note_workspace, &layout, regions.body, pointer, wheel) {
-                        ctx.request_repaint();
+        if !dialog_topmost {
+            if let Some(pointer) = ctx.input(|input| input.pointer.hover_pos()) {
+                for event in ctx.input(|input| input.events.clone()) {
+                    if let egui::Event::MouseWheel { unit, delta, .. } = event {
+                        let wheel = match unit {
+                            egui::MouseWheelUnit::Point => delta.y,
+                            egui::MouseWheelUnit::Line => delta.y * 24.0,
+                            egui::MouseWheelUnit::Page => delta.y * regions.body.height(),
+                        };
+                        if text_viewport::body_wheel_scroll(
+                            &mut app.script_note_workspace,
+                            &layout,
+                            regions.body,
+                            pointer,
+                            wheel,
+                        ) {
+                            ctx.request_repaint();
+                        }
                     }
                 }
             }
-        }}
-        if !dialog_topmost && !spelling_popup_was_open && !app.script_note_workspace.spelling_popup_open {
+        }
+        if !dialog_topmost
+            && !spelling_popup_was_open
+            && !app.script_note_workspace.spelling_popup_open
+        {
             let input_result = text_input::handle(
-                &ctx, &note_id_copy, &note, &current_selection, &layout, &mut app.script_note_workspace,
+                &ctx,
+                &note_id_copy,
+                &note,
+                &current_selection,
+                &layout,
+                &mut app.script_note_workspace,
             );
             commands.extend(input_result.commands);
             dismiss |= input_result.dismiss;
@@ -474,7 +729,10 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         {
             app.script_note_workspace.family_focus_loss_frames = 0;
         } else {
-            app.script_note_workspace.family_focus_loss_frames = app.script_note_workspace.family_focus_loss_frames.saturating_add(1);
+            app.script_note_workspace.family_focus_loss_frames = app
+                .script_note_workspace
+                .family_focus_loss_frames
+                .saturating_add(1);
             if app.script_note_workspace.family_focus_loss_frames >= 2 {
                 app.script_note_workspace.focused = false;
                 app.script_note_workspace.ime_active = false;
@@ -485,11 +743,26 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         }
 
         if layout.body_content_height > layout.body_rect.height {
-            let track = Rect::from_min_max(pos2(regions.body.right() - 3.0, regions.body.top()), pos2(regions.body.right(), regions.body.bottom()));
-            let scrollbar_response = root.interact(track, root.id().with("script-note-body-scrollbar"), Sense::click_and_drag());
-            painter.rect_filled(track, 1.5, child_palette.script_workspace.page.scrollbar_background);
-            let overflow = (layout.body_content_height.to_points_f32() - layout.body_rect.height.to_points_f32()).max(1.0);
-            let fraction = (layout.body_rect.height.to_points_f32() / layout.body_content_height.to_points_f32()).clamp(0.05, 1.0);
+            let track = Rect::from_min_max(
+                pos2(regions.body.right() - 3.0, regions.body.top()),
+                pos2(regions.body.right(), regions.body.bottom()),
+            );
+            let scrollbar_response = root.interact(
+                track,
+                root.id().with("script-note-body-scrollbar"),
+                Sense::click_and_drag(),
+            );
+            painter.rect_filled(
+                track,
+                1.5,
+                child_palette.script_workspace.page.scrollbar_background,
+            );
+            let overflow = (layout.body_content_height.to_points_f32()
+                - layout.body_rect.height.to_points_f32())
+            .max(1.0);
+            let fraction = (layout.body_rect.height.to_points_f32()
+                / layout.body_content_height.to_points_f32())
+            .clamp(0.05, 1.0);
             let handle_h = track.height() * fraction;
             if scrollbar_response.drag_started() || scrollbar_response.clicked() {
                 app.script_note_workspace.body_scrollbar_dragging = true;
@@ -497,25 +770,48 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             if app.script_note_workspace.body_scrollbar_dragging {
                 if let Some(pointer) = scrollbar_response.interact_pointer_pos() {
                     let travel = (track.height() - handle_h).max(1.0);
-                    let normalized = ((pointer.y - track.top() - handle_h * 0.5) / travel).clamp(0.0, 1.0);
+                    let normalized =
+                        ((pointer.y - track.top() - handle_h * 0.5) / travel).clamp(0.0, 1.0);
                     app.script_note_workspace.body_offset = normalized * overflow;
                     ctx.request_repaint();
                 }
             }
-            if scrollbar_response.drag_stopped() || ctx.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
+            if scrollbar_response.drag_stopped()
+                || ctx.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+            {
                 app.script_note_workspace.body_scrollbar_dragging = false;
             }
-            let top = track.top() + (track.height() - handle_h) * (app.script_note_workspace.body_offset / overflow);
-            painter.rect_filled(Rect::from_min_size(pos2(track.left(), top), Vec2::new(track.width(), handle_h)), 1.5, child_palette.script_workspace.page.scrollbar_neutral);
+            let top = track.top()
+                + (track.height() - handle_h) * (app.script_note_workspace.body_offset / overflow);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(track.left(), top), Vec2::new(track.width(), handle_h)),
+                1.5,
+                child_palette.script_workspace.page.scrollbar_neutral,
+            );
         }
-        text_paint::paint_caret(&painter, regions, &layout, &note_id_copy, &current_selection, &app.script_note_workspace, child_palette.script_workspace.page);
+        text_paint::paint_caret(
+            &painter,
+            regions,
+            &layout,
+            &note_id_copy,
+            &current_selection,
+            &app.script_note_workspace,
+            child_palette.script_workspace.page,
+        );
 
         // Ordinary input focus belongs to this viewport while text focus is live.
         if app.script_note_workspace.focused {
-            ctx.memory_mut(|memory| memory.set_focus_lock_filter(
-                egui::Id::new(view_id),
-                egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
-            ));
+            ctx.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    egui::Id::new(view_id),
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                )
+            });
         }
     });
 
@@ -545,17 +841,34 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     }
     for command in commands {
         let selection_changed = matches!(command, Command::ScriptNoteSelectionSet { .. });
-        let _ = app.dispatch_command(CommandInvocation::new(command, CommandOrigin::Pointer), root_ctx);
+        let _ = app.dispatch_command(
+            CommandInvocation::new(command, CommandOrigin::Pointer),
+            root_ctx,
+        );
         text_viewport::reveal_title_offset(
             &layout,
             app.session.script_note_selection(),
             &mut app.script_note_workspace,
         );
         if selection_changed {
-            if let ScriptNoteSelection::Text { note, field: ScriptNoteField::Body, focus, .. } = app.session.script_note_selection() {
+            if let ScriptNoteSelection::Text {
+                note,
+                field: ScriptNoteField::Body,
+                focus,
+                ..
+            } = app.session.script_note_selection()
+            {
                 if note == &note_id {
-                    if let Some(line_index) = layout.body_lines.iter().position(|line| line.element == focus.paragraph && line.source.start <= focus.offset && focus.offset <= line.source.end) {
-                        text_viewport::reveal_body_offset(&layout, line_index, &mut app.script_note_workspace);
+                    if let Some(line_index) = layout.body_lines.iter().position(|line| {
+                        line.element == focus.paragraph
+                            && line.source.start <= focus.offset
+                            && focus.offset <= line.source.end
+                    }) {
+                        text_viewport::reveal_body_offset(
+                            &layout,
+                            line_index,
+                            &mut app.script_note_workspace,
+                        );
                     }
                 }
             }
@@ -563,33 +876,64 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
     }
     if let Some(captured) = spelling_action {
         let current = match app.session.script_note_selection() {
-            ScriptNoteSelection::Text { note, field, anchor, focus } => {
+            ScriptNoteSelection::Text {
+                note,
+                field,
+                anchor,
+                focus,
+            } => {
                 let model_note = app.session.project().script_notes().get(note);
-                let (start, end) = if anchor <= focus { (*anchor, *focus) } else { (*focus, *anchor) };
+                let (start, end) = if anchor <= focus {
+                    (*anchor, *focus)
+                } else {
+                    (*focus, *anchor)
+                };
                 model_note.and_then(|model_note| match field {
-                    ScriptNoteField::Title if note == &note_id && start.paragraph == 0 && end.paragraph == 0 => Some((
-                        source_owner_key(SpellingSurface::ScriptNote, note.as_str(), SpellingField::Title),
-                        start.offset..end.offset,
-                        model_note.title.clone(),
-                    )),
-                    ScriptNoteField::Body if note == &note_id && start.paragraph == end.paragraph => model_note.paragraphs.get(start.paragraph).map(|paragraph| (
-                        source_owner_key(SpellingSurface::ScriptNote, paragraph.id.as_str(), SpellingField::Body),
-                        start.offset..end.offset,
-                        paragraph.text.clone(),
-                    )),
+                    ScriptNoteField::Title
+                        if note == &note_id && start.paragraph == 0 && end.paragraph == 0 =>
+                    {
+                        Some((
+                            source_owner_key(
+                                SpellingSurface::ScriptNote,
+                                note.as_str(),
+                                SpellingField::Title,
+                            ),
+                            start.offset..end.offset,
+                            model_note.title.clone(),
+                        ))
+                    }
+                    ScriptNoteField::Body
+                        if note == &note_id && start.paragraph == end.paragraph =>
+                    {
+                        model_note.paragraphs.get(start.paragraph).map(|paragraph| {
+                            (
+                                source_owner_key(
+                                    SpellingSurface::ScriptNote,
+                                    paragraph.id.as_str(),
+                                    SpellingField::Body,
+                                ),
+                                start.offset..end.offset,
+                                paragraph.text.clone(),
+                            )
+                        })
+                    }
                     _ => None,
                 })
             }
             _ => None,
         };
         if let Some((owner_key, selection, text)) = current {
-            app.dispatch_auxiliary_spelling_ignore_all(captured, owner_key, selection, &text, root_ctx);
+            app.dispatch_auxiliary_spelling_ignore_all(
+                captured, owner_key, selection, &text, root_ctx,
+            );
         }
     }
     if let Some(direction) = navigation {
         navigate(app, direction, root_ctx);
     }
-    if dismiss { app.dismiss_script_note(root_ctx); }
+    if dismiss {
+        app.dismiss_script_note(root_ctx);
+    }
     if app.script_note_workspace.focus_viewport_on_next_present {
         app.script_note_workspace.focus_viewport_on_next_present = false;
         root_ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Focus);
@@ -598,13 +942,27 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         app.script_note_workspace.focus_body_on_next_present = false;
         app.script_note_workspace.focused = true;
         app.script_note_workspace.field = Some(ScriptNoteField::Body);
-        let pos = ScriptNoteTextPosition { paragraph: 0, offset: 0 };
-        let cmd = Command::ScriptNoteSelectionSet { selection: ScriptNoteSelectionValue::Text {
-            note: ScriptNoteIdValue::from_core(note_id),
-            field: scriptcraft_commands::ScriptNoteFieldValue::Body,
-            anchor: ScriptNoteTextPositionValue { paragraph: pos.paragraph as u32, offset: pos.offset as u32 },
-            focus: ScriptNoteTextPositionValue { paragraph: pos.paragraph as u32, offset: pos.offset as u32 },
-        }};
-        let _ = app.dispatch_command(CommandInvocation::new(cmd, CommandOrigin::InternalFollowUp), root_ctx);
+        let pos = ScriptNoteTextPosition {
+            paragraph: 0,
+            offset: 0,
+        };
+        let cmd = Command::ScriptNoteSelectionSet {
+            selection: ScriptNoteSelectionValue::Text {
+                note: ScriptNoteIdValue::from_core(note_id),
+                field: scriptcraft_commands::ScriptNoteFieldValue::Body,
+                anchor: ScriptNoteTextPositionValue {
+                    paragraph: pos.paragraph as u32,
+                    offset: pos.offset as u32,
+                },
+                focus: ScriptNoteTextPositionValue {
+                    paragraph: pos.paragraph as u32,
+                    offset: pos.offset as u32,
+                },
+            },
+        };
+        let _ = app.dispatch_command(
+            CommandInvocation::new(cmd, CommandOrigin::InternalFollowUp),
+            root_ctx,
+        );
     }
 }

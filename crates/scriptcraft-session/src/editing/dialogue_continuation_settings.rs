@@ -51,13 +51,26 @@ impl DialogueContinuationSettingsValues {
         }
     }
 
-    pub const fn automatic_character_continueds(&self) -> bool { self.automatic_character_continueds }
-    pub const fn bottom_of_page(&self) -> bool { self.bottom_of_page }
-    pub const fn top_of_next(&self) -> bool { self.top_of_next }
-    pub fn dialogue_bottom(&self) -> &str { &self.dialogue_bottom }
-    pub fn dialogue_top(&self) -> &str { &self.dialogue_top }
+    pub const fn automatic_character_continueds(&self) -> bool {
+        self.automatic_character_continueds
+    }
+    pub const fn bottom_of_page(&self) -> bool {
+        self.bottom_of_page
+    }
+    pub const fn top_of_next(&self) -> bool {
+        self.top_of_next
+    }
+    pub fn dialogue_bottom(&self) -> &str {
+        &self.dialogue_bottom
+    }
+    pub fn dialogue_top(&self) -> &str {
+        &self.dialogue_top
+    }
 
-    fn apply_to(&self, current: &DialogueContinuationSettings) -> Result<DialogueContinuationSettings, ModelError> {
+    fn apply_to(
+        &self,
+        current: &DialogueContinuationSettings,
+    ) -> Result<DialogueContinuationSettings, ModelError> {
         current.with_values(
             self.automatic_character_continueds,
             self.bottom_of_page,
@@ -83,7 +96,11 @@ impl DialogueContinuationSettingsRequest {
         expected: DialogueContinuationSettingsValues,
         updated: DialogueContinuationSettingsValues,
     ) -> Self {
-        Self { document_identity, expected, updated }
+        Self {
+            document_identity,
+            expected,
+            updated,
+        }
     }
 }
 
@@ -111,7 +128,9 @@ impl EditingSession {
             return Ok(());
         }
 
-        let updated_settings = request.updated.apply_to(&source_settings)
+        let updated_settings = request
+            .updated
+            .apply_to(&source_settings)
             .map_err(|_| EditError::DialogueContinuationSettingsRejected)?;
         let mut candidate = self.project.clone();
         if let Some(preservation) = candidate.preservation.as_mut() {
@@ -122,13 +141,17 @@ impl EditingSession {
             )
             .map_err(|_| EditError::DialogueContinuationSettingsRejected)?;
         }
-        candidate.replace_dialogue_continuation(updated_settings)
+        candidate
+            .replace_dialogue_continuation(updated_settings)
             .map_err(|_| EditError::DialogueContinuationSettingsRejected)?;
         validate_full_candidate(&candidate)?;
         super::selection::validate_selection(&candidate, self.selection)?;
         super::selection::validate_title_selection(&candidate, self.title_selection)?;
         super::beat_board::validate_beat_selection(&candidate, &self.beat_selection)?;
-        super::script_notes::validate_script_note_selection(&candidate, &self.script_note_selection)?;
+        super::script_notes::validate_script_note_selection(
+            &candidate,
+            &self.script_note_selection,
+        )?;
 
         self.push_history(Snapshot {
             project: self.project.clone(),
@@ -149,7 +172,8 @@ impl EditingSession {
         self.project = candidate;
         self.redo.clear();
         self.revision = self.revision.saturating_add(1);
-        self.dialogue_continuation_generation = self.dialogue_continuation_generation.wrapping_add(1);
+        self.dialogue_continuation_generation =
+            self.dialogue_continuation_generation.wrapping_add(1);
         self.dirty = self.project != self.clean_project;
         self.validated_baseline = true;
         self.mark_mutated();

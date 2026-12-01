@@ -556,14 +556,60 @@ pub(crate) fn add_member_direct_attributes(
     definition: &ElementParagraphSpec,
 ) -> Result<(), FdxError> {
     let spec = overrides.paragraph;
-    push_unqualified_attribute(paragraph, "Alignment", spec.alignment.unwrap_or(definition.alignment).fdx_value());
-    push_unqualified_attribute(paragraph, "FirstIndent", &fixed_inches_string(spec.first_indent.unwrap_or(definition.first_indent)));
-    push_unqualified_attribute(paragraph, "Leading", spec.leading.map_or(definition.leading.as_str(), |value| value.fdx_value()));
-    push_unqualified_attribute(paragraph, "LeftIndent", &fixed_inches_string(spec.left_indent.unwrap_or(definition.left_indent)));
-    push_unqualified_attribute(paragraph, "RightIndent", &fixed_inches_string(spec.right_indent.unwrap_or(definition.right_indent)));
-    push_unqualified_attribute(paragraph, "SpaceBefore", &spec.space_before.unwrap_or(definition.space_before).decimal_string());
-    push_unqualified_attribute(paragraph, "Spacing", &spec.spacing.map_or_else(|| definition.spacing.to_string(), |value| value.fdx_value().to_owned()));
-    push_unqualified_attribute(paragraph, "StartsNewPage", if overrides.starts_new_page.unwrap_or(definition.starts_new_page) { "Yes" } else { "No" });
+    push_unqualified_attribute(
+        paragraph,
+        "Alignment",
+        spec.alignment.unwrap_or(definition.alignment).fdx_value(),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "FirstIndent",
+        &fixed_inches_string(spec.first_indent.unwrap_or(definition.first_indent)),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "Leading",
+        spec.leading
+            .map_or(definition.leading.as_str(), |value| value.fdx_value()),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "LeftIndent",
+        &fixed_inches_string(spec.left_indent.unwrap_or(definition.left_indent)),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "RightIndent",
+        &fixed_inches_string(spec.right_indent.unwrap_or(definition.right_indent)),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "SpaceBefore",
+        &spec
+            .space_before
+            .unwrap_or(definition.space_before)
+            .decimal_string(),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "Spacing",
+        &spec.spacing.map_or_else(
+            || definition.spacing.to_string(),
+            |value| value.fdx_value().to_owned(),
+        ),
+    );
+    push_unqualified_attribute(
+        paragraph,
+        "StartsNewPage",
+        if overrides
+            .starts_new_page
+            .unwrap_or(definition.starts_new_page)
+        {
+            "Yes"
+        } else {
+            "No"
+        },
+    );
     Ok(())
 }
 

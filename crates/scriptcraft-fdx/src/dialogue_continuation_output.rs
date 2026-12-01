@@ -3,9 +3,7 @@
 use crate::diagnostics::{map_preservation_error, FdxError};
 use crate::tree::new_lineage_element;
 use scriptcraft_model::preservation::{PreservationState, PreservedElement, PreservedNode};
-use scriptcraft_model::{
-    DialogueContinuationSettings, DialogueContinuationSourceSupport,
-};
+use scriptcraft_model::{DialogueContinuationSettings, DialogueContinuationSourceSupport};
 
 const DIALOGUE_CONTAINER: &str = "MoresAndContinueds";
 const DIALOGUE_SETTINGS: &str = "DialogueBreaks";
@@ -23,21 +21,23 @@ pub(crate) fn generated_dialogue_continuation(
             "AutomaticCharacterContinueds".to_owned(),
             yes_no(settings.automatic_character_continueds()),
         ),
-        (
-            "BottomOfPage".to_owned(),
-            yes_no(settings.bottom_of_page()),
-        ),
+        ("BottomOfPage".to_owned(), yes_no(settings.bottom_of_page())),
         ("TopOfNext".to_owned(), yes_no(settings.top_of_next())),
-        ("DialogueBottom".to_owned(), settings.dialogue_bottom().to_owned()),
+        (
+            "DialogueBottom".to_owned(),
+            settings.dialogue_bottom().to_owned(),
+        ),
         ("DialogueTop".to_owned(), settings.dialogue_top().to_owned()),
     ];
     let mut dialogue = new_lineage_element(&container.name, DIALOGUE_SETTINGS, Vec::new());
     dialogue.attributes = attributes
         .drain(..)
-        .map(|(name, value)| scriptcraft_model::preservation::PreservedAttribute {
-            name: crate::tree::plain_source_name(&name),
-            value,
-        })
+        .map(
+            |(name, value)| scriptcraft_model::preservation::PreservedAttribute {
+                name: crate::tree::plain_source_name(&name),
+                value,
+            },
+        )
         .collect();
     container.children.push(PreservedNode::Element(dialogue));
 
@@ -58,10 +58,12 @@ pub(crate) fn generated_dialogue_continuation(
     let mut font = new_lineage_element(&container.name, "FontSpec", Vec::new());
     font.attributes = font_attributes
         .into_iter()
-        .map(|(name, value)| scriptcraft_model::preservation::PreservedAttribute {
-            name: crate::tree::plain_source_name(&name),
-            value,
-        })
+        .map(
+            |(name, value)| scriptcraft_model::preservation::PreservedAttribute {
+                name: crate::tree::plain_source_name(&name),
+                value,
+            },
+        )
         .collect();
     container.children.push(PreservedNode::Element(font));
     PreservedNode::Element(container)
@@ -104,11 +106,12 @@ pub fn reconcile_dialogue_continuation(
                 _ => return Err(FdxError::InvalidValue),
             },
             None => {
-                root.children.push(PreservedNode::Element(new_lineage_element(
-                    &root.name,
-                    DIALOGUE_CONTAINER,
-                    Vec::new(),
-                )));
+                root.children
+                    .push(PreservedNode::Element(new_lineage_element(
+                        &root.name,
+                        DIALOGUE_CONTAINER,
+                        Vec::new(),
+                    )));
                 match root.children.last_mut() {
                     Some(PreservedNode::Element(container)) => container,
                     _ => return Err(FdxError::InvalidValue),
@@ -126,11 +129,13 @@ pub fn reconcile_dialogue_continuation(
                 _ => return Err(FdxError::InvalidValue),
             },
             None => {
-                container.children.push(PreservedNode::Element(new_lineage_element(
-                    &container.name,
-                    DIALOGUE_SETTINGS,
-                    Vec::new(),
-                )));
+                container
+                    .children
+                    .push(PreservedNode::Element(new_lineage_element(
+                        &container.name,
+                        DIALOGUE_SETTINGS,
+                        Vec::new(),
+                    )));
                 match container.children.last_mut() {
                     Some(PreservedNode::Element(dialogue)) => dialogue,
                     _ => return Err(FdxError::InvalidValue),
@@ -149,11 +154,19 @@ pub fn reconcile_dialogue_continuation(
             ),
             (
                 "BottomOfPage",
-                if updated_values.bottom_of_page() { "Yes" } else { "No" },
+                if updated_values.bottom_of_page() {
+                    "Yes"
+                } else {
+                    "No"
+                },
             ),
             (
                 "TopOfNext",
-                if updated_values.top_of_next() { "Yes" } else { "No" },
+                if updated_values.top_of_next() {
+                    "Yes"
+                } else {
+                    "No"
+                },
             ),
             ("DialogueBottom", updated_values.dialogue_bottom()),
             ("DialogueTop", updated_values.dialogue_top()),
@@ -223,13 +236,17 @@ fn set_owned_attribute(
     match found {
         Some(index) => element.attributes[index].value = value.to_owned(),
         None => {
-            if element.attributes.len() >= scriptcraft_model::preservation::MAX_ATTRIBUTES_PER_ELEMENT {
+            if element.attributes.len()
+                >= scriptcraft_model::preservation::MAX_ATTRIBUTES_PER_ELEMENT
+            {
                 return Err(FdxError::ResourceLimit);
             }
-            element.attributes.push(scriptcraft_model::preservation::PreservedAttribute {
-                name: crate::tree::plain_source_name(local_name),
-                value: value.to_owned(),
-            });
+            element
+                .attributes
+                .push(scriptcraft_model::preservation::PreservedAttribute {
+                    name: crate::tree::plain_source_name(local_name),
+                    value: value.to_owned(),
+                });
         }
     }
     Ok(())

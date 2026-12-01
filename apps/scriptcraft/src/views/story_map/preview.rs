@@ -20,9 +20,8 @@ use crate::{
 use super::constants::{
     SCENE_PREVIEW_BORDER_WIDTH, SCENE_PREVIEW_BOTTOM_INSET, SCENE_PREVIEW_CORNER_RADIUS,
     SCENE_PREVIEW_FONT_SIZE, SCENE_PREVIEW_HORIZONTAL_INSET, SCENE_PREVIEW_MAX_HEIGHT,
-    SCENE_PREVIEW_MAX_WIDTH, SCENE_PREVIEW_NOTCH_CORNER_SAFE_INSET,
-    SCENE_PREVIEW_NOTCH_HEIGHT, SCENE_PREVIEW_NOTCH_WIDTH, SCENE_PREVIEW_TITLE_BODY_GAP,
-    SCENE_PREVIEW_TOP_INSET,
+    SCENE_PREVIEW_MAX_WIDTH, SCENE_PREVIEW_NOTCH_CORNER_SAFE_INSET, SCENE_PREVIEW_NOTCH_HEIGHT,
+    SCENE_PREVIEW_NOTCH_WIDTH, SCENE_PREVIEW_TITLE_BODY_GAP, SCENE_PREVIEW_TOP_INSET,
 };
 
 #[derive(Debug, Clone)]
@@ -131,7 +130,9 @@ impl StoryMapPreviewState {
     }
 
     pub(crate) fn contains_pointer(&self, point: Pos2) -> bool {
-        let Some(placement) = self.placement else { return false };
+        let Some(placement) = self.placement else {
+            return false;
+        };
         placement.body.contains(point) || point_in_notch(point, placement)
     }
 
@@ -141,10 +142,12 @@ impl StoryMapPreviewState {
         snapshot: Option<&'a StoryMapProjection>,
         anchor_for_scene: impl FnOnce(&'a SceneProjection) -> Option<Rect>,
     ) -> Option<(&'a SceneProjection, Rect)> {
-        let Some(open) = self.open.as_ref() else { return None };
-        let Some(snapshot) = snapshot.filter(|snapshot| {
-            Arc::ptr_eq(&snapshot.document_identity, &open.document_identity)
-        }) else {
+        let Some(open) = self.open.as_ref() else {
+            return None;
+        };
+        let Some(snapshot) = snapshot
+            .filter(|snapshot| Arc::ptr_eq(&snapshot.document_identity, &open.document_identity))
+        else {
             self.close();
             return None;
         };
@@ -179,10 +182,12 @@ impl StoryMapPreviewState {
         project: &Project,
         snapshot: Option<&'a StoryMapProjection>,
     ) -> Option<(&'a SceneProjection, Arc<()>, Rect)> {
-        let Some(open) = self.open.as_ref() else { return None };
-        let Some(snapshot) = snapshot.filter(|snapshot| {
-            Arc::ptr_eq(&snapshot.document_identity, &open.document_identity)
-        }) else {
+        let Some(open) = self.open.as_ref() else {
+            return None;
+        };
+        let Some(snapshot) = snapshot
+            .filter(|snapshot| Arc::ptr_eq(&snapshot.document_identity, &open.document_identity))
+        else {
             self.close();
             return None;
         };
@@ -256,7 +261,10 @@ impl StoryMapPreviewState {
             return;
         };
         let paragraph_type = scene.paragraph.as_ref().and_then(|paragraph| {
-            project.elements.get(paragraph.element_index).map(|owner| owner.element_type.clone())
+            project
+                .elements
+                .get(paragraph.element_index)
+                .map(|owner| owner.element_type.clone())
         });
         let key = PreviewKey {
             document_identity: document_identity.clone(),
@@ -272,7 +280,10 @@ impl StoryMapPreviewState {
             .measured
             .as_ref()
             .is_some_and(|cached| cached.key.same_inputs(&key));
-        let failed_hit = self.failed_key.as_ref().is_some_and(|failed| failed.same_inputs(&key));
+        let failed_hit = self
+            .failed_key
+            .as_ref()
+            .is_some_and(|failed| failed.same_inputs(&key));
         if !cache_hit && !failed_hit {
             let metrics = StoryMapPreviewMetrics {
                 horizontal_inset: FixedPoint::from_points(SCENE_PREVIEW_HORIZONTAL_INSET as i64),
@@ -281,13 +292,9 @@ impl StoryMapPreviewState {
                 bottom_inset: FixedPoint::from_points(SCENE_PREVIEW_BOTTOM_INSET as i64),
                 font_size: FixedPoint::from_points(SCENE_PREVIEW_FONT_SIZE as i64),
             };
-            if let Ok(layout) = measure_scene_preview(
-                project,
-                scene,
-                &key.environment,
-                width,
-                metrics,
-            ) {
+            if let Ok(layout) =
+                measure_scene_preview(project, scene, &key.environment, width, metrics)
+            {
                 // Commit source and both measured regions as one cache value.
                 self.measured = Some(MeasuredPreview { key, layout });
                 self.failed_key = None;
@@ -337,7 +344,10 @@ impl StoryMapPreviewState {
             self.close();
             return;
         }
-        let body = Rect::from_min_size(Pos2::new(body_x, body_y), Vec2::new(body_width, body_height));
+        let body = Rect::from_min_size(
+            Pos2::new(body_x, body_y),
+            Vec2::new(body_width, body_height),
+        );
         let notch_safe_left = body.left() + SCENE_PREVIEW_NOTCH_CORNER_SAFE_INSET;
         let notch_safe_right = body.right() - SCENE_PREVIEW_NOTCH_CORNER_SAFE_INSET;
         if notch_safe_right < notch_safe_left {
@@ -350,8 +360,17 @@ impl StoryMapPreviewState {
         let area_left = body.left().min(notch_left).min(anchor.center().x);
         let area_right = body.right().max(notch_right).max(anchor.center().x);
         let area_origin = Pos2::new(area_left, body.top() - SCENE_PREVIEW_NOTCH_HEIGHT);
-        let area_size = Vec2::new(area_right - area_left, body.height() + SCENE_PREVIEW_NOTCH_HEIGHT);
-        let placement = PopupPlacement { body, anchor, notch_base_center, area_origin, area_size };
+        let area_size = Vec2::new(
+            area_right - area_left,
+            body.height() + SCENE_PREVIEW_NOTCH_HEIGHT,
+        );
+        let placement = PopupPlacement {
+            body,
+            anchor,
+            notch_base_center,
+            area_origin,
+            area_size,
+        };
         self.placement = Some(placement);
 
         let response = Area::new(Id::new("story-map-scene-preview"))
@@ -367,7 +386,10 @@ impl StoryMapPreviewState {
                     ui,
                     placement,
                     &measured.layout,
-                    PagePalette { text: story_map_palette.scene_preview_text, ..page_palette },
+                    PagePalette {
+                        text: story_map_palette.scene_preview_text,
+                        ..page_palette
+                    },
                     prepared_fonts,
                     scene.element_index,
                     scene.owner_id.clone(),
@@ -387,7 +409,11 @@ fn paint_frame(ui: &egui::Ui, placement: PopupPlacement, palette: StoryMapPalett
     let tip = Pos2::new(placement.anchor.center().x, placement.anchor.bottom());
     let left = Pos2::new(base_left, body.top());
     let right = Pos2::new(base_right, body.top());
-    painter.rect_filled(body, SCENE_PREVIEW_CORNER_RADIUS, palette.scene_preview_body);
+    painter.rect_filled(
+        body,
+        SCENE_PREVIEW_CORNER_RADIUS,
+        palette.scene_preview_body,
+    );
     painter.rect_stroke(
         body,
         SCENE_PREVIEW_CORNER_RADIUS,
@@ -403,8 +429,14 @@ fn paint_frame(ui: &egui::Ui, placement: PopupPlacement, palette: StoryMapPalett
         [left, right],
         Stroke::new(SCENE_PREVIEW_BORDER_WIDTH + 1.0, palette.scene_preview_body),
     );
-    painter.line_segment([tip, left], Stroke::new(SCENE_PREVIEW_BORDER_WIDTH, palette.scene_preview_border));
-    painter.line_segment([tip, right], Stroke::new(SCENE_PREVIEW_BORDER_WIDTH, palette.scene_preview_border));
+    painter.line_segment(
+        [tip, left],
+        Stroke::new(SCENE_PREVIEW_BORDER_WIDTH, palette.scene_preview_border),
+    );
+    painter.line_segment(
+        [tip, right],
+        Stroke::new(SCENE_PREVIEW_BORDER_WIDTH, palette.scene_preview_border),
+    );
     painter.line_segment(
         [Pos2::new(body.left(), body.top()), left],
         Stroke::new(SCENE_PREVIEW_BORDER_WIDTH, palette.scene_preview_border),
@@ -431,9 +463,13 @@ fn paint_scrolling_content(
     if !inner.is_positive() {
         return false;
     }
-    let Some(prepared) = prepared else { return false };
+    let Some(prepared) = prepared else {
+        return false;
+    };
     ui.scope_builder(
-        egui::UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)),
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(Layout::top_down(Align::Min)),
         |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(("story-map-preview-scroll", scene_index, scene_identity))
@@ -441,7 +477,10 @@ fn paint_scrolling_content(
                 .max_height(inner.height())
                 .show(ui, |ui| {
                     ui.set_min_width(inner.width());
-                    let content_height = layout.total_content_height.to_points_f32().max(inner.height());
+                    let content_height = layout
+                        .total_content_height
+                        .to_points_f32()
+                        .max(inner.height());
                     let (content_rect, _) = ui.allocate_exact_size(
                         Vec2::new(inner.width(), content_height),
                         Sense::hover(),
@@ -476,11 +515,14 @@ fn paint_scrolling_content(
                 })
                 .inner
         },
-    ).inner
+    )
+    .inner
 }
 
 fn source_exists(project: &Project, scene: &SceneProjection) -> bool {
-    let Some(owner) = project.elements.get(scene.element_index) else { return false };
+    let Some(owner) = project.elements.get(scene.element_index) else {
+        return false;
+    };
     if owner.as_element().id != scene.owner_id {
         return false;
     }
@@ -509,7 +551,9 @@ fn prepare_lines(
 ) -> Option<Vec<PreviewPaintOp>> {
     let mut operations = Vec::new();
     for line in lines {
-        let Ok(projection) = geometry::project_line(line, 1.0) else { return None };
+        let Ok(projection) = geometry::project_line(line, 1.0) else {
+            return None;
+        };
         for span in &projection.spans {
             let resolved = resolve_span_paint(
                 &span.core.resolved_text_style,
@@ -527,18 +571,19 @@ fn prepare_lines(
                 color,
                 projection.line_box_height,
                 projection.baseline_y - projection.line_box_top,
-            ).ok()?;
+            )
+            .ok()?;
             let mut decorations = Vec::new();
-            for decoration in [span.core.underline_geometry, span.core.strikethrough_geometry]
-                .into_iter()
-                .flatten()
+            for decoration in [
+                span.core.underline_geometry,
+                span.core.strikethrough_geometry,
+            ]
+            .into_iter()
+            .flatten()
             {
-                let rect = geometry::project_decoration_rect(
-                    span,
-                    decoration,
-                    projection.baseline_y,
-                    1.0,
-                ).ok()?;
+                let rect =
+                    geometry::project_decoration_rect(span, decoration, projection.baseline_y, 1.0)
+                        .ok()?;
                 if rect.is_positive() {
                     decorations.push(rect.translate(origin.to_vec2()));
                 }
@@ -574,10 +619,15 @@ fn point_in_notch(point: Pos2, placement: PopupPlacement) -> bool {
     let fraction = (point.y - tip.y) / (base_y - tip.y);
     let half_width = (SCENE_PREVIEW_NOTCH_WIDTH * 0.5) * fraction;
     let center = tip.x + (placement.notch_base_center - tip.x) * fraction;
-    point.x >= center - half_width && point.x <= center + half_width
-        && point.x >= left.min(right) && point.x <= left.max(right)
+    point.x >= center - half_width
+        && point.x <= center + half_width
+        && point.x >= left.min(right)
+        && point.x <= left.max(right)
 }
 
 fn finite_rect(rect: Rect) -> bool {
-    rect.min.x.is_finite() && rect.min.y.is_finite() && rect.max.x.is_finite() && rect.max.y.is_finite()
+    rect.min.x.is_finite()
+        && rect.min.y.is_finite()
+        && rect.max.x.is_finite()
+        && rect.max.y.is_finite()
 }

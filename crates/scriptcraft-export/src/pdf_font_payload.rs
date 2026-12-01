@@ -61,8 +61,8 @@ impl PdfFontPayload {
             .faces
             .get(id)
             .ok_or(ExportError::InvalidPdfFontPayload)?;
-        let byte_length = u64::try_from(entry.bytes.len())
-            .map_err(|_| ExportError::InvalidPdfFontPayload)?;
+        let byte_length =
+            u64::try_from(entry.bytes.len()).map_err(|_| ExportError::InvalidPdfFontPayload)?;
         if entry.face.id != *id
             || entry.face != *expected
             || byte_length != entry.face.byte_length

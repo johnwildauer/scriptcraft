@@ -10,8 +10,8 @@ use super::text::{
 };
 use super::{EditError, EditingSession, Position, Selection};
 use scriptcraft_model::{
-    formatted_text::{set_paragraph_run_formatting, ParagraphTarget}, BodyOwner, ElementTypeKey,
-    Project,
+    formatted_text::{set_paragraph_run_formatting, ParagraphTarget},
+    BodyOwner, ElementTypeKey, Project,
 };
 use std::collections::BTreeSet;
 
@@ -45,13 +45,11 @@ impl EditingSession {
             let (start, end) = selection.ordered();
             if recognize_action_period {
                 if let Some(canonical_token) = action_period_intro(project, selection, text) {
-                    let scene_heading = ElementTypeKey::new("Scene Heading")
-                        .map_err(EditError::Model)?;
+                    let scene_heading =
+                        ElementTypeKey::new("Scene Heading").map_err(EditError::Model)?;
                     if project.element_definitions().get(&scene_heading).is_none() {
                         return Err(EditError::Model(
-                            scriptcraft_model::ModelError::MissingElementDefinition(
-                                scene_heading,
-                            ),
+                            scriptcraft_model::ModelError::MissingElementDefinition(scene_heading),
                         ));
                     }
 
@@ -115,9 +113,13 @@ impl EditingSession {
                 if start == end && !inline_typing.is_empty() {
                     set_paragraph_run_formatting(
                         project,
-                        &[(ParagraphTarget::Body(start.element), start.offset..start.offset.saturating_add(text.len()))],
+                        &[(
+                            ParagraphTarget::Body(start.element),
+                            start.offset..start.offset.saturating_add(text.len()),
+                        )],
                         inline_typing,
-                    ).map_err(EditError::FormattedText)?;
+                    )
+                    .map_err(EditError::FormattedText)?;
                 }
             }
             Ok(Selection::caret(Position {

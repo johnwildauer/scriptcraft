@@ -55,8 +55,14 @@ fn identity_attribute(element: &PreservedElement) -> Option<&str> {
     matches.next().is_none().then_some(value)
 }
 
-fn retained_root<'a>(root: &RawElement, project: &'a Project) -> Result<&'a PreservedElement, FdxError> {
-    let preservation = project.preservation.as_ref().ok_or(FdxError::InvalidValue)?;
+fn retained_root<'a>(
+    root: &RawElement,
+    project: &'a Project,
+) -> Result<&'a PreservedElement, FdxError> {
+    let preservation = project
+        .preservation
+        .as_ref()
+        .ok_or(FdxError::InvalidValue)?;
     let mut roots = preservation
         .sections
         .iter()
@@ -299,10 +305,8 @@ fn fixed_milli(value: &str, positive: bool) -> Option<i64> {
         return None;
     }
     let raw = (value * 1_000.0).round();
-    (raw >= 0.0
-        && raw <= MAX_BOARD_DIMENSION.raw() as f64
-        && (!positive || raw >= 1.0))
-    .then_some(raw as i64)
+    (raw >= 0.0 && raw <= MAX_BOARD_DIMENSION.raw() as f64 && (!positive || raw >= 1.0))
+        .then_some(raw as i64)
 }
 
 fn view_state(board: Option<&PreservedElement>) -> StoryMapViewState {
@@ -419,8 +423,9 @@ pub(crate) fn import(
         .map(u64::from)
         .ok_or(FdxError::InvalidValue)?;
     for card in &mut beat_board.cards {
-        card.story_map_placement = retained_list_item(&root, &card.foreign_id)
-            .and_then(|item| page_goal_placement(item, namespace, &project.story_map().lanes, target_eighths));
+        card.story_map_placement = retained_list_item(&root, &card.foreign_id).and_then(|item| {
+            page_goal_placement(item, namespace, &project.story_map().lanes, target_eighths)
+        });
     }
     Ok(view_state(board))
 }

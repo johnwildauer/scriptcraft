@@ -10,8 +10,8 @@ use super::{
     paint,
     scrollbar::{self, StoryMapScrollbarState},
 };
-use crate::presentation::auto_scroll::AutoScrollGesture;
 use crate::chrome::theme::{ApplicationPalette, EditorScrollbarPalette};
+use crate::presentation::auto_scroll::AutoScrollGesture;
 
 fn fixed_milli(value: f64) -> Option<BoardFixed> {
     let max_pixels = MAX_BOARD_DIMENSION.raw() as f64 / BoardFixed::SCALE as f64;
@@ -42,8 +42,7 @@ fn milli_percent(value: f64, minimum: f64, maximum: f64) -> Option<u32> {
         return None;
     }
     let milli = (value * 1_000.0).round().clamp(lower, upper);
-    (milli.is_finite() && milli >= 1.0 && milli <= 120_000_000.0)
-        .then_some(milli as u32)
+    (milli.is_finite() && milli >= 1.0 && milli <= 120_000_000.0).then_some(milli as u32)
 }
 
 fn state_with_geometry(
@@ -165,29 +164,23 @@ fn handle_wheel(
     let mut consumed = false;
     for event in events {
         if let egui::Event::MouseWheel { unit, delta, .. } = event {
-            let Some(points) = wheel_points(
-                unit,
-                delta,
-                geometry.viewport_width,
-                scroll_sensitivity,
-            ) else {
+            let Some(points) =
+                wheel_points(unit, delta, geometry.viewport_width, scroll_sensitivity)
+            else {
                 continue;
             };
             let Some(candidate) = next.with_origin(next.origin - points) else {
                 continue;
             };
-            if let Some(new_state) = state_with_geometry(
-                *view,
-                &candidate,
-                geometry.viewport_width,
-            ) {
+            if let Some(new_state) = state_with_geometry(*view, &candidate, geometry.viewport_width)
+            {
                 if let Some(committed) = TimelineGeometry::new(
-                        geometry.target_pages,
-                        geometry.domain_pages,
-                        geometry.timeline_left,
-                        geometry.viewport_width,
-                        f64::from(new_state.zoom_milli_percent()) / 1_000.0,
-                        new_state.scroll_origin().raw() as f64 / BoardFixed::SCALE as f64,
+                    geometry.target_pages,
+                    geometry.domain_pages,
+                    geometry.timeline_left,
+                    geometry.viewport_width,
+                    f64::from(new_state.zoom_milli_percent()) / 1_000.0,
+                    new_state.scroll_origin().raw() as f64 / BoardFixed::SCALE as f64,
                 ) {
                     auto_scroll.cancel();
                     if new_state != *view {
@@ -202,9 +195,9 @@ fn handle_wheel(
     }
     if consumed {
         ctx.input_mut(|input| {
-            input.events.retain(|event| {
-                !matches!(event, egui::Event::MouseWheel { .. })
-            });
+            input
+                .events
+                .retain(|event| !matches!(event, egui::Event::MouseWheel { .. }));
             input.raw.events.clone_from(&input.events);
             if !input
                 .raw
@@ -242,31 +235,27 @@ fn handle_slider(
     };
     let response = ui
         .scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(*ui.layout()),
+            egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()),
             |ui| {
-            ui.spacing_mut().slider_rail_height = STORY_MAP_SLIDER_RAIL_HEIGHT;
-            ui.spacing_mut().slider_width = rect.width();
-            ui.visuals_mut().widgets.inactive.bg_fill = palette.status.slider_rail;
-            ui.visuals_mut().selection.bg_fill = palette.status.slider_trailing_fill;
-            ui.add_enabled_ui(range_is_active, |ui| {
-                ui.add_sized(
-                    rect.size(),
-                    egui::Slider::new(&mut zoom, geometry.zoom_min..=safe_slider_max)
-                        .step_by(0.001)
-                        .trailing_fill(true)
-                        .show_value(false)
-                        .handle_shape(egui::style::HandleShape::Circle),
-                )
-            })
-            .inner
+                ui.spacing_mut().slider_rail_height = STORY_MAP_SLIDER_RAIL_HEIGHT;
+                ui.spacing_mut().slider_width = rect.width();
+                ui.visuals_mut().widgets.inactive.bg_fill = palette.status.slider_rail;
+                ui.visuals_mut().selection.bg_fill = palette.status.slider_trailing_fill;
+                ui.add_enabled_ui(range_is_active, |ui| {
+                    ui.add_sized(
+                        rect.size(),
+                        egui::Slider::new(&mut zoom, geometry.zoom_min..=safe_slider_max)
+                            .step_by(0.001)
+                            .trailing_fill(true)
+                            .show_value(false)
+                            .handle_shape(egui::style::HandleShape::Circle),
+                    )
+                })
+                .inner
             },
         )
         .inner;
-    response.widget_info(|| {
-        egui::WidgetInfo::slider(response.enabled(), zoom, "Story Map zoom")
-    });
+    response.widget_info(|| egui::WidgetInfo::slider(response.enabled(), zoom, "Story Map zoom"));
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_label("Story Map zoom");
         node.set_numeric_value(zoom);
@@ -274,7 +263,15 @@ fn handle_slider(
         node.set_max_numeric_value(geometry.zoom_max);
         node.set_numeric_value_step(0.001);
     });
-    paint::paint_zoom_slider_knob(ui, rect, &response, zoom, geometry.zoom_min, geometry.zoom_max, palette);
+    paint::paint_zoom_slider_knob(
+        ui,
+        rect,
+        &response,
+        zoom,
+        geometry.zoom_min,
+        geometry.zoom_max,
+        palette,
+    );
 
     if response.changed() && zoom.is_finite() {
         let stored_zoom = milli_percent(zoom, geometry.zoom_min, geometry.zoom_max)
@@ -320,13 +317,8 @@ pub(crate) fn compose_navigation(
     scroll_sensitivity: f32,
 ) -> Option<(TimelineGeometry, Rect, bool, bool)> {
     let slider = slider_rect(strip)?;
-    let mut timeline = derive_and_clamp(
-        strip,
-        target_pages,
-        domain_pages,
-        view,
-        pinch_zoom_percent,
-    )?;
+    let mut timeline =
+        derive_and_clamp(strip, target_pages, domain_pages, view, pinch_zoom_percent)?;
     let track = navigation_track(strip, slider)?;
     scrollbars.observe_view(ui.ctx(), *view);
 
@@ -355,7 +347,10 @@ pub(crate) fn compose_navigation(
     let palette_scrollbar: EditorScrollbarPalette = palette.script_workspace.editor_scrollbar;
     let primary_pressed_on_navigation_row = ui.ctx().input(|input| {
         input.pointer.primary_pressed()
-            && input.pointer.interact_pos().is_some_and(|position| strip.scrollbar_row.contains(position))
+            && input
+                .pointer
+                .interact_pos()
+                .is_some_and(|position| strip.scrollbar_row.contains(position))
     });
     if primary_pressed_on_navigation_row || scrollbars.consumes_pointer() {
         auto_scroll.cancel();
@@ -384,7 +379,12 @@ pub(crate) fn compose_navigation(
     )?;
     scrollbars.observe_view(ui.ctx(), *view);
     scrollbar::paint(ui, &timeline, track, scrollbars, palette_scrollbar);
-    Some((timeline, track, consumed, wheel_consumed || slider_changed || consumed))
+    Some((
+        timeline,
+        track,
+        consumed,
+        wheel_consumed || slider_changed || consumed,
+    ))
 }
 
 /// Apply only the horizontal component through the same fixed-origin state path

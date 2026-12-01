@@ -2,7 +2,10 @@
 //! faces. Packaged Courier Prime is byte-compared against compile-time bundled
 //! programs before the generic CID/GID encoder is called.
 
-use crate::{pdf_document::{PdfDocumentWriter, PdfObjectId}, ExportError, PdfResolvedFaceBytes};
+use crate::{
+    pdf_document::{PdfDocumentWriter, PdfObjectId},
+    ExportError, PdfResolvedFaceBytes,
+};
 use scriptcraft_model::typography::{
     FaceStyle, LeadingResolverKind, ResolvedDecorationMetrics, ResolvedFaceMetrics,
     ResolvedFontSourceKind, MAX_METRIC_UNITS,
@@ -106,8 +109,7 @@ pub(crate) fn encode_complete_face(
     let strikethrough = face
         .strikeout_metrics()
         .ok_or(ExportError::InvalidPdfFontPayload)?;
-    let strikethrough =
-        parsed_decoration_metrics(strikethrough.position, strikethrough.thickness)?;
+    let strikethrough = parsed_decoration_metrics(strikethrough.position, strikethrough.thickness)?;
     if underline != metrics.underline || strikethrough != metrics.strikethrough {
         return Err(ExportError::InvalidPdfFontPayload);
     }
@@ -127,8 +129,12 @@ pub(crate) fn encode_complete_face(
     widths.push(scale_width(glyph_zero, metrics.units_per_em)?);
 
     for (index, scalar) in visible_scalars.iter().copied().enumerate() {
-        let cid = u16::try_from(index.checked_add(1).ok_or(ExportError::InvalidPdfFontPayload)?)
-            .map_err(|_| ExportError::InvalidPdfFontPayload)?;
+        let cid = u16::try_from(
+            index
+                .checked_add(1)
+                .ok_or(ExportError::InvalidPdfFontPayload)?,
+        )
+        .map_err(|_| ExportError::InvalidPdfFontPayload)?;
         let glyph = face.glyph_index(scalar);
         let expected = metrics
             .advance_for(scalar)
@@ -238,7 +244,12 @@ pub(crate) fn write_font_objects(
     let font_length = u64::try_from(plan.font_bytes.len())
         .map_err(|_| ExportError::OutputResourceLimitExceeded)?;
     let font_file_dict = format!("/Length1 {font_length}").into_bytes();
-    writer.write_stream(font_file_id, font_file_dict, plan.font_bytes.clone(), Vec::new())?;
+    writer.write_stream(
+        font_file_id,
+        font_file_dict,
+        plan.font_bytes.clone(),
+        Vec::new(),
+    )?;
 
     let mut flags = 32i32; // Nonsymbolic; the CMap maps Unicode explicitly.
     if plan.fixed_pitch {
@@ -264,12 +275,7 @@ pub(crate) fn write_font_objects(
     .into_bytes();
     writer.write_object(descriptor_id, descriptor, vec![font_file_id])?;
 
-    writer.write_stream(
-        cid_map_id,
-        Vec::new(),
-        plan.cid_to_gid.clone(),
-        Vec::new(),
-    )?;
+    writer.write_stream(cid_map_id, Vec::new(), plan.cid_to_gid.clone(), Vec::new())?;
     let widths = serialize_widths(&plan.widths)?;
     let descendant = format!(
         "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W {} /CIDToGIDMap {} 0 R >>",
@@ -279,18 +285,9 @@ pub(crate) fn write_font_objects(
         cid_map_id.0,
     )
     .into_bytes();
-    writer.write_object(
-        descendant_id,
-        descendant,
-        vec![descriptor_id, cid_map_id],
-    )?;
+    writer.write_object(descendant_id, descendant, vec![descriptor_id, cid_map_id])?;
 
-    writer.write_stream(
-        unicode_id,
-        Vec::new(),
-        plan.to_unicode.clone(),
-        Vec::new(),
-    )?;
+    writer.write_stream(unicode_id, Vec::new(), plan.to_unicode.clone(), Vec::new())?;
     let type0 = format!(
         "<< /Type /Font /Subtype /Type0 /BaseFont /{} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {} 0 R >>",
         plan.postscript_name,
@@ -306,8 +303,8 @@ fn parse_standalone_face(bytes: &[u8], face_index: u32) -> Result<Face<'_>, Expo
     if face_index != 0 || bytes.get(..4) != Some(&[0, 1, 0, 0]) || bytes.starts_with(b"ttcf") {
         return Err(ExportError::RequiredPackagedFontEmbedding);
     }
-    let face = Face::parse(bytes, face_index)
-        .map_err(|_| ExportError::RequiredPackagedFontEmbedding)?;
+    let face =
+        Face::parse(bytes, face_index).map_err(|_| ExportError::RequiredPackagedFontEmbedding)?;
     if face.is_variable() {
         return Err(ExportError::RequiredPackagedFontEmbedding);
     }
@@ -337,9 +334,9 @@ fn unique_postscript_name(face: &Face<'_>) -> Result<String, ExportError> {
 fn valid_postscript_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 127
-        && name.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'+')
-        })
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'+'))
 }
 
 fn style_index(style: FaceStyle) -> usize {

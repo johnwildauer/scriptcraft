@@ -9,7 +9,9 @@ use crate::editing::{
     map_selection_to_project, map_title_selection_to_project, BeatIdentityRebase, EditError,
     EditingSession, ScriptNoteIdentityRebase,
 };
-use scriptcraft_fdx::{self as fdx, same_dual_dialogue_projection, write_v6_for_transactional_save, FdxError};
+use scriptcraft_fdx::{
+    self as fdx, same_dual_dialogue_projection, write_v6_for_transactional_save, FdxError,
+};
 use scriptcraft_model::formatted_text::{normalize_project_runs, FormattedTextError};
 use scriptcraft_model::{
     cast_list, BodyOwner, ElementTypeKey, Project, StableId, TitlePageParagraph,
@@ -114,7 +116,8 @@ impl SaveCandidateCodec for NativeSaveCandidateCodec {
         project: &Project,
         context: &mut fdx::SaveContext,
     ) -> Result<PreparedFdx, TransactionalSaveError> {
-        let bytes = write_v6_for_transactional_save(project, context).map_err(TransactionalSaveError::Codec)?;
+        let bytes = write_v6_for_transactional_save(project, context)
+            .map_err(TransactionalSaveError::Codec)?;
         PreparedFdx::from_validated_bytes(bytes).map_err(|error| match &error.kind {
             FdxStorageErrorKind::InvalidFdx(codec_error) => {
                 TransactionalSaveError::Codec(codec_error.clone())
@@ -190,12 +193,12 @@ fn save_session_with_context<F: FdxStorageFileSystem, C: SaveCandidateCodec>(
         .map_err(TransactionalSaveError::Session)?;
     let normalized = normalize_project_runs(&corrected)
         .map_err(|error| TransactionalSaveError::Codec(map_normalization_error(error)))?;
-    let normalized = fdx::finalize_beat_board_candidate(&normalized)
-        .map_err(TransactionalSaveError::Codec)?;
-    let normalized = fdx::finalize_script_notes_candidate(&normalized)
-        .map_err(TransactionalSaveError::Codec)?;
-    let normalized = fdx::finalize_story_map_candidate(&normalized)
-        .map_err(TransactionalSaveError::Codec)?;
+    let normalized =
+        fdx::finalize_beat_board_candidate(&normalized).map_err(TransactionalSaveError::Codec)?;
+    let normalized =
+        fdx::finalize_script_notes_candidate(&normalized).map_err(TransactionalSaveError::Codec)?;
+    let normalized =
+        fdx::finalize_story_map_candidate(&normalized).map_err(TransactionalSaveError::Codec)?;
     let prepared = codec.serialize(&normalized, &mut context)?;
     let rebased_project = codec
         .reread(&prepared.bytes)
@@ -252,18 +255,12 @@ fn same_save_projection(expected: &Project, actual: &Project) -> bool {
         expected.elements.len() == actual.elements.len()
             && expected_owned_overrides == expected.direct_paragraph_overrides.len()
             && actual_owned_overrides == actual.direct_paragraph_overrides.len()
-            && expected
-                .elements
-                .iter()
-                .zip(&actual.elements)
-                .all(|(expected_owner, actual_owner)| {
-                    expected
-                        .direct_paragraph_overrides
-                        .get(&expected_owner.id)
-                        == actual
-                            .direct_paragraph_overrides
-                            .get(&actual_owner.id)
-                })
+            && expected.elements.iter().zip(&actual.elements).all(
+                |(expected_owner, actual_owner)| {
+                    expected.direct_paragraph_overrides.get(&expected_owner.id)
+                        == actual.direct_paragraph_overrides.get(&actual_owner.id)
+                },
+            )
     }
 
     fn same_elements(
@@ -426,15 +423,32 @@ impl EditingSession {
         // the verified writer candidate and reread.
         let beat_rebase = BeatIdentityRebase::new(candidate, &project)?;
         let script_note_rebase = ScriptNoteIdentityRebase::new(candidate, &project)?;
-        let script_note_selection = script_note_rebase.map_selection(candidate, &project, &self.script_note_selection)?;
+        let script_note_selection =
+            script_note_rebase.map_selection(candidate, &project, &self.script_note_selection)?;
         let beat_selection = match &self.beat_selection {
             crate::editing::BeatSelection::None => crate::editing::BeatSelection::None,
             crate::editing::BeatSelection::Card { card } => crate::editing::BeatSelection::Card {
-                card: beat_rebase.card_for_candidate_id(card).ok_or(EditError::InvalidSelection)?.id.clone(),
+                card: beat_rebase
+                    .card_for_candidate_id(card)
+                    .ok_or(EditError::InvalidSelection)?
+                    .id
+                    .clone(),
             },
-            crate::editing::BeatSelection::Text { card, field, anchor, focus } => {
-                let old_card = candidate.beat_board().cards.iter().find(|item| &item.id == card).ok_or(EditError::InvalidSelection)?;
-                let new_card = beat_rebase.card_for_candidate_id(card).ok_or(EditError::InvalidSelection)?;
+            crate::editing::BeatSelection::Text {
+                card,
+                field,
+                anchor,
+                focus,
+            } => {
+                let old_card = candidate
+                    .beat_board()
+                    .cards
+                    .iter()
+                    .find(|item| &item.id == card)
+                    .ok_or(EditError::InvalidSelection)?;
+                let new_card = beat_rebase
+                    .card_for_candidate_id(card)
+                    .ok_or(EditError::InvalidSelection)?;
                 let map_position = |position: crate::editing::BeatTextPosition| -> Result<crate::editing::BeatTextPosition, EditError> {
                     match field {
                         crate::editing::BeatTextField::Title => Ok(crate::editing::BeatTextPosition { paragraph: 0,
@@ -454,8 +468,12 @@ impl EditingSession {
                         }
                     }
                 };
-                crate::editing::BeatSelection::Text { card: new_card.id.clone(), field: *field,
-                    anchor: map_position(*anchor)?, focus: map_position(*focus)? }
+                crate::editing::BeatSelection::Text {
+                    card: new_card.id.clone(),
+                    field: *field,
+                    anchor: map_position(*anchor)?,
+                    focus: map_position(*focus)?,
+                }
             }
         };
         project.share_unchanged_body_owners_from(self.project());

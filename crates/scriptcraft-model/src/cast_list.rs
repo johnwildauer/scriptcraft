@@ -365,8 +365,8 @@ fn replace_cast_list_text(
         .elements
         .get(element_index)
         .ok_or(CastListError::Model(ModelError::InvalidNumber))?;
-    let document_len = flat_document_len(project)
-        .ok_or(CastListError::Model(ModelError::InvalidNumber))?;
+    let document_len =
+        flat_document_len(project).ok_or(CastListError::Model(ModelError::InvalidNumber))?;
     let flat_start = paragraph_flat_start(project, element_index)
         .ok_or(CastListError::Model(ModelError::InvalidNumber))?;
     let flat_end = flat_start

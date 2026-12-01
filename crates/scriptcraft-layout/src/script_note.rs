@@ -86,20 +86,45 @@ impl ScriptNoteLayout {
         let width = metrics.width.raw().max(0);
         let height = metrics.height.raw().max(0);
         let top = metrics.top_bar_height.raw().max(0).min(height);
-        let title_top = top.saturating_add(metrics.title_top_gap.raw().max(0)).min(height);
-        let title_end = title_top.saturating_add(metrics.title_height.raw().max(0)).min(height);
+        let title_top = top
+            .saturating_add(metrics.title_top_gap.raw().max(0))
+            .min(height);
+        let title_end = title_top
+            .saturating_add(metrics.title_height.raw().max(0))
+            .min(height);
         let body_start = title_end;
-        let footer_start = height.saturating_sub(metrics.footer_height.raw().max(0)).max(body_start);
+        let footer_start = height
+            .saturating_sub(metrics.footer_height.raw().max(0))
+            .max(body_start);
         let inset = metrics.horizontal_inset.raw().max(0).min(width / 2);
-        let title_reserve = metrics.title_trailing_reserve.raw().max(0)
+        let title_reserve = metrics
+            .title_trailing_reserve
+            .raw()
+            .max(0)
             .min(width.saturating_sub(inset.saturating_mul(2)));
         let rect = |x: i64, y: i64, w: i64, h: i64| FixedRect {
-            x: FixedPoint::from_raw(x), y: FixedPoint::from_raw(y),
-            width: FixedPoint::from_raw(w.max(0)), height: FixedPoint::from_raw(h.max(0)),
+            x: FixedPoint::from_raw(x),
+            y: FixedPoint::from_raw(y),
+            width: FixedPoint::from_raw(w.max(0)),
+            height: FixedPoint::from_raw(h.max(0)),
         };
-        let title_rect = rect(inset, title_top, width.saturating_sub(inset.saturating_mul(2)).saturating_sub(title_reserve), title_end.saturating_sub(title_top));
+        let title_rect = rect(
+            inset,
+            title_top,
+            width
+                .saturating_sub(inset.saturating_mul(2))
+                .saturating_sub(title_reserve),
+            title_end.saturating_sub(title_top),
+        );
         let body_top = body_start.saturating_add(metrics.body_vertical_inset.raw().max(0));
-        let body_rect = rect(inset, body_top, width.saturating_sub(inset.saturating_mul(2)), footer_start.saturating_sub(body_top).saturating_sub(metrics.body_vertical_inset.raw().max(0)));
+        let body_rect = rect(
+            inset,
+            body_top,
+            width.saturating_sub(inset.saturating_mul(2)),
+            footer_start
+                .saturating_sub(body_top)
+                .saturating_sub(metrics.body_vertical_inset.raw().max(0)),
+        );
         let top_bar_rect = rect(0, 0, width, top);
         let footer_rect = rect(0, footer_start, width, height.saturating_sub(footer_start));
         let outer_rect = rect(0, 0, width, height);
@@ -110,9 +135,15 @@ impl ScriptNoteLayout {
         let body_style = base_style(&card_environment, false)?;
         let title_paragraph = card_paragraph(title_rect, None);
         let mut title_scalars = wrap::project_resolved_display_scalars(
-            &note.title, 0..note.title.len(), &[], &title_style, &card_environment.fonts,
+            &note.title,
+            0..note.title.len(),
+            &[],
+            &title_style,
+            &card_environment.fonts,
         )?;
-        let title_face = card_environment.fonts.require_face(&title_style.resolved_font_id)?;
+        let title_face = card_environment
+            .fonts
+            .require_face(&title_style.resolved_font_id)?;
         for scalar in &mut title_scalars {
             if matches!(scalar.character, '\r' | '\n') {
                 scalar.character = ' ';
@@ -121,10 +152,20 @@ impl ScriptNoteLayout {
         }
         let title_line = |count: usize, end: usize| -> Result<LayoutLine, LayoutError> {
             let wrapped = wrap::make_resolved_wrapped_line(
-                &note.title, 0, None, title_paragraph, &title_style, &card_environment, &[],
-                &title_scalars, ResolvedWrappedLine {
-                    scalar_range: 0..count, source_range: 0..end,
-                    first_visual_line: true, final_visual_line: true, oversized: false,
+                &note.title,
+                0,
+                None,
+                title_paragraph,
+                &title_style,
+                &card_environment,
+                &[],
+                &title_scalars,
+                ResolvedWrappedLine {
+                    scalar_range: 0..count,
+                    source_range: 0..end,
+                    first_visual_line: true,
+                    final_visual_line: true,
+                    oversized: false,
                 },
             )?;
             Ok(ScreenplayLayout::make_line(0, wrapped, true, title_rect.y))
@@ -132,7 +173,11 @@ impl ScriptNoteLayout {
         let title = title_line(title_scalars.len(), note.title.len())?;
         let truncated_title = if title.geometry.width > title_rect.width {
             let ellipsis_width = title_face.metrics.scale_advance('…', title_style.size)?;
-            let available = title_rect.width.raw().saturating_sub(ellipsis_width.raw().max(0)).max(0);
+            let available = title_rect
+                .width
+                .raw()
+                .saturating_sub(ellipsis_width.raw().max(0))
+                .max(0);
             let mut count = 0;
             let mut retained_width = 0i64;
             while count < title_scalars.len() {
@@ -144,11 +189,14 @@ impl ScriptNoteLayout {
                 let unit_width = title_scalars[count..end].iter().fold(0i64, |sum, scalar| {
                     sum.saturating_add(scalar.advance.raw().max(0))
                 });
-                if retained_width.saturating_add(unit_width) > available { break; }
+                if retained_width.saturating_add(unit_width) > available {
+                    break;
+                }
                 retained_width = retained_width.saturating_add(unit_width);
                 count = end;
             }
-            let source_end = title_scalars.get(count.wrapping_sub(1))
+            let source_end = title_scalars
+                .get(count.wrapping_sub(1))
                 .map_or(0, |scalar| scalar.source_range.end);
             let prefix = title_line(count, source_end)?;
             let ellipsis = ScriptNoteDisplayOnlySpan {
@@ -162,57 +210,109 @@ impl ScriptNoteLayout {
                 },
             };
             Some(ScriptNoteTitleProjection { prefix, ellipsis })
-        } else { None };
+        } else {
+            None
+        };
 
         let mut body_lines = Vec::new();
         let mut y = body_rect.y;
         for (paragraph_index, paragraph) in note.paragraphs.iter().enumerate() {
             let effective = card_paragraph(body_rect, Some(paragraph.direct_settings.clone()));
             let wrapped = wrap::wrap_resolved_for_card(
-                &paragraph.text, paragraph_index, effective, &body_style,
-                &card_environment, &paragraph.runs,
+                &paragraph.text,
+                paragraph_index,
+                effective,
+                &body_style,
+                &card_environment,
+                &paragraph.runs,
             )?;
             for line in wrapped {
-                let gap = if line.first_visual_line { effective.space_before } else { FixedPoint::default() };
+                let gap = if line.first_visual_line {
+                    effective.space_before
+                } else {
+                    FixedPoint::default()
+                };
                 y = FixedPoint::from_raw(y.raw().saturating_add(gap.raw()));
                 let line = ScreenplayLayout::make_line(0, line, false, y);
-                y = FixedPoint::from_raw(y.raw().saturating_add(line.vertical_metrics.leading.raw()));
+                y = FixedPoint::from_raw(
+                    y.raw().saturating_add(line.vertical_metrics.leading.raw()),
+                );
                 body_lines.push(line);
             }
         }
         Ok(Self {
-            outer_rect, top_bar_rect, title_rect, body_rect, footer_rect,
-            title, truncated_title, body_lines,
+            outer_rect,
+            top_bar_rect,
+            title_rect,
+            body_rect,
+            footer_rect,
+            title,
+            truncated_title,
+            body_lines,
             body_content_height: FixedPoint::from_raw(y.raw().saturating_sub(body_rect.y.raw())),
-            body_is_empty: note.paragraphs.iter().all(|paragraph| paragraph.text.is_empty()),
+            body_is_empty: note
+                .paragraphs
+                .iter()
+                .all(|paragraph| paragraph.text.is_empty()),
         })
     }
 
     pub fn title_caret_for_x(&self, x: FixedPoint) -> Caret {
-        LocatedLayoutLine { page_index: 0, line: &self.title }.fixed_caret_for_x(x)
+        LocatedLayoutLine {
+            page_index: 0,
+            line: &self.title,
+        }
+        .fixed_caret_for_x(x)
     }
 
     pub fn title_caret_geometry(&self, offset: usize) -> Result<FixedRect, LayoutError> {
-        LocatedLayoutLine { page_index: 0, line: &self.title }.fixed_caret_geometry(&Caret { element: 0, offset })
+        LocatedLayoutLine {
+            page_index: 0,
+            line: &self.title,
+        }
+        .fixed_caret_geometry(&Caret { element: 0, offset })
     }
 
     pub fn body_caret_for_x(&self, line_index: usize, x: FixedPoint) -> Option<Caret> {
-        self.body_lines.get(line_index).map(|line| LocatedLayoutLine { page_index: 0, line }.fixed_caret_for_x(x))
+        self.body_lines.get(line_index).map(|line| {
+            LocatedLayoutLine {
+                page_index: 0,
+                line,
+            }
+            .fixed_caret_for_x(x)
+        })
     }
 
-    pub fn body_caret_geometry(&self, line_index: usize, caret: &Caret) -> Result<FixedRect, LayoutError> {
-        let line = self.body_lines.get(line_index).ok_or(LayoutError { kind: crate::geometry::LayoutErrorKind::InvalidPosition })?;
-        LocatedLayoutLine { page_index: 0, line }.fixed_caret_geometry(caret)
+    pub fn body_caret_geometry(
+        &self,
+        line_index: usize,
+        caret: &Caret,
+    ) -> Result<FixedRect, LayoutError> {
+        let line = self.body_lines.get(line_index).ok_or(LayoutError {
+            kind: crate::geometry::LayoutErrorKind::InvalidPosition,
+        })?;
+        LocatedLayoutLine {
+            page_index: 0,
+            line,
+        }
+        .fixed_caret_geometry(caret)
     }
 }
 
-fn card_paragraph(rect: FixedRect, direct: Option<scriptcraft_model::formatting::SourceParagraphOverrides>) -> EffectiveParagraph {
+fn card_paragraph(
+    rect: FixedRect,
+    direct: Option<scriptcraft_model::formatting::SourceParagraphOverrides>,
+) -> EffectiveParagraph {
     let direct = direct.unwrap_or_default().paragraph;
     let left = rect.x;
     let right = FixedPoint::from_raw(rect.x.raw().saturating_add(rect.width.raw()));
     EffectiveParagraph {
         left,
-        right: if right > left { right } else { FixedPoint::from_raw(left.raw().saturating_add(1)) },
+        right: if right > left {
+            right
+        } else {
+            FixedPoint::from_raw(left.raw().saturating_add(1))
+        },
         first_indent: FixedPoint::default(),
         alignment: direct.alignment.unwrap_or(ParagraphAlignment::Left),
         space_before: direct.space_before.unwrap_or_default(),
@@ -225,7 +325,23 @@ fn card_paragraph(rect: FixedRect, direct: Option<scriptcraft_model::formatting:
     }
 }
 
-fn base_style(environment: &LayoutEnvironment, bold: bool) -> Result<EffectiveTextStyle, LayoutError> {
-    let face = environment.fonts.resolve_face_id("Arial", FaceStyle::from_flags(bold, false), None)?.clone();
-    Ok(EffectiveTextStyle::new("Arial", None, face, FixedPoint::from_points(12), bold, false, false, false, false)?)
+fn base_style(
+    environment: &LayoutEnvironment,
+    bold: bool,
+) -> Result<EffectiveTextStyle, LayoutError> {
+    let face = environment
+        .fonts
+        .resolve_face_id("Arial", FaceStyle::from_flags(bold, false), None)?
+        .clone();
+    Ok(EffectiveTextStyle::new(
+        "Arial",
+        None,
+        face,
+        FixedPoint::from_points(12),
+        bold,
+        false,
+        false,
+        false,
+        false,
+    )?)
 }

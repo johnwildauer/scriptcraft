@@ -4,10 +4,9 @@ use eframe::egui::{self, FontId, Pos2, Rect, Stroke};
 
 use super::{
     constants::{
-        RULER_EIGHTH_TICK_HEIGHT, RULER_LABEL_DENSITY_EVERY_PAGE,
-        RULER_LABEL_DENSITY_EVEN_PAGES, RULER_LABEL_DENSITY_FIFTH_PAGES,
-        RULER_LABEL_FONT_SIZE, RULER_LABEL_INSET, RULER_LABEL_TOP_INSET,
-        RULER_STROKE_DEVICE_PIXELS, RULER_WHOLE_PAGE_TICK_HEIGHT,
+        RULER_EIGHTH_TICK_HEIGHT, RULER_LABEL_DENSITY_EVEN_PAGES, RULER_LABEL_DENSITY_EVERY_PAGE,
+        RULER_LABEL_DENSITY_FIFTH_PAGES, RULER_LABEL_FONT_SIZE, RULER_LABEL_INSET,
+        RULER_LABEL_TOP_INSET, RULER_STROKE_DEVICE_PIXELS, RULER_WHOLE_PAGE_TICK_HEIGHT,
     },
     geometry::{StripGeometry, TimelineGeometry},
 };
@@ -106,7 +105,10 @@ fn paint_ticks(
                     palette.ruler_mark
                 };
                 painter.line_segment(
-                    [Pos2::new(screen_x, bottom - height), Pos2::new(screen_x, bottom)],
+                    [
+                        Pos2::new(screen_x, bottom - height),
+                        Pos2::new(screen_x, bottom),
+                    ],
                     Stroke::new(stroke_width, color),
                 );
             }

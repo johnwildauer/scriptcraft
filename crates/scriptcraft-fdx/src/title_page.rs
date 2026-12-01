@@ -124,29 +124,58 @@ pub(crate) fn new_title_page_paragraph(
         || formatting.starts_new_page.is_some();
     if let Some(definition) = definition.filter(|_| has_direct_formatting) {
         let paragraph = &definition.paragraph;
-        attributes.push(("Alignment", formatting.alignment.map_or_else(
-            || paragraph.alignment.fdx_value().to_owned(),
-            |alignment| title_alignment_fdx(alignment).to_owned(),
-        )));
-        attributes.push(("FirstIndent", format_inches_attribute(
-            formatting.first_indent.unwrap_or(paragraph.first_indent),
-        )));
-        attributes.push(("Leading", formatting.leading.map_or_else(
-            || paragraph.leading.clone(),
-            |value| value.fdx_value().to_owned(),
-        )));
-        attributes.push(("LeftIndent", format_inches_attribute(
-            formatting.left_indent.unwrap_or(paragraph.left_indent),
-        )));
-        attributes.push(("RightIndent", format_inches_attribute(
-            formatting.right_indent.unwrap_or(paragraph.right_indent),
-        )));
-        attributes.push(("SpaceBefore", formatting.space_before.unwrap_or(paragraph.space_before).decimal_string()));
-        attributes.push(("Spacing", formatting.spacing.map_or_else(
-            || paragraph.spacing.to_string(),
-            |value| value.fdx_value().to_owned(),
-        )));
-        attributes.push(("StartsNewPage", if formatting.starts_new_page.unwrap_or(paragraph.starts_new_page) { "Yes" } else { "No" }.to_owned()));
+        attributes.push((
+            "Alignment",
+            formatting.alignment.map_or_else(
+                || paragraph.alignment.fdx_value().to_owned(),
+                |alignment| title_alignment_fdx(alignment).to_owned(),
+            ),
+        ));
+        attributes.push((
+            "FirstIndent",
+            format_inches_attribute(formatting.first_indent.unwrap_or(paragraph.first_indent)),
+        ));
+        attributes.push((
+            "Leading",
+            formatting.leading.map_or_else(
+                || paragraph.leading.clone(),
+                |value| value.fdx_value().to_owned(),
+            ),
+        ));
+        attributes.push((
+            "LeftIndent",
+            format_inches_attribute(formatting.left_indent.unwrap_or(paragraph.left_indent)),
+        ));
+        attributes.push((
+            "RightIndent",
+            format_inches_attribute(formatting.right_indent.unwrap_or(paragraph.right_indent)),
+        ));
+        attributes.push((
+            "SpaceBefore",
+            formatting
+                .space_before
+                .unwrap_or(paragraph.space_before)
+                .decimal_string(),
+        ));
+        attributes.push((
+            "Spacing",
+            formatting.spacing.map_or_else(
+                || paragraph.spacing.to_string(),
+                |value| value.fdx_value().to_owned(),
+            ),
+        ));
+        attributes.push((
+            "StartsNewPage",
+            if formatting
+                .starts_new_page
+                .unwrap_or(paragraph.starts_new_page)
+            {
+                "Yes"
+            } else {
+                "No"
+            }
+            .to_owned(),
+        ));
     } else {
         if let Some(alignment) = formatting.alignment {
             attributes.push(("Alignment", title_alignment_fdx(alignment).to_owned()));

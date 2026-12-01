@@ -6,8 +6,7 @@ use scriptcraft_model::{
     formatted_text::{parse_style_attribute, InlineSizeProjection},
     formatting::FixedPoint,
     typography::{
-        DocumentFontEnvironment, EffectiveTextStyle as ResolvedTextStyle,
-        ScaledDecorationGeometry,
+        DocumentFontEnvironment, EffectiveTextStyle as ResolvedTextStyle, ScaledDecorationGeometry,
     },
     ElementTypeKey, TextRun,
 };
@@ -197,7 +196,11 @@ pub(super) fn wrap_resolved_display_scalars(
     empty_source_offset: usize,
 ) -> Vec<ResolvedWrappedLine> {
     wrap_resolved_display_scalars_with_limit(
-        scalars, paragraph, first_visual_line, line_offset, empty_source_offset,
+        scalars,
+        paragraph,
+        first_visual_line,
+        line_offset,
+        empty_source_offset,
         MAX_LINES_PER_ELEMENT,
     )
 }
@@ -283,8 +286,17 @@ pub(super) fn wrap_resolved_for_layout(
     empty_source_offset: usize,
 ) -> Result<Vec<WrappedLine>, LayoutError> {
     wrap_resolved_for_layout_with_limit(
-        text, element, element_type, paragraph, base_style, environment, runs,
-        first_visual_line, line_offset, empty_source_offset, MAX_LINES_PER_ELEMENT,
+        text,
+        element,
+        element_type,
+        paragraph,
+        base_style,
+        environment,
+        runs,
+        first_visual_line,
+        line_offset,
+        empty_source_offset,
+        MAX_LINES_PER_ELEMENT,
     )
 }
 
@@ -299,8 +311,17 @@ pub(super) fn wrap_resolved_for_card(
     runs: &[TextRun],
 ) -> Result<Vec<WrappedLine>, LayoutError> {
     wrap_resolved_for_layout_with_limit(
-        text, element, None, paragraph, base_style, environment, runs,
-        true, 0, 0, usize::MAX,
+        text,
+        element,
+        None,
+        paragraph,
+        base_style,
+        environment,
+        runs,
+        true,
+        0,
+        0,
+        usize::MAX,
     )
 }
 
@@ -327,19 +348,37 @@ fn wrap_resolved_for_layout_with_limit(
     )?;
     let ranges = if max_lines == MAX_LINES_PER_ELEMENT {
         wrap_resolved_display_scalars(
-            &scalars, paragraph, first_visual_line, line_offset, empty_source_offset,
+            &scalars,
+            paragraph,
+            first_visual_line,
+            line_offset,
+            empty_source_offset,
         )
     } else {
         wrap_resolved_display_scalars_with_limit(
-            &scalars, paragraph, first_visual_line, line_offset, empty_source_offset, max_lines,
+            &scalars,
+            paragraph,
+            first_visual_line,
+            line_offset,
+            empty_source_offset,
+            max_lines,
         )
     };
     ranges
         .into_iter()
-        .map(|range| make_resolved_wrapped_line(
-            text, element, element_type.clone(), paragraph, base_style,
-            environment, runs, &scalars, range,
-        ))
+        .map(|range| {
+            make_resolved_wrapped_line(
+                text,
+                element,
+                element_type.clone(),
+                paragraph,
+                base_style,
+                environment,
+                runs,
+                &scalars,
+                range,
+            )
+        })
         .collect()
 }
 
@@ -357,49 +396,45 @@ pub(super) fn make_resolved_wrapped_line(
     scalars: &[ResolvedDisplayScalar],
     range: ResolvedWrappedLine,
 ) -> Result<WrappedLine, LayoutError> {
-            let selected = &scalars[range.scalar_range.clone()];
-            let vertical_metrics = inputs::resolve_line_vertical_metrics(
-                base_style,
-                selected,
-                environment,
-                paragraph,
-            )?;
-            let mut display_text = String::new();
-            let mut display_source_map: Vec<DisplaySourceSegment> = Vec::new();
-            for (display_index, scalar) in selected.iter().enumerate() {
-                display_text.push(scalar.character);
-                if let Some(previous) = display_source_map.last_mut() {
-                    if previous.source_start == scalar.source_range.start
-                        && previous.source_end == scalar.source_range.end
-                    {
-                        previous.display_end = display_index.saturating_add(1);
-                        continue;
-                    }
-                }
-                display_source_map.push(DisplaySourceSegment {
-                    display_start: display_index,
-                    display_end: display_index.saturating_add(1),
-                    source_start: scalar.source_range.start,
-                    source_end: scalar.source_range.end,
-                });
+    let selected = &scalars[range.scalar_range.clone()];
+    let vertical_metrics =
+        inputs::resolve_line_vertical_metrics(base_style, selected, environment, paragraph)?;
+    let mut display_text = String::new();
+    let mut display_source_map: Vec<DisplaySourceSegment> = Vec::new();
+    for (display_index, scalar) in selected.iter().enumerate() {
+        display_text.push(scalar.character);
+        if let Some(previous) = display_source_map.last_mut() {
+            if previous.source_start == scalar.source_range.start
+                && previous.source_end == scalar.source_range.end
+            {
+                previous.display_end = display_index.saturating_add(1);
+                continue;
             }
-            let source = range.source_range;
-            Ok(WrappedLine {
-                element,
-                element_type,
-                start: source.start,
-                end: source.end,
-                text: Arc::from(&text[source.clone()]),
-                display_text: Arc::from(display_text),
-                display_source_map: display_source_map.into(),
-                resolved_scalars: Arc::from(selected),
-                runs: Arc::from(runs.to_vec()),
-                first_visual_line: range.first_visual_line,
-                final_visual_line: range.final_visual_line,
-                paragraph,
-                vertical_metrics,
-                oversized: range.oversized,
-            })
+        }
+        display_source_map.push(DisplaySourceSegment {
+            display_start: display_index,
+            display_end: display_index.saturating_add(1),
+            source_start: scalar.source_range.start,
+            source_end: scalar.source_range.end,
+        });
+    }
+    let source = range.source_range;
+    Ok(WrappedLine {
+        element,
+        element_type,
+        start: source.start,
+        end: source.end,
+        text: Arc::from(&text[source.clone()]),
+        display_text: Arc::from(display_text),
+        display_source_map: display_source_map.into(),
+        resolved_scalars: Arc::from(selected),
+        runs: Arc::from(runs.to_vec()),
+        first_visual_line: range.first_visual_line,
+        final_visual_line: range.final_visual_line,
+        paragraph,
+        vertical_metrics,
+        oversized: range.oversized,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

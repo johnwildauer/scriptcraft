@@ -45,7 +45,8 @@ impl EditingSession {
         {
             self.body_typing_formatting = Default::default();
         }
-        if self.selection != previous_selection || self.body_typing_style != previous_typing_style
+        if self.selection != previous_selection
+            || self.body_typing_style != previous_typing_style
             || self.body_typing_formatting != previous_typing_formatting
         {
             self.mark_mutated();

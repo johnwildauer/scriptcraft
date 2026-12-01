@@ -1,12 +1,11 @@
 use crate::{
     pdf_document::{PdfDocumentWriter, PdfObjectId, MAX_PDF_OUTPUT_BYTES},
     pdf_font::{
-        encode_complete_face, encode_packaged_courier_prime, write_font_objects,
-        CompleteFontPlan, MAX_PDF_FONT_RESOURCES,
+        encode_complete_face, encode_packaged_courier_prime, write_font_objects, CompleteFontPlan,
+        MAX_PDF_FONT_RESOURCES,
     },
     pdf_font_policy::{
-        assess_host_face, HostFaceDecision, PdfFontByteBudget,
-        PdfFontEmbeddingFallbackReason,
+        assess_host_face, HostFaceDecision, PdfFontByteBudget, PdfFontEmbeddingFallbackReason,
     },
     ExportError, PdfFontPayload,
 };
@@ -285,13 +284,7 @@ pub fn export_pdf_with_options(
     options: PdfExportOptions,
 ) -> Result<PdfExport, ExportError> {
     let inputs = project.session_layout_inputs();
-    export_pdf_with_layout_inputs_and_options(
-        project,
-        &inputs,
-        environment,
-        font_payload,
-        options,
-    )
+    export_pdf_with_layout_inputs_and_options(project, &inputs, environment, font_payload, options)
 }
 
 pub fn export_pdf_with_layout_inputs_and_options(
@@ -449,7 +442,10 @@ pub fn export_pdf_with_layout_inputs_and_options(
         let object_id = write_font_objects(&mut writer, plan)?;
         resources.insert(
             PdfFontKey::Embedded(id.clone()),
-            PdfFontResource { name_index, object_id },
+            PdfFontResource {
+                name_index,
+                object_id,
+            },
         );
         name_index = name_index
             .checked_add(1)
@@ -460,7 +456,10 @@ pub fn export_pdf_with_layout_inputs_and_options(
         let object_id = write_font_objects(&mut writer, plan)?;
         resources.insert(
             PdfFontKey::Embedded(id.clone()),
-            PdfFontResource { name_index, object_id },
+            PdfFontResource {
+                name_index,
+                object_id,
+            },
         );
         name_index = name_index
             .checked_add(1)
@@ -477,7 +476,10 @@ pub fn export_pdf_with_layout_inputs_and_options(
         )?;
         resources.insert(
             PdfFontKey::Base14(family, bold, italic),
-            PdfFontResource { name_index, object_id },
+            PdfFontResource {
+                name_index,
+                object_id,
+            },
         );
         name_index = name_index
             .checked_add(1)
@@ -493,9 +495,16 @@ pub fn export_pdf_with_layout_inputs_and_options(
 
     let catalog = format!("<< /Type /Catalog /Pages {} >>", ref_text(pages_id)).into_bytes();
     writer.write_object(catalog_id, catalog, vec![pages_id])?;
-    let kids = page_ids.iter().map(|id| ref_text(*id)).collect::<Vec<_>>().join(" ");
-    let pages = format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", page_ids.len())
-        .into_bytes();
+    let kids = page_ids
+        .iter()
+        .map(|id| ref_text(*id))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let pages = format!(
+        "<< /Type /Pages /Kids [{kids}] /Count {} >>",
+        page_ids.len()
+    )
+    .into_bytes();
     writer.write_object(pages_id, pages, page_ids.clone())?;
 
     for (page_index, page) in layout.pages.iter().enumerate() {
@@ -935,9 +944,9 @@ fn validate_span_geometry(
         || span.geometry.width.raw() < 0
         || span.underline != span.underline_geometry.is_some()
         || span.strikethrough != span.strikethrough_geometry.is_some()
-        || span
-            .underline_geometry
-            .map_or(false, |geometry| geometry.font_top.raw() <= geometry.font_bottom.raw())
+        || span.underline_geometry.map_or(false, |geometry| {
+            geometry.font_top.raw() <= geometry.font_bottom.raw()
+        })
         || span.strikethrough_geometry.map_or(false, |geometry| {
             geometry.font_top.raw() <= geometry.font_bottom.raw()
         })
@@ -957,9 +966,9 @@ fn validate_measured_span_geometry(
         || span.geometry.width.raw() < 0
         || span.underline != span.underline_geometry.is_some()
         || span.strikethrough != span.strikethrough_geometry.is_some()
-        || span
-            .underline_geometry
-            .map_or(false, |geometry| geometry.font_top.raw() <= geometry.font_bottom.raw())
+        || span.underline_geometry.map_or(false, |geometry| {
+            geometry.font_top.raw() <= geometry.font_bottom.raw()
+        })
         || span.strikethrough_geometry.map_or(false, |geometry| {
             geometry.font_top.raw() <= geometry.font_bottom.raw()
         })
@@ -1004,9 +1013,10 @@ fn validate_measured_scalar_boundaries(span: &MeasuredStyledSpan) -> Result<(), 
             .display_boundary_offsets
             .first()
             .map_or(true, |offset| offset.raw() != 0)
-        || span.display_boundary_offsets.last().map_or(true, |offset| {
-            offset.raw() != span.geometry.width.raw()
-        })
+        || span
+            .display_boundary_offsets
+            .last()
+            .map_or(true, |offset| offset.raw() != span.geometry.width.raw())
         || span
             .display_boundary_offsets
             .windows(2)

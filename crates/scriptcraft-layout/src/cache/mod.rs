@@ -4,11 +4,11 @@ mod wrap;
 use crate::{
     geometry::{LayoutError, LayoutErrorKind, ScreenplayLayout},
     inputs::{
-        BodyEditorPresentation, ContinuationLayoutInput, EffectiveGeometryMode,
-        EffectiveParagraph, LayoutComposition, LayoutEnvironment, LayoutPurpose,
+        BodyEditorPresentation, ContinuationLayoutInput, EffectiveGeometryMode, EffectiveParagraph,
+        LayoutComposition, LayoutEnvironment, LayoutPurpose,
     },
 };
-use scriptcraft_model::formatting::{FixedPoint, SourceLayoutSettings};
+use scriptcraft_model::formatting::SourceLayoutSettings;
 use scriptcraft_model::typography::EffectiveTextStyle as ResolvedTextStyle;
 use scriptcraft_model::{
     dual_dialogue::DualDialogueGroup, element::body_owners_equal,
@@ -19,55 +19,11 @@ use scriptcraft_session::editing::EditingSession;
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,
-    time::Instant,
 };
 
 pub(crate) use prepared::{
     prepare_body_for_layout, PreparedBodyCache, PreparedBodyEnvironment, PreparedBodyParagraph,
 };
-
-/// Measurements from one layout build. These values intentionally contain no
-/// document-owned content and are returned separately from the layout so that
-/// diagnostics cannot affect layout equality or pagination output.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct LayoutBuildDiagnostics {
-    /// Complete Project validations performed by this layout request.
-    pub complete_project_validations: u64,
-    pub layout_builds: u64,
-    /// Document-sized semantic signatures constructed by the generic cache path.
-    /// Validated-session lookups leave this at zero on both hits and misses.
-    pub semantic_signature_constructions: u64,
-    pub element_wraps_built: u64,
-    pub element_wrap_misses: u64,
-    pub element_wraps_reused: u64,
-    pub element_wrap_nanos: u128,
-    /// Complete cache-request work through a successful actual build, including
-    /// preflight, lookup, placement, indexes, eviction, and publication.
-    pub whole_build_nanos: u128,
-    /// Effective prepared-environment resolution and cache lookup, excluding
-    /// all miss preparation. Hits and misses have separate paragraph counts.
-    pub prepared_lookup_nanos: u128,
-    pub prepared_hits: u64,
-    pub prepared_misses: u64,
-    /// Reserved incremental-preparation counter; resolved preparation does not
-    /// currently take an incremental path.
-    pub prepared_incremental_hits: u64,
-    /// Reserved fallback counter paired with `prepared_incremental_hits`.
-    pub prepared_incremental_fallbacks: u64,
-    /// Aggregate preparation after prepared-cache misses only.
-    pub prepared_miss_nanos: u128,
-    /// Ordinary, Title, dual-dialogue, and oversized placement/reflow work.
-    /// Prepared line/span rebase is nested and is not additive with this total.
-    pub placement_nanos: u128,
-    /// Speech breaks whose marker rows were suppressed to guarantee source progress.
-    pub speech_marker_limitations: u32,
-    /// Active dual blocks actually spilled while either marker mode was enabled.
-    pub oversized_dual_marker_limitations: u32,
-    pub rebase_nanos: u128,
-    /// Complete interaction-index construction. Body Y-order/sort is nested.
-    pub interaction_index_nanos: u128,
-    pub body_y_sort_nanos: u128,
-}
 
 /// Narrow root-level bridge to the private element-wrap cache implementation.
 #[derive(Default)]
@@ -110,7 +66,6 @@ impl ElementWrapCache {
         geometry_mode: EffectiveGeometryMode,
         layout_environment: &LayoutEnvironment,
         generated_suffix: Option<&str>,
-        diagnostics: Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<Vec<crate::wrap::WrappedLine>, LayoutError> {
         self.inner.wrap_resolved(
             element_id,
@@ -126,37 +81,11 @@ impl ElementWrapCache {
             geometry_mode,
             layout_environment,
             generated_suffix,
-            diagnostics,
         )
     }
 
     pub(super) fn evict_if_needed(&mut self) {
         self.inner.evict_if_needed();
-    }
-}
-
-impl LayoutBuildDiagnostics {
-    pub(super) fn record_prepared_lookup(&mut self, started: Option<Instant>, cache_hit: bool) {
-        if cache_hit {
-            self.prepared_hits = self.prepared_hits.saturating_add(1);
-        } else {
-            self.prepared_misses = self.prepared_misses.saturating_add(1);
-        }
-        add_elapsed_nanos(&mut self.prepared_lookup_nanos, started);
-    }
-
-    pub(super) fn record_element_wrap(&mut self, started: Instant) {
-        self.element_wraps_built = self.element_wraps_built.saturating_add(1);
-        self.element_wrap_misses = self.element_wrap_misses.saturating_add(1);
-        self.element_wrap_nanos = self
-            .element_wrap_nanos
-            .saturating_add(started.elapsed().as_nanos());
-    }
-}
-
-pub(super) fn add_elapsed_nanos(total: &mut u128, started: Option<Instant>) {
-    if let Some(started) = started {
-        *total = total.saturating_add(started.elapsed().as_nanos());
     }
 }
 
@@ -235,31 +164,6 @@ impl LayoutCache {
             inputs,
             composition.purpose(),
             composition,
-            None,
-            false,
-            BodyEditorPresentation::default(),
-            environment,
-            None,
-        )
-    }
-
-    pub fn get_or_build_with_composition_and_environment_and_diagnostics(
-        &mut self,
-        revision: u64,
-        project: &Project,
-        inputs: &LayoutInputs,
-        composition: LayoutComposition,
-        environment: &LayoutEnvironment,
-        diagnostics: &mut LayoutBuildDiagnostics,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        *diagnostics = LayoutBuildDiagnostics::default();
-        self.get_or_build_with_environment(
-            revision,
-            project,
-            inputs,
-            composition.purpose(),
-            composition,
-            Some(diagnostics),
             false,
             BodyEditorPresentation::default(),
             environment,
@@ -296,52 +200,13 @@ impl LayoutCache {
             session.layout_inputs(),
             LayoutPurpose::Editor,
             LayoutComposition::BodyEditor,
-            None,
             true,
             presentation.clone(),
             environment,
-            Some(ContinuationLayoutInput::from_snapshot(session.project(), snapshot)),
-        )
-    }
-
-    pub fn get_or_build_body_editor_for_session_with_environment_and_diagnostics(
-        &mut self,
-        session: &EditingSession,
-        presentation: &BodyEditorPresentation,
-        environment: &LayoutEnvironment,
-        diagnostics: &mut LayoutBuildDiagnostics,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        *diagnostics = LayoutBuildDiagnostics::default();
-        let snapshot = session.current_speech_relationship_projection();
-        self.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment_and_diagnostics(
-            session,
-            &snapshot,
-            presentation,
-            environment,
-            diagnostics,
-        )
-    }
-
-    pub fn get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment_and_diagnostics(
-        &mut self,
-        session: &EditingSession,
-        snapshot: &scriptcraft_session::editing::SpeechRelationshipSnapshot,
-        presentation: &BodyEditorPresentation,
-        environment: &LayoutEnvironment,
-        diagnostics: &mut LayoutBuildDiagnostics,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        *diagnostics = LayoutBuildDiagnostics::default();
-        self.get_or_build_with_environment(
-            session.revision(),
-            session.project(),
-            session.layout_inputs(),
-            LayoutPurpose::Editor,
-            LayoutComposition::BodyEditor,
-            Some(diagnostics),
-            true,
-            presentation.clone(),
-            environment,
-            Some(ContinuationLayoutInput::from_snapshot(session.project(), snapshot)),
+            Some(ContinuationLayoutInput::from_snapshot(
+                session.project(),
+                snapshot,
+            )),
         )
     }
 
@@ -356,28 +221,6 @@ impl LayoutCache {
             session.layout_inputs(),
             LayoutPurpose::Editor,
             LayoutComposition::TitlePageEditor,
-            None,
-            true,
-            BodyEditorPresentation::default(),
-            environment,
-            None,
-        )
-    }
-
-    pub fn get_or_build_title_page_editor_for_session_with_environment_and_diagnostics(
-        &mut self,
-        session: &EditingSession,
-        environment: &LayoutEnvironment,
-        diagnostics: &mut LayoutBuildDiagnostics,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        *diagnostics = LayoutBuildDiagnostics::default();
-        self.get_or_build_with_environment(
-            session.revision(),
-            session.project(),
-            session.layout_inputs(),
-            LayoutPurpose::Editor,
-            LayoutComposition::TitlePageEditor,
-            Some(diagnostics),
             true,
             BodyEditorPresentation::default(),
             environment,
@@ -392,16 +235,11 @@ impl LayoutCache {
         inputs: &LayoutInputs,
         purpose: LayoutPurpose,
         composition: LayoutComposition,
-        mut diagnostics: Option<&mut LayoutBuildDiagnostics>,
         validated_session: bool,
         body_presentation: BodyEditorPresentation,
         layout_environment: &LayoutEnvironment,
         continuation_input: Option<ContinuationLayoutInput>,
     ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        let whole_build_started = diagnostics.as_ref().map(|_| Instant::now());
-        if let Some(diagnostics) = diagnostics.as_deref_mut() {
-            diagnostics.complete_project_validations = if validated_session { 0 } else { 1 };
-        }
         if !validated_session {
             project.validate()?;
         }
@@ -496,11 +334,6 @@ impl LayoutCache {
                     })
                     .map(|layout| (layout_with_current_font_size(layout, inputs), true));
             }
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                diagnostics.semantic_signature_constructions = diagnostics
-                    .semantic_signature_constructions
-                    .saturating_add(1);
-            }
             let signature = semantic_project_layout_signature(project);
             if self.project_layout_signature == Some(signature)
                 && self
@@ -519,29 +352,23 @@ impl LayoutCache {
             project_layout_signature = Some(signature);
         }
         if !validated_session && project_layout_signature.is_none() {
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                diagnostics.semantic_signature_constructions = diagnostics
-                    .semantic_signature_constructions
-                    .saturating_add(1);
-            }
             project_layout_signature = Some(semantic_project_layout_signature(project));
         }
         self.element_wraps.start_generation();
         self.prepared_body.start_generation();
         let layout = match ScreenplayLayout::build_with_effective_inputs_for_purpose_internal(
-                project,
-                inputs,
-                &source_settings,
-                purpose,
-                composition,
-                diagnostics.as_deref_mut(),
-                Some(&mut self.element_wraps),
-                Some(&mut self.prepared_body),
-                true,
-                &body_presentation,
-                layout_environment.clone(),
-                continuation_input.clone(),
-            ) {
+            project,
+            inputs,
+            &source_settings,
+            purpose,
+            composition,
+            Some(&mut self.element_wraps),
+            Some(&mut self.prepared_body),
+            true,
+            &body_presentation,
+            layout_environment.clone(),
+            continuation_input.clone(),
+        ) {
             Ok(layout) => Arc::new(layout),
             Err(error) => {
                 // Do not retain partial lower-level products from a failed
@@ -567,9 +394,6 @@ impl LayoutCache {
         self.definition_registry = Some(current_definitions);
         self.layout = Some(layout.clone());
         self.project_identity = Some(project.layout_identity().clone());
-        if let Some(diagnostics) = diagnostics.as_deref_mut() {
-            add_elapsed_nanos(&mut diagnostics.whole_build_nanos, whole_build_started);
-        }
         Ok((layout, false))
     }
 }

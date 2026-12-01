@@ -53,7 +53,10 @@ impl EditingSession {
         request: SmartTypeSettingsRequest,
     ) -> Result<(), EditError> {
         let rejected = || EditError::SmartTypeSettingsRejected;
-        if !Arc::ptr_eq(&request.expected.document_identity, self.project.layout_identity()) {
+        if !Arc::ptr_eq(
+            &request.expected.document_identity,
+            self.project.layout_identity(),
+        ) {
             return Err(rejected());
         }
 
@@ -83,12 +86,10 @@ impl EditingSession {
             return Err(rejected());
         }
 
-        let suppression_changed = SmartTypeCategory::ALL
-            .iter()
-            .any(|category| {
-                expected.suppression().identities(*category)
-                    != updated.suppression().identities(*category)
-            });
+        let suppression_changed = SmartTypeCategory::ALL.iter().any(|category| {
+            expected.suppression().identities(*category)
+                != updated.suppression().identities(*category)
+        });
         if suppression_changed
             && expected_suppression != SmartTypeSuppressionAvailability::Available
         {
@@ -119,8 +120,11 @@ impl EditingSession {
             .map_err(|_| rejected())?;
         super::beat_board::validate_beat_selection(&candidate, &self.beat_selection)
             .map_err(|_| rejected())?;
-        super::script_notes::validate_script_note_selection(&candidate, &self.script_note_selection)
-            .map_err(|_| rejected())?;
+        super::script_notes::validate_script_note_selection(
+            &candidate,
+            &self.script_note_selection,
+        )
+        .map_err(|_| rejected())?;
 
         if expected.same_projection_as(&updated) {
             return Ok(());
@@ -194,9 +198,7 @@ pub(super) fn stage_smart_type_settings(
 }
 
 fn validate_settings(settings: &SmartTypeSettings) -> Result<SmartTypeSettings, ()> {
-    let lists = std::array::from_fn(|index| {
-        settings.list(SmartTypeCategory::ALL[index]).clone()
-    });
+    let lists = std::array::from_fn(|index| settings.list(SmartTypeCategory::ALL[index]).clone());
     let validated = SmartTypeSettings::new_with_suppression(
         lists,
         settings.scene_intro_separator().to_owned(),

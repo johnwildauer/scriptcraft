@@ -1,4 +1,4 @@
-use super::{add_elapsed_nanos, ElementWrapCache};
+use super::ElementWrapCache;
 use crate::{
     geometry::{
         DisplaySourceSegment, GeneratedContentKind, GeneratedInlineFragment, GeneratedRow,
@@ -6,18 +6,15 @@ use crate::{
         PositionedStyledSpan, ScreenplayLayout,
     },
     inputs::{EffectiveGeometryMode, EffectiveParagraph, LayoutComposition, LayoutPurpose},
-    wrap, LayoutBuildDiagnostics,
+    wrap,
 };
 use scriptcraft_model::formatting::FixedPoint;
 use scriptcraft_model::typography::EffectiveTextStyle as ResolvedTextStyle;
-use scriptcraft_model::{
-    BodyOwner, ElementTypeKey, RunAttribute, TextRun,
-};
+use scriptcraft_model::{BodyOwner, ElementTypeKey, RunAttribute, TextRun};
 use std::{
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
     sync::Arc,
-    time::Instant,
 };
 
 const MAX_CACHED_PREPARED_BODY_PARAGRAPHS: usize = 4_096;
@@ -49,9 +46,7 @@ impl Hash for PreparedBodyEnvironment {
         self.resolved_text_style.hash(state);
         self.element_key.hash(state);
         self.generated_suffix.hash(state);
-        self.layout_environment
-            .cache_fingerprint()
-            .hash(state);
+        self.layout_environment.cache_fingerprint().hash(state);
     }
 }
 
@@ -291,9 +286,16 @@ fn prepared_body_entry_byte_cost(
         )
         .saturating_add(element.id.as_str().len())
         .saturating_add(element.text.len())
-        .saturating_add(resolved_text_style_heap_bytes(&environment.resolved_text_style))
+        .saturating_add(resolved_text_style_heap_bytes(
+            &environment.resolved_text_style,
+        ))
         .saturating_add(environment.element_key.as_str().len())
-        .saturating_add(environment.generated_suffix.as_ref().map_or(0, |text| text.len()));
+        .saturating_add(
+            environment
+                .generated_suffix
+                .as_ref()
+                .map_or(0, |text| text.len()),
+        );
     for run in &element.runs {
         total = total
             .saturating_add(std::mem::size_of::<TextRun>())
@@ -394,25 +396,15 @@ fn prepared_body_entry_byte_cost(
 pub(crate) fn prepare_body_for_layout(
     mut prepared_cache: Option<&mut PreparedBodyCache>,
     mut wrap_cache: Option<&mut ElementWrapCache>,
-    mut diagnostics: Option<&mut LayoutBuildDiagnostics>,
-    layout: &ScreenplayLayout,
     owner: &Arc<BodyOwner>,
     environment: PreparedBodyEnvironment,
-    environment_started: Option<Instant>,
 ) -> Result<Arc<PreparedBodyParagraph>, crate::geometry::LayoutError> {
-    let cache_attempted = prepared_cache.is_some();
     let cached = prepared_cache
         .as_deref_mut()
         .and_then(|cache| cache.lookup(owner, &environment));
-    if cache_attempted {
-        if let Some(diagnostics) = diagnostics.as_deref_mut() {
-            diagnostics.record_prepared_lookup(environment_started, cached.is_some());
-        }
-    }
     if let Some(prepared) = cached {
         return Ok(prepared);
     }
-    let miss_started = (cache_attempted && diagnostics.is_some()).then(Instant::now);
     let element = owner.as_element();
     let paragraph = environment.paragraph;
     let element_type = Some(element.element_type());
@@ -431,7 +423,6 @@ pub(crate) fn prepare_body_for_layout(
             environment.geometry_mode,
             &environment.layout_environment,
             environment.generated_suffix.as_deref(),
-            diagnostics.as_deref_mut(),
         )?
     } else {
         wrap::wrap_resolved_for_layout(
@@ -448,9 +439,9 @@ pub(crate) fn prepare_body_for_layout(
         )?
     };
     let mut prepared_lines = lines
-            .into_iter()
-            .map(|line| ScreenplayLayout::make_line(0, line, false, FixedPoint::default()))
-            .collect::<Vec<_>>();
+        .into_iter()
+        .map(|line| ScreenplayLayout::make_line(0, line, false, FixedPoint::default()))
+        .collect::<Vec<_>>();
     let mut generated_rows = Vec::new();
     if let (Some(suffix), Some(last_line)) = (
         environment.generated_suffix.as_deref(),
@@ -465,9 +456,8 @@ pub(crate) fn prepare_body_for_layout(
             .saturating_sub(visible_source_width)
             .max(1);
         let mut suffix_paragraph = paragraph;
-        suffix_paragraph.left = FixedPoint::from_raw(
-            paragraph.right.raw().saturating_sub(suffix_available_width),
-        );
+        suffix_paragraph.left =
+            FixedPoint::from_raw(paragraph.right.raw().saturating_sub(suffix_available_width));
         suffix_paragraph.first_indent = FixedPoint::default();
         suffix_paragraph.alignment = scriptcraft_model::formatting::ParagraphAlignment::Left;
         if let Some(measured) = crate::prepare_generated_text(
@@ -485,10 +475,17 @@ pub(crate) fn prepare_body_for_layout(
                 let inline_fits = suffix_line.geometry.width.raw() <= suffix_available_width;
                 if inline_fits {
                     let authored_end = FixedPoint::from_raw(
-                        last_line.geometry.x.raw().saturating_add(visible_source_width),
+                        last_line
+                            .geometry
+                            .x
+                            .raw()
+                            .saturating_add(visible_source_width),
                     );
                     let baseline_delta = FixedPoint::from_raw(
-                        last_line.baseline_y().raw().saturating_sub(suffix_line.baseline_y().raw()),
+                        last_line
+                            .baseline_y()
+                            .raw()
+                            .saturating_sub(suffix_line.baseline_y().raw()),
                     );
                     let mut fragment = GeneratedInlineFragment {
                         kind: GeneratedContentKind::AutomaticCharacterContinuation,
@@ -500,7 +497,9 @@ pub(crate) fn prepare_body_for_layout(
                     }
                     .translated(
                         FixedPoint::from_raw(
-                            authored_end.raw().saturating_sub(suffix_line.geometry.x.raw()),
+                            authored_end
+                                .raw()
+                                .saturating_sub(suffix_line.geometry.x.raw()),
                         ),
                         baseline_delta,
                     );
@@ -514,9 +513,8 @@ pub(crate) fn prepare_body_for_layout(
                         last_line.alignment,
                         combined_width.raw(),
                     );
-                    let alignment_delta = FixedPoint::from_raw(
-                        aligned_x.saturating_sub(last_line.geometry.x.raw()),
-                    );
+                    let alignment_delta =
+                        FixedPoint::from_raw(aligned_x.saturating_sub(last_line.geometry.x.raw()));
                     last_line.geometry.x = FixedPoint::from_raw(aligned_x);
                     last_line.geometry.width = combined_width;
                     for span in Arc::make_mut(&mut last_line.spans) {
@@ -599,9 +597,6 @@ pub(crate) fn prepare_body_for_layout(
     if let Some(cache) = prepared_cache {
         cache.insert(owner, environment, Arc::clone(&prepared));
     }
-    if let Some(diagnostics) = diagnostics.as_deref_mut() {
-        add_elapsed_nanos(&mut diagnostics.prepared_miss_nanos, miss_started);
-    }
     Ok(prepared)
 }
 
@@ -611,7 +606,8 @@ fn visible_width_without_trailing_whitespace(line: &LayoutLine) -> i64 {
     for span in line.spans.iter() {
         for (offset, character) in span.display_text.chars().enumerate() {
             if !character.is_whitespace() {
-                last_visible_boundary = Some(display_index.saturating_add(offset).saturating_add(1));
+                last_visible_boundary =
+                    Some(display_index.saturating_add(offset).saturating_add(1));
             }
         }
         display_index = display_index.saturating_add(span.display_text.chars().count());

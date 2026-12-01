@@ -9,8 +9,6 @@ pub(crate) mod macos_menu_swatches;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_native_dialogs;
 #[cfg(target_os = "macos")]
-pub(crate) mod macos_spelling;
-#[cfg(target_os = "macos")]
 pub(crate) mod macos_open_documents;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_pdf_dialog;
@@ -18,6 +16,8 @@ pub(crate) mod macos_pdf_dialog;
 pub(crate) mod macos_print_dialog;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_sf_symbols;
+#[cfg(target_os = "macos")]
+pub(crate) mod macos_spelling;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_unsaved_changes_prompt;
 #[cfg(target_os = "macos")]

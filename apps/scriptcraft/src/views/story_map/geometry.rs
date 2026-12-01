@@ -17,9 +17,7 @@ pub(crate) fn clamp_height(requested: f32, available_height: f32) -> Option<u32>
     if maximum < MIN_STRIP_HEIGHT {
         return None;
     }
-    let clamped = requested
-        .round()
-        .clamp(MIN_STRIP_HEIGHT, maximum);
+    let clamped = requested.round().clamp(MIN_STRIP_HEIGHT, maximum);
     (clamped.is_finite() && (MIN_STRIP_HEIGHT..=maximum).contains(&clamped))
         .then_some(clamped as u32)
 }
@@ -111,10 +109,8 @@ pub(crate) fn allocate_strip(
         Pos2::new(max.x, script_bottom.max(ruler_bottom.min(max.y))),
     );
     let scrollbar_top = script_row.max.y;
-    let scrollbar_row = Rect::from_min_max(
-        Pos2::new(min.x, scrollbar_top),
-        Pos2::new(max.x, max.y),
-    );
+    let scrollbar_row =
+        Rect::from_min_max(Pos2::new(min.x, scrollbar_top), Pos2::new(max.x, max.y));
     let resize_top = (max.y - RESIZE_HIT_BAND_HEIGHT).max(min.y);
     let resize_band = Rect::from_min_max(Pos2::new(min.x, resize_top), max);
 
@@ -229,8 +225,10 @@ impl TimelineGeometry {
     pub(crate) fn visible_page_range(&self) -> Option<(f64, f64)> {
         let start = self.origin / self.page_pitch;
         let end = (self.origin + self.viewport_width) / self.page_pitch;
-        (start.is_finite() && end.is_finite())
-            .then_some((start.max(0.0).min(self.domain_pages), end.max(0.0).min(self.domain_pages)))
+        (start.is_finite() && end.is_finite()).then_some((
+            start.max(0.0).min(self.domain_pages),
+            end.max(0.0).min(self.domain_pages),
+        ))
     }
 
     /// Return a center-anchored transform at `zoom_percent`.

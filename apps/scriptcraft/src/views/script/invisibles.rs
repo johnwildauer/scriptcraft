@@ -2,9 +2,7 @@
 
 use super::zoom_scroll::PresentationMetrics;
 use crate::presentation::span_paint::neutral_resolved_font;
-use crate::{
-    presentation::{document_font::PreparedDocumentFonts, geometry},
-};
+use crate::presentation::{document_font::PreparedDocumentFonts, geometry};
 use eframe::egui::{self, Color32};
 
 const SPACE_DOT_RADIUS_SCALE: f32 = 0.8;
@@ -32,8 +30,7 @@ pub(super) fn paint_overlay(
     color: Color32,
     prepared_fonts: &PreparedDocumentFonts,
 ) -> Result<bool, OverlayPaintError> {
-    let radius = (SPACE_DOT_RADIUS_SCALE * scale)
-        .clamp(MIN_SPACE_DOT_RADIUS, MAX_SPACE_DOT_RADIUS);
+    let radius = (SPACE_DOT_RADIUS_SCALE * scale).clamp(MIN_SPACE_DOT_RADIUS, MAX_SPACE_DOT_RADIUS);
     for projected in &line.spans {
         let span = projected.core;
         for (display_index, scalar) in span.display_text.chars().enumerate() {

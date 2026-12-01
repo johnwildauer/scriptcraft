@@ -1,7 +1,6 @@
 //! Script View focused keyboard, text, paste, and IME routing.
 
 use super::{zoom_scroll::has_nonzero_mouse_wheel, ScriptCraftApp};
-use crate::app::add_performance_counter;
 use crate::chrome::shortcuts::{
     editor_command_for_key_event, editor_command_for_text_event, shortcut_input_allowed,
     ShortcutPlatform,
@@ -13,7 +12,6 @@ use scriptcraft_commands::{
     Command, CommandId, CommandOrigin, EditorSurface, HorizontalDirection, LineEdge,
     VerticalDirection,
 };
-use std::time::Instant;
 
 impl ScriptCraftApp {
     fn dispatch_surface_events(
@@ -23,24 +21,10 @@ impl ScriptCraftApp {
         ctx: &egui::Context,
         surface: EditorSurface,
     ) {
-        let started = Instant::now();
         let ime_event_in_frame = events
             .iter()
             .any(|event| matches!(event, egui::Event::Ime(_)));
-        self.performance.events = self.performance.events.saturating_add(events.len() as u64);
         for (index, event) in events.iter().enumerate() {
-            self.record_native_event(match event {
-                egui::Event::Text(_) => "text",
-                egui::Event::Paste(_) => "paste",
-                egui::Event::Ime(egui::ImeEvent::Preedit(_)) => "ime-preedit",
-                egui::Event::Ime(egui::ImeEvent::Commit(_)) => "ime-commit",
-                egui::Event::Ime(egui::ImeEvent::Enabled) => "ime-enabled",
-                egui::Event::Ime(egui::ImeEvent::Disabled) => "ime-disabled",
-                egui::Event::Zoom(_) => "zoom",
-                egui::Event::Key { pressed: true, .. } => "key-pressed",
-                egui::Event::Key { pressed: false, .. } => "key-released",
-                _ => "other",
-            });
             let mut command = None;
             let result = match event {
                 egui::Event::Zoom(factor) => {
@@ -53,7 +37,7 @@ impl ScriptCraftApp {
                     None
                 }
                 egui::Event::Text(text) if !text.is_empty() => {
-                    if shortcut_input_allowed(self.ime_active, ime_event_in_frame)
+                    if shortcut_input_allowed(self.view.ime_active, ime_event_in_frame)
                         && self.dynamic_shortcuts_allowed(surface)
                     {
                         let controls = self.refresh_dynamic_controls();
@@ -66,7 +50,7 @@ impl ScriptCraftApp {
                         .map(|command| CommandInvocation::new(command, CommandOrigin::Shortcut));
                     }
                     if command.is_none()
-                        && !self.ime_active
+                        && !self.view.ime_active
                         && !events[index + 1..].iter().any(|next| {
                             matches!(next, egui::Event::Ime(egui::ImeEvent::Commit(commit)) if commit == text)
                         })
@@ -92,15 +76,15 @@ impl ScriptCraftApp {
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Preedit(text)) => {
-                    self.ime_active = true;
-                    self.ime_preedit.clone_from(text);
-                    self.rendered_revision = None;
+                    self.view.ime_active = true;
+                    self.view.ime_preedit.clone_from(text);
+                    self.view.rendered_revision = None;
                     self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
-                    self.ime_active = false;
-                    self.ime_preedit.clear();
+                    self.view.ime_active = false;
+                    self.view.ime_preedit.clear();
                     self.reconcile_smart_type_popup_ownership(ctx);
                     if !text.is_empty() {
                         command = Some(CommandInvocation::new(
@@ -114,13 +98,13 @@ impl ScriptCraftApp {
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Enabled) => {
-                    self.ime_active = true;
+                    self.view.ime_active = true;
                     self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Disabled) => {
-                    self.ime_active = false;
-                    self.ime_preedit.clear();
+                    self.view.ime_active = false;
+                    self.view.ime_preedit.clear();
                     self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
@@ -132,7 +116,7 @@ impl ScriptCraftApp {
                     ..
                 } => {
                     if crate::chrome::shortcuts::shortcut_input_allowed(
-                        self.ime_active,
+                        self.view.ime_active,
                         ime_event_in_frame,
                     ) {
                         if surface == EditorSurface::TitlePage
@@ -173,8 +157,9 @@ impl ScriptCraftApp {
                                 },
                             );
                             let popup_key = match key {
-                                Key::Enter => resolved_command
-                                    == Some(Command::EditorParagraphEnter),
+                                Key::Enter => {
+                                    resolved_command == Some(Command::EditorParagraphEnter)
+                                }
                                 Key::ArrowUp | Key::ArrowDown | Key::Escape => {
                                     !modifiers.shift
                                         && !modifiers.ctrl
@@ -195,23 +180,23 @@ impl ScriptCraftApp {
                                 continue;
                             }
                             command = resolved_command
-                            .filter(|command| {
-                                surface == EditorSurface::Body
-                                    || !matches!(
-                                        command,
-                                        Command::EditorElementChange { .. }
-                                            | Command::EditorParagraphTab
-                                    )
-                            })
-                            .map(|command| {
-                                let origin = match command.id() {
-                                    CommandId::EditorParagraphEnter
-                                    | CommandId::EditorParagraphTab
-                                    | CommandId::EditorElementChange => CommandOrigin::Shortcut,
-                                    _ => CommandOrigin::Keyboard,
-                                };
-                                CommandInvocation::new(command, origin)
-                            });
+                                .filter(|command| {
+                                    surface == EditorSurface::Body
+                                        || !matches!(
+                                            command,
+                                            Command::EditorElementChange { .. }
+                                                | Command::EditorParagraphTab
+                                        )
+                                })
+                                .map(|command| {
+                                    let origin = match command.id() {
+                                        CommandId::EditorParagraphEnter
+                                        | CommandId::EditorParagraphTab
+                                        | CommandId::EditorElementChange => CommandOrigin::Shortcut,
+                                        _ => CommandOrigin::Keyboard,
+                                    };
+                                    CommandInvocation::new(command, origin)
+                                });
                         }
                     }
                     if command.is_none() {
@@ -233,10 +218,6 @@ impl ScriptCraftApp {
                 self.mutate(result, RevealIntent::Conditional);
             }
         }
-        self.performance.event_nanos = self
-            .performance
-            .event_nanos
-            .saturating_add(started.elapsed().as_nanos());
     }
 
     fn navigation_key_event(
@@ -283,7 +264,7 @@ impl ScriptCraftApp {
     fn dynamic_shortcuts_allowed(&mut self, surface: EditorSurface) -> bool {
         if !dynamic_shortcut_surface_allowed(
             surface,
-            self.surface_focused,
+            self.view.surface_focused,
             self.active_editor_surface(),
             self.replacement_open_pending(),
         ) {
@@ -304,32 +285,28 @@ impl ScriptCraftApp {
             // Do not consume Body or Title Page semantic input while a selected
             // replacement is pending; the frame's events are intentionally not
             // queued for replay after a later safe resume.
-            self.native_input_diagnostics.dispatch_enabled = false;
             return;
         }
         if self.element_windows.owns_input() {
             // Do not consume text, paste, navigation, shortcut, or IME events
             // while a root-context element window owns the keyboard. Leaving the
             // events in egui lets the topmost dialog handle its own controls.
-            self.native_input_diagnostics.dispatch_enabled = false;
             return;
         }
-        if self.smart_type_lists_open || self.spelling_window.is_some() || self.dialogue_continuation_window_open {
-            self.native_input_diagnostics.dispatch_enabled = false;
+        if self.smart_type_lists_open
+            || self.spelling_window.is_some()
+            || self.dialogue_continuation_window_open
+        {
             return;
         }
-        self.native_input_diagnostics.dispatch_enabled = self.surface_focused;
         if ctx.input(|input| has_nonzero_mouse_wheel(&input.raw.events)) {
             // Explicit user scrolling wins over a not-yet-applied zoom request.
             // It must not be pulled back to the old viewport center afterward.
-            if self.pending_zoom_anchor.is_some() {
-                add_performance_counter(&mut self.performance.zoom_manual_scroll_cancellations, 1);
-            }
-            self.pending_zoom_anchor = None;
-            self.reveal_intent = RevealIntent::None;
+            self.view.pending_zoom_anchor = None;
+            self.view.reveal_intent = RevealIntent::None;
         }
         if !surface_input_is_dispatchable(
-            self.surface_focused,
+            self.view.surface_focused,
             self.active_editor_surface(),
             surface,
             self.element_windows.owns_input(),
@@ -342,10 +319,6 @@ impl ScriptCraftApp {
             return;
         }
         let _ = self.refresh_dynamic_controls();
-        self.native_input_diagnostics.dispatched_frames = self
-            .native_input_diagnostics
-            .dispatched_frames
-            .saturating_add(1);
         let events = ctx.input(|input| input.events.clone());
         let modifiers = ctx.input(|input| input.modifiers);
         self.dispatch_surface_events(&events, modifiers, ctx, surface);

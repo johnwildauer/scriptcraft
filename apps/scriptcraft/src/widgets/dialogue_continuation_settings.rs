@@ -5,9 +5,7 @@ use crate::chrome::{status_bar, theme};
 use crate::commands::CommandInvocation;
 use eframe::egui;
 use scriptcraft_commands::{Command, CommandOrigin, DialogueContinuationSettingsValue};
-use scriptcraft_model::{
-    DialogueContinuationSourceSupport, DialogueMarkerValueStatus,
-};
+use scriptcraft_model::{DialogueContinuationSourceSupport, DialogueMarkerValueStatus};
 use scriptcraft_session::editing::EditingSession;
 use std::sync::Arc;
 
@@ -239,9 +237,7 @@ fn refresh_validated_value(draft: &mut DialogueContinuationSettingsDraft) -> boo
             draft.error = None;
             true
         }
-        Err(_) => {
-            false
-        }
+        Err(_) => false,
     }
 }
 
@@ -281,7 +277,8 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
                             ctx,
                         );
                     } else if let Some(draft) = app.dialogue_continuation_draft.as_mut() {
-                        draft.error = Some("The settings draft is stale and was not applied.".to_owned());
+                        draft.error =
+                            Some("The settings draft is stale and was not applied.".to_owned());
                     }
                 }
                 Some(SettingsWindowIntent::Cancel) => dispatch_close(app, ctx),

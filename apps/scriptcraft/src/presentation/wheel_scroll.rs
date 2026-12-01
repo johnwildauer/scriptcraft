@@ -5,10 +5,7 @@ pub(crate) fn scale_line_delta(
     delta: eframe::egui::Vec2,
     multiplier: f32,
 ) -> Option<eframe::egui::Vec2> {
-    if !delta.x.is_finite()
-        || !delta.y.is_finite()
-        || !multiplier.is_finite()
-        || multiplier <= 0.0
+    if !delta.x.is_finite() || !delta.y.is_finite() || !multiplier.is_finite() || multiplier <= 0.0
     {
         return None;
     }

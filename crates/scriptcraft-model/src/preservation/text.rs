@@ -345,14 +345,15 @@ impl PreservationState {
             let Some((next_index, _)) = text_elements.get(slot + 1) else {
                 continue;
             };
-            let opaque_gap = paragraph.children[index + 1..*next_index]
-                .iter()
-                .any(|node| match node {
-                    PreservedNode::Text(text) | PreservedNode::CData(text) => {
-                        !text.trim().is_empty()
-                    }
-                    _ => true,
-                });
+            let opaque_gap =
+                paragraph.children[index + 1..*next_index]
+                    .iter()
+                    .any(|node| match node {
+                        PreservedNode::Text(text) | PreservedNode::CData(text) => {
+                            !text.trim().is_empty()
+                        }
+                        _ => true,
+                    });
             if opaque_gap
                 && effective
                     .iter()
@@ -370,22 +371,27 @@ impl PreservationState {
         let mut generated_before_slot = BTreeMap::<usize, Vec<PreservedNode>>::new();
         let mut next_template_slot = 0usize;
         for run in &effective {
-            let matching = text_elements.iter().enumerate().find_map(|(slot, (_, template))| {
-                (slot >= next_template_slot
-                    && !used_templates.contains(&slot)
-                    && text_element_matches_run(template, run)
-                    && template_text(template) == run.text)
-                    .then_some(slot)
-            });
-            let namespace_compatible = text_elements.iter().enumerate().find_map(
-                |(slot, (_, template))| {
+            let matching = text_elements
+                .iter()
+                .enumerate()
+                .find_map(|(slot, (_, template))| {
                     (slot >= next_template_slot
                         && !used_templates.contains(&slot)
-                        && !has_opaque_text_children(template)
-                        && text_element_can_represent_run(template, run))
-                    .then_some(slot)
-                },
-            );
+                        && text_element_matches_run(template, run)
+                        && template_text(template) == run.text)
+                        .then_some(slot)
+                });
+            let namespace_compatible =
+                text_elements
+                    .iter()
+                    .enumerate()
+                    .find_map(|(slot, (_, template))| {
+                        (slot >= next_template_slot
+                            && !used_templates.contains(&slot)
+                            && !has_opaque_text_children(template)
+                            && text_element_can_represent_run(template, run))
+                        .then_some(slot)
+                    });
             let positional = text_elements
                 .iter()
                 .enumerate()
@@ -394,7 +400,7 @@ impl PreservationState {
                         && !used_templates.contains(&slot)
                         && !has_opaque_text_children(template)
                         && !template_text(template).is_empty())
-                        .then_some(slot)
+                    .then_some(slot)
                 });
             let selected = matching.or(namespace_compatible).or(positional);
             let element = if let Some(slot) = selected {
@@ -447,7 +453,9 @@ impl PreservationState {
             return Ok(());
         }
         for (index, child) in paragraph.children.iter().enumerate() {
-            let Some(slot) = text_elements.iter().position(|(text_index, _)| *text_index == index)
+            let Some(slot) = text_elements
+                .iter()
+                .position(|(text_index, _)| *text_index == index)
             else {
                 rebuilt.push(child.clone());
                 continue;
@@ -473,7 +481,11 @@ impl PreservationState {
                     rebuilt.push(PreservedNode::Element(retained));
                 }
             }
-            rebuilt.extend(generated_before_slot.remove(&slot.saturating_add(1)).unwrap_or_default());
+            rebuilt.extend(
+                generated_before_slot
+                    .remove(&slot.saturating_add(1))
+                    .unwrap_or_default(),
+            );
         }
         rebuilt.extend(generated_before_slot.into_values().flatten());
         paragraph.children = rebuilt.into();
@@ -979,8 +991,7 @@ impl PreservationState {
                             "Style" | "Size" | "Font" | "Color" | "Background"
                         )
                 })
-        })
-        {
+        }) {
             return Err(PreservationError::UnsupportedTextMapping);
         }
 
@@ -999,7 +1010,8 @@ impl PreservationState {
                 {
                     rebuilt.push(child.clone())
                 }
-                PreservedNode::Element(_) | PreservedNode::Comment(_)
+                PreservedNode::Element(_)
+                | PreservedNode::Comment(_)
                 | PreservedNode::ProcessingInstruction { .. } => rebuilt.push(child.clone()),
                 _ => return Err(PreservationError::UnsupportedTextMapping),
             }
@@ -1309,7 +1321,6 @@ fn paragraph_text_nodes_with_supported_attachments(
     Ok(text_nodes)
 }
 
-
 fn text_of_nodes(nodes: &[PreservedNode]) -> String {
     nodes
         .iter()
@@ -1453,16 +1464,18 @@ pub(super) fn text_element_can_represent_run(element: &PreservedElement, run: &T
             .as_deref()
             .is_some_and(|uri| !uri.is_empty())
             || name.contains(':');
-        !namespaced || run.attributes.iter().any(|attribute| attribute.name == name)
+        !namespaced
+            || run
+                .attributes
+                .iter()
+                .any(|attribute| attribute.name == name)
     }) && run
         .attributes
         .iter()
         .all(|attribute| !attribute.name.contains(':') || has_source_binding(&attribute.name))
 }
 
-pub(super) fn has_conflicting_expanded_run_attributes(
-    templates: &[&PreservedElement],
-) -> bool {
+pub(super) fn has_conflicting_expanded_run_attributes(templates: &[&PreservedElement]) -> bool {
     let mut expanded_names = BTreeMap::<(String, String), Option<String>>::new();
     for attribute in templates
         .iter()
@@ -1614,7 +1627,8 @@ pub(super) fn sync_text_element_attributes(
     run: &TextRun,
 ) -> Result<PreservedElement, PreservationError> {
     let mut element = template.clone();
-    let mut retained_attributes = Vec::with_capacity(element.attributes.len() + run.attributes.len());
+    let mut retained_attributes =
+        Vec::with_capacity(element.attributes.len() + run.attributes.len());
     for mut source in element.attributes.drain(..) {
         let source_name = source
             .name
@@ -1626,7 +1640,11 @@ pub(super) fn sync_text_element_attributes(
             .iter()
             .find(|attribute| attribute.name == source_name)
         else {
-            if source.name.namespace_uri.as_deref().is_some_and(|uri| !uri.is_empty())
+            if source
+                .name
+                .namespace_uri
+                .as_deref()
+                .is_some_and(|uri| !uri.is_empty())
                 || source_name.contains(':')
             {
                 return Err(PreservationError::UnsupportedTextMapping);
@@ -1664,15 +1682,15 @@ fn is_valid_unqualified_attribute_name(name: &str) -> bool {
     if name.is_empty()
         || name.contains(':')
         || name.starts_with("xmlns")
-        || name.chars().any(|character| {
-            !(character.is_alphanumeric() || matches!(character, '_' | '-' | '.'))
-        })
+        || name
+            .chars()
+            .any(|character| !(character.is_alphanumeric() || matches!(character, '_' | '-' | '.')))
     {
         return false;
     }
-    name.chars().next().is_some_and(|character| {
-        character.is_alphabetic() || character == '_'
-    })
+    name.chars()
+        .next()
+        .is_some_and(|character| character.is_alphabetic() || character == '_')
 }
 
 fn is_valid_run_attribute_name(name: &str) -> bool {

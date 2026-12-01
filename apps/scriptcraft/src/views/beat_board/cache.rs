@@ -1,7 +1,10 @@
 //! Disposable card-local layouts, compared against their complete inputs.
 
 use crate::presentation::document_font::PreparedDocumentFonts;
-use scriptcraft_layout::{BeatCardLayout, BeatCardMetrics, LayoutEnvironment, LayoutError, BEAT_BODY_PLACEHOLDER, BEAT_TITLE_PLACEHOLDER};
+use scriptcraft_layout::{
+    BeatCardLayout, BeatCardMetrics, LayoutEnvironment, LayoutError, BEAT_BODY_PLACEHOLDER,
+    BEAT_TITLE_PLACEHOLDER,
+};
 use scriptcraft_model::{BeatBoard, BeatCard, BeatParagraph, BoardFixed, StableId};
 use std::collections::{BTreeSet, HashMap};
 
@@ -48,7 +51,9 @@ impl BeatLayoutCache {
         key.rect.left = BoardFixed::default();
         key.rect.top = BoardFixed::default();
         let matches = self.entries.get(&card.id).is_some_and(|entry| {
-            entry.card == key && entry.metrics == metrics && entry.environment == *environment
+            entry.card == key
+                && entry.metrics == metrics
+                && entry.environment == *environment
                 && same_font_bytes(&entry.fonts, fonts)
         });
         if !matches {
@@ -68,17 +73,26 @@ impl BeatLayoutCache {
             } else {
                 None
             };
-            self.entries.insert(card.id.clone(), Entry {
-                card: key,
-                metrics,
-                environment: environment.clone(),
-                fonts: fonts.clone(),
-                layouts: CardLayouts { card: layout, placeholder },
-            });
+            self.entries.insert(
+                card.id.clone(),
+                Entry {
+                    card: key,
+                    metrics,
+                    environment: environment.clone(),
+                    fonts: fonts.clone(),
+                    layouts: CardLayouts {
+                        card: layout,
+                        placeholder,
+                    },
+                },
+            );
         }
         // A successful build or a matching entry always leaves this key present.
-        self.entries.get(&card.id).map(|entry| &entry.layouts).ok_or(LayoutError {
-            kind: scriptcraft_layout::LayoutErrorKind::NoGeometry,
-        })
+        self.entries
+            .get(&card.id)
+            .map(|entry| &entry.layouts)
+            .ok_or(LayoutError {
+                kind: scriptcraft_layout::LayoutErrorKind::NoGeometry,
+            })
     }
 }

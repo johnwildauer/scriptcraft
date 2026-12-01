@@ -106,8 +106,8 @@ pub(crate) struct PagePalette {
     pub(crate) caret: Color32,
     pub(crate) ime_text: Color32,
     pub(crate) scrollbar_background: Color32,
-    pub(crate) scrollbar_neutral: Color32, 
-    pub(crate) scrollbar_hovered: Color32
+    pub(crate) scrollbar_neutral: Color32,
+    pub(crate) scrollbar_hovered: Color32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -385,14 +385,12 @@ impl ApplicationPalette {
                 Color32::from_rgb(245, 245, 245),
                 Color32::from_rgb(250, 250, 250),
             ),
-            ResolvedAppearance::Night => (
-                Color32::from_rgb(42, 42, 42),
-                Color32::from_rgb(48, 48, 48),
-            ),
-            ResolvedAppearance::Midnight => (
-                Color32::from_rgb(20, 20, 20),
-                Color32::from_rgb(23, 23, 23),
-            ),
+            ResolvedAppearance::Night => {
+                (Color32::from_rgb(42, 42, 42), Color32::from_rgb(48, 48, 48))
+            }
+            ResolvedAppearance::Midnight => {
+                (Color32::from_rgb(20, 20, 20), Color32::from_rgb(23, 23, 23))
+            }
         };
         let feedback = FeedbackPalette {
             warning: visuals.warn_fg_color,

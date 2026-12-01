@@ -113,4 +113,3 @@ fn direct_settings_count(root: &RawElement, root_namespace: Option<&str>, label:
         })
         .count()
 }
-

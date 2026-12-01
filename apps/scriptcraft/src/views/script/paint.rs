@@ -1,37 +1,39 @@
 //! Script View page, selection, decoration, caret, and IME painting.
 
 use super::{
-    alt_dialogue_overlay::{paint_controls as paint_alt_controls, AltOverlayAction, AltOverlayGeometry},
+    alt_dialogue_overlay::{
+        paint_controls as paint_alt_controls, AltOverlayAction, AltOverlayGeometry,
+    },
     caret::{caret_blink_id, caret_blink_visible, viewport_caret_rect, CaretPresentation},
+    invisibles::{paint_overlay as paint_invisibles_overlay, OverlayPaintError},
+    note_overlay::{
+        highlight_color, highlight_display_range, paint_markers, NoteLineKey, NoteMarkerGeometry,
+    },
     page_policy::{
         document_y_to_screen, normal_view_page_bottom_rule_geometry,
         normal_view_page_bottom_rule_visible, page_chrome_visible, page_local_screen_origin,
         NORMAL_VIEW_PAGE_BOTTOM_RULE_WIDTH,
     },
-    invisibles::{paint_overlay as paint_invisibles_overlay, OverlayPaintError},
-    note_overlay::{highlight_color, highlight_display_range, paint_markers, NoteLineKey, NoteMarkerGeometry},
     zoom_scroll::PresentationMetrics,
     ScriptCraftApp,
 };
+use crate::app::spelling::{source_owner_key, SourceOwnerKey, SpellingField, SpellingSurface};
 use crate::{
-    app::add_performance_counter,
-    chrome::{status_bar::PresentedPage, theme},
+    chrome::status_bar::PresentedPage,
     presentation::{
         geometry as presentation_geometry,
         span_paint::{neutral_resolved_font, resolve_span_paint},
         spelling_wave,
     },
 };
-use eframe::egui::{self, Color32, Stroke, Vec2};
+use eframe::egui::{self, Color32, Stroke};
 use scriptcraft_commands::{Command, EditorSurface, ScriptViewMode};
 use scriptcraft_layout::{
-    Caret, FixedRect, GeneratedVisualItemRef, LayoutLine, MeasuredTextLine,
-    PositionedStyledSpan, ScreenplayLayout,
+    Caret, FixedRect, GeneratedVisualItemRef, MeasuredTextLine, PositionedStyledSpan,
+    ScreenplayLayout,
 };
 use scriptcraft_session::editing::{Position, Selection};
-use crate::app::spelling::{source_owner_key, SourceOwnerKey, SpellingField, SpellingSurface};
 use std::ops::Range;
-use std::time::Instant;
 
 const PAGE_BORDER_WIDTH: f32 = 2.5;
 
@@ -173,12 +175,6 @@ impl ScriptCraftApp {
     ) {
         let scale = metrics.scale;
         let page_rect = presented_page.rect;
-        let paint_started = Instant::now();
-        self.performance.painted_pages = self.performance.painted_pages.saturating_add(1);
-        add_performance_counter(
-            &mut self.performance.lines_submitted,
-            layout.pages[page_index].lines.len() as u64,
-        );
         let painter = ui.painter_at(page_rect);
         let palette = self.theme_palette.script_workspace.page;
         let show_invisibles = layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
@@ -272,18 +268,11 @@ impl ScriptCraftApp {
                 continue 'paint_lines;
             };
             debug_assert!(std::ptr::eq(projection.core, line));
-            if projection.natural_extent_exceeds_line_box {
-                add_performance_counter(
-                    &mut self.performance.natural_extent_exceeds_line_box,
-                    1,
-                );
-            }
             let page_origin = page_local_screen_origin(presented_page, scale);
             let metric_cull_bounds = projection
                 .metric_cull_bounds
                 .translate(page_origin.to_vec2());
             if !metric_cull_bounds.intersects(painter.clip_rect()) {
-                add_performance_counter(&mut self.performance.metric_culled_lines, 1);
                 continue 'paint_lines;
             }
             let glyph_clip = egui::Rect::from_min_max(
@@ -408,10 +397,7 @@ impl ScriptCraftApp {
                         let start = from.min(boundaries.len().saturating_sub(1));
                         let end = to.min(boundaries.len().saturating_sub(1));
                         let highlight_rect = egui::Rect::from_min_max(
-                            egui::pos2(
-                                span_origin.x + boundaries[start],
-                                line_top_screen,
-                            ),
+                            egui::pos2(span_origin.x + boundaries[start], line_top_screen),
                             egui::pos2(
                                 span_origin.x + boundaries[end],
                                 line_top_screen + line_box_height,
@@ -424,13 +410,15 @@ impl ScriptCraftApp {
                 }
                 let selected_display = Self::selected_display_range(span, selection);
                 if let Some((from, to)) = selected_display {
-                    add_performance_counter(&mut self.performance.selection_spans_submitted, 1);
                     let boundaries = &projected.display_boundary_offsets;
                     let start = from.min(boundaries.len().saturating_sub(1));
                     let end = to.min(boundaries.len().saturating_sub(1));
                     let selected_rect = egui::Rect::from_min_max(
                         egui::pos2(span_origin.x + boundaries[start], line_top_screen),
-                        egui::pos2(span_origin.x + boundaries[end], line_top_screen + line_box_height),
+                        egui::pos2(
+                            span_origin.x + boundaries[end],
+                            line_top_screen + line_box_height,
+                        ),
                     );
                     if selected_rect.width() > 0.0 {
                         line_painter.rect_filled(selected_rect, 0.0, palette.selection);
@@ -468,7 +456,6 @@ impl ScriptCraftApp {
                         continue;
                     }
                 };
-                self.performance.galleys_built = self.performance.galleys_built.saturating_add(1);
                 if !spelling_ranges.is_empty() {
                     spelling_wave::paint_source_ranges(
                         &line_painter,
@@ -487,7 +474,10 @@ impl ScriptCraftApp {
                     let end = to.min(boundaries.len().saturating_sub(1));
                     let selected_rect = egui::Rect::from_min_max(
                         egui::pos2(span_origin.x + boundaries[start], line_top_screen),
-                        egui::pos2(span_origin.x + boundaries[end], line_top_screen + line_box_height),
+                        egui::pos2(
+                            span_origin.x + boundaries[end],
+                            line_top_screen + line_box_height,
+                        ),
                     );
                     let selected_x_clip = egui::Rect::from_min_max(
                         egui::pos2(selected_rect.left(), glyph_clip.top()),
@@ -545,11 +535,7 @@ impl ScriptCraftApp {
                     color,
                     &prepared_fonts,
                 ) {
-                    Ok(true) => {
-                        self.performance.galleys_built =
-                            self.performance.galleys_built.saturating_add(1);
-                    }
-                    Ok(false) => {}
+                    Ok(_) => {}
                     Err(OverlayPaintError::MissingNeutralFont) => self
                         .post_typography_diagnostic_once(
                             "TYPOGRAPHY_FACE_UNAVAILABLE:",
@@ -625,8 +611,7 @@ impl ScriptCraftApp {
         };
         if caret_page_index == Some(page_index) && selection.anchor == selection.focus {
             if let Some(caret_geometry) = caret_geometry {
-                let viewport_geometry =
-                    viewport_caret_rect(caret_geometry, presented_page, scale);
+                let viewport_geometry = viewport_caret_rect(caret_geometry, presented_page, scale);
                 let caret_rect = viewport_geometry.visual_rect;
                 let canonical_line_rect = viewport_geometry.canonical_line_rect;
                 let caret = Caret {
@@ -637,15 +622,15 @@ impl ScriptCraftApp {
                     editor_id,
                     self.session.revision(),
                     caret.clone(),
-                    self.caret_blink_focus_generation,
+                    self.view.caret_blink_focus_generation,
                 );
-                let blink_active = self.surface_focused;
+                let blink_active = self.view.surface_focused;
                 if caret_blink_visible(
                     ui.ctx(),
                     blink_id,
                     blink_active,
                     true,
-                    self.caret_blink_reset_time,
+                    self.view.caret_blink_reset_time,
                 ) {
                     if let Some(clip) = viewport_geometry.clip {
                         painter
@@ -655,11 +640,7 @@ impl ScriptCraftApp {
                         painter.rect_filled(caret_rect, 0.0, palette.caret);
                     }
                 }
-                if self.surface_focused {
-                    self.performance.repaint_requests =
-                        self.performance.repaint_requests.saturating_add(1);
-                }
-                if !self.ime_preedit.is_empty() {
+                if !self.view.ime_preedit.is_empty() {
                     let caret_line = layout.pages[page_index].lines.iter().find(|line| {
                         line.element == caret.element
                             && caret.offset >= line.source.start
@@ -700,15 +681,13 @@ impl ScriptCraftApp {
                             );
                             match presentation_geometry::ime_singleline_galley(
                                 &ime_painter,
-                                &self.ime_preedit,
+                                &self.view.ime_preedit,
                                 &ime_font,
                                 palette.ime_text,
                                 canonical_line_rect.height(),
                                 ime_baseline_offset,
                             ) {
                                 Ok(galley) => {
-                                    self.performance.galleys_built =
-                                        self.performance.galleys_built.saturating_add(1);
                                     ime_painter.galley(
                                         canonical_line_rect.min,
                                         galley,
@@ -741,11 +720,6 @@ impl ScriptCraftApp {
                 }
             }
         }
-
-        self.performance.paint_nanos = self
-            .performance
-            .paint_nanos
-            .saturating_add(paint_started.elapsed().as_nanos());
     }
 
     fn paint_generated_line(
@@ -780,16 +754,7 @@ impl ScriptCraftApp {
                 return;
             }
         };
-        if projection.natural_extent_exceeds_line_box {
-            add_performance_counter(
-                &mut self.performance.natural_extent_exceeds_line_box,
-                1,
-            );
-        }
-        let page_origin = page_local_screen_origin(
-            presented_page,
-            scale,
-        );
+        let page_origin = page_local_screen_origin(presented_page, scale);
         let page_rect = presented_page.rect;
         let metric_cull_bounds = projection
             .metric_cull_bounds
@@ -843,10 +808,7 @@ impl ScriptCraftApp {
             );
         }
         for (span, resolved) in projection.spans.iter().zip(&resolved) {
-            let span_origin = egui::pos2(
-                page_rect.left() + span.origin_x,
-                line_top_screen,
-            );
+            let span_origin = egui::pos2(page_rect.left() + span.origin_x, line_top_screen);
             let galley = match presentation_geometry::canonical_singleline_galley(
                 &line_painter,
                 &span.core.display_text,
@@ -872,7 +834,6 @@ impl ScriptCraftApp {
                     continue;
                 }
             };
-            self.performance.galleys_built = self.performance.galleys_built.saturating_add(1);
             line_painter.galley(span_origin, galley, resolved.color);
             for geometry in [
                 span.core.underline_geometry,

@@ -1,7 +1,7 @@
 //! Beat-only transient text focus, selection gesture, viewport, and IME state.
 
-use eframe::egui;
 use crate::app::spelling::AuxiliarySpellingContextTarget;
+use eframe::egui;
 use scriptcraft_model::StableId;
 use scriptcraft_session::editing::{BeatTextField, BeatTextPosition};
 
@@ -42,7 +42,11 @@ impl BeatTextState {
     }
 
     pub(crate) fn focus(&mut self, card: StableId, field: BeatTextField, time: f64) {
-        if self.field.as_ref().is_none_or(|(old_card, old_field)| old_card != &card || *old_field != field) {
+        if self
+            .field
+            .as_ref()
+            .is_none_or(|(old_card, old_field)| old_card != &card || *old_field != field)
+        {
             self.clear_field_view();
         }
         self.field = Some((card, field));

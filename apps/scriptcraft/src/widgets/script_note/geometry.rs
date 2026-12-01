@@ -38,12 +38,24 @@ impl CardRegions {
         let card = Rect::from_min_size(origin, CARD_SIZE);
         let top_bar = Rect::from_min_size(origin, Vec2::new(CARD_SIZE.x, TOP_BAR_HEIGHT));
         let title = Rect::from_min_max(
-            pos2(origin.x + HORIZONTAL_INSET, origin.y + TOP_BAR_HEIGHT + TITLE_TOP_GAP),
-            pos2(origin.x + CARD_SIZE.x - HORIZONTAL_INSET - TITLE_TRAILING_RESERVE, origin.y + BODY_TOP),
+            pos2(
+                origin.x + HORIZONTAL_INSET,
+                origin.y + TOP_BAR_HEIGHT + TITLE_TOP_GAP,
+            ),
+            pos2(
+                origin.x + CARD_SIZE.x - HORIZONTAL_INSET - TITLE_TRAILING_RESERVE,
+                origin.y + BODY_TOP,
+            ),
         );
         let body = Rect::from_min_max(
-            pos2(origin.x + HORIZONTAL_INSET, origin.y + BODY_TOP + BODY_VERTICAL_INSET),
-            pos2(origin.x + CARD_SIZE.x - HORIZONTAL_INSET, origin.y + FOOTER_TOP - BODY_VERTICAL_INSET),
+            pos2(
+                origin.x + HORIZONTAL_INSET,
+                origin.y + BODY_TOP + BODY_VERTICAL_INSET,
+            ),
+            pos2(
+                origin.x + CARD_SIZE.x - HORIZONTAL_INSET,
+                origin.y + FOOTER_TOP - BODY_VERTICAL_INSET,
+            ),
         );
         let footer = Rect::from_min_size(
             pos2(origin.x, origin.y + FOOTER_TOP),
@@ -54,22 +66,45 @@ impl CardRegions {
             Vec2::new(58.0, FOOTER_HEIGHT),
         );
         let previous = Rect::from_min_size(
-            pos2(card.right() - CHEVRON_HIT_SIZE * 2.0, footer.center().y - CHEVRON_HIT_SIZE * 0.5),
+            pos2(
+                card.right() - CHEVRON_HIT_SIZE * 2.0,
+                footer.center().y - CHEVRON_HIT_SIZE * 0.5,
+            ),
             Vec2::splat(CHEVRON_HIT_SIZE),
         );
         let type_region = Rect::from_min_size(
             pos2(color_region.right(), origin.y + FOOTER_TOP),
-            Vec2::new((previous.left() - color_region.right()).max(0.0), FOOTER_HEIGHT),
+            Vec2::new(
+                (previous.left() - color_region.right()).max(0.0),
+                FOOTER_HEIGHT,
+            ),
         );
         let delete = Rect::from_min_size(
-            pos2(origin.x + CARD_SIZE.x - HORIZONTAL_INSET - DELETE_HIT_SIZE, title.center().y - DELETE_HIT_SIZE * 0.5),
+            pos2(
+                origin.x + CARD_SIZE.x - HORIZONTAL_INSET - DELETE_HIT_SIZE,
+                title.center().y - DELETE_HIT_SIZE * 0.5,
+            ),
             Vec2::splat(DELETE_HIT_SIZE),
         );
         let next = Rect::from_min_size(
-            pos2(card.right() - CHEVRON_HIT_SIZE, footer.center().y - CHEVRON_HIT_SIZE * 0.5),
+            pos2(
+                card.right() - CHEVRON_HIT_SIZE,
+                footer.center().y - CHEVRON_HIT_SIZE * 0.5,
+            ),
             Vec2::splat(CHEVRON_HIT_SIZE),
         );
-        Self { card, top_bar, title, body, footer, color_region, type_region, delete, previous, next }
+        Self {
+            card,
+            top_bar,
+            title,
+            body,
+            footer,
+            color_region,
+            type_region,
+            delete,
+            previous,
+            next,
+        }
     }
 }
 
@@ -87,10 +122,14 @@ pub(crate) fn place_card(
     let work_bounds = work_bounds.filter(|rect| rect.is_finite() && rect.is_positive());
     // A valid work area is the screen constraint. Only when it is unavailable
     // do valid root bounds serve as the available horizontal constraint.
-    let horizontal_bounds = work_bounds.or(root_bounds).map(|bounds| (bounds.left(), bounds.right()));
+    let horizontal_bounds = work_bounds
+        .or(root_bounds)
+        .map(|bounds| (bounds.left(), bounds.right()));
     let left_edge = horizontal_bounds.map_or(f32::NEG_INFINITY, |(left, _)| left);
     let right_edge = horizontal_bounds.map_or(f32::INFINITY, |(_, right)| right);
-    let right_origin = root_bounds.map_or(marker_right + 8.0, |root| (marker_right + 8.0).min(root.right()));
+    let right_origin = root_bounds.map_or(marker_right + 8.0, |root| {
+        (marker_right + 8.0).min(root.right())
+    });
     let left_origin = marker_left - 8.0 - CARD_SIZE.x;
     let left_space = (marker_left - 8.0 - left_edge).max(0.0);
     let right_space = (right_edge - marker_right - 8.0).max(0.0);
@@ -111,7 +150,10 @@ pub(crate) fn place_card(
         x = x.min(root.right());
     }
     if let Some(bounds) = work_bounds {
-        y = y.clamp(bounds.top(), (bounds.bottom() - CARD_SIZE.y).max(bounds.top()));
+        y = y.clamp(
+            bounds.top(),
+            (bounds.bottom() - CARD_SIZE.y).max(bounds.top()),
+        );
     }
     pos2(x, y)
 }
@@ -123,8 +165,12 @@ pub(crate) fn clamp_origin(origin: Pos2, size: Vec2, work_bounds: Option<Rect>) 
         return origin;
     };
     pos2(
-        origin.x.clamp(bounds.left(), (bounds.right() - size.x).max(bounds.left())),
-        origin.y.clamp(bounds.top(), (bounds.bottom() - size.y).max(bounds.top())),
+        origin
+            .x
+            .clamp(bounds.left(), (bounds.right() - size.x).max(bounds.left())),
+        origin
+            .y
+            .clamp(bounds.top(), (bounds.bottom() - size.y).max(bounds.top())),
     )
 }
 
@@ -133,12 +179,14 @@ pub(crate) fn parse_modified_timestamp(value: &str) -> Option<String> {
         return None;
     }
     let digits = value.as_bytes();
-    if digits.iter().enumerate().any(|(index, byte)| index != 8 && !byte.is_ascii_digit()) {
+    if digits
+        .iter()
+        .enumerate()
+        .any(|(index, byte)| index != 8 && !byte.is_ascii_digit())
+    {
         return None;
     }
-    let number = |range: std::ops::Range<usize>| -> Option<u32> {
-        value.get(range)?.parse().ok()
-    };
+    let number = |range: std::ops::Range<usize>| -> Option<u32> { value.get(range)?.parse().ok() };
     let year = number(0..4)?;
     let month = number(4..6)?;
     let day = number(6..8)?;
@@ -156,6 +204,12 @@ pub(crate) fn parse_modified_timestamp(value: &str) -> Option<String> {
     if day == 0 || day > month_days || hour > 23 || minute > 59 || second > 59 {
         return None;
     }
-    let hour12 = match hour % 12 { 0 => 12, value => value };
-    Some(format!("{month:02}/{day:02}/{year:04} {hour12:02}:{minute:02} {}", if hour < 12 { "AM" } else { "PM" }))
+    let hour12 = match hour % 12 {
+        0 => 12,
+        value => value,
+    };
+    Some(format!(
+        "{month:02}/{day:02}/{year:04} {hour12:02}:{minute:02} {}",
+        if hour < 12 { "AM" } else { "PM" }
+    ))
 }

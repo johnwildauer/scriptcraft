@@ -124,14 +124,15 @@ impl ScriptCraftApp {
             && self.active_editor_surface == EditorSurface::Body
             && self.script_note_workspace.focused
             && self.script_note_workspace.viewport_focused
-            && self.script_note_workspace.field == Some(scriptcraft_session::editing::ScriptNoteField::Body)
+            && self.script_note_workspace.field
+                == Some(scriptcraft_session::editing::ScriptNoteField::Body)
             && self.session.script_note_selection_is_valid()
             && matches!(self.session.script_note_selection(),
                 scriptcraft_session::editing::ScriptNoteSelection::Text {
                     note, field: scriptcraft_session::editing::ScriptNoteField::Body, ..
                 } if self.script_note_workspace.open_note.as_ref() == Some(note))
             && !self.title_view_state_swapped
-            && !self.title_view.surface_focused
+            && !self.title_view.view.surface_focused
             && !self.element_windows.owns_input()
             && self.pending_fdx_open.is_none()
             && !self.replacement_open_pending()
@@ -160,7 +161,7 @@ impl ScriptCraftApp {
             session_mutation_token: self.session.mutation_token(),
             active_editor_surface: self.active_editor_surface,
             root_document_view: self.root_document_view,
-            body_surface_focused: self.surface_focused,
+            body_surface_focused: self.view.surface_focused,
             title_view_state_swapped: self.title_view_state_swapped,
             beat_text_focused: self.beat_text.focused,
             script_note_text_focused: self.script_note_workspace.focused
@@ -169,7 +170,7 @@ impl ScriptCraftApp {
                 && matches!(self.session.script_note_selection(),
                     scriptcraft_session::editing::ScriptNoteSelection::Text { note, .. }
                         if self.script_note_workspace.open_note.as_ref() == Some(note)),
-            title_surface_focused: self.title_view.surface_focused,
+            title_surface_focused: self.title_view.view.surface_focused,
             invisibles_visible: self.active_surface_invisibles_visible(),
             ruler_visible: self.settings_store.ruler_visible(),
             story_map_visible: self.settings_store.story_map_visible(),
@@ -245,35 +246,55 @@ impl ScriptCraftApp {
                 EditorSurface::Body => self.session.selection(),
                 EditorSurface::TitlePage => self.session.title_selection(),
             };
-            availability.element_change = availability.editor_available && *surface == self.active_editor_surface
+            availability.element_change = availability.editor_available
+                && *surface == self.active_editor_surface
                 && scriptcraft_commands::Selection::from_core(core_selection)
-                .ok()
-                .is_some_and(|selection| {
-                    selection
-                        .validate_for_surface(self.session.project(), *surface)
-                        .is_ok()
-                        && selection.anchor.element == selection.focus.element
-                });
+                    .ok()
+                    .is_some_and(|selection| {
+                        selection
+                            .validate_for_surface(self.session.project(), *surface)
+                            .is_ok()
+                            && selection.anchor.element == selection.focus.element
+                    });
         }
-        if let scriptcraft_commands::Command::StoryMapBeatPlacementSet { card, lane_uuid, .. } = command {
-            availability.story_map_placement = self.session.project().beat_board().cards.iter()
+        if let scriptcraft_commands::Command::StoryMapBeatPlacementSet {
+            card, lane_uuid, ..
+        } = command
+        {
+            availability.story_map_placement = self
+                .session
+                .project()
+                .beat_board()
+                .cards
+                .iter()
                 .any(|item| &item.id == card.as_core())
-                && self.session.project().story_map().lanes.iter()
+                && self
+                    .session
+                    .project()
+                    .story_map()
+                    .lanes
+                    .iter()
                     .any(|lane| lane.uuid == lane_uuid.as_str());
         }
         if let scriptcraft_commands::Command::EditorRunFormattingSet { surface, .. }
-            | scriptcraft_commands::Command::EditorParagraphFormattingSet { surface, .. } = command
+        | scriptcraft_commands::Command::EditorParagraphFormattingSet { surface, .. } = command
         {
-            let eligible = availability.editor_available && *surface == EditorSurface::Body
+            let eligible = availability.editor_available
+                && *surface == EditorSurface::Body
                 && self.active_editor_surface == EditorSurface::Body
                 && scriptcraft_commands::Selection::from_core(self.session.selection())
                     .ok()
-                    .is_some_and(|selection| selection.validate_for_surface(self.session.project(), EditorSurface::Body).is_ok());
-            availability.run_formatting = eligible || (*surface == EditorSurface::Body && availability.note_formatting);
+                    .is_some_and(|selection| {
+                        selection
+                            .validate_for_surface(self.session.project(), EditorSurface::Body)
+                            .is_ok()
+                    });
+            availability.run_formatting =
+                eligible || (*surface == EditorSurface::Body && availability.note_formatting);
             availability.paragraph_formatting = eligible;
         }
         if let scriptcraft_commands::Command::EditorStyleToggle { surface, .. }
-            | scriptcraft_commands::Command::EditorStyleClear { surface } = command
+        | scriptcraft_commands::Command::EditorStyleClear { surface } = command
         {
             if *surface != self.active_editor_surface || availability.note_text_focus {
                 availability.beat_formatting = false;
@@ -288,20 +309,31 @@ impl ScriptCraftApp {
             availability.beat_card_delete &= matches!(self.session.beat_selection(),
                 scriptcraft_session::editing::BeatSelection::Card { card: selected } if selected == card.as_core());
         }
-        if matches!(command, scriptcraft_commands::Command::BeatBoardStyleToggle { .. }
-            | scriptcraft_commands::Command::BeatBoardStyleClear
-            | scriptcraft_commands::Command::BeatBoardRunFormattingSet { .. }) {
+        if matches!(
+            command,
+            scriptcraft_commands::Command::BeatBoardStyleToggle { .. }
+                | scriptcraft_commands::Command::BeatBoardStyleClear
+                | scriptcraft_commands::Command::BeatBoardRunFormattingSet { .. }
+        ) {
             availability.beat_formatting = availability.beat_available
                 && self.beat_text.focused
-                && matches!(self.session.beat_selection(),
+                && matches!(
+                    self.session.beat_selection(),
                     scriptcraft_session::editing::BeatSelection::Text {
-                        field: scriptcraft_session::editing::BeatTextField::Body, ..
-                    }) && self.session.beat_selection_is_valid();
+                        field: scriptcraft_session::editing::BeatTextField::Body,
+                        ..
+                    }
+                )
+                && self.session.beat_selection_is_valid();
         }
-        if matches!(command, scriptcraft_commands::Command::ScriptNoteStyleToggle { .. }
-            | scriptcraft_commands::Command::ScriptNoteStyleClear { .. }
-            | scriptcraft_commands::Command::ScriptNoteRunFormattingSet { .. }) {
-            availability.note_formatting = availability.note_formatting && self.script_note_body_owns_input();
+        if matches!(
+            command,
+            scriptcraft_commands::Command::ScriptNoteStyleToggle { .. }
+                | scriptcraft_commands::Command::ScriptNoteStyleClear { .. }
+                | scriptcraft_commands::Command::ScriptNoteRunFormattingSet { .. }
+        ) {
+            availability.note_formatting =
+                availability.note_formatting && self.script_note_body_owns_input();
         }
         if let scriptcraft_commands::Command::FormatTemplateApply { template } = command {
             availability.template_apply_ready = self
@@ -309,12 +341,18 @@ impl ScriptCraftApp {
                 .selector_apply_matches(builtin_template_id(*template));
         }
         if let scriptcraft_commands::Command::DocumentDialogueBreaksSet { request } = command {
-            availability.dialogue_continuation_set &= request.validate_for_project(self.session.project())
-                && self.dialogue_continuation_draft.as_ref().is_some_and(|draft| {
-                    std::sync::Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity())
-                        && draft.expected == *request.expected()
-                        && draft.updated == *request.updated()
-                });
+            availability.dialogue_continuation_set &= request
+                .validate_for_project(self.session.project())
+                && self
+                    .dialogue_continuation_draft
+                    .as_ref()
+                    .is_some_and(|draft| {
+                        std::sync::Arc::ptr_eq(
+                            &draft.document_identity,
+                            self.session.project().layout_identity(),
+                        ) && draft.expected == *request.expected()
+                            && draft.updated == *request.updated()
+                    });
         }
         if let scriptcraft_commands::Command::FileNewFromTemplate { template } = command {
             availability.template_new_ready = self
@@ -322,29 +360,44 @@ impl ScriptCraftApp {
                 .selector_new_matches(builtin_template_id(*template));
         }
         if let scriptcraft_commands::Command::ScriptNoteDelete { note }
-            | scriptcraft_commands::Command::ScriptNotePropertiesSet {
-                properties: scriptcraft_commands::ScriptNotePropertiesValue { note, .. },
-            }
-            | scriptcraft_commands::Command::ScriptNoteSelectionSet {
-                selection: scriptcraft_commands::ScriptNoteSelectionValue::Text { note, .. },
-            }
-            | scriptcraft_commands::Command::ScriptNotePresent {
-                presentation: scriptcraft_commands::ScriptNotePresentValue { note, .. },
-            } = command
+        | scriptcraft_commands::Command::ScriptNotePropertiesSet {
+            properties: scriptcraft_commands::ScriptNotePropertiesValue { note, .. },
+        }
+        | scriptcraft_commands::Command::ScriptNoteSelectionSet {
+            selection: scriptcraft_commands::ScriptNoteSelectionValue::Text { note, .. },
+        }
+        | scriptcraft_commands::Command::ScriptNotePresent {
+            presentation: scriptcraft_commands::ScriptNotePresentValue { note, .. },
+        } = command
         {
-            availability.script_note_open &= self.session.project().script_notes().get(note.as_core()).is_some()
+            availability.script_note_open &= self
+                .session
+                .project()
+                .script_notes()
+                .get(note.as_core())
+                .is_some()
                 && self.script_note_workspace.open_note.as_ref() == Some(note.as_core());
         }
         if let scriptcraft_commands::Command::ScriptNotePresent { presentation } = command {
-            availability.script_note_open = self.session.project().script_notes().get(presentation.note.as_core()).is_some()
-                && availability.editor_available && self.active_editor_surface == EditorSurface::Body
+            availability.script_note_open = self
+                .session
+                .project()
+                .script_notes()
+                .get(presentation.note.as_core())
+                .is_some()
+                && availability.editor_available
+                && self.active_editor_surface == EditorSurface::Body
                 && self.root_document_view == RootDocumentView::Script
-                && !availability.modal_blocked && !availability.replacement_pending
-                && !availability.native_output_active && !self.element_windows.owns_input();
+                && !availability.modal_blocked
+                && !availability.replacement_pending
+                && !availability.native_output_active
+                && !self.element_windows.owns_input();
         }
-        if matches!(command, scriptcraft_commands::Command::ScriptNoteTextEdit { .. }
-            | scriptcraft_commands::Command::ScriptNoteTextNavigate { .. })
-        {
+        if matches!(
+            command,
+            scriptcraft_commands::Command::ScriptNoteTextEdit { .. }
+                | scriptcraft_commands::Command::ScriptNoteTextNavigate { .. }
+        ) {
             availability.script_note_open &= self.session.script_note_selection_is_valid()
                 && matches!(self.session.script_note_selection(),
                     scriptcraft_session::editing::ScriptNoteSelection::Text { note, .. }
@@ -356,7 +409,8 @@ impl ScriptCraftApp {
     fn app_command_availability_without_dual_dialogue(&self) -> AppCommandAvailability {
         let migration_pending = self.pending_fdx_open.is_some();
         let editor_available = self.active_editor_surface == EditorSurface::TitlePage
-            || self.title_view_state_swapped || self.root_document_view == RootDocumentView::Script;
+            || self.title_view_state_swapped
+            || self.root_document_view == RootDocumentView::Script;
         let replacement_pending = self.replacement_open_pending();
         let native_output_active = self.native_output_active();
         let elements_viewport_unsupported = self.element_windows.elements_viewport_unsupported();
@@ -409,26 +463,31 @@ impl ScriptCraftApp {
                         .is_ok()
                         && selection.anchor.element == selection.focus.element
                 });
-        let valid_body_selection = scriptcraft_commands::Selection::from_core(self.session.selection())
-            .ok()
-            .is_some_and(|selection| {
-                selection
-                    .validate_for_surface(self.session.project(), EditorSurface::Body)
-                    .is_ok()
-            });
+        let valid_body_selection =
+            scriptcraft_commands::Selection::from_core(self.session.selection())
+                .ok()
+                .is_some_and(|selection| {
+                    selection
+                        .validate_for_surface(self.session.project(), EditorSurface::Body)
+                        .is_ok()
+                });
         let script_note_create = self.root_document_view == RootDocumentView::Script
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
-            && !self.title_view.surface_focused
+            && !self.title_view.view.surface_focused
             && !self.element_windows.owns_input()
-            && !migration_pending && !replacement_pending && !native_output_active
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active
             && valid_body_selection;
         let script_note_open = self.root_document_view == RootDocumentView::Script
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
-            && !self.title_view.surface_focused
+            && !self.title_view.view.surface_focused
             && !self.element_windows.owns_input()
-            && !migration_pending && !replacement_pending && !native_output_active
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active
             && self.script_note_workspace.open_note.is_some();
         let note_text_focus = self.script_note_workspace.focused
             && self.script_note_workspace.viewport_focused
@@ -439,36 +498,59 @@ impl ScriptCraftApp {
             && self.active_editor_surface == EditorSurface::Body
             && self.root_document_view == RootDocumentView::Script
             && !self.element_windows.owns_input()
-            && !migration_pending && !replacement_pending && !native_output_active;
-        let note_body_focus = note_text_focus && matches!(self.session.script_note_selection(),
-            scriptcraft_session::editing::ScriptNoteSelection::Text {
-                field: scriptcraft_session::editing::ScriptNoteField::Body, ..
-            }) && self.script_note_workspace.field == Some(scriptcraft_session::editing::ScriptNoteField::Body);
-        let note_has_range = note_text_focus && self.session.script_note_selection().ordered()
-            .is_some_and(|(start, end)| start != end);
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active;
+        let note_body_focus = note_text_focus
+            && matches!(
+                self.session.script_note_selection(),
+                scriptcraft_session::editing::ScriptNoteSelection::Text {
+                    field: scriptcraft_session::editing::ScriptNoteField::Body,
+                    ..
+                }
+            )
+            && self.script_note_workspace.field
+                == Some(scriptcraft_session::editing::ScriptNoteField::Body);
+        let note_has_range = note_text_focus
+            && self
+                .session
+                .script_note_selection()
+                .ordered()
+                .is_some_and(|(start, end)| start != end);
         let beat_text_focus = self.root_document_view == RootDocumentView::BeatBoard
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
             && self.beat_text.focused
             && !self.element_windows.owns_input()
-            && !migration_pending && !replacement_pending && !native_output_active;
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active;
         let (beat_has_text, beat_has_range) = match self.session.beat_selection() {
-            scriptcraft_session::editing::BeatSelection::Text { anchor, focus, .. } => (true, anchor != focus),
+            scriptcraft_session::editing::BeatSelection::Text { anchor, focus, .. } => {
+                (true, anchor != focus)
+            }
             _ => (false, false),
         };
         let beat_card_delete = self.root_document_view == RootDocumentView::BeatBoard
             && self.active_editor_surface == EditorSurface::Body
-            && !self.title_view_state_swapped && !self.beat_text.focused
-            && !self.title_view.surface_focused && !self.element_windows.owns_input()
-            && !migration_pending && !replacement_pending && !native_output_active
+            && !self.title_view_state_swapped
+            && !self.beat_text.focused
+            && !self.title_view.view.surface_focused
+            && !self.element_windows.owns_input()
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active
             && self.session.beat_selection_is_valid()
-            && matches!(self.session.beat_selection(), scriptcraft_session::editing::BeatSelection::Card { .. });
+            && matches!(
+                self.session.beat_selection(),
+                scriptcraft_session::editing::BeatSelection::Card { .. }
+            );
         let dialogue_alt_target = self.session.dialogue_alt_target();
         let dialogue_alt_controls_available = self.root_document_view == RootDocumentView::Script
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
-            && self.surface_focused
-            && !self.title_view.surface_focused
+            && self.view.surface_focused
+            && !self.title_view.view.surface_focused
             && !self.element_windows.owns_input()
             && !(self.script_note_workspace.focused && self.script_note_workspace.viewport_focused)
             && !migration_pending
@@ -492,44 +574,105 @@ impl ScriptCraftApp {
                 && self.title_page_window_open,
             undo: !migration_pending && !replacement_pending && self.session.can_undo(),
             redo: !migration_pending && !replacement_pending && self.session.can_redo(),
-            delete: if note_text_focus { false } else if beat_text_focus { beat_has_range } else if beat_card_delete { true } else { editor_available && !migration_pending && !replacement_pending && delete_target_exists },
+            delete: if note_text_focus {
+                false
+            } else if beat_text_focus {
+                beat_has_range
+            } else if beat_card_delete {
+                true
+            } else {
+                editor_available
+                    && !migration_pending
+                    && !replacement_pending
+                    && delete_target_exists
+            },
             beat_card_delete,
             // EditingSession projects a document with at least one body element.
-            select_all: if note_text_focus { true } else if beat_text_focus { beat_has_text } else { editor_available && !migration_pending && !replacement_pending && element_count != 0 },
-            cut: if note_text_focus { note_has_range } else if beat_text_focus { beat_has_range } else { editor_available && !migration_pending && !replacement_pending && selection.anchor != selection.focus },
-            copy: if note_text_focus { note_has_range } else if beat_text_focus { beat_has_range } else { editor_available && !migration_pending && !replacement_pending && selection.anchor != selection.focus },
+            select_all: if note_text_focus {
+                true
+            } else if beat_text_focus {
+                beat_has_text
+            } else {
+                editor_available && !migration_pending && !replacement_pending && element_count != 0
+            },
+            cut: if note_text_focus {
+                note_has_range
+            } else if beat_text_focus {
+                beat_has_range
+            } else {
+                editor_available
+                    && !migration_pending
+                    && !replacement_pending
+                    && selection.anchor != selection.focus
+            },
+            copy: if note_text_focus {
+                note_has_range
+            } else if beat_text_focus {
+                beat_has_range
+            } else {
+                editor_available
+                    && !migration_pending
+                    && !replacement_pending
+                    && selection.anchor != selection.focus
+            },
             // Clipboard state is read only when Paste is activated, never per frame.
-            paste: if note_text_focus { true } else if beat_text_focus { beat_has_text } else { editor_available && !migration_pending && !replacement_pending },
+            paste: if note_text_focus {
+                true
+            } else if beat_text_focus {
+                beat_has_text
+            } else {
+                editor_available && !migration_pending && !replacement_pending
+            },
             body_only: editor_available && self.active_editor_surface == EditorSurface::Body,
             editor_available,
             beat_available: self.root_document_view == RootDocumentView::BeatBoard
-                && self.active_editor_surface == EditorSurface::Body && !self.title_view_state_swapped
-                && !self.title_view.surface_focused && !self.element_windows.owns_input(),
+                && self.active_editor_surface == EditorSurface::Body
+                && !self.title_view_state_swapped
+                && !self.title_view.view.surface_focused
+                && !self.element_windows.owns_input(),
             beat_text_focused: self.beat_text.focused,
             // Placement targets are rechecked per payload in command_dispatch_availability;
             // they do not depend on the active root, Story Map visibility, or selection.
             story_map_placement: true,
             element_change: editor_available && element_change,
-            run_formatting: editor_available && self.active_editor_surface == EditorSurface::Body && valid_body_selection,
+            run_formatting: editor_available
+                && self.active_editor_surface == EditorSurface::Body
+                && valid_body_selection,
             beat_formatting: self.root_document_view == RootDocumentView::BeatBoard
-                && self.active_editor_surface == EditorSurface::Body && !self.title_view_state_swapped
-                && !self.title_view.surface_focused && self.beat_text.focused
-                && !self.element_windows.owns_input() && !migration_pending
-                && !replacement_pending && !native_output_active
-                && matches!(self.session.beat_selection(),
+                && self.active_editor_surface == EditorSurface::Body
+                && !self.title_view_state_swapped
+                && !self.title_view.view.surface_focused
+                && self.beat_text.focused
+                && !self.element_windows.owns_input()
+                && !migration_pending
+                && !replacement_pending
+                && !native_output_active
+                && matches!(
+                    self.session.beat_selection(),
                     scriptcraft_session::editing::BeatSelection::Text {
-                        field: scriptcraft_session::editing::BeatTextField::Body, ..
-                    }) && self.session.beat_selection_is_valid(),
+                        field: scriptcraft_session::editing::BeatTextField::Body,
+                        ..
+                    }
+                )
+                && self.session.beat_selection_is_valid(),
             note_text_focus,
             note_formatting: note_body_focus,
-            paragraph_formatting: editor_available && self.active_editor_surface == EditorSurface::Body && valid_body_selection,
+            paragraph_formatting: editor_available
+                && self.active_editor_surface == EditorSurface::Body
+                && valid_body_selection,
             dual_dialogue_toggle: false,
             dialogue_alt_add: dialogue_alt_eligible
-                && dialogue_alt_target.as_ref().is_some_and(|target| target.can_add),
+                && dialogue_alt_target
+                    .as_ref()
+                    .is_some_and(|target| target.can_add),
             dialogue_alt_delete: dialogue_alt_eligible
-                && dialogue_alt_target.as_ref().is_some_and(|target| target.can_delete),
+                && dialogue_alt_target
+                    .as_ref()
+                    .is_some_and(|target| target.can_delete),
             dialogue_alt_navigate: dialogue_alt_eligible
-                && dialogue_alt_target.as_ref().is_some_and(|target| target.can_previous && target.can_next),
+                && dialogue_alt_target
+                    .as_ref()
+                    .is_some_and(|target| target.can_previous && target.can_next),
             // In-app Open is a selected-path replacement request and is blocked
             // while the current document is resolving another lifecycle gate.
             title_open: !migration_pending
@@ -542,7 +685,9 @@ impl ScriptCraftApp {
             spelling_window_open: self.spelling_window.is_some(),
             dialogue_continuation_window_open: self.dialogue_continuation_window_open,
             dialogue_continuation_open: self.root_document_view == RootDocumentView::Script
-                && !migration_pending && !replacement_pending && !native_output_active
+                && !migration_pending
+                && !replacement_pending
+                && !native_output_active
                 && !self.element_windows.owns_input()
                 && self.script_note_workspace.open_note.is_none()
                 && !self.story_map_target_dialog.owns_input()
@@ -551,11 +696,20 @@ impl ScriptCraftApp {
                 && !self.dialogue_continuation_window_open,
             dialogue_continuation_close: self.dialogue_continuation_window_open,
             dialogue_continuation_set: self.dialogue_continuation_window_open
-                && self.dialogue_continuation_draft.as_ref().is_some_and(|draft| {
-                    std::sync::Arc::ptr_eq(&draft.document_identity, self.session.project().layout_identity())
-                        && self.session.project().dialogue_continuation().source_support()
+                && self
+                    .dialogue_continuation_draft
+                    .as_ref()
+                    .is_some_and(|draft| {
+                        std::sync::Arc::ptr_eq(
+                            &draft.document_identity,
+                            self.session.project().layout_identity(),
+                        ) && self
+                            .session
+                            .project()
+                            .dialogue_continuation()
+                            .source_support()
                             == scriptcraft_model::DialogueContinuationSourceSupport::Supported
-                }),
+                    }),
             ignored_words_mutable: !migration_pending
                 && !replacement_pending
                 && !native_output_active
@@ -587,7 +741,9 @@ impl ScriptCraftApp {
     fn dual_dialogue_toggle_target(
         &mut self,
     ) -> Option<scriptcraft_model::dual_dialogue::ToggleTarget> {
-        if self.active_editor_surface != EditorSurface::Body || self.root_document_view == RootDocumentView::BeatBoard {
+        if self.active_editor_surface != EditorSurface::Body
+            || self.root_document_view == RootDocumentView::BeatBoard
+        {
             return None;
         }
         self.session
@@ -692,31 +848,50 @@ impl AppCommandAvailability {
             };
         }
         match command {
-            CommandId::BeatBoardCardCreate | CommandId::BeatBoardCardActivate
-            | CommandId::BeatBoardCardGeometrySet | CommandId::BeatBoardSelectionSet
-            | CommandId::BeatBoardTextEdit | CommandId::BeatBoardNavigation => self.beat_available,
+            CommandId::BeatBoardCardCreate
+            | CommandId::BeatBoardCardActivate
+            | CommandId::BeatBoardCardGeometrySet
+            | CommandId::BeatBoardSelectionSet
+            | CommandId::BeatBoardTextEdit
+            | CommandId::BeatBoardNavigation => self.beat_available,
             CommandId::BeatBoardCardDelete => self.beat_card_delete,
             CommandId::StoryMapBeatPlacementSet => self.story_map_placement,
             // Target edits are root- and selection-independent; global modal,
             // replacement, and native-output gates above still apply.
             CommandId::StoryMapTargetSet => true,
-            CommandId::BeatBoardStyleToggle | CommandId::BeatBoardStyleClear
+            CommandId::BeatBoardStyleToggle
+            | CommandId::BeatBoardStyleClear
             | CommandId::BeatBoardRunFormattingSet => self.beat_formatting,
-            CommandId::ScriptNoteStyleToggle | CommandId::ScriptNoteStyleClear
+            CommandId::ScriptNoteStyleToggle
+            | CommandId::ScriptNoteStyleClear
             | CommandId::ScriptNoteRunFormattingSet => self.note_formatting,
             CommandId::ScriptNoteCreate => self.script_note_create,
-            CommandId::ScriptNoteDelete | CommandId::ScriptNotePropertiesSet
-            | CommandId::ScriptNoteSelectionSet | CommandId::ScriptNoteTextEdit
-            | CommandId::ScriptNoteTextNavigate | CommandId::ScriptNotePresent => self.script_note_open,
+            CommandId::ScriptNoteDelete
+            | CommandId::ScriptNotePropertiesSet
+            | CommandId::ScriptNoteSelectionSet
+            | CommandId::ScriptNoteTextEdit
+            | CommandId::ScriptNoteTextNavigate
+            | CommandId::ScriptNotePresent => self.script_note_open,
             CommandId::ScriptNoteDismiss => true,
-            CommandId::EditorTextInsert | CommandId::EditorTextPaste | CommandId::EditorDeleteBackward
-            | CommandId::EditorParagraphEnter | CommandId::EditorParagraphTab
-            | CommandId::EditorSelectionSet | CommandId::EditorSelectionPointer
-            | CommandId::EditorNavigationHorizontal | CommandId::EditorNavigationVertical
-            | CommandId::EditorNavigationLineEdge | CommandId::EditorFocus
+            CommandId::EditorTextInsert
+            | CommandId::EditorTextPaste
+            | CommandId::EditorDeleteBackward
+            | CommandId::EditorParagraphEnter
+            | CommandId::EditorParagraphTab
+            | CommandId::EditorSelectionSet
+            | CommandId::EditorSelectionPointer
+            | CommandId::EditorNavigationHorizontal
+            | CommandId::EditorNavigationVertical
+            | CommandId::EditorNavigationLineEdge
+            | CommandId::EditorFocus
             | CommandId::EditorAlignmentSet => self.editor_available,
-            CommandId::EditorStyleToggle | CommandId::EditorStyleClear =>
-                if self.note_text_focus { self.note_formatting } else { self.editor_available || self.beat_formatting },
+            CommandId::EditorStyleToggle | CommandId::EditorStyleClear => {
+                if self.note_text_focus {
+                    self.note_formatting
+                } else {
+                    self.editor_available || self.beat_formatting
+                }
+            }
             CommandId::EditUndo => self.undo,
             CommandId::EditRedo => self.redo,
             CommandId::EditDelete => self.delete,
@@ -725,7 +900,13 @@ impl AppCommandAvailability {
             CommandId::EditCopy => self.copy,
             CommandId::EditPaste => self.paste,
             CommandId::EditorElementChange => self.element_change,
-            CommandId::EditorRunFormattingSet => if self.note_text_focus { self.note_formatting } else { self.run_formatting || self.beat_formatting },
+            CommandId::EditorRunFormattingSet => {
+                if self.note_text_focus {
+                    self.note_formatting
+                } else {
+                    self.run_formatting || self.beat_formatting
+                }
+            }
             CommandId::EditorParagraphFormattingSet => self.paragraph_formatting,
             CommandId::EditorDualDialogueToggle => self.dual_dialogue_toggle,
             CommandId::EditorDialogueAltAdd => self.dialogue_alt_add,
@@ -806,11 +987,16 @@ impl AppCommandAvailability {
             | CommandId::EditorDialogueAltNavigate
             | CommandId::EditorRunFormattingSet
             | CommandId::EditorParagraphFormattingSet
-            | CommandId::ScriptNoteCreate | CommandId::ScriptNoteDelete
-            | CommandId::ScriptNotePropertiesSet | CommandId::ScriptNoteSelectionSet
-            | CommandId::ScriptNoteTextEdit | CommandId::ScriptNoteTextNavigate
-            | CommandId::ScriptNotePresent | CommandId::ScriptNoteStyleToggle
-            | CommandId::ScriptNoteStyleClear | CommandId::ScriptNoteRunFormattingSet => DesktopUnavailableReason::Selection,
+            | CommandId::ScriptNoteCreate
+            | CommandId::ScriptNoteDelete
+            | CommandId::ScriptNotePropertiesSet
+            | CommandId::ScriptNoteSelectionSet
+            | CommandId::ScriptNoteTextEdit
+            | CommandId::ScriptNoteTextNavigate
+            | CommandId::ScriptNotePresent
+            | CommandId::ScriptNoteStyleToggle
+            | CommandId::ScriptNoteStyleClear
+            | CommandId::ScriptNoteRunFormattingSet => DesktopUnavailableReason::Selection,
             _ => DesktopUnavailableReason::ModalBlocked,
         }
     }

@@ -2,9 +2,7 @@
 
 use crate::{chrome::status_bar::PresentedPage, commands::CommandInvocation};
 use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect};
-use scriptcraft_commands::{
-    Command, CommandOrigin, ScriptNoteIdValue, ScriptNotePresentValue,
-};
+use scriptcraft_commands::{Command, CommandOrigin, ScriptNoteIdValue, ScriptNotePresentValue};
 use scriptcraft_layout::ScreenplayLayout;
 use scriptcraft_model::{
     body_offsets::{flat_offset_to_position, paragraph_flat_start},
@@ -54,13 +52,8 @@ pub(crate) fn ordered_note_ids(project: &Project) -> Vec<StableId> {
         .iter()
         .enumerate()
         .collect::<Vec<_>>();
-    ordered.sort_by_key(|(source_index, note)| {
-        (
-            note.range.start(),
-            note.range.end(),
-            *source_index,
-        )
-    });
+    ordered
+        .sort_by_key(|(source_index, note)| (note.range.start(), note.range.end(), *source_index));
     ordered
         .into_iter()
         .map(|(_, note)| note.id.clone())
@@ -195,7 +188,8 @@ pub(super) fn paint_markers(
         let right = marker.marker_right;
         let icon = egui_material_icons::icons::ICON_CHAT_BUBBLE.filled();
         let font = FontId::new(size, icon.font_family());
-        let color = crate::widgets::script_note::properties::resolve_color(marker.color, page_text).color;
+        let color =
+            crate::widgets::script_note::properties::resolve_color(marker.color, page_text).color;
         let galley = marker_painter.layout_no_wrap(icon.codepoint.to_owned(), font, color);
         let baseline_offset = size * 0.8;
         let origin: Pos2 = Pos2::new(right - galley.size().x, marker.baseline - baseline_offset);
@@ -204,7 +198,7 @@ pub(super) fn paint_markers(
 
         if marker.note_ids.len() > 1 {
             let count = marker.note_ids.len().to_string();
-            // let hover_scale = if is_hovered { 
+            // let hover_scale = if is_hovered {
             //     MARKER_HOVER_SIZE/MARKER_SIZE
             // } else {
             //     1.0
@@ -244,14 +238,19 @@ pub(super) fn highlight_display_range(
         {
             continue;
         }
-        let source_start = paragraph_start
-            .checked_add(paragraph.text[..segment.source_start].encode_utf16().count())?;
+        let source_start = paragraph_start.checked_add(
+            paragraph.text[..segment.source_start]
+                .encode_utf16()
+                .count(),
+        )?;
         let source_end = paragraph_start
             .checked_add(paragraph.text[..segment.source_end].encode_utf16().count())?;
         if range.start() < source_end && range.end() > source_start {
-            display_start = Some(display_start.map_or(segment.display_start, |current: usize| {
-                current.min(segment.display_start)
-            }));
+            display_start = Some(
+                display_start.map_or(segment.display_start, |current: usize| {
+                    current.min(segment.display_start)
+                }),
+            );
             display_end = Some(display_end.map_or(segment.display_end, |current: usize| {
                 current.max(segment.display_end)
             }));
@@ -270,7 +269,8 @@ pub(super) fn highlight_color(
 
 pub(crate) fn navigation_enabled(project: &Project, open_note: Option<&StableId>) -> (bool, bool) {
     let ordered = ordered_note_ids(project);
-    let Some(index) = open_note.and_then(|id| ordered.iter().position(|candidate| candidate == id)) else {
+    let Some(index) = open_note.and_then(|id| ordered.iter().position(|candidate| candidate == id))
+    else {
         return (false, false);
     };
     (index > 0, index + 1 < ordered.len())

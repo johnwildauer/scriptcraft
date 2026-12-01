@@ -82,7 +82,10 @@ pub(crate) fn show_window(
             outcome = Some(Err(()));
             return;
         }
-        if !Arc::ptr_eq(&draft.document_identity, session.project().layout_identity()) {
+        if !Arc::ptr_eq(
+            &draft.document_identity,
+            session.project().layout_identity(),
+        ) {
             outcome = Some(Ok((None, applied_appearance)));
             return;
         }
@@ -96,14 +99,21 @@ pub(crate) fn show_window(
             (
                 input.viewport().close_requested(),
                 input.key_pressed(egui::Key::Escape),
-                input.events.iter().filter_map(|event| match event {
-                    egui::Event::Ime(ime) => Some(ime.clone()),
-                    _ => None,
-                }).collect::<Vec<_>>(),
+                input
+                    .events
+                    .iter()
+                    .filter_map(|event| match event {
+                        egui::Event::Ime(ime) => Some(ime.clone()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
             )
         });
         if close_requested || escape_pressed {
-            outcome = Some(Ok((Some(tag_action(draft, ListsWindowAction::Cancel)), applied_appearance)));
+            outcome = Some(Ok((
+                Some(tag_action(draft, ListsWindowAction::Cancel)),
+                applied_appearance,
+            )));
             return;
         }
         for event in ime_events {
@@ -126,11 +136,8 @@ pub(crate) fn show_window(
 
         let native_scale = child_ctx.input(|input| input.viewport().native_pixels_per_point);
         child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
-        let (_, applied, _) = theme::configure_appearance(
-            &child_ctx,
-            appearance_mode,
-            applied_appearance,
-        );
+        let (_, applied, _) =
+            theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
 
         let mut pending_tab = None;
         let mut pending_category = None;
@@ -170,14 +177,16 @@ pub(crate) fn show_window(
                             |header| {
                                 let lists = header.add_sized(
                                     [88.0, HEADER_HEIGHT],
-                                    egui::Button::new("Lists").selected(draft.tab == SmartTypeListsTab::Lists),
+                                    egui::Button::new("Lists")
+                                        .selected(draft.tab == SmartTypeListsTab::Lists),
                                 );
                                 if lists.clicked() {
                                     pending_tab = Some(SmartTypeListsTab::Lists);
                                 }
                                 let options = header.add_sized(
                                     [88.0, HEADER_HEIGHT],
-                                    egui::Button::new("Options").selected(draft.tab == SmartTypeListsTab::Options),
+                                    egui::Button::new("Options")
+                                        .selected(draft.tab == SmartTypeListsTab::Options),
                                 );
                                 if options.clicked() {
                                     pending_tab = Some(SmartTypeListsTab::Options);
@@ -187,7 +196,10 @@ pub(crate) fn show_window(
                         ui.add_space(CONTENT_GAP);
 
                         let ime_frame = child_ctx.input(|input| {
-                            input.events.iter().any(|event| matches!(event, egui::Event::Ime(_)))
+                            input
+                                .events
+                                .iter()
+                                .any(|event| matches!(event, egui::Event::Ime(_)))
                         });
                         if draft.tab == SmartTypeListsTab::Lists {
                             render_lists_center(
@@ -264,7 +276,10 @@ pub(crate) fn show_window(
         } else {
             pending_tab.map(ListsWindowAction::SelectTab)
         };
-        outcome = Some(Ok((action.map(|action| tag_action(draft, action)), applied)));
+        outcome = Some(Ok((
+            action.map(|action| tag_action(draft, action)),
+            applied,
+        )));
     });
     outcome.unwrap_or(Ok((None, applied_appearance)))
 }
@@ -289,7 +304,9 @@ fn render_lists_center(
     let category_width = (width - PANE_GAP - right_min_width)
         .max(0.0)
         .min(CATEGORY_PANE_WIDTH);
-    let right_width = (width - category_width - PANE_GAP).max(0.0).min(right_width.max(right_min_width));
+    let right_width = (width - category_width - PANE_GAP)
+        .max(0.0)
+        .min(right_width.max(right_min_width));
     ui.allocate_ui_with_layout(
         egui::vec2(width, height),
         egui::Layout::left_to_right(egui::Align::Min),
@@ -297,7 +314,10 @@ fn render_lists_center(
             let window_key = Arc::as_ptr(&draft.window_instance) as usize;
             let category_well_height = list_well_height(height, right_width, draft.category);
             let left_header_height = 20.0
-                + if matches!(draft.category, SmartTypeCategory::SceneIntros | SmartTypeCategory::Times) {
+                + if matches!(
+                    draft.category,
+                    SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
+                ) {
                     16.0
                 } else {
                     0.0
@@ -340,7 +360,9 @@ fn render_lists_center(
                     right.set_min_size(egui::vec2(right_width, height));
                     right.add_sized(
                         [right_width, 20.0],
-                        egui::Label::new(egui::RichText::new(category_label(draft.category)).strong()),
+                        egui::Label::new(
+                            egui::RichText::new(category_label(draft.category)).strong(),
+                        ),
                     );
                     let separator_label = match draft.category {
                         SmartTypeCategory::SceneIntros => Some(format!(
@@ -373,14 +395,16 @@ fn render_lists_center(
                     right.add_space(6.0);
                     let usable = category_usable(&draft.updated_settings, draft.category);
                     let mut proposed = draft.entry.clone();
-                    let field = right.add_enabled_ui(usable, |field_ui| {
-                        field_ui.add_sized(
-                            [right_width, 28.0],
-                            egui::TextEdit::singleline(&mut proposed)
-                                .hint_text("New entry")
-                                .desired_width(right_width),
-                        )
-                    }).inner;
+                    let field = right
+                        .add_enabled_ui(usable, |field_ui| {
+                            field_ui.add_sized(
+                                [right_width, 28.0],
+                                egui::TextEdit::singleline(&mut proposed)
+                                    .hint_text("New entry")
+                                    .desired_width(right_width),
+                            )
+                        })
+                        .inner;
                     if usable && draft.focus_request == Some(SmartTypeListsFocus::Entry) {
                         field.request_focus();
                         draft.focus_request = None;
@@ -419,28 +443,49 @@ fn render_lists_center(
                     let button_width = ((right_width - FOOTER_GAP * 3.0) / 4.0).max(0.0);
                     right.horizontal(|actions| {
                         *new_clicked |= actions
-                            .add_enabled(field_valid, egui::Button::new(egui::RichText::new("New").size(10.0)).min_size(egui::vec2(button_width, 28.0)))
+                            .add_enabled(
+                                field_valid,
+                                egui::Button::new(egui::RichText::new("New").size(10.0))
+                                    .min_size(egui::vec2(button_width, 28.0)),
+                            )
                             .clicked();
                         *rebuild_clicked |= actions
                             .add_enabled(
-                                rebuild_enabled(&draft.updated_settings, draft.category, draft.selected_identity.as_ref()),
-                                egui::Button::new(egui::RichText::new("Rebuild").size(10.0)).min_size(egui::vec2(button_width, 28.0)),
+                                rebuild_enabled(
+                                    &draft.updated_settings,
+                                    draft.category,
+                                    draft.selected_identity.as_ref(),
+                                ),
+                                egui::Button::new(egui::RichText::new("Rebuild").size(10.0))
+                                    .min_size(egui::vec2(button_width, 28.0)),
                             )
                             .clicked();
                         *alphabetize_clicked |= actions
                             .add_enabled(
-                                usable && draft.selected_identity.as_ref().is_some_and(|identity| {
-                                    identity_is_stored(&draft.updated_settings, draft.category, identity)
-                                }),
-                                egui::Button::new(egui::RichText::new("Alphabetize").size(10.0)).min_size(egui::vec2(button_width, 28.0)),
+                                usable
+                                    && draft.selected_identity.as_ref().is_some_and(|identity| {
+                                        identity_is_stored(
+                                            &draft.updated_settings,
+                                            draft.category,
+                                            identity,
+                                        )
+                                    }),
+                                egui::Button::new(egui::RichText::new("Alphabetize").size(10.0))
+                                    .min_size(egui::vec2(button_width, 28.0)),
                             )
                             .clicked();
                         *delete_clicked |= actions
                             .add_enabled(
-                                usable && draft.selected_identity.as_ref().is_some_and(|identity| {
-                                    identity_is_stored(&draft.updated_settings, draft.category, identity)
-                                }),
-                                egui::Button::new(egui::RichText::new("Delete").size(10.0)).min_size(egui::vec2(button_width, 28.0)),
+                                usable
+                                    && draft.selected_identity.as_ref().is_some_and(|identity| {
+                                        identity_is_stored(
+                                            &draft.updated_settings,
+                                            draft.category,
+                                            identity,
+                                        )
+                                    }),
+                                egui::Button::new(egui::RichText::new("Delete").size(10.0))
+                                    .min_size(egui::vec2(button_width, 28.0)),
                             )
                             .clicked();
                     });
@@ -464,8 +509,8 @@ fn render_value_well(
 ) {
     let list = settings.list(category);
     let available = list.availability() == &SmartTypeAvailability::Available;
-    let suppression_available = settings.suppression().availability()
-        == SmartTypeSuppressionAvailability::Available;
+    let suppression_available =
+        settings.suppression().availability() == SmartTypeSuppressionAvailability::Available;
     list_well_frame(ui).show(ui, |well| {
         well.set_min_size(egui::vec2(
             (width - LIST_WELL_INSET * 2.0).max(0.0),
@@ -478,13 +523,17 @@ fn render_value_well(
                 .show(well, |notice| {
                     if !available {
                         notice.label("This native list is unavailable and read-only.");
-                        if let SmartTypeAvailability::Unavailable { omitted_entries } = list.availability() {
+                        if let SmartTypeAvailability::Unavailable { omitted_entries } =
+                            list.availability()
+                        {
                             if *omitted_entries > 0 {
                                 notice.small(format!("{omitted_entries} entries omitted."));
                             }
                         }
                         if !suppression_available {
-                            notice.label("Suppression metadata is unavailable; list actions are read-only.");
+                            notice.label(
+                                "Suppression metadata is unavailable; list actions are read-only.",
+                            );
                         }
                     }
                 });
@@ -504,7 +553,10 @@ fn render_value_well(
                     duplicates = duplicates.saturating_add(1);
                     continue;
                 }
-                let suppressed = settings.suppression().identities(category).contains(&identity);
+                let suppressed = settings
+                    .suppression()
+                    .identities(category)
+                    .contains(&identity);
                 rows.push((Some(identity), value.clone(), suppressed, rows.len()));
             } else {
                 rows.push((None, value.clone(), false, rows.len()));
@@ -549,30 +601,38 @@ fn render_value_well(
                     };
                     let width_for_text = (shown.len() as f32 * LIST_FONT_SIZE * 0.65 + 18.0)
                         .max(width - LIST_WELL_INSET * 2.0);
-                    let selected_row = identity.as_ref().is_some_and(|identity| Some(identity) == selected);
+                    let selected_row = identity
+                        .as_ref()
+                        .is_some_and(|identity| Some(identity) == selected);
                     let request_row_focus = *focus_request == Some(SmartTypeListsFocus::List)
                         && !focus_target_assigned
                         && (selected_row || selected.is_none());
                     let row_response = if let Some(identity) = identity {
-                        rows_ui.push_id(("entry", state_key.1, identity.clone()), |row| {
-                            selectable_row_with_width(
-                                row,
-                                &shown,
-                                selected_row,
-                                width_for_text,
-                                request_row_focus,
-                            )
-                        }).inner.on_hover_text(original)
+                        rows_ui
+                            .push_id(("entry", state_key.1, identity.clone()), |row| {
+                                selectable_row_with_width(
+                                    row,
+                                    &shown,
+                                    selected_row,
+                                    width_for_text,
+                                    request_row_focus,
+                                )
+                            })
+                            .inner
+                            .on_hover_text(original)
                     } else {
-                        rows_ui.push_id(("legacy", state_key.1, original, *ordinal), |row| {
-                            selectable_row_with_width(
-                                row,
-                                &shown,
-                                false,
-                                width_for_text,
-                                request_row_focus,
-                            )
-                        }).inner.on_hover_text(original)
+                        rows_ui
+                            .push_id(("legacy", state_key.1, original, *ordinal), |row| {
+                                selectable_row_with_width(
+                                    row,
+                                    &shown,
+                                    false,
+                                    width_for_text,
+                                    request_row_focus,
+                                )
+                            })
+                            .inner
+                            .on_hover_text(original)
                     };
                     if row_response.has_focus() {
                         focus_on_row = true;
@@ -589,16 +649,24 @@ fn render_value_well(
                 }
                 if focus_on_row {
                     let (up, down) = rows_ui.input(|input| {
-                        (input.key_pressed(egui::Key::ArrowUp), input.key_pressed(egui::Key::ArrowDown))
+                        (
+                            input.key_pressed(egui::Key::ArrowUp),
+                            input.key_pressed(egui::Key::ArrowDown),
+                        )
                     });
                     if up || down {
-                        let usable = rows.iter().filter_map(|row| row.0.as_ref()).collect::<Vec<_>>();
+                        let usable = rows
+                            .iter()
+                            .filter_map(|row| row.0.as_ref())
+                            .collect::<Vec<_>>();
                         if !usable.is_empty() {
                             let current = selected.and_then(|identity| {
                                 usable.iter().position(|item| *item == identity)
                             });
                             let next = match current {
-                                Some(current) if up => current.checked_sub(1).unwrap_or(usable.len() - 1),
+                                Some(current) if up => {
+                                    current.checked_sub(1).unwrap_or(usable.len() - 1)
+                                }
                                 Some(current) => (current + 1) % usable.len(),
                                 None if up => usable.len() - 1,
                                 None => 0,
@@ -673,12 +741,18 @@ fn render_feedback(ui: &mut egui::Ui, draft: &SmartTypeListsDraft, width: f32, h
     list_well_frame(ui).show(ui, |feedback| {
         feedback.set_min_size(egui::vec2((width - 12.0).max(0.0), (height - 8.0).max(0.0)));
         egui::ScrollArea::vertical()
-            .id_salt(("smart-type-feedback", Arc::as_ptr(&draft.window_instance) as usize))
+            .id_salt((
+                "smart-type-feedback",
+                Arc::as_ptr(&draft.window_instance) as usize,
+            ))
             .auto_shrink([false, false])
             .max_height((height - 8.0).max(0.0))
             .show(feedback, |text| {
                 if let Some(error) = draft.error {
-                    text.label(egui::RichText::new(error_message(error)).color(text.visuals().error_fg_color));
+                    text.label(
+                        egui::RichText::new(error_message(error))
+                            .color(text.visuals().error_fg_color),
+                    );
                 }
                 if let Some(report) = draft.report.as_ref() {
                     if report.incomplete {
@@ -692,17 +766,27 @@ fn render_feedback(ui: &mut egui::Ui, draft: &SmartTypeListsDraft, width: f32, h
 }
 
 fn list_well_height(height: f32, _right_width: f32, category: SmartTypeCategory) -> f32 {
-    let separator_height = matches!(category, SmartTypeCategory::SceneIntros | SmartTypeCategory::Times)
-        .then_some(16.0)
-        .unwrap_or(0.0);
+    let separator_height = matches!(
+        category,
+        SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
+    )
+    .then_some(16.0)
+    .unwrap_or(0.0);
     (height - 20.0 - separator_height - 6.0 - 28.0 - 28.0).max(0.0)
 }
 
 fn list_well_frame(ui: &egui::Ui) -> egui::Frame {
     let visuals = ui.visuals();
     egui::Frame::new()
-        .fill(if visuals.dark_mode { visuals.faint_bg_color } else { visuals.extreme_bg_color })
-        .stroke(egui::Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color))
+        .fill(if visuals.dark_mode {
+            visuals.faint_bg_color
+        } else {
+            visuals.extreme_bg_color
+        })
+        .stroke(egui::Stroke::new(
+            1.0,
+            visuals.widgets.noninteractive.bg_stroke.color,
+        ))
         .inner_margin(egui::Margin::same(LIST_WELL_INSET as i8))
 }
 
@@ -712,7 +796,10 @@ fn selectable_row(
     selected: bool,
     id: impl std::hash::Hash,
 ) -> egui::Response {
-    ui.push_id(id, |row| selectable_row_with_width(row, label, selected, row.available_width(), false)).inner
+    ui.push_id(id, |row| {
+        selectable_row_with_width(row, label, selected, row.available_width(), false)
+    })
+    .inner
 }
 
 fn selectable_row_with_width(
@@ -728,10 +815,8 @@ fn selectable_row_with_width(
     }
     let response = ui.scope(|row| {
         row.set_style(style);
-        let (rect, response) = row.allocate_exact_size(
-            egui::vec2(width.max(0.0), ROW_HEIGHT),
-            egui::Sense::click(),
-        );
+        let (rect, response) =
+            row.allocate_exact_size(egui::vec2(width.max(0.0), ROW_HEIGHT), egui::Sense::click());
         response.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::WidgetType::Button,
@@ -741,9 +826,18 @@ fn selectable_row_with_width(
             )
         });
         let visuals = row.style().interact(&response);
-        let fill = if selected { row.visuals().selection.bg_fill } else { visuals.bg_fill };
-        row.painter().rect_filled(rect, egui::CornerRadius::ZERO, fill);
-        let foreground = if selected { row.visuals().selection.stroke.color } else { visuals.fg_stroke.color };
+        let fill = if selected {
+            row.visuals().selection.bg_fill
+        } else {
+            visuals.bg_fill
+        };
+        row.painter()
+            .rect_filled(rect, egui::CornerRadius::ZERO, fill);
+        let foreground = if selected {
+            row.visuals().selection.stroke.color
+        } else {
+            visuals.fg_stroke.color
+        };
         let label_rect = rect.shrink2(egui::vec2(8.0, 2.0));
         let mut label_ui = row.new_child(
             egui::UiBuilder::new()
@@ -751,9 +845,13 @@ fn selectable_row_with_width(
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         label_ui.add(
-            egui::Label::new(egui::RichText::new(label).size(LIST_FONT_SIZE).color(foreground))
-                .selectable(false)
-                .truncate(),
+            egui::Label::new(
+                egui::RichText::new(label)
+                    .size(LIST_FONT_SIZE)
+                    .color(foreground),
+            )
+            .selectable(false)
+            .truncate(),
         );
         if focus_requested {
             response.request_focus();
@@ -776,9 +874,16 @@ fn category_usable(settings: &SmartTypeSettings, category: SmartTypeCategory) ->
         && settings.suppression().availability() == SmartTypeSuppressionAvailability::Available
 }
 
-fn identity_is_stored(settings: &SmartTypeSettings, category: SmartTypeCategory, identity: &SmartTypeIdentity) -> bool {
+fn identity_is_stored(
+    settings: &SmartTypeSettings,
+    category: SmartTypeCategory,
+    identity: &SmartTypeIdentity,
+) -> bool {
     settings.list(category).availability() == &SmartTypeAvailability::Available
-        && settings.list(category).entries().iter()
+        && settings
+            .list(category)
+            .entries()
+            .iter()
             .any(|value| SmartTypeIdentity::from_entry(value).ok().as_ref() == Some(identity))
 }
 
@@ -793,11 +898,15 @@ fn rebuild_enabled(
 }
 
 fn input_is_xml_safe_single_line(value: &str) -> bool {
-    !value.chars().any(|character| matches!(character, '\n' | '\r'))
-        && value.chars().all(|character| matches!(
-            character,
-            '\t' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}'
-        ))
+    !value
+        .chars()
+        .any(|character| matches!(character, '\n' | '\r'))
+        && value.chars().all(|character| {
+            matches!(
+                character,
+                '\t' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}'
+            )
+        })
 }
 
 fn tag_action(draft: &SmartTypeListsDraft, action: ListsWindowIntent) -> TaggedListsWindowIntent {
@@ -832,10 +941,26 @@ fn report_is_empty(report: &SmartTypeLearningReport) -> bool {
 }
 
 fn report_message(report: &SmartTypeLearningReport) -> String {
-    let added = report.added.iter().copied().fold(0usize, usize::saturating_add);
-    let restored = report.restored.iter().copied().fold(0usize, usize::saturating_add);
-    let invalid = report.omitted_invalid.iter().copied().fold(0usize, usize::saturating_add);
-    let limited = report.omitted_limit.iter().copied().fold(0usize, usize::saturating_add);
+    let added = report
+        .added
+        .iter()
+        .copied()
+        .fold(0usize, usize::saturating_add);
+    let restored = report
+        .restored
+        .iter()
+        .copied()
+        .fold(0usize, usize::saturating_add);
+    let invalid = report
+        .omitted_invalid
+        .iter()
+        .copied()
+        .fold(0usize, usize::saturating_add);
+    let limited = report
+        .omitted_limit
+        .iter()
+        .copied()
+        .fold(0usize, usize::saturating_add);
     format!("Rebuild report — added {added}, restored {restored}, omitted invalid {invalid}, omitted by limits {limited}.")
 }
 
@@ -858,7 +983,8 @@ fn literal_value(value: &str) -> String {
 pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     if std::mem::take(&mut app.smart_type_lists_native_close_pending) {
         send_close(ctx);
-        app.appearance_applications.clear(theme::AppearanceContext::SmartTypeLists);
+        app.appearance_applications
+            .clear(theme::AppearanceContext::SmartTypeLists);
         return;
     }
     if !app.smart_type_lists_open {
@@ -867,7 +993,10 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     let Some(draft) = app.smart_type_lists_draft.as_ref() else {
         return;
     };
-    if !Arc::ptr_eq(&draft.document_identity, app.session.project().layout_identity()) {
+    if !Arc::ptr_eq(
+        &draft.document_identity,
+        app.session.project().layout_identity(),
+    ) {
         let document_identity = Arc::clone(&draft.document_identity);
         let window_instance = Arc::clone(&draft.window_instance);
         app.discard_stale_smart_type_lists_owner(&document_identity, &window_instance, ctx);
@@ -883,25 +1012,26 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
         draft,
         focus_requested,
         app.appearance_mode,
-        app.appearance_applications.get(theme::AppearanceContext::SmartTypeLists),
+        app.appearance_applications
+            .get(theme::AppearanceContext::SmartTypeLists),
     ) {
         Ok(value) => value,
         Err(()) => {
             app.show_error("SMARTTYPE_LISTS_VIEWPORT_UNSUPPORTED: Lists window closed");
             let owner = app.smart_type_lists_draft.as_ref().map(|draft| {
-                (Arc::clone(&draft.document_identity), Arc::clone(&draft.window_instance))
+                (
+                    Arc::clone(&draft.document_identity),
+                    Arc::clone(&draft.window_instance),
+                )
             });
             if let Some((document_identity, window_instance)) = owner {
-                app.close_smart_type_lists_for_owner(
-                    &document_identity,
-                    &window_instance,
-                    ctx,
-                );
+                app.close_smart_type_lists_for_owner(&document_identity, &window_instance, ctx);
             }
             return;
         }
     };
-    app.appearance_applications.set(theme::AppearanceContext::SmartTypeLists, appearance);
+    app.appearance_applications
+        .set(theme::AppearanceContext::SmartTypeLists, appearance);
     if let Some(intent) = intent {
         app.dispatch_smart_type_lists_intent(intent, ctx);
     }

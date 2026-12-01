@@ -1,8 +1,8 @@
 use super::*;
 use super::{
     cache::{
-        add_elapsed_nanos, prepare_body_for_layout, ElementWrapCache, PreparedBodyCache,
-        PreparedBodyEnvironment, PreparedBodyParagraph,
+        prepare_body_for_layout, ElementWrapCache, PreparedBodyCache, PreparedBodyEnvironment,
+        PreparedBodyParagraph,
     },
     inputs::{
         resolve_effective_dual_wrapper_paragraph, resolve_effective_paragraph,
@@ -13,8 +13,8 @@ use scriptcraft_model::dual_dialogue::{
     self as model_dual_dialogue, DualDialogueGroup, DualDialogueSide,
 };
 use scriptcraft_model::formatting::{FixedPoint, ParagraphAlignment};
-use scriptcraft_model::{Project, StableId};
-use std::{sync::Arc, time::Instant};
+use scriptcraft_model::Project;
+use std::sync::Arc;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn prepare_group(
@@ -25,7 +25,6 @@ pub(super) fn prepare_group(
     composition: LayoutComposition,
     prepared_body_cache: &mut Option<&mut PreparedBodyCache>,
     wrap_cache: &mut Option<&mut ElementWrapCache>,
-    diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
 ) -> Result<Option<usize>, LayoutError> {
     layout.prepare_group(
         project,
@@ -34,7 +33,6 @@ pub(super) fn prepare_group(
         composition,
         prepared_body_cache,
         wrap_cache,
-        diagnostics,
     )
 }
 
@@ -48,7 +46,6 @@ impl ScreenplayLayout {
         composition: LayoutComposition,
         prepared_body_cache: &mut Option<&mut PreparedBodyCache>,
         wrap_cache: &mut Option<&mut ElementWrapCache>,
-        diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<Option<usize>, LayoutError> {
         let Some(group) = model_dual_dialogue::group_at_element_index(project, index)
             .filter(|group| model_dual_dialogue::first_member(project, group) == Some(index))
@@ -64,11 +61,8 @@ impl ScreenplayLayout {
             return Ok(None);
         }
 
-        let resolved_wrapper = resolve_effective_dual_wrapper_paragraph(
-            project,
-            &group.id,
-            &self.layout_environment,
-        )?;
+        let resolved_wrapper =
+            resolve_effective_dual_wrapper_paragraph(project, &group.id, &self.layout_environment)?;
         let (outer_left, outer_right) = (resolved_wrapper.left, resolved_wrapper.right);
         let gap = FixedPoint::from_points(geometry::DUAL_DIALOGUE_COLUMN_GAP_POINTS);
         let column_width = FixedPoint::from_raw(
@@ -106,7 +100,6 @@ impl ScreenplayLayout {
             self,
             prepared_body_cache,
             wrap_cache,
-            diagnostics,
         )?;
         let right = wrap_dual_side(
             project,
@@ -117,14 +110,15 @@ impl ScreenplayLayout {
             self,
             prepared_body_cache,
             wrap_cache,
-            diagnostics,
         )?;
 
         // Print-hidden members remain semantic group members but do not create
         // a visible block or apply wrapper-owned vertical fields.
         if left.line_count > 0 || right.line_count > 0 {
-            let (starts_new_page, space_before) =
-                (resolved_wrapper.starts_new_page, resolved_wrapper.space_before);
+            let (starts_new_page, space_before) = (
+                resolved_wrapper.starts_new_page,
+                resolved_wrapper.space_before,
+            );
             let first_visible_space_before = |side: &WrappedDualSide| {
                 side.paragraphs
                     .iter()
@@ -143,19 +137,7 @@ impl ScreenplayLayout {
                     .max(first_visible_space_before(&left))
                     .max(first_visible_space_before(&right)),
             );
-            let placement_started = diagnostics.as_ref().map(|_| Instant::now());
-            self.place_dual_block(
-                &left,
-                &right,
-                starts_new_page,
-                space_before,
-                project.dialogue_continuation().bottom_of_page()
-                    || project.dialogue_continuation().top_of_next(),
-                diagnostics,
-            );
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                add_elapsed_nanos(&mut diagnostics.placement_nanos, placement_started);
-            }
+            self.place_dual_block(&left, &right, starts_new_page, space_before);
         }
 
         let next_index = model_dual_dialogue::last_member(project, group)
@@ -167,7 +149,6 @@ impl ScreenplayLayout {
         page_number: usize,
         side: &WrappedDualSide,
         block_top: FixedPoint,
-        diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) -> Vec<LayoutLine> {
         let mut y = block_top;
         let mut placed = Vec::with_capacity(side.line_count);
@@ -180,13 +161,8 @@ impl ScreenplayLayout {
             }
             for wrapped in paragraph.prepared.lines.iter() {
                 let advance = wrapped.vertical_metrics.leading;
-                let mut line = paginate::rebase_prepared_line(
-                    wrapped,
-                    paragraph.element,
-                    page_number,
-                    y,
-                    diagnostics.as_deref_mut(),
-                );
+                let mut line =
+                    paginate::rebase_prepared_line(wrapped, paragraph.element, page_number, y);
                 line.keep_with_next = false;
                 placed.push(line);
                 y = FixedPoint::from_raw(y.raw().saturating_add(advance.raw()));
@@ -201,8 +177,6 @@ impl ScreenplayLayout {
         right: &WrappedDualSide,
         starts_new_page: bool,
         space_before: FixedPoint,
-        marker_modes_enabled: bool,
-        diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) {
         if self.pages.is_empty() || self.pages.last().is_some_and(|page| page.title_page) {
             self.pages.push(self.new_page(false));
@@ -257,12 +231,7 @@ impl ScreenplayLayout {
             if !self.pages[current_page].lines.is_empty() {
                 self.pages.push(self.new_page(false));
             }
-            self.spill_oversized_dual_block(
-                left,
-                right,
-                marker_modes_enabled,
-                diagnostics,
-            );
+            self.spill_oversized_dual_block(left, right);
             return;
         }
 
@@ -284,8 +253,8 @@ impl ScreenplayLayout {
                 .saturating_add(applied_gap),
         );
         let page_number = self.pages[page_index].number;
-        let left_lines = self.place_dual_side(page_number, left, block_top, diagnostics);
-        let right_lines = self.place_dual_side(page_number, right, block_top, diagnostics);
+        let left_lines = self.place_dual_side(page_number, left, block_top);
+        let right_lines = self.place_dual_side(page_number, right, block_top);
         self.pages[page_index].lines.extend(left_lines);
         self.pages[page_index].lines.extend(right_lines);
         self.pages[page_index].occupied_lines = self.pages[page_index]
@@ -295,20 +264,7 @@ impl ScreenplayLayout {
             FixedPoint::from_raw(block_top.raw().saturating_add(block_height));
     }
 
-    fn spill_oversized_dual_block(
-        &mut self,
-        left: &WrappedDualSide,
-        right: &WrappedDualSide,
-        marker_modes_enabled: bool,
-        diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
-    ) {
-        if marker_modes_enabled {
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                diagnostics.oversized_dual_marker_limitations = diagnostics
-                    .oversized_dual_marker_limitations
-                    .saturating_add(1);
-            }
-        }
+    fn spill_oversized_dual_block(&mut self, left: &WrappedDualSide, right: &WrappedDualSide) {
         let start_page = self.pages.len() - 1;
         let page_top = FixedPoint::from_points(i64::from(self.inputs.margin_top));
         let content_bottom = FixedPoint::from_points(i64::from(
@@ -348,7 +304,6 @@ impl ScreenplayLayout {
                     placement.element,
                     page_number,
                     placement.y,
-                    diagnostics.as_deref_mut(),
                 );
                 line.oversized = true;
                 line.keep_with_next = false;
@@ -532,7 +487,6 @@ fn wrap_dual_side(
     layout: &ScreenplayLayout,
     prepared_cache: &mut Option<&mut PreparedBodyCache>,
     cache: &mut Option<&mut ElementWrapCache>,
-    diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
 ) -> Result<WrappedDualSide, LayoutError> {
     let mut paragraphs = Vec::new();
     let mut height = 0i64;
@@ -548,7 +502,6 @@ fn wrap_dual_side(
         else {
             continue;
         };
-        let prepared_lookup_started = diagnostics.as_ref().map(|_| Instant::now());
         let element_key = element.element_type();
         let resolved_text_style =
             resolve_effective_text_style(project, &element_key, &layout.layout_environment)?;
@@ -584,11 +537,8 @@ fn wrap_dual_side(
         let prepared = prepare_body_for_layout(
             prepared_cache.as_deref_mut(),
             cache.as_deref_mut(),
-            diagnostics.as_deref_mut(),
-            layout,
             element,
             environment,
-            prepared_lookup_started,
         )?;
         if !paragraphs.is_empty() && !prepared.lines.is_empty() {
             fit_top = fit_top.saturating_add(paragraph.space_before.raw().max(0));
@@ -604,11 +554,19 @@ fn wrap_dual_side(
         if !paragraphs.is_empty() {
             height = height
                 .checked_add(paragraph.space_before.raw().max(0))
-                .ok_or(LayoutError { kind: super::geometry::LayoutErrorKind::InvalidEffectiveLeading })?;
+                .ok_or(LayoutError {
+                    kind: super::geometry::LayoutErrorKind::InvalidEffectiveLeading,
+                })?;
         }
-        height = prepared.lines.iter().try_fold(height, |sum, line| {
-            sum.checked_add(line.vertical_metrics.leading.raw())
-        }).ok_or(LayoutError { kind: super::geometry::LayoutErrorKind::InvalidEffectiveLeading })?;
+        height = prepared
+            .lines
+            .iter()
+            .try_fold(height, |sum, line| {
+                sum.checked_add(line.vertical_metrics.leading.raw())
+            })
+            .ok_or(LayoutError {
+                kind: super::geometry::LayoutErrorKind::InvalidEffectiveLeading,
+            })?;
         line_count = line_count.saturating_add(prepared.lines.len());
         paragraphs.push(PreparedDualParagraph {
             element: index,

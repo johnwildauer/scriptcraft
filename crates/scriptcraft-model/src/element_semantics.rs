@@ -49,4 +49,3 @@ impl<'a> ElementSemantics<'a> {
         self.definition.capabilities()
     }
 }
-

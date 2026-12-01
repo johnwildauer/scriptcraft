@@ -40,7 +40,8 @@ impl DialogueAltId {
 
     /// Parses an exact, nonempty ASCII decimal value within the `u64` bound.
     pub fn parse_decimal(value: &str) -> Option<Self> {
-        if value.is_empty() || value.len() > 20 || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        if value.is_empty() || value.len() > 20 || !value.bytes().all(|byte| byte.is_ascii_digit())
+        {
             return None;
         }
         value.parse::<u64>().ok().map(Self)
@@ -130,7 +131,9 @@ impl DialogueAlternatives {
     }
 
     pub fn variant(&self, id: DialogueAltId) -> Option<&DialogueAlternative> {
-        self.inactive.iter().find(|alternative| alternative.id == id)
+        self.inactive
+            .iter()
+            .find(|alternative| alternative.id == id)
     }
 
     pub fn has_inactive_variants(&self) -> bool {
@@ -186,11 +189,8 @@ impl DialogueAlternatives {
             .map(|alternatives| alternatives.current)
             .or(ids.demoted_current)
             .ok_or(DialogueAltError::MissingDemotedId)?;
-        let demoted_runs = sparse_alt_run_projection(
-            dialogue_definition,
-            active_text,
-            active_runs,
-        )?;
+        let demoted_runs =
+            sparse_alt_run_projection(dialogue_definition, active_text, active_runs)?;
         let mut inactive = existing.map_or_else(Vec::new, |value| value.inactive.clone());
         inactive.push(DialogueAlternative::new(
             demoted_id,
@@ -225,27 +225,29 @@ impl DialogueAlternatives {
                 .iter()
                 .filter(|alternative| alternative.id < self.current)
                 .max_by_key(|alternative| alternative.id)
-                .or_else(|| self.inactive.iter().max_by_key(|alternative| alternative.id)),
+                .or_else(|| {
+                    self.inactive
+                        .iter()
+                        .max_by_key(|alternative| alternative.id)
+                }),
             DialogueAltDirection::Next => self
                 .inactive
                 .iter()
                 .filter(|alternative| alternative.id > self.current)
                 .min_by_key(|alternative| alternative.id)
-                .or_else(|| self.inactive.iter().min_by_key(|alternative| alternative.id)),
+                .or_else(|| {
+                    self.inactive
+                        .iter()
+                        .min_by_key(|alternative| alternative.id)
+                }),
         }
         .ok_or(DialogueAltError::MissingTarget)?
         .clone();
 
-        let demoted_runs = sparse_alt_run_projection(
-            dialogue_definition,
-            active_text,
-            active_runs,
-        )?;
-        let promoted_runs = sparse_alt_run_projection(
-            dialogue_definition,
-            &target.text,
-            &target.runs,
-        )?;
+        let demoted_runs =
+            sparse_alt_run_projection(dialogue_definition, active_text, active_runs)?;
+        let promoted_runs =
+            sparse_alt_run_projection(dialogue_definition, &target.text, &target.runs)?;
         let mut inactive = self
             .inactive
             .iter()
@@ -300,11 +302,7 @@ impl DialogueAlternatives {
         } else {
             Some(Self::new(target.id, remaining)?)
         };
-        let runs = sparse_alt_run_projection(
-            dialogue_definition,
-            &target.text,
-            &target.runs,
-        )?;
+        let runs = sparse_alt_run_projection(dialogue_definition, &target.text, &target.runs)?;
         Ok(DialogueAltEdit {
             alternatives,
             active_id: target.id,

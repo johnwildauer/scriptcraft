@@ -5,13 +5,13 @@
 //! platform resources and bounded transport; callers own semantic event wiring
 //! and presentation geometry.
 
+use scriptcraft_commands::EditorSurface;
 use scriptcraft_model::{
     body_offsets::token_utf16_range_to_utf8_grapheme_range,
     spelling::{
         spelling_token_ranges, IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability,
     },
 };
-use scriptcraft_commands::EditorSurface;
 use std::{
     collections::{BTreeSet, HashMap, HashSet, VecDeque},
     ops::Range,
@@ -20,8 +20,6 @@ use std::{
 };
 
 pub(crate) const MAX_MEMO_ENTRIES: usize = 16_384;
-pub(crate) const MAX_MEMO_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
-pub(crate) const MAX_PENDING_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_NATIVE_REQUESTS_IN_FLIGHT: usize = 8;
 pub(crate) const MAX_TOKEN_BYTES: usize = 1_024;
 pub(crate) const MAX_EFFECTIVE_LANGUAGES: usize = 16;
@@ -29,46 +27,20 @@ pub(crate) const MAX_LANGUAGE_ID_BYTES: usize = 128;
 pub(crate) const MAX_COMPLETIONS_PER_UPDATE: usize = 64;
 pub(crate) const MAX_RANGES_PER_COMPLETION: usize = 256;
 pub(crate) const MAX_COMPLETION_RANGE_BYTES: usize = 64 * 1024;
-pub(crate) const MAX_OWNERS: usize = 4_096;
-pub(crate) const MAX_OWNER_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
-pub(crate) const MAX_TOTAL_OWNER_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
-pub(crate) const MAX_OCCURRENCES: usize = 131_072;
-pub(crate) const MAX_OCCURRENCE_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_CACHED_OWNER_RANGES: usize = 1_024;
-pub(crate) const MAX_CACHED_OWNER_TOKENS_PER_QUERY: usize = 4_096;
-pub(crate) const MAX_GEOMETRY_CACHE_ENTRIES: usize = 16_384;
-pub(crate) const MAX_GEOMETRY_CACHE_BYTES: usize = 2 * 1024 * 1024;
-pub(crate) const MAX_DISCOVERY_BYTES_PER_UPDATE: usize = 32 * 1024;
 pub(crate) const MAX_DISCOVERY_TOKENS_PER_UPDATE: usize = 4_096;
-pub(crate) const HIGH_PRIORITY_DISCOVERY_QUOTA_BYTES: usize = 24 * 1024;
-pub(crate) const DISCOVERY_WINDOW_BYTES: usize = 4 * 1024;
-pub(crate) const MAX_SUBMISSIONS_PER_UPDATE: usize = MAX_NATIVE_REQUESTS_IN_FLIGHT;
 pub(crate) const REQUEST_WATCHDOG: Duration = Duration::from_secs(10);
 pub(crate) const RETRY_BASE_DELAY: Duration = Duration::from_millis(250);
 pub(crate) const RETRY_MAX_DELAY: Duration = Duration::from_secs(30);
 pub(crate) const MAX_RETRY_ATTEMPTS: u8 = 7;
-pub(crate) const SEGMENTATION_POLICY_VERSION: u16 = 1;
 
 const SCHEDULER_BACKPRESSURE_DELAY: Duration = Duration::from_millis(100);
-const OCCURRENCE_ACCOUNTING_OVERHEAD: usize = 96;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DocumentTenure(u64);
 
-impl DocumentTenure {
-    pub(crate) fn get(self) -> u64 {
-        self.0
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct RequestId(u64);
-
-impl RequestId {
-    pub(crate) fn get(self) -> u64 {
-        self.0
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum SpellingSurface {
@@ -92,41 +64,6 @@ pub(crate) struct SourceOwnerKey {
     pub(crate) surface: SpellingSurface,
     pub(crate) stable_id: u64,
     pub(crate) field: SpellingField,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct SourceOwnerId(u64);
-
-impl SourceOwnerId {
-    pub(crate) fn get(self) -> u64 {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct SourceOwnerHandle {
-    document: DocumentTenure,
-    id: SourceOwnerId,
-    owner_tenure: u64,
-    snapshot_generation: u64,
-}
-
-impl SourceOwnerHandle {
-    pub(crate) fn key(self) -> SourceOwnerId {
-        self.id
-    }
-
-    pub(crate) fn snapshot_generation(self) -> u64 {
-        self.snapshot_generation
-    }
-
-    pub(crate) fn owner_tenure(self) -> u64 {
-        self.owner_tenure
-    }
-
-    pub(crate) fn document_tenure(self) -> DocumentTenure {
-        self.document
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -176,20 +113,20 @@ impl ProviderStatus {
 
     fn validated(mut self) -> Self {
         if self.effective_languages.len() > MAX_EFFECTIVE_LANGUAGES
-            || self.effective_languages.iter().any(|language| {
-                language.0.is_empty() || language.0.len() > MAX_LANGUAGE_ID_BYTES
-            })
+            || self
+                .effective_languages
+                .iter()
+                .any(|language| language.0.is_empty() || language.0.len() > MAX_LANGUAGE_ID_BYTES)
         {
-            return Self::unavailable(
-                self.generation,
-                ProviderUnavailableReason::ProviderFailure,
-            );
+            return Self::unavailable(self.generation, ProviderUnavailableReason::ProviderFailure);
         }
         let mut seen = HashSet::new();
-        self.effective_languages.retain(|language| seen.insert(language.clone()));
+        self.effective_languages
+            .retain(|language| seen.insert(language.clone()));
         if self.effective_languages.is_empty() && self.capability == ProviderCapability::Available {
-            self.capability =
-                ProviderCapability::Unavailable(ProviderUnavailableReason::NoPreferredInstalledLanguage);
+            self.capability = ProviderCapability::Unavailable(
+                ProviderUnavailableReason::NoPreferredInstalledLanguage,
+            );
         }
         self
     }
@@ -254,18 +191,30 @@ pub(crate) trait SpellingProvider {
     fn status(&self) -> ProviderStatus;
     /// Monotonic adapter-side invalidation epoch used to fence callback races.
     /// Adapters without native notifications use the stable epoch zero.
-    fn notification_revision(&self) -> u64 { 0 }
+    fn notification_revision(&self) -> u64 {
+        0
+    }
     fn refresh(&mut self, reason: ProviderRefreshReason);
     fn submit(
         &mut self,
         request: ProviderRequest,
     ) -> Result<(), (ProviderSubmitError, ProviderRequest)>;
     fn poll_completion(&mut self) -> Option<ProviderCompletion>;
-    fn invalidate(&mut self, document: DocumentTenure, enable_tenure: u64, provider_generation: u64);
+    fn invalidate(
+        &mut self,
+        document: DocumentTenure,
+        enable_tenure: u64,
+        provider_generation: u64,
+    );
     /// Retire one watchdog-expired request without waiting for native work. The
     /// adapter should publish WatchdogExpired/unavailable status until an
     /// explicit lifecycle refresh successfully restores capability.
-    fn cancel_request(&mut self, request: RequestId, document: DocumentTenure, provider_generation: u64);
+    fn cancel_request(
+        &mut self,
+        request: RequestId,
+        document: DocumentTenure,
+        provider_generation: u64,
+    );
     fn retire_document(&mut self, document: DocumentTenure);
 }
 
@@ -278,7 +227,6 @@ pub(crate) struct SpellingRuntime {
     initialized: bool,
     provider_created: bool,
     document_identity: Option<Arc<()>>,
-    owners: HashMap<SourceOwnerKey, SourceOwnerHandle>,
     observed_ignored_words: Option<IgnoredWords>,
     observed_mutation_token: u64,
     observed_revision: u64,
@@ -294,7 +242,6 @@ impl Default for SpellingRuntime {
             initialized: false,
             provider_created: false,
             document_identity: None,
-            owners: HashMap::new(),
             observed_ignored_words: None,
             observed_mutation_token: 0,
             observed_revision: 0,
@@ -327,7 +274,8 @@ impl SpellingRuntime {
             self.create_provider(context, development_mode);
             self.coordinator.set_enabled(self.provider.as_mut(), true);
         } else {
-            self.coordinator.set_enabled(self.provider.as_mut(), enabled);
+            self.coordinator
+                .set_enabled(self.provider.as_mut(), enabled);
         }
     }
 
@@ -336,30 +284,36 @@ impl SpellingRuntime {
         let _ = development_mode;
         #[cfg(target_os = "macos")]
         if let Some(main_thread) = objc2::MainThreadMarker::new() {
-            self.provider = Box::new(crate::platform::macos::macos_spelling::MacOsSpellingProvider::new(
-                main_thread,
-                context.clone(),
-            ));
+            self.provider = Box::new(
+                crate::platform::macos::macos_spelling::MacOsSpellingProvider::new(
+                    main_thread,
+                    context.clone(),
+                ),
+            );
         }
         #[cfg(target_os = "windows")]
         {
-            self.provider = Box::new(crate::platform::windows::windows_spelling::WindowsSpellingProvider::new(
-                context.clone(),
-                development_mode,
-            ));
+            self.provider = Box::new(
+                crate::platform::windows::windows_spelling::WindowsSpellingProvider::new(
+                    context.clone(),
+                    development_mode,
+                ),
+            );
         }
         self.provider_created = true;
     }
 
     pub(crate) fn refresh(&mut self, reason: ProviderRefreshReason) {
         if self.initialized && self.coordinator.enabled() {
-            self.coordinator.refresh_provider(self.provider.as_mut(), reason);
+            self.coordinator
+                .refresh_provider(self.provider.as_mut(), reason);
         }
     }
 
     pub(crate) fn set_enabled(&mut self, enabled: bool) {
         if self.initialized {
-            self.coordinator.set_enabled(self.provider.as_mut(), enabled);
+            self.coordinator
+                .set_enabled(self.provider.as_mut(), enabled);
         }
     }
 
@@ -383,7 +337,6 @@ impl SpellingRuntime {
         if self.initialized {
             self.coordinator.retire_document(self.provider.as_mut());
         }
-        self.owners.clear();
         self.document_identity = None;
         self.observed_ignored_words = None;
         self.observed_revision = 0;
@@ -391,74 +344,44 @@ impl SpellingRuntime {
         self.last_active_owner = None;
     }
 
-    pub(crate) fn owner(&self, key: SourceOwnerKey) -> Option<SourceOwnerHandle> {
-        self.owners.get(&key).copied()
-    }
-
-    pub(crate) fn register_owner(
-        &mut self,
-        key: SourceOwnerKey,
-        text: String,
-        visible: bool,
-        caret_priority: bool,
-    ) -> Option<SourceOwnerHandle> {
-        if let Some(handle) = self.owners.get(&key).copied() {
-            return Some(handle);
-        }
-        let handle = self.coordinator.register_owner(key, text, visible, caret_priority).ok()?;
-        self.owners.insert(key, handle);
-        Some(handle)
-    }
-
     pub(crate) fn change_owner_text(
         &mut self,
         key: SourceOwnerKey,
         updated_text: String,
         change: OwnerTextChange,
-        completion: Option<CompletionReason>,
+        complete: bool,
         now: Instant,
     ) -> bool {
-        let Some(handle) = self.owners.get(&key).copied() else { return false };
-        let Ok(updated) = self.coordinator.change_owner_text(handle, updated_text, change, completion, now) else {
-            return false;
-        };
-        self.owners.insert(key, updated);
-        true
+        self.coordinator
+            .change_owner_text(key, updated_text, change, complete, now)
     }
 
     pub(crate) fn reset_owner_snapshot(
         &mut self,
         key: SourceOwnerKey,
         updated_text: String,
-        visible: bool,
         caret_priority: bool,
     ) -> bool {
-        let Some(handle) = self.owners.get(&key).copied() else {
-            return self.register_owner(key, updated_text, visible, caret_priority).is_some();
-        };
-        let Ok(updated) = self.coordinator.reset_owner_snapshot(handle, updated_text, visible, caret_priority) else {
-            return false;
-        };
-        self.owners.insert(key, updated);
-        true
-    }
-
-    pub(crate) fn finalize_pending(&mut self, key: SourceOwnerKey, reason: CompletionReason, now: Instant) -> bool {
-        self.owners.get(&key).copied().is_some_and(|handle| {
-            self.coordinator.finalize_pending(handle, reason, now).unwrap_or(false)
-        })
-    }
-
-    pub(crate) fn finalize_if_caret_left(&mut self, key: SourceOwnerKey, caret: usize, now: Instant) -> bool {
-        self.owners.get(&key).copied().is_some_and(|handle| {
-            self.coordinator.finalize_if_caret_left(handle, caret, now).unwrap_or(false)
-        })
-    }
-
-    pub(crate) fn remove_owner(&mut self, key: SourceOwnerKey) {
-        if let Some(handle) = self.owners.remove(&key) {
-            let _ = self.coordinator.remove_owner(handle);
+        if self.coordinator.owners.contains_key(&key) {
+            self.coordinator
+                .reset_owner_snapshot(key, updated_text, caret_priority)
+        } else {
+            self.coordinator
+                .register_owner(key, updated_text, caret_priority)
         }
+    }
+
+    pub(crate) fn finalize_pending(&mut self, key: SourceOwnerKey, now: Instant) -> bool {
+        self.coordinator.finalize_pending(key, now)
+    }
+
+    pub(crate) fn finalize_if_caret_left(
+        &mut self,
+        key: SourceOwnerKey,
+        caret: usize,
+        now: Instant,
+    ) -> bool {
+        self.coordinator.finalize_if_caret_left(key, caret, now)
     }
 
     pub(crate) fn cached_ranges(
@@ -466,7 +389,7 @@ impl SpellingRuntime {
         key: SourceOwnerKey,
         range: Range<usize>,
     ) -> Vec<Range<usize>> {
-        self.owner(key).map_or_else(Vec::new, |handle| self.coordinator.cached_ranges(handle, range))
+        self.coordinator.cached_ranges(key, range)
     }
 
     pub(crate) fn target_for_selection(
@@ -474,8 +397,7 @@ impl SpellingRuntime {
         key: SourceOwnerKey,
         selection: Range<usize>,
     ) -> Option<SpellingTarget> {
-        let handle = self.owner(key)?;
-        self.coordinator.target_for_selection(handle, selection)
+        self.coordinator.target_for_selection(key, selection)
     }
 
     pub(crate) fn revalidate_target(
@@ -484,14 +406,8 @@ impl SpellingRuntime {
         live_text: &str,
         ignored_words: &IgnoredWords,
     ) -> bool {
-        self.coordinator.revalidate_target(target, live_text, ignored_words)
-    }
-
-    pub(crate) fn set_owner_visible(&mut self, key: SourceOwnerKey, visible: bool) {
-        if let Some(handle) = self.owners.get(&key).copied() {
-            let caret = self.last_active_owner == Some(key);
-            let _ = self.coordinator.update_owner_priority(handle, visible, caret);
-        }
+        self.coordinator
+            .revalidate_target(target, live_text, ignored_words)
     }
 
     pub(crate) fn document_identity(&self) -> Option<&Arc<()>> {
@@ -499,7 +415,10 @@ impl SpellingRuntime {
     }
 
     pub(crate) fn bind_document(&mut self, identity: Arc<()>, mutation_token: u64) -> bool {
-        let changed = self.document_identity.as_ref().is_none_or(|current| !Arc::ptr_eq(current, &identity));
+        let changed = self
+            .document_identity
+            .as_ref()
+            .is_none_or(|current| !Arc::ptr_eq(current, &identity));
         if changed {
             if self.document_identity.is_some() {
                 self.retire_document();
@@ -510,14 +429,6 @@ impl SpellingRuntime {
             self.observed_revision = 0;
         }
         changed
-    }
-
-    pub(crate) fn observe_mutation_token(&mut self, token: u64) -> bool {
-        if token == self.observed_mutation_token {
-            return false;
-        }
-        self.observed_mutation_token = token;
-        true
     }
 
     pub(crate) fn observe_revision(&mut self, revision: u64) -> bool {
@@ -543,27 +454,19 @@ impl SpellingRuntime {
 
     pub(crate) fn note_active_owner(&mut self, key: SourceOwnerKey) {
         if self.last_active_owner != Some(key) {
-            if let Some(previous) = self.last_active_owner.and_then(|owner| self.owners.get(&owner).copied()) {
-                let _ = self.coordinator.finalize_pending(
-                    previous,
-                    CompletionReason::FocusDeparture,
-                    Instant::now(),
-                );
-                let _ = self.coordinator.update_owner_priority(previous, false, false);
+            if let Some(previous) = self.last_active_owner {
+                self.coordinator.finalize_pending(previous, Instant::now());
+                self.coordinator.update_owner_priority(previous, false);
             }
         }
         self.last_active_owner = Some(key);
-        if let Some(handle) = self.owners.get(&key).copied() {
-            let _ = self.coordinator.update_owner_priority(handle, false, true);
-        }
+        self.coordinator.update_owner_priority(key, true);
     }
 
     pub(crate) fn finalize_active_owner(&mut self) {
         if let Some(key) = self.last_active_owner {
-            let _ = self.finalize_pending(key, CompletionReason::FocusDeparture, Instant::now());
-            if let Some(handle) = self.owners.get(&key).copied() {
-                let _ = self.coordinator.update_owner_priority(handle, false, false);
-            }
+            self.finalize_pending(key, Instant::now());
+            self.coordinator.update_owner_priority(key, false);
         }
         self.last_active_owner = None;
     }
@@ -576,42 +479,69 @@ impl SpellingRuntime {
         let mut register = |surface, stable_id: &str, field, text: &str| {
             let key = source_owner_key(surface, stable_id, field);
             seen.insert(key);
-            let _ = self.reset_owner_snapshot(key, text.to_owned(), false, false);
+            let _ = self.reset_owner_snapshot(key, text.to_owned(), false);
         };
         for paragraph in &project.title_page {
-            register(SpellingSurface::TitlePage, paragraph.id.as_str(), SpellingField::Title, &paragraph.text);
+            register(
+                SpellingSurface::TitlePage,
+                paragraph.id.as_str(),
+                SpellingField::Title,
+                &paragraph.text,
+            );
         }
         for owner in &project.elements {
             let element = owner.as_element();
-            register(SpellingSurface::Body, element.id.as_str(), SpellingField::Body, &element.text);
+            register(
+                SpellingSurface::Body,
+                element.id.as_str(),
+                SpellingField::Body,
+                &element.text,
+            );
         }
         let board: &BeatBoard = project.beat_board();
         for card in &board.cards {
-            register(SpellingSurface::BeatBoard, card.id.as_str(), SpellingField::Title, &card.title);
+            register(
+                SpellingSurface::BeatBoard,
+                card.id.as_str(),
+                SpellingField::Title,
+                &card.title,
+            );
             for paragraph in &card.paragraphs {
-                register(SpellingSurface::BeatBoard, paragraph.id.as_str(), SpellingField::Body, &paragraph.text);
+                register(
+                    SpellingSurface::BeatBoard,
+                    paragraph.id.as_str(),
+                    SpellingField::Body,
+                    &paragraph.text,
+                );
             }
         }
         for note in project.script_notes().iter() {
-            register(SpellingSurface::ScriptNote, note.id.as_str(), SpellingField::Title, &note.title);
+            register(
+                SpellingSurface::ScriptNote,
+                note.id.as_str(),
+                SpellingField::Title,
+                &note.title,
+            );
             for paragraph in &note.paragraphs {
-                register(SpellingSurface::ScriptNote, paragraph.id.as_str(), SpellingField::Body, &paragraph.text);
+                register(
+                    SpellingSurface::ScriptNote,
+                    paragraph.id.as_str(),
+                    SpellingField::Body,
+                    &paragraph.text,
+                );
             }
         }
         drop(register);
-        let retired = self.owners.keys().copied().filter(|key| !seen.contains(key)).collect::<Vec<_>>();
-        for key in retired { self.remove_owner(key); }
+        self.coordinator.retain_owners(|key| seen.contains(key));
     }
 
     pub(crate) fn update_ignored_words(&mut self, project: &scriptcraft_model::Project) {
         if self.observed_ignored_words.as_ref() == Some(project.ignored_words()) {
             return;
         }
-        let changed = self.coordinator.update_ignored_words(project.ignored_words());
+        self.coordinator
+            .update_ignored_words(project.ignored_words());
         self.observed_ignored_words = Some(project.ignored_words().clone());
-        for handle in changed {
-            let _ = self.coordinator.prioritize_owner(handle, false, Instant::now());
-        }
     }
 }
 
@@ -628,7 +558,11 @@ pub(crate) fn source_owner_key(
     stable_id: &str,
     field: SpellingField,
 ) -> SourceOwnerKey {
-    SourceOwnerKey { surface, stable_id: stable_owner_id(stable_id), field }
+    SourceOwnerKey {
+        surface,
+        stable_id: stable_owner_id(stable_id),
+        field,
+    }
 }
 
 #[derive(Clone)]
@@ -648,14 +582,17 @@ impl super::state::ScriptCraftApp {
         );
         if changed {
             if !initial {
-                self.spelling.refresh(ProviderRefreshReason::DocumentActivation);
+                self.spelling
+                    .refresh(ProviderRefreshReason::DocumentActivation);
             }
-            self.spelling.register_project_owners(self.session.project());
+            self.spelling
+                .register_project_owners(self.session.project());
             self.spelling.note_revision(self.session.revision());
         } else if self.spelling.observe_revision(self.session.revision()) {
             // Catch successful semantic publications that did not pass through
             // a spelling-aware command boundary (for example, a host follow-up).
-            self.spelling.register_project_owners(self.session.project());
+            self.spelling
+                .register_project_owners(self.session.project());
         }
         self.spelling.update_ignored_words(self.session.project());
         changed
@@ -666,10 +603,17 @@ impl super::state::ScriptCraftApp {
             BeatSelection, BeatTextField, ScriptNoteField, ScriptNoteSelection,
         };
         if self.script_note_workspace.focused && self.script_note_workspace.viewport_focused {
-            if let ScriptNoteSelection::Text { note, field, focus, .. } = self.session.script_note_selection() {
+            if let ScriptNoteSelection::Text {
+                note, field, focus, ..
+            } = self.session.script_note_selection()
+            {
                 let note_model = self.session.project().script_notes().get(note)?;
                 let key = match field {
-                    ScriptNoteField::Title => source_owner_key(SpellingSurface::ScriptNote, note.as_str(), SpellingField::Title),
+                    ScriptNoteField::Title => source_owner_key(
+                        SpellingSurface::ScriptNote,
+                        note.as_str(),
+                        SpellingField::Title,
+                    ),
                     ScriptNoteField::Body => source_owner_key(
                         SpellingSurface::ScriptNote,
                         note_model.paragraphs.get(focus.paragraph)?.id.as_str(),
@@ -680,10 +624,23 @@ impl super::state::ScriptCraftApp {
             }
         }
         if self.beat_text.focused {
-            if let BeatSelection::Text { card, field, focus, .. } = self.session.beat_selection() {
-                let card_model = self.session.project().beat_board().cards.iter().find(|item| &item.id == card)?;
+            if let BeatSelection::Text {
+                card, field, focus, ..
+            } = self.session.beat_selection()
+            {
+                let card_model = self
+                    .session
+                    .project()
+                    .beat_board()
+                    .cards
+                    .iter()
+                    .find(|item| &item.id == card)?;
                 let key = match field {
-                    BeatTextField::Title => source_owner_key(SpellingSurface::BeatBoard, card.as_str(), SpellingField::Title),
+                    BeatTextField::Title => source_owner_key(
+                        SpellingSurface::BeatBoard,
+                        card.as_str(),
+                        SpellingField::Title,
+                    ),
                     BeatTextField::Body => source_owner_key(
                         SpellingSurface::BeatBoard,
                         card_model.paragraphs.get(focus.paragraph)?.id.as_str(),
@@ -694,16 +651,41 @@ impl super::state::ScriptCraftApp {
             }
         }
         if self.active_editor_surface() == scriptcraft_commands::EditorSurface::TitlePage
-            && self.title_view.surface_focused
+            && self.title_view.view.surface_focused
         {
             let selection = self.session.title_selection();
-            let paragraph = self.session.project().title_page.get(selection.focus.element)?;
-            return Some((source_owner_key(SpellingSurface::TitlePage, paragraph.id.as_str(), SpellingField::Title), selection.focus.offset));
+            let paragraph = self
+                .session
+                .project()
+                .title_page
+                .get(selection.focus.element)?;
+            return Some((
+                source_owner_key(
+                    SpellingSurface::TitlePage,
+                    paragraph.id.as_str(),
+                    SpellingField::Title,
+                ),
+                selection.focus.offset,
+            ));
         }
-        if self.surface_focused && self.active_editor_surface() == scriptcraft_commands::EditorSurface::Body {
+        if self.view.surface_focused
+            && self.active_editor_surface() == scriptcraft_commands::EditorSurface::Body
+        {
             let selection = self.session.selection();
-            let element = self.session.project().elements.get(selection.focus.element)?.as_element();
-            return Some((source_owner_key(SpellingSurface::Body, element.id.as_str(), SpellingField::Body), selection.focus.offset));
+            let element = self
+                .session
+                .project()
+                .elements
+                .get(selection.focus.element)?
+                .as_element();
+            return Some((
+                source_owner_key(
+                    SpellingSurface::Body,
+                    element.id.as_str(),
+                    SpellingField::Body,
+                ),
+                selection.focus.offset,
+            ));
         }
         None
     }
@@ -715,57 +697,126 @@ impl super::state::ScriptCraftApp {
             BeatSelection, BeatTextField, ScriptNoteField, ScriptNoteSelection,
         };
         if self.script_note_workspace.focused && self.script_note_workspace.viewport_focused {
-            if let ScriptNoteSelection::Text { note, field, anchor, focus } = self.session.script_note_selection() {
+            if let ScriptNoteSelection::Text {
+                note,
+                field,
+                anchor,
+                focus,
+            } = self.session.script_note_selection()
+            {
                 let note_model = self.session.project().script_notes().get(note)?;
                 let (stable_id, text, field_kind) = match field {
-                    ScriptNoteField::Title => (note.as_str(), note_model.title.as_str(), SpellingField::Title),
+                    ScriptNoteField::Title => (
+                        note.as_str(),
+                        note_model.title.as_str(),
+                        SpellingField::Title,
+                    ),
                     ScriptNoteField::Body => {
                         let paragraph = note_model.paragraphs.get(focus.paragraph)?;
-                        (paragraph.id.as_str(), paragraph.text.as_str(), SpellingField::Body)
+                        (
+                            paragraph.id.as_str(),
+                            paragraph.text.as_str(),
+                            SpellingField::Body,
+                        )
                     }
                 };
-                if anchor.paragraph != focus.paragraph { return None; }
+                if anchor.paragraph != focus.paragraph {
+                    return None;
+                }
                 return Some(snapshot(
                     source_owner_key(SpellingSurface::ScriptNote, stable_id, field_kind),
-                    text, anchor.offset, focus.offset,
+                    text,
+                    anchor.offset,
+                    focus.offset,
                 ));
             }
         }
         if self.beat_text.focused {
-            if let BeatSelection::Text { card, field, anchor, focus } = self.session.beat_selection() {
-                let card_model = self.session.project().beat_board().cards.iter().find(|item| &item.id == card)?;
+            if let BeatSelection::Text {
+                card,
+                field,
+                anchor,
+                focus,
+            } = self.session.beat_selection()
+            {
+                let card_model = self
+                    .session
+                    .project()
+                    .beat_board()
+                    .cards
+                    .iter()
+                    .find(|item| &item.id == card)?;
                 let (stable_id, text, field_kind) = match field {
-                    BeatTextField::Title => (card.as_str(), card_model.title.as_str(), SpellingField::Title),
+                    BeatTextField::Title => (
+                        card.as_str(),
+                        card_model.title.as_str(),
+                        SpellingField::Title,
+                    ),
                     BeatTextField::Body => {
                         let paragraph = card_model.paragraphs.get(focus.paragraph)?;
-                        (paragraph.id.as_str(), paragraph.text.as_str(), SpellingField::Body)
+                        (
+                            paragraph.id.as_str(),
+                            paragraph.text.as_str(),
+                            SpellingField::Body,
+                        )
                     }
                 };
-                if anchor.paragraph != focus.paragraph { return None; }
+                if anchor.paragraph != focus.paragraph {
+                    return None;
+                }
                 return Some(snapshot(
                     source_owner_key(SpellingSurface::BeatBoard, stable_id, field_kind),
-                    text, anchor.offset, focus.offset,
+                    text,
+                    anchor.offset,
+                    focus.offset,
                 ));
             }
         }
         if self.active_editor_surface() == scriptcraft_commands::EditorSurface::TitlePage
-            && self.title_view.surface_focused
+            && self.title_view.view.surface_focused
         {
             let selection = self.session.title_selection();
-            if selection.anchor.element != selection.focus.element { return None; }
-            let paragraph = self.session.project().title_page.get(selection.focus.element)?;
+            if selection.anchor.element != selection.focus.element {
+                return None;
+            }
+            let paragraph = self
+                .session
+                .project()
+                .title_page
+                .get(selection.focus.element)?;
             return Some(snapshot(
-                source_owner_key(SpellingSurface::TitlePage, paragraph.id.as_str(), SpellingField::Title),
-                &paragraph.text, selection.anchor.offset, selection.focus.offset,
+                source_owner_key(
+                    SpellingSurface::TitlePage,
+                    paragraph.id.as_str(),
+                    SpellingField::Title,
+                ),
+                &paragraph.text,
+                selection.anchor.offset,
+                selection.focus.offset,
             ));
         }
-        if self.surface_focused && self.active_editor_surface() == scriptcraft_commands::EditorSurface::Body {
+        if self.view.surface_focused
+            && self.active_editor_surface() == scriptcraft_commands::EditorSurface::Body
+        {
             let selection = self.session.selection();
-            if selection.anchor.element != selection.focus.element { return None; }
-            let element = self.session.project().elements.get(selection.focus.element)?.as_element();
+            if selection.anchor.element != selection.focus.element {
+                return None;
+            }
+            let element = self
+                .session
+                .project()
+                .elements
+                .get(selection.focus.element)?
+                .as_element();
             return Some(snapshot(
-                source_owner_key(SpellingSurface::Body, element.id.as_str(), SpellingField::Body),
-                &element.text, selection.anchor.offset, selection.focus.offset,
+                source_owner_key(
+                    SpellingSurface::Body,
+                    element.id.as_str(),
+                    SpellingField::Body,
+                ),
+                &element.text,
+                selection.anchor.offset,
+                selection.focus.offset,
             ));
         }
         None
@@ -778,72 +829,54 @@ impl super::state::ScriptCraftApp {
         outcome: &crate::commands::DesktopCommandOutcome,
     ) {
         use crate::commands::DesktopCommandOutcome;
-        use scriptcraft_commands::{Command, CommandOutcome};
-        if !matches!(outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed)) {
+        use scriptcraft_commands::{
+            BeatTextEditValue, Command, CommandOutcome, ScriptNoteTextOperationValue,
+        };
+        if !matches!(
+            outcome,
+            DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+        ) {
             return;
         }
         let Some(before) = before else { return };
         let now = Instant::now();
         match command {
             Command::EditorParagraphTab => {
-                self.spelling.finalize_pending(before.key, CompletionReason::Tab, now);
+                self.spelling.finalize_pending(before.key, now);
             }
             Command::EditorParagraphEnter => {
-                self.spelling.finalize_pending(before.key, CompletionReason::Enter, now);
-                self.reset_spelling_after_split(before, now);
+                self.spelling.finalize_pending(before.key, now);
+                self.reset_spelling_after_split(before);
             }
-            Command::EditorTextInsert { text, .. } | Command::EditorTextPaste { text, .. } => {
-                let completion = (matches!(command, Command::EditorTextInsert { .. }) && text == " ")
-                    .then_some(CompletionReason::Space);
-                self.apply_spelling_insert(before, text, completion, now);
-            }
-            Command::EditorSmartTypeAccept { .. } => {
-                self.apply_spelling_replacement(before, now);
-            }
+            Command::EditorTextInsert { text, .. } => self.apply_spelling_edit(before, text == " "),
+            Command::EditorTextPaste { .. }
+            | Command::EditorSmartTypeAccept { .. }
+            | Command::EditorDeleteBackward
+            | Command::EditDelete => self.apply_spelling_edit(before, false),
             Command::BeatBoardTextEdit { operation } => match operation {
-                scriptcraft_commands::BeatTextEditValue::Insert { text }
-                | scriptcraft_commands::BeatTextEditValue::Paste { text } => {
-                    let completion = (matches!(operation, scriptcraft_commands::BeatTextEditValue::Insert { .. })
-                        && text == " ")
-                        .then_some(CompletionReason::Space);
-                    self.apply_spelling_insert(before, text, completion, now);
-                }
-                scriptcraft_commands::BeatTextEditValue::DeleteBackward => {
-                    self.apply_spelling_delete(before, true, false, now);
-                }
-                scriptcraft_commands::BeatTextEditValue::DeleteForward => {
-                    self.apply_spelling_delete(before, false, true, now);
-                }
-                scriptcraft_commands::BeatTextEditValue::Enter => {
-                    self.spelling.finalize_pending(before.key, CompletionReason::Enter, now);
-                    self.reset_spelling_after_split(before, now);
+                BeatTextEditValue::Insert { text } => self.apply_spelling_edit(before, text == " "),
+                BeatTextEditValue::Paste { .. }
+                | BeatTextEditValue::DeleteBackward
+                | BeatTextEditValue::DeleteForward => self.apply_spelling_edit(before, false),
+                BeatTextEditValue::Enter => {
+                    self.spelling.finalize_pending(before.key, now);
+                    self.reset_spelling_after_split(before);
                 }
             },
             Command::ScriptNoteTextEdit { edit } => match &edit.operation {
-                scriptcraft_commands::ScriptNoteTextOperationValue::Insert { text }
-                | scriptcraft_commands::ScriptNoteTextOperationValue::Paste { text } => {
-                    let completion = (matches!(&edit.operation, scriptcraft_commands::ScriptNoteTextOperationValue::Insert { .. })
-                        && text == " ")
-                        .then_some(CompletionReason::Space);
-                    self.apply_spelling_insert(before, text, completion, now);
+                ScriptNoteTextOperationValue::Insert { text } => {
+                    self.apply_spelling_edit(before, text == " ")
                 }
-                scriptcraft_commands::ScriptNoteTextOperationValue::DeleteBackward => {
-                    self.apply_spelling_delete(before, true, false, now);
+                ScriptNoteTextOperationValue::Paste { .. }
+                | ScriptNoteTextOperationValue::DeleteBackward
+                | ScriptNoteTextOperationValue::DeleteForward => {
+                    self.apply_spelling_edit(before, false)
                 }
-                scriptcraft_commands::ScriptNoteTextOperationValue::DeleteForward => {
-                    self.apply_spelling_delete(before, false, true, now);
-                }
-                scriptcraft_commands::ScriptNoteTextOperationValue::Enter => {
-                    self.spelling.finalize_pending(before.key, CompletionReason::Enter, now);
-                    self.reset_spelling_after_split(before, now);
+                ScriptNoteTextOperationValue::Enter => {
+                    self.spelling.finalize_pending(before.key, now);
+                    self.reset_spelling_after_split(before);
                 }
             },
-            Command::EditorDeleteBackward => {
-                self.apply_spelling_delete(before, true, false, now);
-            }
-            Command::EditDelete => {
-                self.apply_spelling_delete(before, false, false, now);
-            }
             _ => {}
         }
         self.spelling.note_revision(self.session.revision());
@@ -856,14 +889,19 @@ impl super::state::ScriptCraftApp {
     ) {
         use crate::commands::DesktopCommandOutcome;
         use scriptcraft_commands::CommandOutcome;
-        if !matches!(outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed)) { return; }
+        if !matches!(
+            outcome,
+            DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+        ) {
+            return;
+        }
         let Some((old_key, _)) = before else { return };
         let now = Instant::now();
         if let Some((new_key, caret)) = self.current_spelling_owner_position() {
             if new_key == old_key {
                 let _ = self.spelling.finalize_if_caret_left(old_key, caret, now);
             } else {
-                self.spelling.finalize_pending(old_key, CompletionReason::FocusDeparture, now);
+                self.spelling.finalize_pending(old_key, now);
                 self.spelling.note_active_owner(new_key);
             }
         } else {
@@ -871,147 +909,76 @@ impl super::state::ScriptCraftApp {
         }
     }
 
-    fn apply_spelling_insert(
-        &mut self,
-        before: SpellingEditSnapshot,
-        text: &str,
-        completion: Option<CompletionReason>,
-        now: Instant,
-    ) {
-        let Some(after) = self.current_spelling_edit_snapshot() else {
-            self.spelling.register_project_owners(self.session.project());
+    fn apply_spelling_edit(&mut self, before: SpellingEditSnapshot, complete: bool) {
+        let Some(after) = self
+            .current_spelling_edit_snapshot()
+            .filter(|a| a.key == before.key)
+        else {
+            self.spelling
+                .register_project_owners(self.session.project());
             return;
         };
-        if after.key != before.key {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        }
-        let Some(end) = before.selection.start.checked_add(text.len()) else {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        };
-        if after.text.get(before.selection.start..end) != Some(text) {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        }
-        let changed = self.spelling.change_owner_text(
-            before.key,
-            after.text,
-            OwnerTextChange {
-                old_range: before.selection,
-                new_range: after.caret.saturating_sub(text.len())..after.caret,
-                caret_byte: after.caret,
-            },
-            completion,
-            now,
-        );
-        if !changed {
-            self.spelling.register_project_owners(self.session.project());
-        }
-    }
-
-    fn apply_spelling_delete(
-        &mut self,
-        before: SpellingEditSnapshot,
-        backward: bool,
-        forward: bool,
-        now: Instant,
-    ) {
-        let Some(after) = self.current_spelling_edit_snapshot() else {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        };
-        if after.key != before.key {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        }
-        let Some(removed_bytes) = before.text.len().checked_sub(after.text.len()) else {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        };
-        let old_range = if !before.selection.is_empty() {
-            before.selection.clone()
-        } else if backward {
-            after.caret..before.caret
-        } else if forward {
-            let Some(end) = before.caret.checked_add(removed_bytes) else { return };
-            before.caret..end
-        } else {
-            return;
-        };
-        if old_range.end > before.text.len() || old_range.len() != removed_bytes {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        }
-        let changed = self.spelling.change_owner_text(
-            before.key,
-            after.text,
-            OwnerTextChange {
-                old_range: old_range.clone(),
-                new_range: after.caret..after.caret,
-                caret_byte: after.caret,
-            },
-            None,
-            now,
-        );
-        if !changed {
-            self.spelling.register_project_owners(self.session.project());
-        }
-    }
-
-    fn apply_spelling_replacement(&mut self, before: SpellingEditSnapshot, now: Instant) {
-        let Some(after) = self.current_spelling_edit_snapshot() else {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        };
-        if after.key != before.key {
-            self.spelling.register_project_owners(self.session.project());
-            return;
-        }
         if before.text == after.text {
             return;
         }
-        let mut prefix = before.text.as_bytes().iter().zip(after.text.as_bytes())
-            .take_while(|(left, right)| left == right).count();
+        let mut prefix = before
+            .text
+            .as_bytes()
+            .iter()
+            .zip(after.text.as_bytes())
+            .take_while(|(left, right)| left == right)
+            .count();
         while prefix > 0
             && (!before.text.is_char_boundary(prefix) || !after.text.is_char_boundary(prefix))
         {
             prefix -= 1;
         }
-        let mut suffix = before.text.as_bytes()[prefix..].iter().rev()
+        let mut suffix = before.text.as_bytes()[prefix..]
+            .iter()
+            .rev()
             .zip(after.text.as_bytes()[prefix..].iter().rev())
-            .take_while(|(left, right)| left == right).count();
+            .take_while(|(left, right)| left == right)
+            .count();
         while suffix > 0
             && (!before.text.is_char_boundary(before.text.len() - suffix)
                 || !after.text.is_char_boundary(after.text.len() - suffix))
         {
             suffix -= 1;
         }
+        let change = OwnerTextChange {
+            old_range: prefix..before.text.len() - suffix,
+            new_range: prefix..after.text.len() - suffix,
+            caret_byte: after.caret,
+        };
         let changed = self.spelling.change_owner_text(
             before.key,
-            after.text.clone(),
-            OwnerTextChange {
-                old_range: prefix..before.text.len() - suffix,
-                new_range: prefix..after.text.len() - suffix,
-                caret_byte: after.caret,
-            },
-            None,
-            now,
+            after.text,
+            change,
+            complete,
+            Instant::now(),
         );
         if !changed {
-            self.spelling.register_project_owners(self.session.project());
+            self.spelling
+                .register_project_owners(self.session.project());
         }
     }
 
-    fn reset_spelling_after_split(&mut self, before: SpellingEditSnapshot, _now: Instant) {
+    fn reset_spelling_after_split(&mut self, before: SpellingEditSnapshot) {
         let split_at = before.selection.start.min(before.text.len());
-        if !before.text.is_char_boundary(split_at) { return; }
+        if !before.text.is_char_boundary(split_at) {
+            return;
+        }
         let prefix = before.text[..split_at].to_owned();
-        let _ = self.spelling.reset_owner_snapshot(before.key, prefix, false, false);
+        let _ = self
+            .spelling
+            .reset_owner_snapshot(before.key, prefix, false);
         if let Some(after) = self.current_spelling_edit_snapshot() {
-            let _ = self.spelling.reset_owner_snapshot(after.key, after.text, false, true);
+            let _ = self
+                .spelling
+                .reset_owner_snapshot(after.key, after.text, true);
         } else {
-            self.spelling.register_project_owners(self.session.project());
+            self.spelling
+                .register_project_owners(self.session.project());
         }
     }
 }
@@ -1024,7 +991,6 @@ fn snapshot(key: SourceOwnerKey, text: &str, anchor: usize, focus: usize) -> Spe
         caret: focus,
     }
 }
-
 
 /// Explicit Linux/unsupported-platform seam. This reports no checker and never
 /// substitutes a bundled, network, or hard-coded dictionary.
@@ -1049,9 +1015,21 @@ impl SpellingProvider for UnsupportedPlatformProvider {
         None
     }
 
-    fn invalidate(&mut self, _document: DocumentTenure, _enable_tenure: u64, _provider_generation: u64) {}
+    fn invalidate(
+        &mut self,
+        _document: DocumentTenure,
+        _enable_tenure: u64,
+        _provider_generation: u64,
+    ) {
+    }
 
-    fn cancel_request(&mut self, _request: RequestId, _document: DocumentTenure, _provider_generation: u64) {}
+    fn cancel_request(
+        &mut self,
+        _request: RequestId,
+        _document: DocumentTenure,
+        _provider_generation: u64,
+    ) {
+    }
 
     fn retire_document(&mut self, _document: DocumentTenure) {}
 }
@@ -1060,28 +1038,16 @@ impl SpellingProvider for UnsupportedPlatformProvider {
 pub(crate) enum WorkPriority {
     CompletedToken,
     CaretOwner,
-    VisibleOwner,
     Backlog,
 }
 
 impl WorkPriority {
     fn index(self) -> usize {
         match self {
-            Self::CompletedToken => 0,
-            Self::CaretOwner => 1,
-            Self::VisibleOwner => 2,
-            Self::Backlog => 3,
+            Self::CompletedToken | Self::CaretOwner => 0,
+            Self::Backlog => 1,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CompletionReason {
-    Space,
-    Tab,
-    Enter,
-    Navigation,
-    FocusDeparture,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1091,27 +1057,14 @@ pub(crate) struct OwnerTextChange {
     pub(crate) caret_byte: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OwnerRegistrationError {
-    DuplicateKey,
-    OwnerLimit,
-    SnapshotLimit,
-    StaleHandle,
-    InvalidChangeRange,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct MemoKey {
-    token: String,
-    provider_generation: u64,
-    segmentation_policy: u16,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LanguageMemo {
     Accepted,
     Rejected(Vec<Range<usize>>),
-    Unknown { attempts: u8, retry_at: Option<Instant> },
+    Unknown {
+        attempts: u8,
+        retry_at: Option<Instant>,
+    },
 }
 
 #[derive(Debug)]
@@ -1123,14 +1076,14 @@ struct MemoEntry {
 #[derive(Debug, Clone)]
 struct QueuedRequest {
     request: ProviderRequest,
-    key: MemoKey,
+    key: String,
     priority: WorkPriority,
     attempt: u8,
 }
 
 #[derive(Debug)]
 struct InFlightRequest {
-    key: MemoKey,
+    key: String,
     language: LanguageId,
     submitted_at: Instant,
     enable_tenure: u64,
@@ -1144,14 +1097,6 @@ struct TokenOccurrence {
     range: Range<usize>,
     token: String,
     identity: IgnoredWordIdentity,
-    snapshot_generation: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-struct OccurrenceRef {
-    owner: SourceOwnerId,
-    snapshot_generation: u64,
-    start: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -1160,44 +1105,19 @@ struct PendingEditedWord {
     token: String,
 }
 
-#[derive(Debug, Clone)]
-struct ScanCursor {
-    start: usize,
-    end: usize,
-    position: usize,
-    skip_leading_partial: bool,
-    skip_trailing_partial: bool,
-}
-
 #[derive(Debug)]
 struct OwnerState {
-    key: SourceOwnerKey,
-    owner_tenure: u64,
     snapshot_generation: u64,
     text: String,
-    visible: bool,
     caret_priority: bool,
     tokens: Vec<TokenOccurrence>,
-    scans: VecDeque<ScanCursor>,
     pending: Option<PendingEditedWord>,
-    scan_deferred: bool,
 }
 
 impl OwnerState {
-    fn handle(&self, document: DocumentTenure, id: SourceOwnerId) -> SourceOwnerHandle {
-        SourceOwnerHandle {
-            document,
-            id,
-            owner_tenure: self.owner_tenure,
-            snapshot_generation: self.snapshot_generation,
-        }
-    }
-
     fn priority(&self) -> WorkPriority {
         if self.caret_priority {
             WorkPriority::CaretOwner
-        } else if self.visible {
-            WorkPriority::VisibleOwner
         } else {
             WorkPriority::Backlog
         }
@@ -1209,7 +1129,8 @@ pub(crate) struct SpellingTarget {
     document: DocumentTenure,
     enable_tenure: u64,
     provider_generation: u64,
-    owner: SourceOwnerHandle,
+    owner: SourceOwnerKey,
+    snapshot_generation: u64,
     range: Range<usize>,
     exact_token: String,
     identity: IgnoredWordIdentity,
@@ -1227,10 +1148,6 @@ pub(crate) struct ScriptSpellingContextTarget {
 }
 
 impl SpellingTarget {
-    pub(crate) fn owner(&self) -> SourceOwnerHandle {
-        self.owner
-    }
-
     pub(crate) fn range(&self) -> Range<usize> {
         self.range.clone()
     }
@@ -1257,8 +1174,7 @@ impl SpellingRuntime {
         selection: Range<usize>,
         document_identity: Arc<()>,
     ) -> Option<AuxiliarySpellingContextTarget> {
-        if selection.start >= selection.end
-            || text.get(selection.clone()).is_none_or(str::is_empty)
+        if selection.start >= selection.end || text.get(selection.clone()).is_none_or(str::is_empty)
         {
             return None;
         }
@@ -1285,7 +1201,9 @@ impl SpellingRuntime {
         captured.owner_key == owner_key
             && Arc::ptr_eq(&captured.document_identity, document_identity)
             && captured.target.range() == selection
-            && live_text.get(selection).is_some_and(|text| text == captured.target.exact_token())
+            && live_text
+                .get(selection)
+                .is_some_and(|text| text == captured.target.exact_token())
             && self.revalidate_target(&captured.target, live_text, ignored_words)
     }
 }
@@ -1296,8 +1214,8 @@ impl super::state::ScriptCraftApp {
         surface: EditorSurface,
     ) -> Option<ScriptSpellingContextTarget> {
         if match surface {
-            EditorSurface::Body => !self.ime_preedit.is_empty(),
-            EditorSurface::TitlePage => !self.title_view.ime_preedit.is_empty(),
+            EditorSurface::Body => !self.view.ime_preedit.is_empty(),
+            EditorSurface::TitlePage => !self.title_view.view.ime_preedit.is_empty(),
         } {
             return None;
         }
@@ -1311,9 +1229,18 @@ impl super::state::ScriptCraftApp {
         }
         let (owner_key, text) = match surface {
             EditorSurface::Body => {
-                let element = self.session.project().elements.get(start.element)?.as_element();
+                let element = self
+                    .session
+                    .project()
+                    .elements
+                    .get(start.element)?
+                    .as_element();
                 (
-                    source_owner_key(SpellingSurface::Body, element.id.as_str(), SpellingField::Body),
+                    source_owner_key(
+                        SpellingSurface::Body,
+                        element.id.as_str(),
+                        SpellingField::Body,
+                    ),
                     element.text.as_str(),
                 )
             }
@@ -1331,7 +1258,9 @@ impl super::state::ScriptCraftApp {
         };
         let exact_selection = start.offset..end.offset;
         let selected_text = text.get(exact_selection.clone())?;
-        let target = self.spelling.target_for_selection(owner_key, exact_selection)?;
+        let target = self
+            .spelling
+            .target_for_selection(owner_key, exact_selection)?;
         if selected_text != target.exact_token() {
             return None;
         }
@@ -1376,7 +1305,11 @@ impl super::state::ScriptCraftApp {
                 };
                 let element = element.as_element();
                 (
-                    source_owner_key(SpellingSurface::Body, element.id.as_str(), SpellingField::Body),
+                    source_owner_key(
+                        SpellingSurface::Body,
+                        element.id.as_str(),
+                        SpellingField::Body,
+                    ),
                     element.text.as_str(),
                 )
             }
@@ -1421,9 +1354,9 @@ impl super::state::ScriptCraftApp {
             ctx.request_repaint();
             return;
         }
-        let Ok(word) = scriptcraft_commands::IgnoredWordValue::new(
-            captured.target.exact_token().to_owned(),
-        ) else {
+        let Ok(word) =
+            scriptcraft_commands::IgnoredWordValue::new(captured.target.exact_token().to_owned())
+        else {
             return;
         };
         let result = self.dispatch_command(
@@ -1447,7 +1380,10 @@ impl super::state::ScriptCraftApp {
 
 fn ordered_selection(
     selection: scriptcraft_session::editing::Selection,
-) -> (scriptcraft_session::editing::Position, scriptcraft_session::editing::Position) {
+) -> (
+    scriptcraft_session::editing::Position,
+    scriptcraft_session::editing::Position,
+) {
     if (selection.anchor.element, selection.anchor.offset)
         <= (selection.focus.element, selection.focus.offset)
     {
@@ -1457,25 +1393,12 @@ fn ordered_selection(
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct SpellingCounters {
-    pub(crate) requests_submitted: u64,
-    pub(crate) completions_drained: u64,
-    pub(crate) stale_completions_dropped: u64,
-    pub(crate) cache_hits: u64,
-    pub(crate) cache_misses: u64,
-    pub(crate) deferred_for_capacity: u64,
-    pub(crate) discovery_bytes: u64,
-    pub(crate) discovery_tokens: u64,
-}
-
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SpellingWorkSummary {
     pub(crate) visible_changed: bool,
     pub(crate) retryable: bool,
     pub(crate) coverage_pending: bool,
     pub(crate) next_deadline: Option<Instant>,
-    pub(crate) counters: SpellingCounters,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1483,12 +1406,6 @@ pub(crate) enum TokenVerdict {
     Unknown,
     Accepted,
     Rejected,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct ScanBudget {
-    bytes: usize,
-    tokens: usize,
 }
 
 /// Provider-neutral coordinator. Construct once for app state, keep it on the
@@ -1502,25 +1419,14 @@ pub(crate) struct SpellingCoordinator {
     provider_status: ProviderStatus,
     ignored_words: BTreeSet<IgnoredWordIdentity>,
     ignore_available: bool,
-    ignore_generation: u64,
-    owners: HashMap<SourceOwnerId, OwnerState>,
-    owner_keys: HashMap<SourceOwnerKey, SourceOwnerId>,
-    scan_order: VecDeque<SourceOwnerId>,
-    next_owner: u64,
-    next_owner_tenure: u64,
-    owner_snapshot_bytes: usize,
-    memo: HashMap<MemoKey, MemoEntry>,
-    memo_payload_bytes: usize,
+    owners: HashMap<SourceOwnerKey, OwnerState>,
+    scan_order: VecDeque<SourceOwnerKey>,
+    memo: HashMap<String, MemoEntry>,
     use_clock: u64,
-    queues: [VecDeque<QueuedRequest>; 4],
-    queued_keys: HashSet<(MemoKey, LanguageId)>,
-    pending_request_bytes: usize,
+    queues: [VecDeque<QueuedRequest>; 2],
+    queued_keys: HashSet<(String, LanguageId)>,
     in_flight: HashMap<RequestId, InFlightRequest>,
     next_request: u64,
-    occurrences: usize,
-    occurrence_payload_bytes: usize,
-    reverse_ignore_index: HashMap<IgnoredWordIdentity, BTreeSet<OccurrenceRef>>,
-    counters: SpellingCounters,
 }
 
 impl Default for SpellingCoordinator {
@@ -1542,46 +1448,23 @@ impl SpellingCoordinator {
             ),
             ignored_words: BTreeSet::new(),
             ignore_available: true,
-            ignore_generation: 0,
             owners: HashMap::new(),
-            owner_keys: HashMap::new(),
             scan_order: VecDeque::new(),
-            next_owner: 1,
-            next_owner_tenure: 1,
-            owner_snapshot_bytes: 0,
             memo: HashMap::new(),
-            memo_payload_bytes: 0,
             use_clock: 1,
             queues: std::array::from_fn(|_| VecDeque::new()),
             queued_keys: HashSet::new(),
-            pending_request_bytes: 0,
             in_flight: HashMap::new(),
             next_request: 1,
-            occurrences: 0,
-            occurrence_payload_bytes: 0,
-            reverse_ignore_index: HashMap::new(),
-            counters: SpellingCounters::default(),
         }
-    }
-
-    pub(crate) fn document_tenure(&self) -> DocumentTenure {
-        self.document
     }
 
     pub(crate) fn enabled(&self) -> bool {
         self.enabled
     }
 
-    pub(crate) fn enable_tenure(&self) -> u64 {
-        self.enable_tenure
-    }
-
     pub(crate) fn provider_status(&self) -> &ProviderStatus {
         &self.provider_status
-    }
-
-    pub(crate) fn ignore_generation(&self) -> u64 {
-        self.ignore_generation
     }
 
     pub(crate) fn set_enabled(&mut self, provider: &mut dyn SpellingProvider, enabled: bool) {
@@ -1593,7 +1476,6 @@ impl SpellingCoordinator {
         self.enabled = enabled;
         self.clear_queued_requests();
         self.in_flight.clear();
-        self.pending_request_bytes = 0;
         provider.invalidate(self.document, old_tenure, self.provider_status.generation);
         if !enabled {
             for owner in self.owners.values_mut() {
@@ -1602,31 +1484,9 @@ impl SpellingCoordinator {
         }
         if enabled {
             self.clear_memo_and_queues();
-            self.pending_request_bytes = 0;
-            for owner in self.owners.values_mut() {
-                for scan in &mut owner.scans {
-                    scan.position = scan.start;
-                }
-            }
             provider.refresh(ProviderRefreshReason::Enable);
             self.reconcile_provider_status(provider.status());
-            self.scan_order.clear();
-            for owner in self.owners.values_mut() {
-                if owner.scans.is_empty() {
-                    owner.scans.push_back(ScanCursor {
-                        start: 0,
-                        end: owner.text.len(),
-                        position: 0,
-                        skip_leading_partial: false,
-                        skip_trailing_partial: false,
-                    });
-                }
-            }
-            let mut prioritized = self.owners.iter()
-                .filter_map(|(id, owner)| (!owner.scans.is_empty()).then_some((owner.priority().index(), *id)))
-                .collect::<Vec<_>>();
-            prioritized.sort_by_key(|(priority, _)| *priority);
-            self.scan_order.extend(prioritized.into_iter().map(|(_, id)| id));
+            self.requeue_all_owners();
         }
     }
 
@@ -1653,221 +1513,90 @@ impl SpellingCoordinator {
         &mut self,
         key: SourceOwnerKey,
         text: String,
-        visible: bool,
         caret_priority: bool,
-    ) -> Result<SourceOwnerHandle, OwnerRegistrationError> {
-        if self.owner_keys.contains_key(&key) {
-            return Err(OwnerRegistrationError::DuplicateKey);
+    ) -> bool {
+        if self.owners.contains_key(&key) {
+            return true;
         }
-        if self.owners.len() >= MAX_OWNERS {
-            return Err(OwnerRegistrationError::OwnerLimit);
-        }
-        if text.len() > MAX_OWNER_SNAPSHOT_BYTES
-            || self.owner_snapshot_bytes.saturating_add(text.len()) > MAX_TOTAL_OWNER_SNAPSHOT_BYTES
-        {
-            return Err(OwnerRegistrationError::SnapshotLimit);
-        }
-        let id = SourceOwnerId(self.next_owner);
-        self.next_owner = self.next_owner.saturating_add(1).max(1);
-        let owner_tenure = self.next_owner_tenure;
-        self.next_owner_tenure = self.next_owner_tenure.saturating_add(1).max(1);
-        let snapshot_generation = 1;
-        self.owner_snapshot_bytes = self.owner_snapshot_bytes.saturating_add(text.len());
         let state = OwnerState {
-            key,
-            owner_tenure,
-            snapshot_generation,
-            scans: VecDeque::from([ScanCursor {
-                start: 0,
-                end: text.len(),
-                position: 0,
-                skip_leading_partial: false,
-                skip_trailing_partial: false,
-            }]),
+            snapshot_generation: 1,
+            tokens: owner_tokens(&text),
             text,
-            visible,
             caret_priority,
-            tokens: Vec::new(),
             pending: None,
-            scan_deferred: false,
         };
-        let handle = state.handle(self.document, id);
-        self.owner_keys.insert(key, id);
-        self.owners.insert(id, state);
-        self.scan_order.push_back(id);
-        Ok(handle)
+        self.owners.insert(key, state);
+        self.queue_owner(key, caret_priority);
+        true
+    }
+
+    pub(crate) fn retain_owners(&mut self, keep: impl Fn(&SourceOwnerKey) -> bool) {
+        let retired = self
+            .owners
+            .keys()
+            .copied()
+            .filter(|key| !keep(key))
+            .collect::<Vec<_>>();
+        for key in retired {
+            self.remove_owner(key);
+        }
     }
 
     pub(crate) fn update_owner_priority(
         &mut self,
-        handle: SourceOwnerHandle,
-        visible: bool,
+        key: SourceOwnerKey,
         caret_priority: bool,
-    ) -> Result<(), OwnerRegistrationError> {
-        let (id, has_scans) = {
-            let owner = self.owner_mut(handle).ok_or(OwnerRegistrationError::StaleHandle)?;
-            owner.visible = visible;
-            owner.caret_priority = caret_priority;
-            if visible || caret_priority {
-                owner.scan_deferred = false;
-            }
-            (handle.id, !owner.scans.is_empty())
+    ) -> bool {
+        let Some(owner) = self.owners.get_mut(&key) else {
+            return false;
         };
-        if has_scans && (visible || caret_priority) && !self.scan_order.contains(&id) {
-            self.scan_order.push_front(id);
+        owner.caret_priority = caret_priority;
+        if caret_priority && self.scan_order.contains(&key) {
+            self.queue_owner(key, true);
         }
-        Ok(())
-    }
-
-    /// Promotes a known owner for caret/visible demand and requeues its bounded
-    /// cached token prefix. This is the recovery path after memo eviction; it
-    /// does not tokenize or compare a whole Project.
-    pub(crate) fn prioritize_owner(
-        &mut self,
-        handle: SourceOwnerHandle,
-        caret_owner: bool,
-        now: Instant,
-    ) -> Result<(), OwnerRegistrationError> {
-        let id = handle.id;
-        let (has_scans, tokens) = {
-            let owner = self.owner_mut(handle).ok_or(OwnerRegistrationError::StaleHandle)?;
-            owner.caret_priority = caret_owner;
-            owner.scan_deferred = false;
-            let pending = owner.pending.as_ref().map(|word| word.range.clone());
-            let tokens = owner.tokens.iter().take(MAX_DISCOVERY_TOKENS_PER_UPDATE)
-                .filter(|token| !pending.as_ref().is_some_and(|range| intersects(range, &token.range)))
-                .map(|token| token.token.clone()).collect::<Vec<_>>();
-            (!owner.scans.is_empty(), tokens)
-        };
-        if has_scans && !self.scan_order.contains(&id) {
-            self.scan_order.push_front(id);
-        }
-        for token in tokens {
-            self.enqueue_token(&token, WorkPriority::CaretOwner, now);
-        }
-        Ok(())
+        true
     }
 
     /// Rebinds an existing owner after undo/redo or a structural publication.
-    /// The new snapshot receives a generation and all prior occurrence offsets
-    /// are discarded before bounded discovery restarts from its beginning.
     pub(crate) fn reset_owner_snapshot(
         &mut self,
-        handle: SourceOwnerHandle,
+        key: SourceOwnerKey,
         updated_text: String,
-        visible: bool,
         caret_priority: bool,
-    ) -> Result<SourceOwnerHandle, OwnerRegistrationError> {
-        let Some(owner) = self.owner(handle) else {
-            return Err(OwnerRegistrationError::StaleHandle);
+    ) -> bool {
+        let Some(owner) = self.owners.get_mut(&key) else {
+            return false;
         };
-        if updated_text.len() > MAX_OWNER_SNAPSHOT_BYTES
-            || self.owner_snapshot_bytes.saturating_sub(owner.text.len()).saturating_add(updated_text.len())
-                > MAX_TOTAL_OWNER_SNAPSHOT_BYTES
-        {
-            return Err(OwnerRegistrationError::SnapshotLimit);
-        }
-        let id = handle.id;
-        let old_bytes = owner.text.len();
-        let old_tokens = owner.tokens.clone();
-        for occurrence in old_tokens {
-            self.remove_occurrence_accounting(id, occurrence);
-        }
-        let owner = self.owners.get_mut(&id).ok_or(OwnerRegistrationError::StaleHandle)?;
         owner.snapshot_generation = owner.snapshot_generation.saturating_add(1);
+        owner.tokens = owner_tokens(&updated_text);
         owner.text = updated_text;
-        owner.visible = visible;
         owner.caret_priority = caret_priority;
-        owner.tokens.clear();
         owner.pending = None;
-        owner.scan_deferred = false;
-        owner.scans.clear();
-        owner.scans.push_back(ScanCursor {
-            start: 0,
-            end: owner.text.len(),
-            position: 0,
-            skip_leading_partial: false,
-            skip_trailing_partial: false,
-        });
-        let new_handle = owner.handle(self.document, id);
-        let new_bytes = owner.text.len();
-        self.owner_snapshot_bytes = self.owner_snapshot_bytes.saturating_sub(old_bytes).saturating_add(new_bytes);
-        self.scan_order.retain(|owner_id| *owner_id != id);
-        self.scan_order.push_front(id);
-        self.resume_deferred_scans();
-        Ok(new_handle)
+        self.queue_owner(key, caret_priority);
+        true
     }
 
-    /// Publish a successful semantic text edit with exact old/new changed
-    /// ranges. Unchanged prefix/suffix are verified before the snapshot moves.
-    /// Only the changed region and its neighboring token boundaries are
-    /// retokenized; full-owner resets are reserved for explicit structural hints.
     pub(crate) fn change_owner_text(
         &mut self,
-        handle: SourceOwnerHandle,
+        key: SourceOwnerKey,
         updated_text: String,
         change: OwnerTextChange,
-        completion: Option<CompletionReason>,
+        complete: bool,
         now: Instant,
-    ) -> Result<SourceOwnerHandle, OwnerRegistrationError> {
-        let Some(owner) = self.owner(handle) else {
-            return Err(OwnerRegistrationError::StaleHandle);
+    ) -> bool {
+        let Some(owner) = self.owners.get_mut(&key) else {
+            return false;
         };
-        if updated_text.len() > MAX_OWNER_SNAPSHOT_BYTES
-            || self.owner_snapshot_bytes.saturating_sub(owner.text.len()).saturating_add(updated_text.len())
-                > MAX_TOTAL_OWNER_SNAPSHOT_BYTES
-        {
-            return Err(OwnerRegistrationError::SnapshotLimit);
-        }
-        if !valid_text_change(&owner.text, &updated_text, &change) {
-            return Err(OwnerRegistrationError::InvalidChangeRange);
-        }
-        let id = handle.id;
-        let old_bytes = owner.text.len();
-        let owner_tokens = owner.tokens.clone();
         let old_pending = owner.pending.clone();
-        let old_generation = owner.snapshot_generation;
-        let context_start = floor_char_boundary(&owner.text, change.old_range.start.saturating_sub(MAX_TOKEN_BYTES));
-        let context_end = ceil_char_boundary(
-            &owner.text,
-            change.old_range.end.saturating_add(MAX_TOKEN_BYTES).min(owner.text.len()),
-        );
-        let context_range = context_start..context_end;
-        let (first, end, old_region_end) = neighbor_token_window(&owner_tokens, &context_range);
-        let region_start = owner_tokens.get(first).map_or(context_start, |token| token.range.start).min(context_start);
-        let old_region_end = owner_tokens
-            .get(end.saturating_sub(1))
-            .map_or(old_region_end, |token| token.range.end)
-            .max(context_end);
-        let new_region_end = shift_offset(old_region_end, change.old_range.end, change.new_range.end)
-            .ok_or(OwnerRegistrationError::InvalidChangeRange)?
-            .min(updated_text.len());
-        let known_leading_boundary = owner_tokens.iter().any(|token| token.range.start == region_start);
-        let known_trailing_boundary = old_region_end == owner.text.len()
-            || owner_tokens.iter().any(|token| token.range.end == old_region_end);
-
-        let mut retained = owner_tokens;
-        let drain_end = end.min(retained.len());
-        let removed = retained.drain(first..drain_end).collect::<Vec<_>>();
-        for occurrence in removed {
-            self.remove_occurrence_accounting(id, occurrence);
-        }
-        let delta = signed_delta(change.old_range.end - change.old_range.start, change.new_range.end - change.new_range.start);
-        for occurrence in &mut retained {
-            self.remove_occurrence_reverse_index(id, occurrence);
-            if occurrence.range.start >= change.old_range.end {
-                occurrence.range = shift_range(&occurrence.range, delta)
-                    .ok_or(OwnerRegistrationError::InvalidChangeRange)?;
-            }
-            occurrence.snapshot_generation = old_generation.saturating_add(1);
-        }
-        let owner = self.owners.get_mut(&id).ok_or(OwnerRegistrationError::StaleHandle)?;
-        owner.tokens = retained;
-        owner.snapshot_generation = owner.snapshot_generation.saturating_add(1);
+        let delta = change.new_range.len() as isize - change.old_range.len() as isize;
+        owner.tokens = owner_tokens(&updated_text);
         owner.text = updated_text;
+        owner.snapshot_generation = owner.snapshot_generation.saturating_add(1);
         let inserted_text = owner.text.get(change.new_range.clone()).unwrap_or_default();
         let punctuation_only = !inserted_text.is_empty()
-            && inserted_text.chars().all(|character| !character.is_alphanumeric() && !character.is_whitespace())
+            && inserted_text
+                .chars()
+                .all(|character| !character.is_alphanumeric() && !character.is_whitespace())
             && old_pending.as_ref().is_some_and(|pending| {
                 let edits_pending_word = if change.old_range.is_empty() {
                     pending.range.start <= change.old_range.start
@@ -1884,151 +1613,127 @@ impl SpellingCoordinator {
                 } else {
                     pending.range.clone()
                 };
-                Some(PendingEditedWord { range, token: pending.token.clone() })
+                Some(PendingEditedWord {
+                    range,
+                    token: pending.token.clone(),
+                })
             })
         } else {
             pending_word_at_caret(&owner.text, change.caret_byte)
         };
-        owner.scans.clear();
-        owner.scans.push_back(ScanCursor {
-            start: region_start,
-            end: new_region_end.max(region_start).min(owner.text.len()),
-            position: region_start,
-            skip_leading_partial: region_start > 0 && !known_leading_boundary,
-            skip_trailing_partial: new_region_end < owner.text.len() && !known_trailing_boundary,
-        });
-        owner.scan_deferred = false;
-        let new_handle = owner.handle(self.document, id);
-        let retained_for_index = owner.tokens.clone();
-        let new_text_bytes = owner.text.len();
-        for occurrence in &retained_for_index {
-            self.add_occurrence_reverse_index(id, occurrence);
-        }
-        self.owner_snapshot_bytes = self
-            .owner_snapshot_bytes
-            .saturating_sub(old_bytes)
-            .saturating_add(new_text_bytes);
-        self.scan_order.retain(|owner_id| *owner_id != id);
-        if !self.scan_order.contains(&id) {
-            self.scan_order.push_front(id);
-        }
-        self.resume_deferred_scans();
+        self.queue_owner(key, true);
 
-        if completion.is_some() {
+        if complete {
             if let Some(pending) = old_pending {
                 self.enqueue_token(&pending.token, WorkPriority::CompletedToken, now);
-            } else if let Some(pending) = self.owners.get(&id).and_then(|owner| owner.pending.clone()) {
+            } else if let Some(pending) = self
+                .owners
+                .get(&key)
+                .and_then(|owner| owner.pending.clone())
+            {
                 self.enqueue_token(&pending.token, WorkPriority::CompletedToken, now);
             }
-            if let Some(owner) = self.owners.get_mut(&id) {
+            if let Some(owner) = self.owners.get_mut(&key) {
                 owner.pending = None;
             }
         }
-        Ok(new_handle)
+        true
     }
 
     /// Finalizes the currently pending edited word on Space/Tab/Enter or true
     /// navigation/focus departure. Punctuation insertion alone must pass no
     /// completion reason and leave the word pending.
-    pub(crate) fn finalize_pending(
-        &mut self,
-        handle: SourceOwnerHandle,
-        _reason: CompletionReason,
-        now: Instant,
-    ) -> Result<bool, OwnerRegistrationError> {
-        let owner = self.owner_mut(handle).ok_or(OwnerRegistrationError::StaleHandle)?;
-        let Some(pending) = owner.pending.take() else {
-            return Ok(false);
+    pub(crate) fn finalize_pending(&mut self, key: SourceOwnerKey, now: Instant) -> bool {
+        let Some(pending) = self
+            .owners
+            .get_mut(&key)
+            .and_then(|owner| owner.pending.take())
+        else {
+            return false;
         };
-        let _range = pending.range;
         self.enqueue_token(&pending.token, WorkPriority::CompletedToken, now);
-        Ok(true)
+        true
     }
 
     pub(crate) fn finalize_if_caret_left(
         &mut self,
-        handle: SourceOwnerHandle,
+        key: SourceOwnerKey,
         caret_byte: usize,
         now: Instant,
-    ) -> Result<bool, OwnerRegistrationError> {
-        let owner = self.owner(handle).ok_or(OwnerRegistrationError::StaleHandle)?;
-        if owner.pending.as_ref().is_none_or(|pending| {
-            (pending.range.start..=pending.range.end).contains(&caret_byte)
-        }) {
-            return Ok(false);
+    ) -> bool {
+        let Some(owner) = self.owners.get(&key) else {
+            return false;
+        };
+        if owner
+            .pending
+            .as_ref()
+            .is_none_or(|pending| (pending.range.start..=pending.range.end).contains(&caret_byte))
+        {
+            return false;
         }
-        self.finalize_pending(handle, CompletionReason::Navigation, now)
+        self.finalize_pending(key, now)
     }
 
-    pub(crate) fn remove_owner(
-        &mut self,
-        handle: SourceOwnerHandle,
-    ) -> Result<(), OwnerRegistrationError> {
-        let Some(owner) = self.owner(handle) else {
-            return Err(OwnerRegistrationError::StaleHandle);
-        };
-        let key = owner.key;
-        let id = handle.id;
-        let owner = self.owners.remove(&id).ok_or(OwnerRegistrationError::StaleHandle)?;
-        self.owner_snapshot_bytes = self.owner_snapshot_bytes.saturating_sub(owner.text.len());
-        for occurrence in owner.tokens {
-            self.remove_occurrence_accounting(id, occurrence);
+    pub(crate) fn remove_owner(&mut self, key: SourceOwnerKey) -> bool {
+        if self.owners.remove(&key).is_none() {
+            return false;
         }
-        self.owner_keys.remove(&key);
-        self.scan_order.retain(|owner_id| *owner_id != id);
-        self.resume_deferred_scans();
-        Ok(())
+        self.scan_order.retain(|owner_key| *owner_key != key);
+        true
     }
 
     /// Changes only the derived ignore filter. It never mutates memoized raw
     /// verdicts or invokes a provider. Returned owners are those whose newly
     /// exposed identities may need requeueing after Delete/undo.
-    pub(crate) fn update_ignored_words(&mut self, words: &IgnoredWords) -> Vec<SourceOwnerHandle> {
+    pub(crate) fn update_ignored_words(&mut self, words: &IgnoredWords) {
         let updated = words.identities();
         let available = words.availability() == IgnoredWordsAvailability::Available;
         if updated == self.ignored_words && available == self.ignore_available {
-            return Vec::new();
+            return;
         }
         let became_visible = self
             .ignored_words
             .difference(&updated)
             .cloned()
-            .collect::<Vec<_>>();
+            .collect::<HashSet<_>>();
         self.ignored_words = updated;
         self.ignore_available = available;
-        self.ignore_generation = self.ignore_generation.saturating_add(1);
-        let mut affected = BTreeSet::new();
-        for identity in became_visible {
-            let references = self.reverse_ignore_index.get(&identity).cloned().unwrap_or_default();
-            for reference in references {
-                affected.insert(reference.owner);
-                let token = self.owners.get(&reference.owner).and_then(|owner| {
-                    owner.tokens.iter().find(|token| {
-                        token.snapshot_generation == reference.snapshot_generation
-                            && token.range.start == reference.start
-                    }).map(|token| token.token.clone())
-                });
-                if let Some(token) = token {
-                    let priority = self.owners.get(&reference.owner)
-                        .map_or(WorkPriority::Backlog, OwnerState::priority);
-                    self.enqueue_token(&token, priority, Instant::now());
-                }
-            }
+        if became_visible.is_empty() {
+            return;
         }
-        affected.into_iter().filter_map(|id| {
-            self.owners.get(&id).map(|owner| owner.handle(self.document, id))
-        }).collect()
+        let now = Instant::now();
+        let revealed = self
+            .owners
+            .values()
+            .flat_map(|owner| {
+                let priority = owner.priority();
+                let pending = owner.pending.as_ref().map(|word| word.range.clone());
+                owner
+                    .tokens
+                    .iter()
+                    .filter(|token| became_visible.contains(&token.identity))
+                    .filter(move |token| {
+                        !pending
+                            .as_ref()
+                            .is_some_and(|range| intersects(range, &token.range))
+                    })
+                    .map(move |token| (token.token.clone(), priority))
+            })
+            .collect::<Vec<_>>();
+        for (token, priority) in revealed {
+            self.enqueue_token(&token, priority, now);
+        }
     }
 
     pub(crate) fn cached_ranges(
         &self,
-        handle: SourceOwnerHandle,
+        owner_key: SourceOwnerKey,
         source_range: Range<usize>,
     ) -> Vec<Range<usize>> {
         if !self.enabled || source_range.start > source_range.end {
             return Vec::new();
         }
-        let Some(owner) = self.owner(handle) else {
+        let Some(owner) = self.owners.get(&owner_key) else {
             return Vec::new();
         };
         if source_range.end > owner.text.len()
@@ -2038,30 +1743,39 @@ impl SpellingCoordinator {
             return Vec::new();
         }
         let pending = owner.pending.as_ref().map(|word| word.range.clone());
-        let first = owner.tokens.partition_point(|token| token.range.end <= source_range.start);
+        let first = owner
+            .tokens
+            .partition_point(|token| token.range.end <= source_range.start);
         let mut ranges = Vec::new();
-        for occurrence in owner.tokens.iter().skip(first).take(MAX_CACHED_OWNER_TOKENS_PER_QUERY) {
+        for occurrence in owner.tokens.iter().skip(first) {
             if occurrence.range.start >= source_range.end
                 || ranges.len() >= MAX_CACHED_OWNER_RANGES
-                || pending.as_ref().is_some_and(|range| intersects(range, &occurrence.range))
+                || pending
+                    .as_ref()
+                    .is_some_and(|range| intersects(range, &occurrence.range))
                 || self.ignored_words.contains(&occurrence.identity)
             {
                 continue;
             }
-            let key = self.memo_key(&occurrence.token);
-            let Some(entry) = self.memo.get(&key) else {
+            let Some(entry) = self.memo.get(&occurrence.token) else {
                 continue;
             };
-            if let TokenVerdict::Rejected = combined_verdict(entry, &self.provider_status.effective_languages) {
+            if let TokenVerdict::Rejected =
+                combined_verdict(entry, &self.provider_status.effective_languages)
+            {
                 for language in &self.provider_status.effective_languages {
-                    let Some(LanguageMemo::Rejected(subranges)) = entry.languages.get(language) else {
+                    let Some(LanguageMemo::Rejected(subranges)) = entry.languages.get(language)
+                    else {
                         continue;
                     };
                     for subrange in subranges {
                         if ranges.len() >= MAX_CACHED_OWNER_RANGES {
                             break;
                         }
-                        if let Some((start, end)) = occurrence.range.start.checked_add(subrange.start)
+                        if let Some((start, end)) = occurrence
+                            .range
+                            .start
+                            .checked_add(subrange.start)
                             .zip(occurrence.range.start.checked_add(subrange.end))
                         {
                             ranges.push(start..end);
@@ -2078,7 +1792,7 @@ impl SpellingCoordinator {
 
     pub(crate) fn target_for_selection(
         &self,
-        handle: SourceOwnerHandle,
+        owner_key: SourceOwnerKey,
         selection: Range<usize>,
     ) -> Option<SpellingTarget> {
         if !self.enabled
@@ -2087,24 +1801,34 @@ impl SpellingCoordinator {
         {
             return None;
         }
-        let owner = self.owner(handle)?;
-        let index = owner.tokens.partition_point(|token| token.range.start < selection.start);
-        let occurrence = owner.tokens.get(index).filter(|token| token.range == selection)?;
-        if owner.pending.as_ref().is_some_and(|pending| intersects(&pending.range, &selection))
+        let owner = self.owners.get(&owner_key)?;
+        let index = owner
+            .tokens
+            .partition_point(|token| token.range.start < selection.start);
+        let occurrence = owner
+            .tokens
+            .get(index)
+            .filter(|token| token.range == selection)?;
+        if owner
+            .pending
+            .as_ref()
+            .is_some_and(|pending| intersects(&pending.range, &selection))
             || self.ignored_words.contains(&occurrence.identity)
         {
             return None;
         }
-        let key = self.memo_key(&occurrence.token);
-        let entry = self.memo.get(&key)?;
-        if combined_verdict(entry, &self.provider_status.effective_languages) != TokenVerdict::Rejected {
+        let entry = self.memo.get(&occurrence.token)?;
+        if combined_verdict(entry, &self.provider_status.effective_languages)
+            != TokenVerdict::Rejected
+        {
             return None;
         }
         Some(SpellingTarget {
             document: self.document,
             enable_tenure: self.enable_tenure,
             provider_generation: self.provider_status.generation,
-            owner: handle,
+            owner: owner_key,
+            snapshot_generation: owner.snapshot_generation,
             range: selection,
             exact_token: occurrence.token.clone(),
             identity: occurrence.identity.clone(),
@@ -2123,7 +1847,6 @@ impl SpellingCoordinator {
             || target.document != self.document
             || target.enable_tenure != self.enable_tenure
             || target.provider_generation != self.provider_status.generation
-            || target.owner.document != self.document
             || self.provider_status.capability != ProviderCapability::Available
             || !self.ignore_available
             || ignored_words.availability() != IgnoredWordsAvailability::Available
@@ -2132,23 +1855,25 @@ impl SpellingCoordinator {
         {
             return false;
         }
-        let Some(owner) = self.owner(target.owner) else {
+        let Some(owner) = self.owners.get(&target.owner) else {
             return false;
         };
-        if owner.text != live_text || owner.snapshot_generation != target.owner.snapshot_generation {
+        if owner.text != live_text || owner.snapshot_generation != target.snapshot_generation {
             return false;
         }
         let Some(token) = live_text.get(target.range.clone()) else {
             return false;
         };
         if token != target.exact_token
-            || !spelling_token_ranges(token).iter().any(|range| *range == (0..token.len()))
+            || !spelling_token_ranges(token)
+                .iter()
+                .any(|range| *range == (0..token.len()))
         {
             return false;
         }
-        let key = self.memo_key(token);
-        self.memo.get(&key).is_some_and(|entry| {
-            combined_verdict(entry, &self.provider_status.effective_languages) == TokenVerdict::Rejected
+        self.memo.get(token).is_some_and(|entry| {
+            combined_verdict(entry, &self.provider_status.effective_languages)
+                == TokenVerdict::Rejected
         })
     }
 
@@ -2182,9 +1907,8 @@ impl SpellingCoordinator {
         SpellingWorkSummary {
             visible_changed,
             retryable: next_deadline.is_some(),
-            coverage_pending: self.owners.values().any(|owner| owner.scan_deferred),
+            coverage_pending: !self.scan_order.is_empty(),
             next_deadline,
-            counters: std::mem::take(&mut self.counters),
         }
     }
 
@@ -2195,31 +1919,7 @@ impl SpellingCoordinator {
             self.provider_status = status;
             self.clear_memo_and_queues();
             self.in_flight.clear();
-            self.pending_request_bytes = 0;
-            for owner in self.owners.values_mut() {
-                for scan in &mut owner.scans {
-                    scan.position = scan.start;
-                    scan.skip_leading_partial = false;
-                }
-                if owner.scans.is_empty() {
-                    owner.scans.push_back(ScanCursor {
-                        start: 0,
-                        end: owner.text.len(),
-                        position: 0,
-                        skip_leading_partial: false,
-                        skip_trailing_partial: false,
-                    });
-                }
-            }
-            self.scan_order.retain(|id| self.owners.get(id).is_some_and(|owner| !owner.scans.is_empty()));
-            let pending_owners = self.owners.iter()
-                .filter_map(|(id, owner)| (!owner.scans.is_empty()).then_some(*id))
-                .collect::<Vec<_>>();
-            for id in pending_owners {
-                if !self.scan_order.contains(&id) {
-                    self.scan_order.push_back(id);
-                }
-            }
+            self.requeue_all_owners();
         }
         changed
     }
@@ -2234,35 +1934,21 @@ impl SpellingCoordinator {
             let Some(completion) = completion else {
                 break;
             };
-            self.counters.completions_drained = self.counters.completions_drained.saturating_add(1);
             let Some(in_flight) = self.in_flight.remove(&completion.id) else {
-                self.counters.stale_completions_dropped = self.counters.stale_completions_dropped.saturating_add(1);
                 continue;
             };
-            self.pending_request_bytes = self.pending_request_bytes.saturating_sub(
-                in_flight.key.token.len().saturating_add(in_flight.language.0.len()),
-            );
-            if completion.document != self.document
-                || completion.document != in_flight.document
-                || completion.enable_tenure != self.enable_tenure
+            if completion.document != in_flight.document
                 || completion.enable_tenure != in_flight.enable_tenure
-                || completion.provider_generation != self.provider_status.generation
                 || completion.provider_generation != in_flight.provider_generation
                 || completion.notification_revision != provider.notification_revision()
                 || completion.notification_revision == u64::MAX
                 || completion.language != in_flight.language
-                || !self.enabled
             {
-                self.counters.stale_completions_dropped = self.counters.stale_completions_dropped.saturating_add(1);
                 continue;
             }
-            let converted = self.convert_completion(
-                &in_flight.key.token,
-                completion.result,
-                in_flight.attempt,
-                now,
-            );
-            self.set_language_result(&in_flight.key, in_flight.language, converted, now);
+            let converted =
+                self.convert_completion(&in_flight.key, completion.result, in_flight.attempt, now);
+            self.set_language_result(&in_flight.key, in_flight.language, converted);
             visible_changed = true;
             if completion.notification_revision != provider.notification_revision() {
                 self.invalidate_provider_verdicts();
@@ -2274,31 +1960,7 @@ impl SpellingCoordinator {
     fn invalidate_provider_verdicts(&mut self) {
         self.clear_memo_and_queues();
         self.in_flight.clear();
-        self.pending_request_bytes = 0;
-        for owner in self.owners.values_mut() {
-            for scan in &mut owner.scans {
-                scan.position = scan.start;
-                scan.skip_leading_partial = false;
-            }
-            if owner.scans.is_empty() {
-                owner.scans.push_back(ScanCursor {
-                    start: 0,
-                    end: owner.text.len(),
-                    position: 0,
-                    skip_leading_partial: false,
-                    skip_trailing_partial: false,
-                });
-            }
-        }
-        self.scan_order.retain(|id| self.owners.get(id).is_some_and(|owner| !owner.scans.is_empty()));
-        let pending_owners = self.owners.iter()
-            .filter_map(|(id, owner)| (!owner.scans.is_empty()).then_some(*id))
-            .collect::<Vec<_>>();
-        for id in pending_owners {
-            if !self.scan_order.contains(&id) {
-                self.scan_order.push_back(id);
-            }
-        }
+        self.requeue_all_owners();
     }
 
     fn convert_completion(
@@ -2312,11 +1974,7 @@ impl SpellingCoordinator {
             LanguageCheckResult::Accepted => LanguageMemo::Accepted,
             LanguageCheckResult::Unknown => unknown_memo(attempt, now),
             LanguageCheckResult::Rejected(ranges) => {
-                if ranges.is_empty()
-                    || ranges.len() > MAX_RANGES_PER_COMPLETION
-                    || ranges.len().saturating_mul(std::mem::size_of::<NativeUtf16Range>())
-                        > MAX_COMPLETION_RANGE_BYTES
-                {
+                if ranges.is_empty() || ranges.len() > MAX_RANGES_PER_COMPLETION {
                     return unknown_memo(attempt, now);
                 }
                 let mut converted = Vec::with_capacity(ranges.len());
@@ -2338,33 +1996,28 @@ impl SpellingCoordinator {
     }
 
     fn expire_requests(&mut self, provider: &mut dyn SpellingProvider, now: Instant) -> bool {
-        let expired = self
-            .in_flight
-            .iter()
-            .filter_map(|(id, request)| {
-                (now.saturating_duration_since(request.submitted_at) >= REQUEST_WATCHDOG)
-                    .then_some((
-                        *id,
-                        request.key.clone(),
-                        request.language.clone(),
-                        request.provider_generation,
-                        request.attempt,
-                    ))
-            })
-            .collect::<Vec<_>>();
+        let expired =
+            self.in_flight
+                .iter()
+                .filter_map(|(id, request)| {
+                    (now.saturating_duration_since(request.submitted_at) >= REQUEST_WATCHDOG)
+                        .then_some((
+                            *id,
+                            request.key.clone(),
+                            request.language.clone(),
+                            request.provider_generation,
+                            request.attempt,
+                        ))
+                })
+                .collect::<Vec<_>>();
         let changed = !expired.is_empty();
         for (id, key, language, generation, attempt) in expired {
             provider.cancel_request(id, self.document, generation);
-            if let Some(request) = self.in_flight.remove(&id) {
-                self.pending_request_bytes = self.pending_request_bytes.saturating_sub(
-                    request.key.token.len().saturating_add(request.language.0.len()),
-                );
-            }
+            self.in_flight.remove(&id);
             self.set_language_result(
                 &key,
                 language,
                 unknown_memo(MAX_RETRY_ATTEMPTS.max(attempt), now),
-                now,
             );
         }
         changed
@@ -2377,168 +2030,31 @@ impl SpellingCoordinator {
         {
             return;
         }
-        let mut budget = ScanBudget {
-            bytes: MAX_DISCOVERY_BYTES_PER_UPDATE,
-            tokens: MAX_DISCOVERY_TOKENS_PER_UPDATE,
-        };
-        let mut idle_turns = 0usize;
-        while budget.bytes > 0 && budget.tokens > 0 && !self.scan_order.is_empty() {
-            let high_priority_bytes = MAX_DISCOVERY_BYTES_PER_UPDATE.saturating_sub(budget.bytes);
-            let prefer_background = high_priority_bytes >= HIGH_PRIORITY_DISCOVERY_QUOTA_BYTES;
-            let Some(id) = self.pop_prioritized_scan_owner(prefer_background) else {
+        let mut visited = 0usize;
+        while visited < MAX_DISCOVERY_TOKENS_PER_UPDATE {
+            let Some(key) = self.scan_order.pop_front() else {
                 break;
             };
-            let Some((priority, discovered, consumed, still_pending)) = self.scan_owner_step(id, &mut budget) else {
-                idle_turns = idle_turns.saturating_add(1);
-                if idle_turns >= self.owners.len().max(1) {
-                    break;
-                }
+            let Some(owner) = self.owners.get(&key) else {
                 continue;
             };
-            idle_turns = 0;
-            self.counters.discovery_bytes = self.counters.discovery_bytes.saturating_add(consumed as u64);
-            self.counters.discovery_tokens = self.counters.discovery_tokens.saturating_add(discovered.len() as u64);
-            for (token, range) in discovered {
-                let pending = self.owners.get(&id).and_then(|owner| owner.pending.as_ref())
-                    .is_some_and(|pending| intersects(&pending.range, &range));
-                if !pending {
-                    self.enqueue_token(&token, priority, now);
-                }
-            }
-            if still_pending && !self.scan_order.contains(&id) {
-                self.scan_order.push_back(id);
-            } else if self.owners.get(&id).is_some_and(|owner| owner.scan_deferred) {
-                self.scan_order.retain(|queued| *queued != id);
-            }
-        }
-    }
-
-    fn pop_prioritized_scan_owner(&mut self, prefer_background: bool) -> Option<SourceOwnerId> {
-        let mut selected = None;
-        let mut selected_priority = usize::MAX;
-        for (index, id) in self.scan_order.iter().enumerate() {
-            let priority = self.owners.get(id).map_or(usize::MAX, |owner| owner.priority().index());
-            if prefer_background && priority < WorkPriority::VisibleOwner.index() {
-                continue;
-            }
-            if priority < selected_priority {
-                selected = Some((index, *id));
-                selected_priority = priority;
-                if priority == 0 {
-                    break;
-                }
-            }
-        }
-        if selected.is_none() && prefer_background {
-            return self.pop_prioritized_scan_owner(false);
-        }
-        let (index, id) = selected?;
-        self.scan_order.remove(index);
-        Some(id)
-    }
-
-    fn scan_owner_step(
-        &mut self,
-        id: SourceOwnerId,
-        budget: &mut ScanBudget,
-    ) -> Option<(WorkPriority, Vec<(String, Range<usize>)>, usize, bool)> {
-        let (priority, discovered, consumed, still_pending, resume_end) = {
-            let owner = self.owners.get_mut(&id)?;
             let priority = owner.priority();
-            let scan = owner.scans.front_mut()?;
-            if scan.position >= scan.end {
-                owner.scans.pop_front();
-                return Some((priority, Vec::new(), 0, !owner.scans.is_empty()));
+            let pending = owner.pending.as_ref().map(|word| word.range.clone());
+            visited = visited.saturating_add(owner.tokens.len());
+            let tokens = owner
+                .tokens
+                .iter()
+                .filter(|token| {
+                    !pending
+                        .as_ref()
+                        .is_some_and(|range| intersects(range, &token.range))
+                })
+                .map(|token| token.token.clone())
+                .collect::<Vec<_>>();
+            for token in tokens {
+                self.enqueue_token(&token, priority, now);
             }
-            let range_end = scan.end;
-            let old_position = scan.position;
-            let nominal_limit = old_position.saturating_add(DISCOVERY_WINDOW_BYTES).min(range_end);
-            let nominal_limit = floor_char_boundary(&owner.text, nominal_limit)
-                .max(next_char_boundary(&owner.text, old_position).min(range_end));
-            let lookahead_end = ceil_char_boundary(
-                &owner.text,
-                nominal_limit.saturating_add(MAX_TOKEN_BYTES).min(range_end),
-            );
-            let slice = owner.text.get(old_position..lookahead_end)?;
-            let ranges = spelling_token_ranges(slice);
-            let mut discovered = Vec::new();
-            let mut consumed_position = nominal_limit;
-            let mut carry_partial = false;
-            let mut token_count = 0usize;
-            for range in ranges {
-                let absolute_start = old_position.saturating_add(range.start);
-                let absolute_end = old_position.saturating_add(range.end);
-                if absolute_start < old_position || absolute_start >= nominal_limit {
-                    continue;
-                }
-                if scan.skip_leading_partial && absolute_start == old_position {
-                    if absolute_end <= nominal_limit {
-                        scan.skip_leading_partial = false;
-                    } else {
-                        carry_partial = true;
-                    }
-                    continue;
-                }
-                if absolute_end > nominal_limit {
-                    carry_partial = true;
-                    continue;
-                }
-                if scan.skip_trailing_partial && nominal_limit == scan.end && absolute_end == scan.end {
-                    continue;
-                }
-                if absolute_end <= absolute_start || absolute_end > owner.text.len() {
-                    continue;
-                }
-                let Some(token) = owner.text.get(absolute_start..absolute_end) else {
-                    continue;
-                };
-                token_count += 1;
-                if token_count > budget.tokens {
-                    consumed_position = absolute_start;
-                    break;
-                }
-                consumed_position = absolute_end;
-                if token.len() <= MAX_TOKEN_BYTES && IgnoredWordIdentity::from_word(token).is_ok() {
-                    discovered.push((token.to_owned(), absolute_start..absolute_end));
-                }
-            }
-            if consumed_position == nominal_limit && token_count == 0 {
-                consumed_position = nominal_limit;
-            }
-            let consumed = consumed_position.saturating_sub(old_position);
-            scan.position = consumed_position;
-            if carry_partial && scan.position == nominal_limit {
-                scan.skip_leading_partial = true;
-            }
-            budget.bytes = budget.bytes.saturating_sub(consumed.max(1));
-            budget.tokens = budget.tokens.saturating_sub(token_count.min(budget.tokens));
-            let scan_finished = scan.position >= scan.end;
-            if scan_finished {
-                owner.scans.pop_front();
-            }
-            let still_pending = !owner.scans.is_empty() || !scan_finished;
-            (priority, discovered, consumed, still_pending, range_end)
-        };
-
-        let mut admitted = Vec::new();
-        for (token, range) in discovered {
-            if !self.add_occurrence(id, range.clone(), token.clone()) {
-                if let Some(owner) = self.owners.get_mut(&id) {
-                    owner.scan_deferred = true;
-                    let owner_len = owner.text.len();
-                    owner.scans.push_front(ScanCursor {
-                        start: range.start,
-                        end: resume_end.max(range.end),
-                        position: range.start,
-                        skip_leading_partial: false,
-                        skip_trailing_partial: resume_end < owner_len,
-                    });
-                }
-                return Some((priority, admitted, consumed, false));
-            }
-            admitted.push((token, range));
         }
-        Some((priority, admitted, consumed, still_pending))
     }
 
     fn submit_queued(&mut self, provider: &mut dyn SpellingProvider, now: Instant) -> bool {
@@ -2546,46 +2062,46 @@ impl SpellingCoordinator {
             return false;
         }
         let mut changed = false;
-        let mut submitted = 0usize;
-        while self.in_flight.len() < MAX_NATIVE_REQUESTS_IN_FLIGHT
-            && submitted < MAX_SUBMISSIONS_PER_UPDATE
-        {
+        while self.in_flight.len() < MAX_NATIVE_REQUESTS_IN_FLIGHT {
             let Some(queued) = self.pop_queued() else {
                 break;
             };
-            let QueuedRequest { request, key, priority, attempt } = queued;
+            let QueuedRequest {
+                request,
+                key,
+                priority,
+                attempt,
+            } = queued;
             let id = request.id;
             let language = request.language.clone();
             match provider.submit(request) {
                 Ok(()) => {
-                    self.in_flight.insert(id, InFlightRequest {
-                        key,
-                        language,
-                        submitted_at: now,
-                        enable_tenure: self.enable_tenure,
-                        provider_generation: self.provider_status.generation,
-                        document: self.document,
-                        attempt,
-                    });
-                    self.counters.requests_submitted = self.counters.requests_submitted.saturating_add(1);
-                    submitted += 1;
+                    self.in_flight.insert(
+                        id,
+                        InFlightRequest {
+                            key,
+                            language,
+                            submitted_at: now,
+                            enable_tenure: self.enable_tenure,
+                            provider_generation: self.provider_status.generation,
+                            document: self.document,
+                            attempt,
+                        },
+                    );
                 }
                 Err((ProviderSubmitError::Busy, request)) => {
                     let language = request.language.clone();
                     self.queued_keys.insert((key.clone(), language.clone()));
-                    self.queues[priority.index()].push_front(QueuedRequest { request, key, priority, attempt });
+                    self.queues[priority.index()].push_front(QueuedRequest {
+                        request,
+                        key,
+                        priority,
+                        attempt,
+                    });
                     break;
                 }
                 Err((ProviderSubmitError::Unavailable, request)) => {
-                    self.pending_request_bytes = self.pending_request_bytes.saturating_sub(
-                        request.token.len().saturating_add(request.language.0.len()),
-                    );
-                    self.set_language_result(
-                        &key,
-                        request.language,
-                        unknown_memo(attempt, now),
-                        now,
-                    );
+                    self.set_language_result(&key, request.language, unknown_memo(attempt, now));
                     changed = true;
                 }
             }
@@ -2596,7 +2112,8 @@ impl SpellingCoordinator {
     fn pop_queued(&mut self) -> Option<QueuedRequest> {
         for queue in &mut self.queues {
             if let Some(request) = queue.pop_front() {
-                self.queued_keys.remove(&(request.key.clone(), request.request.language.clone()));
+                self.queued_keys
+                    .remove(&(request.key.clone(), request.request.language.clone()));
                 return Some(request);
             }
         }
@@ -2613,50 +2130,55 @@ impl SpellingCoordinator {
         {
             return;
         }
-        let key = self.memo_key(token);
+        let key = token.to_owned();
         if !self.ensure_memo_entry(&key) {
-            self.counters.deferred_for_capacity = self.counters.deferred_for_capacity.saturating_add(1);
             return;
         }
         self.use_clock = self.use_clock.saturating_add(1);
         if let Some(entry) = self.memo.get_mut(&key) {
             entry.last_used = self.use_clock;
-            if entry.languages.values().any(|result| matches!(result, LanguageMemo::Accepted)) {
-                self.counters.cache_hits = self.counters.cache_hits.saturating_add(1);
+            if entry
+                .languages
+                .values()
+                .any(|result| matches!(result, LanguageMemo::Accepted))
+            {
                 return;
             }
         }
-        let missing = self.provider_status.effective_languages.iter().filter_map(|language| {
-            let result = self.memo.get(&key).and_then(|entry| entry.languages.get(language));
-            let attempt = match result {
-                None => Some(1),
-                Some(LanguageMemo::Accepted | LanguageMemo::Rejected(_)) => None,
-                Some(LanguageMemo::Unknown { attempts, retry_at }) => {
-                    (*attempts < MAX_RETRY_ATTEMPTS && retry_at.is_some_and(|deadline| now >= deadline))
-                        .then_some((*attempts).saturating_add(1))
-                }
-            };
-            attempt.map(|attempt| (language.clone(), attempt))
-        }).collect::<Vec<_>>();
+        let missing = self
+            .provider_status
+            .effective_languages
+            .iter()
+            .filter_map(|language| {
+                let result = self
+                    .memo
+                    .get(&key)
+                    .and_then(|entry| entry.languages.get(language));
+                let attempt = match result {
+                    None => Some(1),
+                    Some(LanguageMemo::Accepted | LanguageMemo::Rejected(_)) => None,
+                    Some(LanguageMemo::Unknown { attempts, retry_at }) => (*attempts
+                        < MAX_RETRY_ATTEMPTS
+                        && retry_at.is_some_and(|deadline| now >= deadline))
+                    .then_some((*attempts).saturating_add(1)),
+                };
+                attempt.map(|attempt| (language.clone(), attempt))
+            })
+            .collect::<Vec<_>>();
         if missing.is_empty() {
-            self.counters.cache_hits = self.counters.cache_hits.saturating_add(1);
             return;
         }
-        self.counters.cache_misses = self.counters.cache_misses.saturating_add(1);
         for (language, attempt) in missing {
             if self.next_request == u64::MAX {
-                self.counters.deferred_for_capacity = self.counters.deferred_for_capacity.saturating_add(1);
                 return;
             }
             if self.queued_keys.contains(&(key.clone(), language.clone()))
-                || self.in_flight.values().any(|request| request.key == key && request.language == language)
+                || self
+                    .in_flight
+                    .values()
+                    .any(|request| request.key == key && request.language == language)
             {
                 continue;
-            }
-            let bytes = token.len().saturating_add(language.0.len());
-            if self.pending_request_bytes.saturating_add(bytes) > MAX_PENDING_REQUEST_BYTES {
-                self.counters.deferred_for_capacity = self.counters.deferred_for_capacity.saturating_add(1);
-                return;
             }
             let id = RequestId(self.next_request);
             self.next_request = self.next_request.saturating_add(1);
@@ -2668,7 +2190,6 @@ impl SpellingCoordinator {
                 language: language.clone(),
                 token: token.to_owned(),
             };
-            self.pending_request_bytes = self.pending_request_bytes.saturating_add(bytes);
             self.queued_keys.insert((key.clone(), language));
             self.queues[priority.index()].push_back(QueuedRequest {
                 request,
@@ -2683,208 +2204,112 @@ impl SpellingCoordinator {
         if !self.enabled {
             return;
         }
-        let due = self.memo.iter().filter_map(|(key, entry)| {
-            if entry.languages.values().any(|result| matches!(result, LanguageMemo::Accepted)) {
-                return None;
-            }
-            let has_unqueued_work = self.provider_status.effective_languages.iter().any(|language| {
-                let pending = self.queued_keys.contains(&(key.clone(), language.clone()))
-                    || self.in_flight.values().any(|request| &request.key == key && &request.language == language);
-                if pending {
-                    return false;
+        let due = self
+            .memo
+            .iter()
+            .filter_map(|(key, entry)| {
+                if entry
+                    .languages
+                    .values()
+                    .any(|result| matches!(result, LanguageMemo::Accepted))
+                {
+                    return None;
                 }
-                match entry.languages.get(language) {
-                    None => true,
-                    Some(LanguageMemo::Unknown { attempts, retry_at }) => {
-                        *attempts < MAX_RETRY_ATTEMPTS && retry_at.is_some_and(|deadline| now >= deadline)
-                    }
-                    Some(LanguageMemo::Accepted | LanguageMemo::Rejected(_)) => false,
-                }
-            });
-            has_unqueued_work.then_some(key.token.clone())
-        }).take(MAX_DISCOVERY_TOKENS_PER_UPDATE).collect::<Vec<_>>();
+                let has_unqueued_work =
+                    self.provider_status
+                        .effective_languages
+                        .iter()
+                        .any(|language| {
+                            let pending =
+                                self.queued_keys.contains(&(key.clone(), language.clone()))
+                                    || self.in_flight.values().any(|request| {
+                                        &request.key == key && &request.language == language
+                                    });
+                            if pending {
+                                return false;
+                            }
+                            match entry.languages.get(language) {
+                                None => true,
+                                Some(LanguageMemo::Unknown { attempts, retry_at }) => {
+                                    *attempts < MAX_RETRY_ATTEMPTS
+                                        && retry_at.is_some_and(|deadline| now >= deadline)
+                                }
+                                Some(LanguageMemo::Accepted | LanguageMemo::Rejected(_)) => false,
+                            }
+                        });
+                has_unqueued_work.then_some(key.clone())
+            })
+            .take(MAX_DISCOVERY_TOKENS_PER_UPDATE)
+            .collect::<Vec<_>>();
         for token in due {
             self.enqueue_token(&token, WorkPriority::Backlog, now);
         }
     }
 
-    fn set_language_result(
-        &mut self,
-        key: &MemoKey,
-        language: LanguageId,
-        result: LanguageMemo,
-        now: Instant,
-    ) {
+    fn set_language_result(&mut self, key: &str, language: LanguageId, result: LanguageMemo) {
         if !self.ensure_memo_entry(key) {
-            self.counters.deferred_for_capacity = self.counters.deferred_for_capacity.saturating_add(1);
             return;
         }
-        let old_bytes = self.memo.get(key).map_or(0, |entry| memo_entry_payload_bytes(key, entry));
         if let Some(entry) = self.memo.get_mut(key) {
             entry.languages.insert(language, result);
             self.use_clock = self.use_clock.saturating_add(1);
             entry.last_used = self.use_clock;
         }
-        let new_bytes = self.memo.get(key).map_or(0, |entry| memo_entry_payload_bytes(key, entry));
-        self.memo_payload_bytes = self.memo_payload_bytes.saturating_sub(old_bytes).saturating_add(new_bytes);
-        if self.memo_payload_bytes > MAX_MEMO_PAYLOAD_BYTES {
-            self.evict_memo(now);
-        }
     }
 
-    fn ensure_memo_entry(&mut self, key: &MemoKey) -> bool {
+    fn ensure_memo_entry(&mut self, key: &str) -> bool {
         if self.memo.contains_key(key) {
             return true;
         }
-        while self.memo.len() >= MAX_MEMO_ENTRIES
-            || self.memo_payload_bytes.saturating_add(key.token.len() + 64) > MAX_MEMO_PAYLOAD_BYTES
-        {
+        while self.memo.len() >= MAX_MEMO_ENTRIES {
             if !self.evict_one_memo() {
                 return false;
             }
         }
-        self.memo.insert(key.clone(), MemoEntry { languages: HashMap::new(), last_used: self.use_clock });
-        self.memo_payload_bytes = self.memo_payload_bytes.saturating_add(key.token.len() + 64);
+        self.memo.insert(
+            key.to_owned(),
+            MemoEntry {
+                languages: HashMap::new(),
+                last_used: self.use_clock,
+            },
+        );
         true
-    }
-
-    fn evict_memo(&mut self, _now: Instant) {
-        while self.memo_payload_bytes > MAX_MEMO_PAYLOAD_BYTES {
-            if !self.evict_one_memo() {
-                break;
-            }
-        }
     }
 
     fn evict_one_memo(&mut self) -> bool {
-        let candidate = self.memo.iter().filter_map(|(key, entry)| {
-            let pending = self.queued_keys.iter().any(|(queued, _)| queued == key)
-                || self.in_flight.values().any(|request| &request.key == key);
-            (!pending).then_some((key.clone(), entry.last_used))
-        }).min_by_key(|(_, used)| *used).map(|(key, _)| key);
+        let candidate = self
+            .memo
+            .iter()
+            .filter_map(|(key, entry)| {
+                let pending = self.queued_keys.iter().any(|(queued, _)| queued == key)
+                    || self.in_flight.values().any(|request| &request.key == key);
+                (!pending).then_some((key.clone(), entry.last_used))
+            })
+            .min_by_key(|(_, used)| *used)
+            .map(|(key, _)| key);
         let Some(key) = candidate else {
             return false;
         };
-        if let Some(entry) = self.memo.remove(&key) {
-            self.memo_payload_bytes = self.memo_payload_bytes.saturating_sub(memo_entry_payload_bytes(&key, &entry));
-        }
+        self.memo.remove(&key);
         true
     }
 
-    fn add_occurrence(&mut self, owner: SourceOwnerId, range: Range<usize>, token: String) -> bool {
-        let Some(identity) = IgnoredWordIdentity::from_word(&token).ok() else {
-            return true;
-        };
-        let generation = self.owners.get(&owner).map_or(0, |state| state.snapshot_generation);
-        if self.owners.get(&owner).is_some_and(|state| state.tokens.iter().any(|item| item.range == range)) {
-            return true;
-        }
-        let payload = token.len().saturating_add(OCCURRENCE_ACCOUNTING_OVERHEAD);
-        if self.occurrences >= MAX_OCCURRENCES
-            || self.occurrence_payload_bytes.saturating_add(payload) > MAX_OCCURRENCE_PAYLOAD_BYTES
-        {
-            if !self.evict_invisible_occurrences(payload) {
-                return false;
-            }
-        }
-        if self.occurrences >= MAX_OCCURRENCES
-            || self.occurrence_payload_bytes.saturating_add(payload) > MAX_OCCURRENCE_PAYLOAD_BYTES
-        {
-            return false;
-        }
-        let occurrence = TokenOccurrence { range, token, identity, snapshot_generation: generation };
-        let owner_state = match self.owners.get_mut(&owner) {
-            Some(owner) => owner,
-            None => return false,
-        };
-        let position = owner_state.tokens.partition_point(|existing| existing.range.start < occurrence.range.start);
-        owner_state.tokens.insert(position, occurrence.clone());
-        self.occurrences = self.occurrences.saturating_add(1);
-        self.occurrence_payload_bytes = self.occurrence_payload_bytes.saturating_add(payload);
-        self.add_occurrence_reverse_index(owner, &occurrence);
-        true
+    fn requeue_all_owners(&mut self) {
+        let mut keys = self
+            .owners
+            .iter()
+            .map(|(key, owner)| (!owner.caret_priority, *key))
+            .collect::<Vec<_>>();
+        keys.sort_by_key(|(priority, _)| *priority);
+        self.scan_order = keys.into_iter().map(|(_, key)| key).collect();
     }
 
-    fn evict_invisible_occurrences(&mut self, needed: usize) -> bool {
-        let candidates = self.owners.iter().filter_map(|(id, owner)| (!owner.visible && !owner.caret_priority && !owner.tokens.is_empty()).then_some(*id)).collect::<Vec<_>>();
-        for id in candidates {
-            let Some(removed) = self.owners.get_mut(&id).map(|owner| {
-                let removed = std::mem::take(&mut owner.tokens);
-                owner.scans.clear();
-                owner.scans.push_back(ScanCursor {
-                    start: 0,
-                    end: owner.text.len(),
-                    position: 0,
-                    skip_leading_partial: false,
-                    skip_trailing_partial: false,
-                });
-                owner.scan_deferred = false;
-                removed
-            }) else { continue };
-            for occurrence in removed {
-                self.remove_occurrence_accounting(id, occurrence);
-            }
-            if !self.scan_order.contains(&id) {
-                self.scan_order.push_back(id);
-            }
-            if self.occurrences < MAX_OCCURRENCES
-                && self.occurrence_payload_bytes.saturating_add(needed) <= MAX_OCCURRENCE_PAYLOAD_BYTES
-            {
-                self.resume_deferred_scans();
-                return true;
-            }
-        }
-        self.occurrences < MAX_OCCURRENCES
-            && self.occurrence_payload_bytes.saturating_add(needed) <= MAX_OCCURRENCE_PAYLOAD_BYTES
-    }
-
-    fn add_occurrence_reverse_index(&mut self, owner: SourceOwnerId, occurrence: &TokenOccurrence) {
-        let reference = OccurrenceRef {
-            owner,
-            snapshot_generation: occurrence.snapshot_generation,
-            start: occurrence.range.start,
-        };
-        self.reverse_ignore_index.entry(occurrence.identity.clone()).or_default().insert(reference);
-    }
-
-    fn remove_occurrence_reverse_index(&mut self, owner: SourceOwnerId, occurrence: &TokenOccurrence) {
-        let reference = OccurrenceRef {
-            owner,
-            snapshot_generation: occurrence.snapshot_generation,
-            start: occurrence.range.start,
-        };
-        let remove_identity = if let Some(entries) = self.reverse_ignore_index.get_mut(&occurrence.identity) {
-            entries.remove(&reference);
-            entries.is_empty()
+    fn queue_owner(&mut self, key: SourceOwnerKey, front: bool) {
+        self.scan_order.retain(|queued| *queued != key);
+        if front {
+            self.scan_order.push_front(key);
         } else {
-            false
-        };
-        if remove_identity {
-            self.reverse_ignore_index.remove(&occurrence.identity);
-        }
-    }
-
-    fn remove_occurrence_accounting(&mut self, owner: SourceOwnerId, occurrence: TokenOccurrence) {
-        self.occurrences = self.occurrences.saturating_sub(1);
-        self.occurrence_payload_bytes = self.occurrence_payload_bytes.saturating_sub(
-            occurrence.token.len().saturating_add(OCCURRENCE_ACCOUNTING_OVERHEAD),
-        );
-        self.remove_occurrence_reverse_index(owner, &occurrence);
-    }
-
-    fn resume_deferred_scans(&mut self) {
-        let resumed = self.owners.iter_mut().filter_map(|(id, owner)| {
-            if owner.scan_deferred {
-                owner.scan_deferred = false;
-                Some(*id)
-            } else {
-                None
-            }
-        }).collect::<Vec<_>>();
-        for id in resumed {
-            if !self.scan_order.contains(&id) {
-                self.scan_order.push_back(id);
-            }
+            self.scan_order.push_back(key);
         }
     }
 
@@ -2893,84 +2318,58 @@ impl SpellingCoordinator {
             queue.clear();
         }
         self.queued_keys.clear();
-        self.pending_request_bytes = self.in_flight.values().map(|request| {
-            request.key.token.len().saturating_add(request.language.0.len())
-        }).sum();
     }
 
     fn clear_memo_and_queues(&mut self) {
         self.memo.clear();
-        self.memo_payload_bytes = 0;
         self.clear_queued_requests();
     }
 
     fn clear_all_transient_state(&mut self) {
         self.clear_memo_and_queues();
         self.in_flight.clear();
-        self.pending_request_bytes = 0;
         self.owners.clear();
-        self.owner_keys.clear();
         self.scan_order.clear();
-        self.owner_snapshot_bytes = 0;
-        self.occurrences = 0;
-        self.occurrence_payload_bytes = 0;
-        self.reverse_ignore_index.clear();
         self.ignored_words.clear();
         self.ignore_available = true;
-        self.ignore_generation = self.ignore_generation.saturating_add(1);
-    }
-
-    fn owner(&self, handle: SourceOwnerHandle) -> Option<&OwnerState> {
-        if handle.document != self.document {
-            return None;
-        }
-        let owner = self.owners.get(&handle.id)?;
-        (owner.owner_tenure == handle.owner_tenure
-            && owner.snapshot_generation == handle.snapshot_generation)
-            .then_some(owner)
-    }
-
-    fn owner_mut(&mut self, handle: SourceOwnerHandle) -> Option<&mut OwnerState> {
-        if handle.document != self.document {
-            return None;
-        }
-        let owner = self.owners.get_mut(&handle.id)?;
-        (owner.owner_tenure == handle.owner_tenure
-            && owner.snapshot_generation == handle.snapshot_generation)
-            .then_some(owner)
-    }
-
-    fn memo_key(&self, token: &str) -> MemoKey {
-        MemoKey {
-            token: token.to_owned(),
-            provider_generation: self.provider_status.generation,
-            segmentation_policy: SEGMENTATION_POLICY_VERSION,
-        }
     }
 
     fn has_immediate_work(&self) -> bool {
         self.enabled
             && self.provider_status.capability == ProviderCapability::Available
             && !self.provider_status.effective_languages.is_empty()
-            && (!self.queues.iter().all(VecDeque::is_empty)
-            || self.owners.values().any(|owner| !owner.scans.is_empty() && !owner.scan_deferred))
+            && (!self.queues.iter().all(VecDeque::is_empty) || !self.scan_order.is_empty())
     }
 
     fn next_deadline(&self, now: Instant) -> Option<Instant> {
-        let queued = self.has_immediate_work()
+        let queued = self
+            .has_immediate_work()
             .then(|| now.checked_add(SCHEDULER_BACKPRESSURE_DELAY))
             .flatten();
-        let watchdog = self.in_flight.values()
+        let watchdog = self
+            .in_flight
+            .values()
             .filter_map(|request| request.submitted_at.checked_add(REQUEST_WATCHDOG))
             .min();
-        let retry = (self.enabled && self.provider_status.capability == ProviderCapability::Available)
-            .then(|| self.memo.values().flat_map(|entry| entry.languages.values()).filter_map(|memo| {
-                if let LanguageMemo::Unknown { attempts, retry_at: Some(deadline) } = memo {
-                    (*attempts < MAX_RETRY_ATTEMPTS && *deadline > now).then_some(*deadline)
-                } else {
-                    None
-                }
-            }).min())
+        let retry = (self.enabled
+            && self.provider_status.capability == ProviderCapability::Available)
+            .then(|| {
+                self.memo
+                    .values()
+                    .flat_map(|entry| entry.languages.values())
+                    .filter_map(|memo| {
+                        if let LanguageMemo::Unknown {
+                            attempts,
+                            retry_at: Some(deadline),
+                        } = memo
+                        {
+                            (*attempts < MAX_RETRY_ATTEMPTS && *deadline > now).then_some(*deadline)
+                        } else {
+                            None
+                        }
+                    })
+                    .min()
+            })
             .flatten();
         [queued, watchdog, retry].into_iter().flatten().min()
     }
@@ -2980,90 +2379,61 @@ fn combined_verdict(entry: &MemoEntry, languages: &[LanguageId]) -> TokenVerdict
     if languages.is_empty() {
         return TokenVerdict::Unknown;
     }
-    if languages.iter().any(|language| matches!(entry.languages.get(language), Some(LanguageMemo::Accepted))) {
+    if languages
+        .iter()
+        .any(|language| matches!(entry.languages.get(language), Some(LanguageMemo::Accepted)))
+    {
         return TokenVerdict::Accepted;
     }
-    if languages.iter().all(|language| matches!(entry.languages.get(language), Some(LanguageMemo::Rejected(_)))) {
+    if languages.iter().all(|language| {
+        matches!(
+            entry.languages.get(language),
+            Some(LanguageMemo::Rejected(_))
+        )
+    }) {
         TokenVerdict::Rejected
     } else {
         TokenVerdict::Unknown
     }
 }
 
-fn memo_entry_payload_bytes(key: &MemoKey, entry: &MemoEntry) -> usize {
-    key.token.len().saturating_add(64).saturating_add(
-        entry.languages.iter().map(|(language, memo)| {
-            language.0.len().saturating_add(32).saturating_add(match memo {
-                LanguageMemo::Rejected(ranges) => ranges.len().saturating_mul(std::mem::size_of::<Range<usize>>()),
-                _ => 0,
-            })
-        }).sum::<usize>(),
-    )
-}
-
 fn unknown_memo(attempts: u8, now: Instant) -> LanguageMemo {
     let retry_at = if attempts >= MAX_RETRY_ATTEMPTS {
         None
     } else {
-        let factor = 1u32.checked_shl(u32::from(attempts.saturating_sub(1)).min(16)).unwrap_or(u32::MAX);
-        now.checked_add(RETRY_BASE_DELAY.checked_mul(factor).unwrap_or(RETRY_MAX_DELAY).min(RETRY_MAX_DELAY))
+        let factor = 1u32
+            .checked_shl(u32::from(attempts.saturating_sub(1)).min(16))
+            .unwrap_or(u32::MAX);
+        now.checked_add(
+            RETRY_BASE_DELAY
+                .checked_mul(factor)
+                .unwrap_or(RETRY_MAX_DELAY)
+                .min(RETRY_MAX_DELAY),
+        )
     };
     LanguageMemo::Unknown { attempts, retry_at }
 }
 
-fn valid_text_change(old: &str, updated: &str, change: &OwnerTextChange) -> bool {
-    change.old_range.start <= change.old_range.end
-        && change.new_range.start <= change.new_range.end
-        && change.old_range.end <= old.len()
-        && change.new_range.end <= updated.len()
-        && old.is_char_boundary(change.old_range.start)
-        && old.is_char_boundary(change.old_range.end)
-        && updated.is_char_boundary(change.new_range.start)
-        && updated.is_char_boundary(change.new_range.end)
-        && change.old_range.start == change.new_range.start
-        && old.get(..change.old_range.start) == updated.get(..change.new_range.start)
-        && old.get(change.old_range.end..) == updated.get(change.new_range.end..)
-        && change.caret_byte <= updated.len()
-        && updated.is_char_boundary(change.caret_byte)
-}
-
-fn neighbor_token_window(tokens: &[TokenOccurrence], changed: &Range<usize>) -> (usize, usize, usize) {
-    let first_touching = tokens.partition_point(|token| token.range.end < changed.start);
-    let first = first_touching.saturating_sub(1);
-    let through = tokens.partition_point(|token| token.range.start <= changed.end);
-    let end = through.saturating_add(1).min(tokens.len()).max(first);
-    let region_end = tokens.get(end.saturating_sub(1)).map_or(changed.end, |token| token.range.end);
-    (first, end, region_end)
-}
-
-fn signed_delta(old_length: usize, new_length: usize) -> isize {
-    if new_length >= old_length {
-        isize::try_from(new_length - old_length).unwrap_or(isize::MAX)
-    } else {
-        -isize::try_from(old_length - new_length).unwrap_or(isize::MAX)
-    }
-}
-
-fn shift_offset(value: usize, old_end: usize, new_end: usize) -> Option<usize> {
-    if value < old_end {
-        return Some(value);
-    }
-    if new_end >= old_end {
-        value.checked_add(new_end - old_end)
-    } else {
-        value.checked_sub(old_end - new_end)
-    }
+fn owner_tokens(text: &str) -> Vec<TokenOccurrence> {
+    spelling_token_ranges(text)
+        .into_iter()
+        .filter_map(|range| {
+            let token = text.get(range.clone())?;
+            if token.len() > MAX_TOKEN_BYTES {
+                return None;
+            }
+            let identity = IgnoredWordIdentity::from_word(token).ok()?;
+            Some(TokenOccurrence {
+                range,
+                token: token.to_owned(),
+                identity,
+            })
+        })
+        .collect()
 }
 
 fn shift_range(range: &Range<usize>, delta: isize) -> Option<Range<usize>> {
-    let shift = |value: usize| {
-        if delta >= 0 {
-            value.checked_add(usize::try_from(delta).ok()?)
-        } else {
-            value.checked_sub(usize::try_from(delta.unsigned_abs()).ok()?)
-        }
-    };
-    Some(shift(range.start)?..shift(range.end)?)
+    Some(range.start.checked_add_signed(delta)?..range.end.checked_add_signed(delta)?)
 }
 
 fn intersects(left: &Range<usize>, right: &Range<usize>) -> bool {
@@ -3078,32 +2448,25 @@ fn floor_char_boundary(text: &str, mut offset: usize) -> usize {
     offset
 }
 
-fn ceil_char_boundary(text: &str, mut offset: usize) -> usize {
-    offset = offset.min(text.len());
-    while offset < text.len() && !text.is_char_boundary(offset) {
-        offset += 1;
-    }
-    offset
-}
-
-fn next_char_boundary(text: &str, offset: usize) -> usize {
-    text.get(offset..)
-        .and_then(|remaining| remaining.chars().next())
-        .and_then(|character| offset.checked_add(character.len_utf8()))
-        .unwrap_or(text.len())
-}
-
 fn pending_word_at_caret(text: &str, caret: usize) -> Option<PendingEditedWord> {
     if caret > text.len() || !text.is_char_boundary(caret) {
         return None;
     }
     let start = floor_char_boundary(text, caret.saturating_sub(MAX_TOKEN_BYTES));
     let local = text.get(start..caret)?;
-    let range = spelling_token_ranges(local).into_iter().rev().find(|range| {
-        range.end <= local.len()
-            && local[range.end..].chars().all(|character| !character.is_whitespace())
-    })?;
+    let range = spelling_token_ranges(local)
+        .into_iter()
+        .rev()
+        .find(|range| {
+            range.end <= local.len()
+                && local[range.end..]
+                    .chars()
+                    .all(|character| !character.is_whitespace())
+        })?;
     let absolute = start.checked_add(range.start)?..start.checked_add(range.end)?;
     let token = text.get(absolute.clone())?.to_owned();
-    (token.len() <= MAX_TOKEN_BYTES).then_some(PendingEditedWord { range: absolute, token })
+    (token.len() <= MAX_TOKEN_BYTES).then_some(PendingEditedWord {
+        range: absolute,
+        token,
+    })
 }

@@ -68,9 +68,7 @@ impl PdfFontByteBudget {
             .checked_add(byte_count)
             .ok_or(ExportError::OutputResourceLimitExceeded)?;
         if next > MAX_PDF_EMBEDDED_BYTES {
-            return Ok(Some(
-                PdfFontEmbeddingFallbackReason::AggregateByteBudget,
-            ));
+            return Ok(Some(PdfFontEmbeddingFallbackReason::AggregateByteBudget));
         }
         self.reserved_bytes = next;
         Ok(None)
@@ -90,8 +88,7 @@ pub(crate) fn assess_host_face<'a>(
                 PdfFontEmbeddingFallbackReason::UnsupportedContainer
             } else if entry.bytes.get(..4) == Some(b"OTTO") {
                 PdfFontEmbeddingFallbackReason::UnsupportedOutline
-            } else if entry.bytes.get(..4) == Some(b"wOFF")
-                || entry.bytes.get(..4) == Some(b"wOF2")
+            } else if entry.bytes.get(..4) == Some(b"wOFF") || entry.bytes.get(..4) == Some(b"wOF2")
             {
                 PdfFontEmbeddingFallbackReason::UnsupportedContainer
             } else {

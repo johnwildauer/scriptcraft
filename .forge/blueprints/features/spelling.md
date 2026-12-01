@@ -11,7 +11,7 @@ Requirements: [features/spelling.md](../../requirements/features/spelling.md)
 - `crates/scriptcraft-model/src/spelling.rs::IgnoredWords` — bounded list, caseless `IgnoredWordIdentity`, availability, `spelling_token_ranges` tokenizer
 - `crates/scriptcraft-fdx/src/ignored_words.rs::reconcile_ignored_words` — import, source-aware reconcile, generated output
 - `crates/scriptcraft-session/src/editing/ignored_words.rs` — `add_ignored_word` / `delete_ignored_word` against an `IgnoredWordsBaseline`
-- `apps/scriptcraft/src/app/spelling.rs` — `SpellingProvider` seam, `SpellingRuntime`, `SpellingCoordinator`: owners, memo, queues (cite symbols only)
+- `apps/scriptcraft/src/app/spelling.rs` — `SpellingProvider` seam, `SpellingRuntime`, `SpellingCoordinator`: owners, verdict memo, two-priority queue (cite symbols only)
 - `apps/scriptcraft/src/commands/spelling.rs` — open window, window intents, staleness checks
 - `apps/scriptcraft/src/presentation/spelling_wave.rs::paint_source_ranges` — source ranges to display geometry, wave paint
 - `apps/scriptcraft/src/widgets/spelling_window.rs` — Tools › Spelling window
@@ -22,7 +22,7 @@ Requirements: [features/spelling.md](../../requirements/features/spelling.md)
 
 ### Detection and waves
 1. Each checked surface registers its editable text as a source owner in `SpellingRuntime` (REQ-SPELL-003, REQ-SPELL-004).
-2. Space, Tab, Enter, or the caret leaving a word completes it; `SpellingCoordinator` queues only completed tokens, and initial or imported text is scanned in bounded slices (REQ-SPELL-005).
+2. Space, Tab, Enter, or the caret leaving a word completes it; `SpellingCoordinator` re-tokenizes a changed owner and queues every unchecked token except the word still being typed (REQ-SPELL-005).
 3. The platform provider returns per-language verdicts; the coordinator memoizes them by exact token and subtracts ignored words (REQ-SPELL-001).
 4. Editor-purpose paint reads cached ranges and draws waves on canonical geometry (REQ-SPELL-002, REQ-SPELL-006).
 
@@ -40,8 +40,8 @@ The window sends `SpellCheckingEnabledSet`; the host updates the global preferen
 - macOS checks stay on the app thread; Apple completion blocks copy bounded ranges into a fixed-capacity channel and never touch app or Session state.
 - Windows COM objects live and die on a dedicated worker; only owned requests, bounded channels, and atomics cross.
 - Other platforms use `UnsupportedPlatformProvider`; nothing is marked (REQ-SPELL-001).
-- Provider results carry document tenure, enable tenure, and provider generation; stale results are dropped.
-- Work is bounded by caps on in-flight requests, discovery bytes per update, memo size, and occurrences; over-budget work defers rather than blocks a frame.
+- Provider results whose request is no longer in flight, or whose tenure, generation, or notification revision changed, are dropped.
+- Work is bounded by eight in-flight requests, a per-update submission cap, a token-length cap, and an entry-count memo cap; expired requests retry with backoff.
 - IME preedit is never checked.
 - Only explicit ignored words persist; verdicts, tokens, queues, and wave geometry are transient.
 - FDX reads only the direct root spelling block; legacy ranges, nested payloads, and lookalikes stay retained and inert. Ambiguous or over-bound source stays retained and unavailable for mutation, never replaced with an empty list.

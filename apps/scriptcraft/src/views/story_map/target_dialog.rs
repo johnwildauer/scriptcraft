@@ -4,7 +4,9 @@ use crate::app::ScriptCraftApp;
 use crate::chrome::theme::{self, AppearanceContext};
 use crate::commands::{CommandInvocation, DesktopCommandOutcome};
 use eframe::egui::{self, Pos2, Rect, Stroke, StrokeKind, Vec2};
-use scriptcraft_commands::{Command, CommandOrigin, CommandOutcome, CommandRejection, StoryMapTargetPagesValue};
+use scriptcraft_commands::{
+    Command, CommandOrigin, CommandOutcome, CommandRejection, StoryMapTargetPagesValue,
+};
 
 use super::constants::{STORY_MAP_TARGET_DIALOG_HEIGHT, STORY_MAP_TARGET_DIALOG_WIDTH};
 
@@ -18,7 +20,10 @@ const DIALOG_RADIUS: u8 = 8;
 const INPUT_ERROR: &str = "Enter a whole page count from 1 to 10,000.";
 const APPLY_ERROR: &str = "Unable to change target script length. The document was not changed.";
 
-const DIALOG_SIZE: Vec2 = Vec2::new(STORY_MAP_TARGET_DIALOG_WIDTH, STORY_MAP_TARGET_DIALOG_HEIGHT);
+const DIALOG_SIZE: Vec2 = Vec2::new(
+    STORY_MAP_TARGET_DIALOG_WIDTH,
+    STORY_MAP_TARGET_DIALOG_HEIGHT,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TargetDialogError {
@@ -31,9 +36,9 @@ impl TargetDialogError {
     fn text(self) -> String {
         match self {
             Self::InvalidInput => INPUT_ERROR.to_owned(),
-            Self::MinimumPages(pages) => format!(
-                "Target length must be at least {pages} pages to contain placed Beats."
-            ),
+            Self::MinimumPages(pages) => {
+                format!("Target length must be at least {pages} pages to contain placed Beats.")
+            }
             Self::Unavailable => APPLY_ERROR.to_owned(),
         }
     }
@@ -99,7 +104,7 @@ pub(crate) fn open(app: &mut ScriptCraftApp, ctx: &egui::Context, anchor: Pos2) 
         || app.spelling_window.is_some()
         || app.dialogue_continuation_window_open
         || app.pending_fdx_open.is_some()
-        || app.title_view.surface_focused
+        || app.title_view.view.surface_focused
         || app.title_view_state_swapped
         || app.active_editor_surface == scriptcraft_commands::EditorSurface::TitlePage
         || app.title_page_window_open
@@ -129,7 +134,10 @@ pub(crate) fn open(app: &mut ScriptCraftApp, ctx: &egui::Context, anchor: Pos2) 
     true
 }
 
-pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option<TargetDialogAction> {
+pub(crate) fn show(
+    app: &mut ScriptCraftApp,
+    root_ctx: &egui::Context,
+) -> Option<TargetDialogAction> {
     let availability = app.app_command_availability();
     let higher_priority_owner = availability.modal_blocked
         || availability.replacement_pending
@@ -139,7 +147,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         || app.spelling_window.is_some()
         || app.dialogue_continuation_window_open
         || app.pending_fdx_open.is_some()
-        || app.title_view.surface_focused
+        || app.title_view.view.surface_focused
         || app.title_view_state_swapped
         || app.active_editor_surface == scriptcraft_commands::EditorSurface::TitlePage
         || app.title_page_window_open
@@ -285,25 +293,30 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         let cancel_left = ok_left - BUTTON_GAP - BUTTON_SIZE.x;
         let cancel_rect = Rect::from_min_size(Pos2::new(cancel_left, button_top), BUTTON_SIZE);
         let ok_rect = Rect::from_min_size(Pos2::new(ok_left, button_top), BUTTON_SIZE);
-        let cancel_clicked = ui.scope(|ui| {
-            set_application_control_visuals(ui, palette);
-            ui.put(
-                cancel_rect,
-                egui::Button::new(egui::RichText::new("Cancel").size(13.0))
-                    .min_size(BUTTON_SIZE),
-            )
-        }).inner.clicked();
+        let cancel_clicked = ui
+            .scope(|ui| {
+                set_application_control_visuals(ui, palette);
+                ui.put(
+                    cancel_rect,
+                    egui::Button::new(egui::RichText::new("Cancel").size(13.0))
+                        .min_size(BUTTON_SIZE),
+                )
+            })
+            .inner
+            .clicked();
         if cancel_clicked {
             action = Some(TargetDialogAction::Cancel);
         }
-        let ok_clicked = ui.scope(|ui| {
-            set_application_control_visuals(ui, palette);
-            ui.put(
-                ok_rect,
-                egui::Button::new(egui::RichText::new("OK").size(13.0))
-                    .min_size(BUTTON_SIZE),
-            )
-        }).inner.clicked();
+        let ok_clicked = ui
+            .scope(|ui| {
+                set_application_control_visuals(ui, palette);
+                ui.put(
+                    ok_rect,
+                    egui::Button::new(egui::RichText::new("OK").size(13.0)).min_size(BUTTON_SIZE),
+                )
+            })
+            .inner
+            .clicked();
         if ok_clicked {
             action = Some(TargetDialogAction::Apply(
                 app.story_map_target_dialog.draft.clone(),
@@ -312,7 +325,11 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         ctx.memory_mut(|memory| {
             memory.set_focus_lock_filter(
                 egui::Id::new(viewport_id()),
-                egui::EventFilter { tab: true, escape: true, ..Default::default() },
+                egui::EventFilter {
+                    tab: true,
+                    escape: true,
+                    ..Default::default()
+                },
             );
         });
     });
@@ -324,7 +341,10 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
 }
 
 pub(crate) fn apply(app: &mut ScriptCraftApp, ctx: &egui::Context, draft: String) {
-    let requested = draft.trim().parse::<u32>().ok()
+    let requested = draft
+        .trim()
+        .parse::<u32>()
+        .ok()
         .and_then(StoryMapTargetPagesValue::new);
     let Some(target_pages) = requested else {
         app.story_map_target_dialog.error = Some(TargetDialogError::InvalidInput);
@@ -359,7 +379,12 @@ pub(crate) fn cancel(app: &mut ScriptCraftApp) {
 }
 
 fn minimum_required_pages(app: &ScriptCraftApp) -> Option<u32> {
-    let maximum_end = app.session.project().beat_board().cards.iter()
+    let maximum_end = app
+        .session
+        .project()
+        .beat_board()
+        .cards
+        .iter()
         .filter_map(|card| card.story_map_placement.as_ref())
         .try_fold(0_u64, |maximum, placement| {
             placement.checked_end_eighths().map(|end| maximum.max(end))

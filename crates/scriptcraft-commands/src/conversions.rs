@@ -5,11 +5,13 @@ use scriptcraft_model::{Position as CorePosition, Project, Selection as CoreSele
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::{BuiltinTemplateValue, EditorSurface, PointerPhase, BeatCardIdValue, BeatSelectionValue,
-    BeatTextFieldValue, BeatTextPositionValue, BeatTextEditValue, BeatNavigationValue,
-    ScriptNoteSelectionValue, ScriptNoteTextPositionValue, ScriptNoteFieldValue,
-    ScriptNoteTextOperationValue, ScriptNoteNavigationValue, StoryMapLaneIdValue,
-    StoryMapStartEighthsValue, StoryMapLengthEighthsValue};
+use super::{
+    BeatCardIdValue, BeatNavigationValue, BeatSelectionValue, BeatTextEditValue,
+    BeatTextFieldValue, BeatTextPositionValue, BuiltinTemplateValue, EditorSurface, PointerPhase,
+    ScriptNoteFieldValue, ScriptNoteNavigationValue, ScriptNoteSelectionValue,
+    ScriptNoteTextOperationValue, ScriptNoteTextPositionValue, StoryMapLaneIdValue,
+    StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+};
 
 /// Converts the bounded wire request into the session's durable-identity request.
 pub fn story_map_placement_to_core(
@@ -29,19 +31,33 @@ pub fn story_map_placement_to_core(
 pub fn script_note_selection_to_core(
     value: &ScriptNoteSelectionValue,
 ) -> Result<scriptcraft_session::editing::ScriptNoteSelection, PositionError> {
-    use scriptcraft_session::editing::{ScriptNoteField, ScriptNoteSelection, ScriptNoteTextPosition};
+    use scriptcraft_session::editing::{
+        ScriptNoteField, ScriptNoteSelection, ScriptNoteTextPosition,
+    };
     Ok(match value {
         ScriptNoteSelectionValue::None => ScriptNoteSelection::None,
-        ScriptNoteSelectionValue::Text { note, field, anchor, focus } => ScriptNoteSelection::Text {
+        ScriptNoteSelectionValue::Text {
+            note,
+            field,
+            anchor,
+            focus,
+        } => ScriptNoteSelection::Text {
             note: note.as_core().clone(),
-            field: match field { ScriptNoteFieldValue::Title => ScriptNoteField::Title, ScriptNoteFieldValue::Body => ScriptNoteField::Body },
+            field: match field {
+                ScriptNoteFieldValue::Title => ScriptNoteField::Title,
+                ScriptNoteFieldValue::Body => ScriptNoteField::Body,
+            },
             anchor: ScriptNoteTextPosition {
-                paragraph: usize::try_from(anchor.paragraph).map_err(|_| PositionError::IndexOutOfRange)?,
-                offset: usize::try_from(anchor.offset).map_err(|_| PositionError::IndexOutOfRange)?,
+                paragraph: usize::try_from(anchor.paragraph)
+                    .map_err(|_| PositionError::IndexOutOfRange)?,
+                offset: usize::try_from(anchor.offset)
+                    .map_err(|_| PositionError::IndexOutOfRange)?,
             },
             focus: ScriptNoteTextPosition {
-                paragraph: usize::try_from(focus.paragraph).map_err(|_| PositionError::IndexOutOfRange)?,
-                offset: usize::try_from(focus.offset).map_err(|_| PositionError::IndexOutOfRange)?,
+                paragraph: usize::try_from(focus.paragraph)
+                    .map_err(|_| PositionError::IndexOutOfRange)?,
+                offset: usize::try_from(focus.offset)
+                    .map_err(|_| PositionError::IndexOutOfRange)?,
             },
         },
     })
@@ -52,8 +68,12 @@ pub fn script_note_text_operation_to_core(
 ) -> scriptcraft_session::editing::ScriptNoteTextEditOperation {
     use scriptcraft_session::editing::ScriptNoteTextEditOperation;
     match value {
-        ScriptNoteTextOperationValue::Insert { text } => ScriptNoteTextEditOperation::Insert { text: text.clone() },
-        ScriptNoteTextOperationValue::Paste { text } => ScriptNoteTextEditOperation::Paste { text: text.clone() },
+        ScriptNoteTextOperationValue::Insert { text } => {
+            ScriptNoteTextEditOperation::Insert { text: text.clone() }
+        }
+        ScriptNoteTextOperationValue::Paste { text } => {
+            ScriptNoteTextEditOperation::Paste { text: text.clone() }
+        }
         ScriptNoteTextOperationValue::DeleteBackward => ScriptNoteTextEditOperation::DeleteBackward,
         ScriptNoteTextOperationValue::DeleteForward => ScriptNoteTextEditOperation::DeleteForward,
         ScriptNoteTextOperationValue::Enter => ScriptNoteTextEditOperation::Enter,
@@ -62,54 +82,102 @@ pub fn script_note_text_operation_to_core(
 
 pub fn script_note_navigation_to_core(
     value: ScriptNoteNavigationValue,
-) -> (scriptcraft_session::editing::ScriptNoteHorizontalDirection, Option<scriptcraft_session::editing::ScriptNoteLineEdge>) {
+) -> (
+    scriptcraft_session::editing::ScriptNoteHorizontalDirection,
+    Option<scriptcraft_session::editing::ScriptNoteLineEdge>,
+) {
     use scriptcraft_session::editing::{ScriptNoteHorizontalDirection, ScriptNoteLineEdge};
     match value {
-        ScriptNoteNavigationValue::Horizontal { direction: super::HorizontalDirection::Left } => (ScriptNoteHorizontalDirection::Left, None),
-        ScriptNoteNavigationValue::Horizontal { direction: super::HorizontalDirection::Right } => (ScriptNoteHorizontalDirection::Right, None),
-        ScriptNoteNavigationValue::LineEdge { edge: super::LineEdge::Start } => (ScriptNoteHorizontalDirection::Left, Some(ScriptNoteLineEdge::Start)),
-        ScriptNoteNavigationValue::LineEdge { edge: super::LineEdge::End } => (ScriptNoteHorizontalDirection::Right, Some(ScriptNoteLineEdge::End)),
+        ScriptNoteNavigationValue::Horizontal {
+            direction: super::HorizontalDirection::Left,
+        } => (ScriptNoteHorizontalDirection::Left, None),
+        ScriptNoteNavigationValue::Horizontal {
+            direction: super::HorizontalDirection::Right,
+        } => (ScriptNoteHorizontalDirection::Right, None),
+        ScriptNoteNavigationValue::LineEdge {
+            edge: super::LineEdge::Start,
+        } => (
+            ScriptNoteHorizontalDirection::Left,
+            Some(ScriptNoteLineEdge::Start),
+        ),
+        ScriptNoteNavigationValue::LineEdge {
+            edge: super::LineEdge::End,
+        } => (
+            ScriptNoteHorizontalDirection::Right,
+            Some(ScriptNoteLineEdge::End),
+        ),
     }
 }
 
 impl ScriptNoteTextPositionValue {
-    pub fn from_core(value: scriptcraft_session::editing::ScriptNoteTextPosition) -> Result<Self, PositionError> {
+    pub fn from_core(
+        value: scriptcraft_session::editing::ScriptNoteTextPosition,
+    ) -> Result<Self, PositionError> {
         Ok(Self {
-            paragraph: u32::try_from(value.paragraph).map_err(|_| PositionError::IndexOutOfRange)?,
+            paragraph: u32::try_from(value.paragraph)
+                .map_err(|_| PositionError::IndexOutOfRange)?,
             offset: u32::try_from(value.offset).map_err(|_| PositionError::IndexOutOfRange)?,
         })
     }
 }
 
 /// Checked conversion from command selection payload to the session's canonical Beat selection.
-pub fn beat_selection_to_core(value: &BeatSelectionValue) -> Result<scriptcraft_session::editing::BeatSelection, PositionError> {
+pub fn beat_selection_to_core(
+    value: &BeatSelectionValue,
+) -> Result<scriptcraft_session::editing::BeatSelection, PositionError> {
     use scriptcraft_session::editing::{BeatSelection, BeatTextField};
     Ok(match value {
         BeatSelectionValue::None => BeatSelection::None,
-        BeatSelectionValue::Card { card } => BeatSelection::Card { card: card.as_core().clone() },
-        BeatSelectionValue::Text { card, field, anchor, focus } => BeatSelection::Text {
+        BeatSelectionValue::Card { card } => BeatSelection::Card {
             card: card.as_core().clone(),
-            field: match field { BeatTextFieldValue::Title => BeatTextField::Title, BeatTextFieldValue::Body => BeatTextField::Body },
-            anchor: anchor.to_core()?, focus: focus.to_core()?,
+        },
+        BeatSelectionValue::Text {
+            card,
+            field,
+            anchor,
+            focus,
+        } => BeatSelection::Text {
+            card: card.as_core().clone(),
+            field: match field {
+                BeatTextFieldValue::Title => BeatTextField::Title,
+                BeatTextFieldValue::Body => BeatTextField::Body,
+            },
+            anchor: anchor.to_core()?,
+            focus: focus.to_core()?,
         },
     })
 }
 
 /// Checked conversion from the session's Beat selection to its wire-safe value.
-pub fn beat_selection_from_core(value: &scriptcraft_session::editing::BeatSelection) -> Result<BeatSelectionValue, PositionError> {
+pub fn beat_selection_from_core(
+    value: &scriptcraft_session::editing::BeatSelection,
+) -> Result<BeatSelectionValue, PositionError> {
     use scriptcraft_session::editing::{BeatSelection, BeatTextField};
     Ok(match value {
         BeatSelection::None => BeatSelectionValue::None,
-        BeatSelection::Card { card } => BeatSelectionValue::Card { card: BeatCardIdValue::from_core(card.clone()) },
-        BeatSelection::Text { card, field, anchor, focus } => BeatSelectionValue::Text {
+        BeatSelection::Card { card } => BeatSelectionValue::Card {
             card: BeatCardIdValue::from_core(card.clone()),
-            field: match field { BeatTextField::Title => BeatTextFieldValue::Title, BeatTextField::Body => BeatTextFieldValue::Body },
-            anchor: BeatTextPositionValue::from_core(*anchor)?, focus: BeatTextPositionValue::from_core(*focus)?,
+        },
+        BeatSelection::Text {
+            card,
+            field,
+            anchor,
+            focus,
+        } => BeatSelectionValue::Text {
+            card: BeatCardIdValue::from_core(card.clone()),
+            field: match field {
+                BeatTextField::Title => BeatTextFieldValue::Title,
+                BeatTextField::Body => BeatTextFieldValue::Body,
+            },
+            anchor: BeatTextPositionValue::from_core(*anchor)?,
+            focus: BeatTextPositionValue::from_core(*focus)?,
         },
     })
 }
 
-pub fn beat_text_edit_to_core(value: &BeatTextEditValue) -> scriptcraft_session::editing::BeatTextEditOperation {
+pub fn beat_text_edit_to_core(
+    value: &BeatTextEditValue,
+) -> scriptcraft_session::editing::BeatTextEditOperation {
     use scriptcraft_session::editing::BeatTextEditOperation;
     match value {
         BeatTextEditValue::Insert { text } => BeatTextEditOperation::Insert { text: text.clone() },
@@ -120,13 +188,26 @@ pub fn beat_text_edit_to_core(value: &BeatTextEditValue) -> scriptcraft_session:
     }
 }
 
-pub fn beat_navigation_to_core(value: BeatNavigationValue) -> (scriptcraft_session::editing::BeatHorizontalDirection, Option<scriptcraft_session::editing::BeatLineEdge>) {
+pub fn beat_navigation_to_core(
+    value: BeatNavigationValue,
+) -> (
+    scriptcraft_session::editing::BeatHorizontalDirection,
+    Option<scriptcraft_session::editing::BeatLineEdge>,
+) {
     use scriptcraft_session::editing::{BeatHorizontalDirection, BeatLineEdge};
     match value {
-        BeatNavigationValue::Horizontal { direction: super::HorizontalDirection::Left } => (BeatHorizontalDirection::Left, None),
-        BeatNavigationValue::Horizontal { direction: super::HorizontalDirection::Right } => (BeatHorizontalDirection::Right, None),
-        BeatNavigationValue::LineEdge { edge: super::LineEdge::Start } => (BeatHorizontalDirection::Left, Some(BeatLineEdge::Start)),
-        BeatNavigationValue::LineEdge { edge: super::LineEdge::End } => (BeatHorizontalDirection::Right, Some(BeatLineEdge::End)),
+        BeatNavigationValue::Horizontal {
+            direction: super::HorizontalDirection::Left,
+        } => (BeatHorizontalDirection::Left, None),
+        BeatNavigationValue::Horizontal {
+            direction: super::HorizontalDirection::Right,
+        } => (BeatHorizontalDirection::Right, None),
+        BeatNavigationValue::LineEdge {
+            edge: super::LineEdge::Start,
+        } => (BeatHorizontalDirection::Left, Some(BeatLineEdge::Start)),
+        BeatNavigationValue::LineEdge {
+            edge: super::LineEdge::End,
+        } => (BeatHorizontalDirection::Right, Some(BeatLineEdge::End)),
     }
 }
 

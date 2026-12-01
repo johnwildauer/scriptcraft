@@ -4,14 +4,12 @@
 //! The custom Command-Q item enters the same FIFO as catalog activations and
 //! requests guarded root Close through the typed application command.
 
-use crate::chrome::element_choices::{
-    DynamicElementMenuProjection, ElementChoicesSnapshot,
-};
+use crate::chrome::element_choices::{DynamicElementMenuProjection, ElementChoicesSnapshot};
 use crate::chrome::formatting_menu::FormattingMenuProjection;
 use crate::chrome::menu_items::{
     activation_for_action, command_for_action, menu_item_is_checked, menu_item_label,
     DynamicSubmenuKind, MenuActivation, MenuEntrySpec, MenuItemBehavior, MenuItemSpec,
-    PlaceholderKind, ViewMenuProjection, ZOOM_STEP_ITEMS, MENU_CATALOG,
+    PlaceholderKind, ViewMenuProjection, MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use crate::chrome::shortcuts::{LogicalShortcut, ShortcutKey};
 use crate::commands::AppCommandAvailability;
@@ -221,8 +219,8 @@ impl NativeMenuController {
 
         let element_submenu = element_submenu
             .ok_or_else(|| "native Format menu omitted Change Element To".to_owned())?;
-        let zoom_submenu = zoom_submenu
-            .ok_or_else(|| "native View menu omitted Zoom".to_owned())?;
+        let zoom_submenu =
+            zoom_submenu.ok_or_else(|| "native View menu omitted Zoom".to_owned())?;
 
         // Safe muda API; all construction and global installation are on the
         // app-creation/main thread.
@@ -302,11 +300,7 @@ impl NativeMenuController {
             view,
         };
         let choices_changed = self.element_choices_snapshot != dynamic_elements.snapshot;
-        if !self
-            .synchronization
-            .should_synchronize(projection.clone())
-            && !choices_changed
-        {
+        if !self.synchronization.should_synchronize(projection.clone()) && !choices_changed {
             return;
         }
         if choices_changed {
@@ -455,7 +449,7 @@ fn append_catalog_entries(
                     dynamic_element_ids,
                 )?;
                 submenu.append(&child).map_err(|error| {
-                format!("could not append native Change Element To submenu: {error}")
+                    format!("could not append native Change Element To submenu: {error}")
                 })?;
                 *element_submenu = Some(child);
             }
@@ -472,9 +466,9 @@ fn append_catalog_entries(
                     command_items,
                     retained_predefined_items,
                 )?;
-                submenu.append(&child).map_err(|error| {
-                    format!("could not append native Zoom submenu: {error}")
-                })?;
+                submenu
+                    .append(&child)
+                    .map_err(|error| format!("could not append native Zoom submenu: {error}"))?;
                 *zoom_submenu = Some(child);
             }
             MenuEntrySpec::Item(item) => append_catalog_item(
@@ -507,18 +501,19 @@ fn append_dynamic_element_rows(
     for (index, choice) in projection.choices().iter().enumerate() {
         // IDs are unique within each rebuilt generation. Semantic identity is
         // always the exact key in the typed command payload, never this index.
-        let owned_id = format!("{}.generation.{generation}.choice.{index}", DynamicSubmenuKind::ChangeElementTo.id());
+        let owned_id = format!(
+            "{}.generation.{generation}.choice.{index}",
+            DynamicSubmenuKind::ChangeElementTo.id()
+        );
         let enabled = availability.is_enabled(CommandId::EditorElementChange);
         let checked = projection.focused_type_key.as_ref() == Some(&choice.key);
-        let item = CheckMenuItem::with_id(
-            owned_id.as_str(),
-            choice.label(),
-            enabled,
-            checked,
-            None,
-        );
+        let item =
+            CheckMenuItem::with_id(owned_id.as_str(), choice.label(), enabled, checked, None);
         submenu.append(&item).map_err(|error| {
-            format!("could not append native element choice {}: {error}", choice.label())
+            format!(
+                "could not append native element choice {}: {error}",
+                choice.label()
+            )
         })?;
         let id = MenuId::new(owned_id);
         command_items.insert(
@@ -566,12 +561,20 @@ fn append_catalog_item(
     match spec.behavior {
         MenuItemBehavior::Command(command) => {
             let item = if command == CommandId::ViewBeatBoardShow {
-                let item = CheckMenuItem::with_id(spec.id, spec.label, availability.is_enabled(command),
-                    menu_item_is_checked(spec, script_view_mode, formatting, view), accelerator);
-                submenu.append(&item).map_err(|error| format!("could not append native menu item {}: {error}", spec.id))?;
+                let item = CheckMenuItem::with_id(
+                    spec.id,
+                    spec.label,
+                    availability.is_enabled(command),
+                    menu_item_is_checked(spec, script_view_mode, formatting, view),
+                    accelerator,
+                );
+                submenu.append(&item).map_err(|error| {
+                    format!("could not append native menu item {}: {error}", spec.id)
+                })?;
                 RetainedNativeCommandItem::Checked(item)
             } else {
-                let item = MenuItem::with_id(spec.id,
+                let item = MenuItem::with_id(
+                    spec.id,
                     menu_item_label(
                         spec,
                         false,
@@ -579,15 +582,20 @@ fn append_catalog_item(
                         ruler_visible,
                         view.show_story_map,
                     ),
-                    availability.is_enabled(command), accelerator);
-                submenu.append(&item).map_err(|error| format!("could not append native menu item {}: {error}", spec.id))?;
+                    availability.is_enabled(command),
+                    accelerator,
+                );
+                submenu.append(&item).map_err(|error| {
+                    format!("could not append native menu item {}: {error}", spec.id)
+                })?;
                 RetainedNativeCommandItem::Plain(item)
             };
             command_items.insert(
                 native_menu_id(spec),
                 (
                     MenuActivation::Command(
-                        crate::commands::command_for_id(command).expect("catalog command is mapped"),
+                        crate::commands::command_for_id(command)
+                            .expect("catalog command is mapped"),
                     ),
                     item,
                 ),
@@ -788,7 +796,12 @@ fn synchronize_entries(
                     );
                     item.set_text(label);
                     item.set_enabled(availability.is_enabled(activation_command_id(command)));
-                    item.set_checked(menu_item_is_checked(spec, script_view_mode, formatting, view));
+                    item.set_checked(menu_item_is_checked(
+                        spec,
+                        script_view_mode,
+                        formatting,
+                        view,
+                    ));
                 }
             }
             MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Zoom)

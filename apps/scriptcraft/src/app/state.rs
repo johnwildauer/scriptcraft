@@ -1,21 +1,20 @@
 //! Application and transient title-surface state plus construction.
 
-use super::diagnostics::{NativeInputDiagnostics, PerformanceDiagnostics};
 use super::responsiveness;
 use super::startup::StartupDocumentInput;
 use crate::chrome::status_bar::{ViewportCenterAnchor, ViewportPageTracker};
 use crate::documents::save::fresh_document_title_for_builtin_template;
 #[cfg(target_os = "macos")]
 use crate::platform::macos::{
-    macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents,
-    macos_print_dialog,
+    macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents, macos_print_dialog,
 };
 use crate::settings::{SettingsStore, SmartTypePreferences};
 use crate::views::script::{RevealIntent, RulerState};
 use crate::{
     chrome::{
         dynamic_controls::{DynamicElementControls, DynamicIssueSummary},
-        focus_mode, menu, theme, toolbar_items::ConfiguredToolbars,
+        focus_mode, menu, theme,
+        toolbar_items::ConfiguredToolbars,
     },
     commands::CachedAppCommandProjection,
     documents::{
@@ -23,13 +22,21 @@ use crate::{
         replacement_transport,
     },
     presentation::{document_font, wheel_zoom},
-    widgets::{elements::state::ElementWindowState, script_note::state::ScriptNoteWorkspaceState, sprint_timer},
+    widgets::{
+        elements::state::ElementWindowState, script_note::state::ScriptNoteWorkspaceState,
+        sprint_timer,
+    },
 };
 use eframe::egui;
 use scriptcraft_commands::{Command, DiagnosticMessage, EditorSurface, ScriptViewMode};
-use scriptcraft_layout::{LayoutCache, ScreenplayLayout};
-use scriptcraft_model::{cast_list::CAST_LIST_REFRESH_QUIET_DELAY, Project, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings, StableId};
-use scriptcraft_session::editing::{EditPolicy, EditingSession, Position, SmartTypeLearningReport, SmartTypeSettingsBaseline};
+use scriptcraft_layout::LayoutCache;
+use scriptcraft_model::{
+    cast_list::CAST_LIST_REFRESH_QUIET_DELAY, Project, SmartTypeCategory, SmartTypeIdentity,
+    SmartTypeSettings, StableId,
+};
+use scriptcraft_session::editing::{
+    EditPolicy, EditingSession, Position, SmartTypeLearningReport, SmartTypeSettingsBaseline,
+};
 use scriptcraft_session::storage::FdxBaseline;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -122,7 +129,7 @@ pub(crate) enum RootDocumentView {
 /// Transient title-window presentation state. Semantic selection and all edits
 /// remain in the shared EditingSession; only viewport-local interaction state is
 /// separate from the body window.
-pub(crate) struct TitlePageViewState {
+pub(crate) struct SurfaceViewState {
     pub(crate) surface_focused: bool,
     pub(crate) drag_anchor: Option<Position>,
     pub(crate) ime_preedit: String,
@@ -138,6 +145,11 @@ pub(crate) struct TitlePageViewState {
     pub(crate) pinch_zoom_percent: f64,
     pub(crate) caret_blink_focus_generation: u64,
     pub(crate) caret_blink_reset_time: f64,
+}
+
+#[derive(Default)]
+pub(crate) struct TitlePageViewState {
+    pub(crate) view: SurfaceViewState,
     pub(crate) wheel_zoom: wheel_zoom::WheelZoomAdapter,
     /// Independent transient page-surface auto-scroll state; Body keeps its own
     /// live state on the application and is never swapped with this Title value.
@@ -166,7 +178,9 @@ impl SmartTypeScheduler {
         if !policy.enabled {
             return scheduler;
         }
-        let due = now.checked_add(CAST_LIST_REFRESH_QUIET_DELAY).unwrap_or(now);
+        let due = now
+            .checked_add(CAST_LIST_REFRESH_QUIET_DELAY)
+            .unwrap_or(now);
         let projection = session.smart_type_projection_work_summary();
         scheduler.observed_projection_generation = projection.generation;
         scheduler.projection_deadline = projection.retryable.then_some(due);
@@ -182,7 +196,7 @@ impl SmartTypeScheduler {
     }
 }
 
-impl Default for TitlePageViewState {
+impl Default for SurfaceViewState {
     fn default() -> Self {
         Self {
             surface_focused: false,
@@ -200,8 +214,6 @@ impl Default for TitlePageViewState {
             pinch_zoom_percent: 100.0,
             caret_blink_focus_generation: 0,
             caret_blink_reset_time: 0.0,
-            wheel_zoom: wheel_zoom::WheelZoomAdapter::default(),
-            auto_scroll: crate::views::script::BodyAutoScrollState::default(),
         }
     }
 }
@@ -218,8 +230,10 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) beat_drag_coordinator: crate::views::beat_drag::BeatDragCoordinator,
     pub(crate) story_map_projection: crate::views::story_map::StoryMapProjectionState,
     pub(crate) story_map_preview: crate::views::story_map::StoryMapPreviewState,
-    pub(crate) story_map_target_dialog: crate::views::story_map::target_dialog::StoryMapTargetDialogState,
-    pub(crate) story_map_context_menu: crate::views::story_map::context_menu::StoryMapContextMenuState,
+    pub(crate) story_map_target_dialog:
+        crate::views::story_map::target_dialog::StoryMapTargetDialogState,
+    pub(crate) story_map_context_menu:
+        crate::views::story_map::context_menu::StoryMapContextMenuState,
     pub(crate) root_document_view: RootDocumentView,
     pub(crate) beat_pinch_zoom_percent: f64,
     pub(crate) beat_viewport: Option<crate::views::beat_board::geometry::ViewportGeometry>,
@@ -298,7 +312,7 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) pending_replacement: Option<replacement::PendingReplacement>,
     pub(crate) replacement_resume_surface: Option<EditorSurface>,
     pub(crate) staged_replacement_open: Option<PathBuf>,
-    pub(crate) surface_focused: bool,
+    pub(crate) view: SurfaceViewState,
     pub(crate) active_editor_surface: EditorSurface,
     pub(crate) active_body_dual_dialogue_group: Option<StableId>,
     pub(crate) title_page_window_open: bool,
@@ -310,10 +324,6 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) title_view: TitlePageViewState,
     pub(crate) wheel_zoom: wheel_zoom::WheelZoomAdapter,
     pub(crate) last_status_modifiers: egui::Modifiers,
-    pub(crate) drag_anchor: Option<Position>,
-    pub(crate) ime_preedit: String,
-    pub(crate) ime_active: bool,
-    pub(crate) rendered_revision: Option<u64>,
     pub(crate) diagnostic_message: Option<DiagnosticMessage>,
     pub(crate) pending_diagnostic_commands: VecDeque<Command>,
     pub(crate) flushing_diagnostic_commands: bool,
@@ -339,50 +349,22 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) startup_document: Option<StartupDocumentInput>,
     pub(crate) initial_document_slot_finalized: bool,
     pub(crate) startup_document_consumed: bool,
-    pub(crate) native_input_diagnostics: NativeInputDiagnostics,
     pub(crate) editor_surface_id: Option<egui::Id>,
     pub(crate) title_editor_surface_id: Option<egui::Id>,
     pub(crate) editor_surface_rect: Option<egui::Rect>,
     pub(crate) body_auto_scroll: crate::views::script::BodyAutoScrollState,
-    pub(crate) reveal_intent: RevealIntent,
-    pub(crate) preferred_vertical_x: Option<i64>,
-    pub(crate) page_geometry: ViewportPageTracker,
     pub(crate) ruler: RulerState,
-    pub(crate) pending_zoom_anchor: Option<ViewportCenterAnchor>,
-    pub(crate) page_scale: Option<f32>,
-    pub(crate) effective_pixels_per_point: Option<f32>,
-    pub(crate) zoom_percent: u16,
-    pub(crate) pinch_zoom_percent: f64,
     pub(crate) script_view_mode: ScriptViewMode,
     pub(crate) appearance_mode: theme::AppearanceMode,
     pub(crate) appearance_applications: theme::AppearanceApplications,
     pub(crate) theme_palette: theme::ApplicationPalette,
-    pub(crate) caret_blink_focus_generation: u64,
-    pub(crate) caret_blink_reset_time: f64,
     pub(crate) layout_cache: LayoutCache,
     pub(crate) title_layout_cache: LayoutCache,
-    pub(crate) performance: PerformanceDiagnostics,
-    pub(crate) responsiveness: responsiveness::ResponsivenessDiagnostics,
-    pub(crate) last_layout_identity: Option<std::sync::Weak<ScreenplayLayout>>,
+    pub(crate) frame_index: u64,
+    pub(crate) responsiveness: responsiveness::Responsiveness,
 }
 
 impl ScriptCraftApp {
-    pub(super) fn new() -> Result<Self, String> {
-        let settings_store = SettingsStore::load();
-        let appearance_mode = super::startup::appearance_mode_for_theme(settings_store.theme());
-        let effective_template = settings_store.effective_template();
-        Self::new_with_startup(
-            menu::RuntimeMenuPolicy::for_current_target(),
-            menu::MenuPlatformChoice::Auto,
-            None,
-            None,
-            effective_template,
-            appearance_mode,
-            settings_store,
-            false,
-        )
-    }
-
     pub(super) fn new_with_startup(
         menu_policy: menu::RuntimeMenuPolicy,
         menu_platform_choice: menu::MenuPlatformChoice,
@@ -407,9 +389,9 @@ impl ScriptCraftApp {
         let mut session = EditingSession::with_policy(project, EditPolicy::default())
             .map_err(|error| format!("session failed: {error:?}"))?;
         let smart_type_preferences = settings_store.smart_type_preferences();
-        session.set_smart_type_runtime_policy(
-            super::diagnostics::smart_type_runtime_policy(smart_type_preferences),
-        );
+        session.set_smart_type_runtime_policy(super::schedule::smart_type_runtime_policy(
+            smart_type_preferences,
+        ));
         let (notification_sink, notification_results) =
             sprint_timer::notifications::NativeNotificationSink::new();
         // The UI retains the receiver; replacement reader threads get sender
@@ -418,9 +400,11 @@ impl ScriptCraftApp {
             replacement_transport::event_channel();
         let observed_cast_list_mutation_token = session.mutation_token();
         let next_cast_list_refresh = Some(Instant::now());
-        let smart_type_scheduler = SmartTypeScheduler::for_initial_session(&session, Instant::now());
-        let observed_speech_relationship_generation =
-            session.speech_relationship_projection_work_summary().generation;
+        let smart_type_scheduler =
+            SmartTypeScheduler::for_initial_session(&session, Instant::now());
+        let observed_speech_relationship_generation = session
+            .speech_relationship_projection_work_summary()
+            .generation;
         let observed_speech_relationship_document_identity =
             Some(session.project().layout_identity().clone());
         let next_speech_relationship_refresh = Some(Instant::now());
@@ -432,12 +416,15 @@ impl ScriptCraftApp {
             story_map_pinch_zoom_percent,
             story_map_resize: crate::views::story_map::StoryMapResizeState::default(),
             story_map_navigation: crate::views::story_map::StoryMapNavigationState::default(),
-            story_map_beat_interaction: crate::views::story_map::StoryMapBeatInteractionState::default(),
+            story_map_beat_interaction:
+                crate::views::story_map::StoryMapBeatInteractionState::default(),
             beat_drag_coordinator: crate::views::beat_drag::BeatDragCoordinator::default(),
             story_map_projection: crate::views::story_map::StoryMapProjectionState::default(),
             story_map_preview: crate::views::story_map::StoryMapPreviewState::default(),
-            story_map_target_dialog: crate::views::story_map::target_dialog::StoryMapTargetDialogState::default(),
-            story_map_context_menu: crate::views::story_map::context_menu::StoryMapContextMenuState::default(),
+            story_map_target_dialog:
+                crate::views::story_map::target_dialog::StoryMapTargetDialogState::default(),
+            story_map_context_menu:
+                crate::views::story_map::context_menu::StoryMapContextMenuState::default(),
             root_document_view: RootDocumentView::Script,
             beat_pinch_zoom_percent: f64::from(beat_board_view_state.zoom_milli_percent()) / 1000.0,
             beat_viewport: None,
@@ -446,7 +433,8 @@ impl ScriptCraftApp {
             beat_interaction: crate::views::beat_board::BeatInteraction::default(),
             beat_text: crate::views::beat_board::BeatTextState::default(),
             script_note_workspace: ScriptNoteWorkspaceState::default(),
-            script_note_layout_cache: crate::widgets::script_note::cache::ScriptNoteLayoutCache::default(),
+            script_note_layout_cache:
+                crate::widgets::script_note::cache::ScriptNoteLayoutCache::default(),
             root_close_lifecycle: RootCloseLifecycle::default(),
             #[cfg(target_os = "macos")]
             lifecycle_save_pending: false,
@@ -471,8 +459,7 @@ impl ScriptCraftApp {
             #[cfg(target_os = "macos")]
             native_open_documents: None,
             #[cfg(target_os = "macos")]
-            native_operation_coordinator:
-                macos_native_dialogs::NativeOperationCoordinator::new(),
+            native_operation_coordinator: macos_native_dialogs::NativeOperationCoordinator::new(),
             focus_mode: focus_mode::FocusModeController::default(),
             sprint_timer: sprint_timer::SprintTimer::default(),
             timer_popup_surface: EditorSurface::Body,
@@ -511,7 +498,7 @@ impl ScriptCraftApp {
             pending_replacement: None,
             replacement_resume_surface: None,
             staged_replacement_open: None,
-            surface_focused: false,
+            view: SurfaceViewState::default(),
             active_editor_surface: EditorSurface::Body,
             active_body_dual_dialogue_group: None,
             title_page_window_open: false,
@@ -523,10 +510,6 @@ impl ScriptCraftApp {
             title_view: TitlePageViewState::default(),
             wheel_zoom: wheel_zoom::WheelZoomAdapter::default(),
             last_status_modifiers: egui::Modifiers::NONE,
-            drag_anchor: None,
-            ime_preedit: String::new(),
-            ime_active: false,
-            rendered_revision: None,
             diagnostic_message: None,
             pending_diagnostic_commands: VecDeque::new(),
             flushing_diagnostic_commands: false,
@@ -549,20 +532,11 @@ impl ScriptCraftApp {
             // document slot; later native Open events must not replace it.
             initial_document_slot_finalized: startup_template.is_some(),
             startup_document_consumed: false,
-            native_input_diagnostics: NativeInputDiagnostics::default(),
             editor_surface_id: None,
             title_editor_surface_id: None,
             editor_surface_rect: None,
             body_auto_scroll: crate::views::script::BodyAutoScrollState::default(),
-            reveal_intent: RevealIntent::None,
-            preferred_vertical_x: None,
-            page_geometry: ViewportPageTracker::default(),
             ruler: RulerState::default(),
-            pending_zoom_anchor: None,
-            page_scale: None,
-            effective_pixels_per_point: None,
-            zoom_percent: 100,
-            pinch_zoom_percent: 100.0,
             script_view_mode,
             appearance_mode,
             appearance_applications: theme::AppearanceApplications::default(),
@@ -570,13 +544,10 @@ impl ScriptCraftApp {
                 theme::ResolvedAppearance::Day,
                 &egui::Visuals::light(),
             ),
-            caret_blink_focus_generation: 0,
-            caret_blink_reset_time: 0.0,
             layout_cache: LayoutCache::default(),
             title_layout_cache: LayoutCache::default(),
-            performance: PerformanceDiagnostics::default(),
-            responsiveness: responsiveness::ResponsivenessDiagnostics::default(),
-            last_layout_identity: None,
+            frame_index: 0,
+            responsiveness: responsiveness::Responsiveness::default(),
         })
     }
 }
@@ -590,8 +561,9 @@ impl ScriptCraftApp {
     /// WO-008 calls this when publishing a popup; acceptance rechecks it before
     /// passing the payload to the semantic Session executor.
     pub(crate) fn bind_smart_type_popup_to_current_document(&mut self) {
-        self.smart_type_popup_document_identity =
-            Some(std::sync::Arc::clone(self.session.project().layout_identity()));
+        self.smart_type_popup_document_identity = Some(std::sync::Arc::clone(
+            self.session.project().layout_identity(),
+        ));
     }
 
     pub(crate) fn dismiss_smart_type_popup(&mut self) {

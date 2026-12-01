@@ -1,9 +1,12 @@
 //! Backend-neutral Story Map scene and Body-caret projection.
 
 use crate::{
-    inputs::{resolve_effective_paragraph, resolve_effective_text_style, EffectiveParagraph, LayoutEnvironment, PaginationPolicy},
-    wrap, Caret, FixedRect, LayoutComposition, LayoutError, LayoutErrorKind,
-    LayoutLine, LocatedLayoutLine, ScreenplayLayout,
+    inputs::{
+        resolve_effective_paragraph, resolve_effective_text_style, EffectiveParagraph,
+        LayoutEnvironment, PaginationPolicy,
+    },
+    wrap, Caret, FixedRect, LayoutComposition, LayoutError, LayoutErrorKind, LayoutLine,
+    LocatedLayoutLine, ScreenplayLayout,
 };
 use scriptcraft_model::{
     formatting::FixedPoint,
@@ -91,18 +94,31 @@ pub fn measure_scene_preview(
     metrics: StoryMapPreviewMetrics,
 ) -> Result<StoryMapPreviewLayout, LayoutError> {
     if outer_width.raw() <= 0 {
-        return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        });
     }
-    let inset = metrics.horizontal_inset.raw().max(0).min(outer_width.raw() / 2);
+    let inset = metrics
+        .horizontal_inset
+        .raw()
+        .max(0)
+        .min(outer_width.raw() / 2);
     let content_width = outer_width.raw().saturating_sub(inset.saturating_mul(2));
     if content_width <= 0 {
-        return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        });
     }
-    let heading_owner = project.elements.get(scene.element_index).ok_or(LayoutError {
-        kind: LayoutErrorKind::NoGeometry,
-    })?;
+    let heading_owner = project
+        .elements
+        .get(scene.element_index)
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        })?;
     if heading_owner.as_element().id != scene.owner_id {
-        return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        });
     }
     let heading_key = &heading_owner.element_type;
     let mut local_environment = environment.clone();
@@ -138,35 +154,49 @@ pub fn measure_scene_preview(
         .last()
         .is_some_and(|line| !line.final_visual_line)
     {
-        return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        });
     }
     let mut title_lines = Vec::with_capacity(title_wrapped.len());
     let mut y = title_rect
         .y
         .raw()
         .checked_add(title_paragraph.space_before.raw().max(0))
-        .ok_or(LayoutError { kind: LayoutErrorKind::NoGeometry })?;
-    for wrapped in title_wrapped {
-        let line = ScreenplayLayout::make_line(0, wrapped, false, FixedPoint::from_raw(y));
-        y = y.checked_add(line.vertical_metrics.leading.raw()).ok_or(LayoutError {
+        .ok_or(LayoutError {
             kind: LayoutErrorKind::NoGeometry,
         })?;
+    for wrapped in title_wrapped {
+        let line = ScreenplayLayout::make_line(0, wrapped, false, FixedPoint::from_raw(y));
+        y = y
+            .checked_add(line.vertical_metrics.leading.raw())
+            .ok_or(LayoutError {
+                kind: LayoutErrorKind::NoGeometry,
+            })?;
         title_lines.push(line);
     }
     let title_content_height = FixedPoint::from_raw(y.saturating_sub(title_rect.y.raw()));
-    let title_body_top = y.checked_add(metrics.title_body_gap.raw().max(0)).ok_or(LayoutError {
-        kind: LayoutErrorKind::NoGeometry,
-    })?;
+    let title_body_top = y
+        .checked_add(metrics.title_body_gap.raw().max(0))
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        })?;
     let mut body_lines = Vec::new();
     let mut body_content_height = FixedPoint::default();
     let mut body_is_empty = true;
     if let Some(paragraph_source) = scene.paragraph.as_ref() {
-        let body_owner = project.elements.get(paragraph_source.element_index).ok_or(LayoutError {
-            kind: LayoutErrorKind::NoGeometry,
-        })?;
+        let body_owner =
+            project
+                .elements
+                .get(paragraph_source.element_index)
+                .ok_or(LayoutError {
+                    kind: LayoutErrorKind::NoGeometry,
+                })?;
         let body = body_owner.as_element();
         if body.id != paragraph_source.owner_id {
-            return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+            return Err(LayoutError {
+                kind: LayoutErrorKind::NoGeometry,
+            });
         }
         let body_style = courier_style(
             project,
@@ -195,16 +225,22 @@ pub fn measure_scene_preview(
             0,
         )?;
         if wrapped.last().is_some_and(|line| !line.final_visual_line) {
-            return Err(LayoutError { kind: LayoutErrorKind::NoGeometry });
+            return Err(LayoutError {
+                kind: LayoutErrorKind::NoGeometry,
+            });
         }
         let mut body_y = title_body_top
             .checked_add(body_paragraph.space_before.raw().max(0))
-            .ok_or(LayoutError { kind: LayoutErrorKind::NoGeometry })?;
-        for wrapped in wrapped {
-            let line = ScreenplayLayout::make_line(0, wrapped, false, FixedPoint::from_raw(body_y));
-            body_y = body_y.checked_add(line.vertical_metrics.leading.raw()).ok_or(LayoutError {
+            .ok_or(LayoutError {
                 kind: LayoutErrorKind::NoGeometry,
             })?;
+        for wrapped in wrapped {
+            let line = ScreenplayLayout::make_line(0, wrapped, false, FixedPoint::from_raw(body_y));
+            body_y = body_y
+                .checked_add(line.vertical_metrics.leading.raw())
+                .ok_or(LayoutError {
+                    kind: LayoutErrorKind::NoGeometry,
+                })?;
             body_lines.push(line);
         }
         body_content_height = FixedPoint::from_raw(body_y.saturating_sub(title_body_top));
@@ -219,7 +255,9 @@ pub fn measure_scene_preview(
     let total_height = title_body_top
         .checked_add(body_content_height.raw())
         .and_then(|height| height.checked_add(metrics.bottom_inset.raw().max(0)))
-        .ok_or(LayoutError { kind: LayoutErrorKind::NoGeometry })?;
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::NoGeometry,
+        })?;
     Ok(StoryMapPreviewLayout {
         title_rect: FixedRect {
             height: title_content_height,
@@ -334,14 +372,12 @@ pub fn project_story_map(
             let mut maximum = maximum;
             for item in page.generated_visual_order() {
                 let (y, height) = match item {
-                    crate::GeneratedVisualItemRef::Inline(fragment) => (
-                        fragment.line.geometry.y,
-                        fragment.line.geometry.height,
-                    ),
-                    crate::GeneratedVisualItemRef::Row(row) => (
-                        row.measured.bounds.y,
-                        row.measured.bounds.height,
-                    ),
+                    crate::GeneratedVisualItemRef::Inline(fragment) => {
+                        (fragment.line.geometry.y, fragment.line.geometry.height)
+                    }
+                    crate::GeneratedVisualItemRef::Row(row) => {
+                        (row.measured.bounds.y, row.measured.bounds.height)
+                    }
                 };
                 if height.raw() <= 0 {
                     return Err(StoryMapProjectionError::InvalidGeometry);
@@ -405,15 +441,17 @@ pub fn project_story_map(
         let paragraph = element_index
             .checked_add(1)
             .filter(|next| next_boundary.is_none_or(|boundary| *next < boundary))
-            .and_then(|next_index| project.elements.get(next_index).map(|paragraph_owner| {
-                let paragraph = paragraph_owner.as_element();
-                SceneParagraphProjection {
-                    element_index: next_index,
-                    owner_id: paragraph.id.clone(),
-                    text: paragraph.text.clone(),
-                    runs: paragraph.runs.clone(),
-                }
-            }));
+            .and_then(|next_index| {
+                project.elements.get(next_index).map(|paragraph_owner| {
+                    let paragraph = paragraph_owner.as_element();
+                    SceneParagraphProjection {
+                        element_index: next_index,
+                        owner_id: paragraph.id.clone(),
+                        text: paragraph.text.clone(),
+                        runs: paragraph.runs.clone(),
+                    }
+                })
+            });
         scenes.push(SceneProjection {
             element_index,
             owner_id: element.id.clone(),
@@ -425,13 +463,10 @@ pub fn project_story_map(
     }
 
     let caret_page = layout
-        .line_for_caret_with_diagnostics(
-            &Caret {
-                element: body_focus.element,
-                offset: body_focus.offset,
-            },
-            &mut crate::InteractionQueryDiagnostics::default(),
-        )
+        .line_for_caret(&Caret {
+            element: body_focus.element,
+            offset: body_focus.offset,
+        })
         .ok()
         .filter(|located| is_body_line(layout, *located))
         .and_then(|located| {
@@ -474,8 +509,7 @@ fn page_position(
     y: FixedPoint,
     inputs: &PageLayoutInputs,
 ) -> Result<f64, StoryMapProjectionError> {
-    let page = u64::try_from(page_index)
-        .map_err(|_| StoryMapProjectionError::InvalidGeometry)?;
+    let page = u64::try_from(page_index).map_err(|_| StoryMapProjectionError::InvalidGeometry)?;
     // All valid Story Map documents are far below f64's exact-integer limit;
     // reject rather than silently lose a page index if an invalid layout arrives.
     if page > (1_u64 << 53) {

@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
-use scriptcraft_model::formatting::FixedPoint;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use scriptcraft_model::formatting::FixedPoint;
 use windows::core as windows_core;
 use windows::core::{
     implement, Error as WindowsError, IUnknownImpl, Interface, Ref, Result as WinResult, HRESULT,
@@ -1151,8 +1151,8 @@ fn draw_vector_page(
             geometry.baseline,
             geometry.leading,
         ]
-            .into_iter()
-            .all(f32::is_finite)
+        .into_iter()
+        .all(f32::is_finite)
             || geometry.right < geometry.left
             || geometry.leading <= 0.0
         {
@@ -1220,9 +1220,7 @@ fn draw_vector_page(
             }?;
             let mut line_metrics = [DWRITE_LINE_METRICS::default()];
             let mut line_count = 0u32;
-            unsafe {
-                text_layout.GetLineMetrics(Some(&mut line_metrics[..]), &mut line_count)
-            }?;
+            unsafe { text_layout.GetLineMetrics(Some(&mut line_metrics[..]), &mut line_count) }?;
             let measured = &line_metrics[0];
             if line_count != 1
                 || measured.length != utf16_length
@@ -1232,27 +1230,21 @@ fn draw_vector_page(
             {
                 return Err(callback_error());
             }
-            let draw_y = finite_native_value(
-                f64::from(geometry.baseline) - f64::from(measured.baseline),
-            )
-            .ok_or_else(callback_error)?;
+            let draw_y =
+                finite_native_value(f64::from(geometry.baseline) - f64::from(measured.baseline))
+                    .ok_or_else(callback_error)?;
             let origin = windows_numerics::Vector2 {
                 X: scalar_x,
                 Y: draw_y,
             };
             unsafe {
-                context.DrawTextLayout(
-                    origin,
-                    &text_layout,
-                    &brush,
-                    D2D1_DRAW_TEXT_OPTIONS_NONE,
-                )
+                context.DrawTextLayout(origin, &text_layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE)
             };
             drawn_scalars = drawn_scalars.checked_add(1).ok_or_else(callback_error)?;
         }
 
-        let (underline, strikethrough) = decoration_rects(run, geometry, transform.scale)
-            .ok_or_else(callback_error)?;
+        let (underline, strikethrough) =
+            decoration_rects(run, geometry, transform.scale).ok_or_else(callback_error)?;
         if let Some(line) = underline {
             unsafe { context.FillRectangle(&line, &brush) };
         }
@@ -1341,9 +1333,10 @@ fn scaled_run_geometry(
             transform.offset_y,
             transform.scale,
         )?,
-        leading: finite_native_value(
-            scaled_document_length(run.line_leading().raw(), transform.scale)?,
-        )?,
+        leading: finite_native_value(scaled_document_length(
+            run.line_leading().raw(),
+            transform.scale,
+        )?)?,
     };
     (geometry.right >= geometry.left && geometry.leading > 0.0).then_some(geometry)
 }
@@ -1353,11 +1346,8 @@ fn scaled_scalar_x(
     boundary: scriptcraft_model::formatting::FixedPoint,
     transform: PageTransform,
 ) -> Option<f32> {
-    let scaled_run_left = scaled_document_coordinate_f64(
-        run_left.raw(),
-        transform.offset_x,
-        transform.scale,
-    )?;
+    let scaled_run_left =
+        scaled_document_coordinate_f64(run_left.raw(), transform.offset_x, transform.scale)?;
     finite_native_value(scaled_run_left + scaled_document_length(boundary.raw(), transform.scale)?)
 }
 
@@ -1369,50 +1359,51 @@ fn decoration_rects(
     if run.text().is_empty() || geometry.right == geometry.left {
         return Some((None, None));
     }
-    if ![
-        geometry.left,
-        geometry.right,
-        geometry.baseline,
-        scale,
-    ]
-    .into_iter()
-    .all(f32::is_finite)
+    if ![geometry.left, geometry.right, geometry.baseline, scale]
+        .into_iter()
+        .all(f32::is_finite)
         || geometry.right < geometry.left
         || scale <= 0.0
     {
         return None;
     }
-    let make_decoration = |enabled: bool,
-                           canonical: Option<scriptcraft_model::typography::ScaledDecorationGeometry>|
-     -> Option<Option<D2D_RECT_F>> {
-        match (enabled, canonical) {
-            (false, None) => Some(None),
-            (true, Some(canonical)) => {
-                if canonical.font_top <= canonical.font_bottom {
-                    return None;
-                }
-                let top = f64::from(geometry.baseline)
-                    - scaled_document_length(canonical.font_top.raw(), scale)?;
-                let bottom = f64::from(geometry.baseline)
-                    - scaled_document_length(canonical.font_bottom.raw(), scale)?;
-                let rectangle = D2D_RECT_F {
-                    left: geometry.left,
-                    top: finite_native_value(top)?,
-                    right: geometry.right,
-                    bottom: finite_native_value(bottom)?,
-                };
-                ([rectangle.left, rectangle.top, rectangle.right, rectangle.bottom]
+    let make_decoration =
+        |enabled: bool,
+         canonical: Option<scriptcraft_model::typography::ScaledDecorationGeometry>|
+         -> Option<Option<D2D_RECT_F>> {
+            match (enabled, canonical) {
+                (false, None) => Some(None),
+                (true, Some(canonical)) => {
+                    if canonical.font_top <= canonical.font_bottom {
+                        return None;
+                    }
+                    let top = f64::from(geometry.baseline)
+                        - scaled_document_length(canonical.font_top.raw(), scale)?;
+                    let bottom = f64::from(geometry.baseline)
+                        - scaled_document_length(canonical.font_bottom.raw(), scale)?;
+                    let rectangle = D2D_RECT_F {
+                        left: geometry.left,
+                        top: finite_native_value(top)?,
+                        right: geometry.right,
+                        bottom: finite_native_value(bottom)?,
+                    };
+                    ([
+                        rectangle.left,
+                        rectangle.top,
+                        rectangle.right,
+                        rectangle.bottom,
+                    ]
                     .into_iter()
                     .all(f32::is_finite)
-                    && rectangle.right >= rectangle.left
-                    && rectangle.bottom >= rectangle.top)
-                    .then_some(Some(rectangle))
+                        && rectangle.right >= rectangle.left
+                        && rectangle.bottom >= rectangle.top)
+                        .then_some(Some(rectangle))
+                }
+                // Package construction rejects incoherent flags and geometry; keep
+                // callback drawing defensive rather than dropping a requested line.
+                _ => None,
             }
-            // Package construction rejects incoherent flags and geometry; keep
-            // callback drawing defensive rather than dropping a requested line.
-            _ => None,
-        }
-    };
+        };
     let underline = make_decoration(run.underline(), run.underline_geometry())?;
     let strikethrough = make_decoration(run.strikethrough(), run.strikethrough_geometry())?;
     Some((underline, strikethrough))

@@ -1,7 +1,7 @@
 mod availability;
 mod clipboard;
-mod dispatch;
 mod dialogue_continuation;
+mod dispatch;
 mod documents;
 mod editing;
 mod elements;

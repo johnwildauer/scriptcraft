@@ -225,10 +225,12 @@ impl AutoScrollGesture {
                         Mode::MiddlePressed if !*pressed => {
                             consumed[index] = true;
                             owned_input = true;
-                            if self.anchor.zip(self.latest_pointer).is_some_and(|(anchor, pointer)| {
-                                radial_distance(anchor, pointer)
-                                    .is_some_and(|distance| distance > RADIAL_DEAD_ZONE)
-                            }) {
+                            if self.anchor.zip(self.latest_pointer).is_some_and(
+                                |(anchor, pointer)| {
+                                    radial_distance(anchor, pointer)
+                                        .is_some_and(|distance| distance > RADIAL_DEAD_ZONE)
+                                },
+                            ) {
                                 self.held_movement = true;
                             }
                             if self.held_movement {
@@ -265,9 +267,7 @@ impl AutoScrollGesture {
                         _ => {}
                     }
                 }
-                egui::Event::PointerButton { pressed: true, .. }
-                    if self.mode == Mode::Locked =>
-                {
+                egui::Event::PointerButton { pressed: true, .. } if self.mode == Mode::Locked => {
                     self.reset();
                 }
                 egui::Event::Key { pressed: true, .. } if self.is_active() => {
@@ -278,7 +278,9 @@ impl AutoScrollGesture {
 
             if self.mode == Mode::MiddlePressed {
                 if let (Some(anchor), Some(pointer)) = (self.anchor, self.latest_pointer) {
-                    if radial_distance(anchor, pointer).is_some_and(|distance| distance > RADIAL_DEAD_ZONE) {
+                    if radial_distance(anchor, pointer)
+                        .is_some_and(|distance| distance > RADIAL_DEAD_ZONE)
+                    {
                         self.held_movement = true;
                     }
                 }
@@ -301,7 +303,10 @@ impl AutoScrollGesture {
 
         if self.cancel_after_events {
             self.reset();
-            return GestureFrame { owned_input, ..GestureFrame::default() };
+            return GestureFrame {
+                owned_input,
+                ..GestureFrame::default()
+            };
         }
         let delta = self.advance_frame(time);
         let active = self.is_active();

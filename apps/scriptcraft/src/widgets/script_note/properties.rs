@@ -2,10 +2,7 @@
 
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Vec2};
 use scriptcraft_model::{
-    formatted_text::InlineColor,
-    script_notes::ScriptNoteColorProjection,
-    ScriptNote,
-    ScriptNotes,
+    formatted_text::InlineColor, script_notes::ScriptNoteColorProjection, ScriptNote, ScriptNotes,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,7 +171,12 @@ fn menu_metrics(
     let font = FontId::proportional(font_size);
     let widest = ctx.fonts_mut(|fonts| {
         labels
-            .map(|label| fonts.layout_no_wrap(label, font.clone(), Color32::WHITE).size().x)
+            .map(|label| {
+                fonts
+                    .layout_no_wrap(label, font.clone(), Color32::WHITE)
+                    .size()
+                    .x
+            })
             .fold(0.0_f32, f32::max)
     });
     (widest + extra_width + popup_horizontal_margin).clamp(128.0, MENU_MAX_WIDTH)
@@ -186,10 +188,7 @@ fn popup_frame(style: &egui::Style) -> egui::Frame {
 
 fn popup_total_margins(style: &egui::Style) -> (f32, f32) {
     let margin = popup_frame(style).total_margin();
-    (
-        margin.left + margin.right,
-        margin.top + margin.bottom,
-    )
+    (margin.left + margin.right, margin.top + margin.bottom)
 }
 
 fn reconcile_menu_size(
@@ -199,9 +198,9 @@ fn reconcile_menu_size(
     popup_size: Option<Vec2>,
     measured_size: &mut Option<Vec2>,
 ) {
-    let Some(popup_size) = popup_size.filter(|size| {
-        size.x.is_finite() && size.y.is_finite() && size.x > 0.0 && size.y > 0.0
-    }) else {
+    let Some(popup_size) = popup_size
+        .filter(|size| size.x.is_finite() && size.y.is_finite() && size.x > 0.0 && size.y > 0.0)
+    else {
         return;
     };
 
@@ -220,19 +219,29 @@ fn menu_viewport_geometry(
 ) -> (egui::ViewportBuilder, Vec2) {
     let card = state.native_position.unwrap_or(Pos2::ZERO);
     let top = card.y + super::geometry::CARD_SIZE.y + 4.0;
-    let bounds = state.work_bounds.map(|bounds| bounds.rect())
+    let bounds = state
+        .work_bounds
+        .map(|bounds| bounds.rect())
         .filter(|rect| rect.is_finite() && rect.is_positive());
     let width = bounds.map_or(width, |rect| width.min(rect.width()).max(1.0));
     let height = bounds
-        .map_or(desired_height, |rect| desired_height.min((rect.bottom() - top).max(1.0)))
+        .map_or(desired_height, |rect| {
+            desired_height.min((rect.bottom() - top).max(1.0))
+        })
         .max(1.0);
     let mut position = Pos2::new(card.x + local_left, top);
     if let Some(bounds) = bounds {
-        position.x = position.x.clamp(bounds.left(), (bounds.right() - width).max(bounds.left()));
+        position.x = position
+            .x
+            .clamp(bounds.left(), (bounds.right() - width).max(bounds.left()));
     }
     let size = Vec2::new(width, height);
     let mut builder = egui::ViewportBuilder::default()
-        .with_title(if id == color_viewport_id() { "ScriptNote Color" } else { "ScriptNote Type" })
+        .with_title(if id == color_viewport_id() {
+            "ScriptNote Color"
+        } else {
+            "ScriptNote Type"
+        })
         .with_position(position)
         .with_inner_size(size)
         .with_min_inner_size(size)
@@ -254,11 +263,11 @@ fn show_color_viewport(
     projection: ScriptNoteColorProjection,
     action: &mut Option<PropertyMenuAction>,
 ) {
-    let (horizontal_margin, vertical_margin) =
-        popup_total_margins(root_ctx.style().as_ref());
+    let (horizontal_margin, vertical_margin) = popup_total_margins(root_ctx.style().as_ref());
     let desired_width = menu_metrics(
         root_ctx,
-        std::iter::once("None".to_owned()).chain(color_choices().map(|color| color.label().to_owned())),
+        std::iter::once("None".to_owned())
+            .chain(color_choices().map(|color| color.label().to_owned())),
         12.0,
         54.0,
         horizontal_margin,
@@ -268,7 +277,8 @@ fn show_color_viewport(
     let desired_height = vertical_margin
         + color_row_count as f32 * COLOR_ROW_HEIGHT
         + color_row_count.saturating_sub(1) as f32 * row_gap;
-    let desired_size = state.color_menu_measured_size
+    let desired_size = state
+        .color_menu_measured_size
         .unwrap_or_else(|| Vec2::new(desired_width, desired_height));
     let (builder, size) = menu_viewport_geometry(
         state,
@@ -290,7 +300,8 @@ fn show_color_viewport(
         }
         let ctx = viewport_ui.ctx().clone();
         focused = ctx.input(|input| input.viewport().focused) == Some(true);
-        let mut ui = viewport_ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, size)));
+        let mut ui = viewport_ui
+            .new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, size)));
         ui.set_min_size(size);
         ui.style_mut().visuals.menu_corner_radius =
             egui::CornerRadius::same(super::geometry::CARD_RADIUS as u8);
@@ -320,15 +331,18 @@ fn show_color_viewport(
                             .frame(false)
                             .fill(Color32::TRANSPARENT)
                             .stroke(egui::Stroke::NONE)
-                            .min_size(Vec2::new((size.x - horizontal_margin).max(0.0), COLOR_ROW_HEIGHT)),
+                            .min_size(Vec2::new(
+                                (size.x - horizontal_margin).max(0.0),
+                                COLOR_ROW_HEIGHT,
+                            )),
                     );
-                    none_row.widget_info(|| egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
-                        true,
-                        "None".to_owned(),
-                    ));
+                    none_row.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "None".to_owned())
+                    });
                     crate::chrome::menu::paint_script_note_no_color_swatch(ui, none_row.rect);
-                    if none_row.clicked() { selected = Some(PropertyMenuAction::ColorDefault); }
+                    if none_row.clicked() {
+                        selected = Some(PropertyMenuAction::ColorDefault);
+                    }
 
                     for color in color_choices() {
                         let checked = projection == ScriptNoteColorProjection::Explicit(color);
@@ -339,7 +353,8 @@ fn show_color_viewport(
                         );
                         swatch.size = Some(Vec2::new(18.0, COLOR_ROW_HEIGHT));
                         swatch.align = egui::Align2::CENTER_CENTER;
-                        let mut label = egui::Atom::from(egui::RichText::new(color.label()).size(12.0));
+                        let mut label =
+                            egui::Atom::from(egui::RichText::new(color.label()).size(12.0));
                         label.grow = true;
                         label.align = egui::Align2::LEFT_CENTER;
                         let row = ui.add(
@@ -347,16 +362,27 @@ fn show_color_viewport(
                                 .frame(false)
                                 .fill(Color32::TRANSPARENT)
                                 .stroke(egui::Stroke::NONE)
-                                .min_size(Vec2::new((size.x - horizontal_margin).max(0.0), COLOR_ROW_HEIGHT)),
+                                .min_size(Vec2::new(
+                                    (size.x - horizontal_margin).max(0.0),
+                                    COLOR_ROW_HEIGHT,
+                                )),
                         );
-                        row.widget_info(|| egui::WidgetInfo::labeled(
-                            egui::WidgetType::Button,
-                            true,
-                            color.label().to_owned(),
-                        ));
+                        row.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                true,
+                                color.label().to_owned(),
+                            )
+                        });
                         let [red, green, blue] = color.rgb8();
-                        crate::chrome::menu::paint_script_note_color_swatch(ui, row.rect, [red, green, blue]);
-                        if row.clicked() { selected = Some(PropertyMenuAction::Color(color)); }
+                        crate::chrome::menu::paint_script_note_color_swatch(
+                            ui,
+                            row.rect,
+                            [red, green, blue],
+                        );
+                        if row.clicked() {
+                            selected = Some(PropertyMenuAction::Color(color));
+                        }
                     }
                 });
         });
@@ -365,7 +391,10 @@ fn show_color_viewport(
             input.viewport().close_requested()
                 || input.key_pressed(egui::Key::Escape)
                 || (input.pointer.any_click()
-                    && input.pointer.interact_pos().is_some_and(|pos| !popup.response.rect.contains(pos)))
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|pos| !popup.response.rect.contains(pos)))
         });
     });
     state.color_menu_focused = focused;
@@ -397,7 +426,9 @@ fn show_color_viewport(
             }
         }
     }
-    if let Some(selected) = selected { *action = Some(selected); }
+    if let Some(selected) = selected {
+        *action = Some(selected);
+    }
 }
 
 fn show_type_viewport(
@@ -407,20 +438,26 @@ fn show_type_viewport(
     types: &[String],
     action: &mut Option<PropertyMenuAction>,
 ) {
-    let (horizontal_margin, vertical_margin) =
-        popup_total_margins(root_ctx.style().as_ref());
+    let (horizontal_margin, vertical_margin) = popup_total_margins(root_ctx.style().as_ref());
     let labels = std::iter::once("None".to_owned())
         .chain(types.iter().cloned())
         .chain(std::iter::once("New Type...".to_owned()));
     let desired_width = menu_metrics(root_ctx, labels, 13.0, 34.0, horizontal_margin);
     let row_count = types.len() + 2;
     let row_gap = root_ctx.style().spacing.item_spacing.y;
-    let separator_height = root_ctx.style().visuals.widgets.noninteractive.bg_stroke.width;
+    let separator_height = root_ctx
+        .style()
+        .visuals
+        .widgets
+        .noninteractive
+        .bg_stroke
+        .width;
     let desired_height = vertical_margin
         + row_count as f32 * TYPE_ROW_HEIGHT
         + row_count as f32 * row_gap
         + separator_height;
-    let desired_size = state.type_menu_measured_size
+    let desired_size = state
+        .type_menu_measured_size
         .unwrap_or_else(|| Vec2::new(desired_width, desired_height));
     let (builder, size) = menu_viewport_geometry(
         state,
@@ -442,7 +479,8 @@ fn show_type_viewport(
         }
         let ctx = viewport_ui.ctx().clone();
         focused = ctx.input(|input| input.viewport().focused) == Some(true);
-        let mut ui = viewport_ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, size)));
+        let mut ui = viewport_ui
+            .new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(Pos2::ZERO, size)));
         ui.set_min_size(size);
         ui.style_mut().visuals.menu_corner_radius =
             egui::CornerRadius::same(super::geometry::CARD_RADIUS as u8);
@@ -492,7 +530,9 @@ fn show_type_viewport(
                         false,
                         "New Type...",
                         option_font,
-                    ).clicked() {
+                    )
+                    .clicked()
+                    {
                         selected = Some(TypeMenuChoice::New);
                     }
                 });
@@ -502,7 +542,10 @@ fn show_type_viewport(
             input.viewport().close_requested()
                 || input.key_pressed(egui::Key::Escape)
                 || (input.pointer.any_click()
-                    && input.pointer.interact_pos().is_some_and(|pos| !popup.response.rect.contains(pos)))
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|pos| !popup.response.rect.contains(pos)))
         });
     });
     state.type_menu_focused = focused;
@@ -534,7 +577,9 @@ fn show_type_viewport(
             }
         }
     }
-    if let Some(choice) = selected { *action = Some(PropertyMenuAction::Type(choice)); }
+    if let Some(choice) = selected {
+        *action = Some(PropertyMenuAction::Type(choice));
+    }
 }
 
 fn add_type_row(
@@ -556,10 +601,7 @@ fn add_type_row(
             .stroke(egui::Stroke::NONE)
             .min_size(Vec2::new(width, height)),
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(
-        egui::WidgetType::Button,
-        true,
-        text.to_owned(),
-    ));
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text.to_owned()));
     response
 }

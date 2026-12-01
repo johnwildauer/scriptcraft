@@ -3,7 +3,6 @@
 use super::derived::{
     can_skip_derived_invalidation, classify_derived_invalidation, PendingDerivedInvalidation,
 };
-use super::diagnostics::{add_diagnostic_duration, add_optional_diagnostic_duration};
 use super::history::Snapshot;
 use super::selection::SelectionOrdering;
 use super::smart_type_learning::SmartTypeFinalization;
@@ -12,11 +11,10 @@ use super::structure::{
 };
 use super::{
     invalidate_changed_generated_parentheticals, validate_full_candidate, validate_selection,
-    EditError, EditMutationDiagnostics, EditPolicy, EditingSession, Selection,
+    EditError, EditPolicy, EditingSession, Selection,
 };
 use scriptcraft_model::{dual_dialogue, BodyOwner, Project, StableId};
 use std::collections::BTreeSet;
-use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum MutationValidationScope {
@@ -143,11 +141,7 @@ impl EditingSession {
             &EditPolicy,
         ) -> Result<Selection, EditError>,
     {
-        let capture_diagnostics = self.capture_mutation_diagnostics;
-        let total_started = capture_diagnostics.then(Instant::now);
-        let mut diagnostics = EditMutationDiagnostics::default();
-        let result = (|| {
-            let setup_started = capture_diagnostics.then(Instant::now);
+        (|| {
             let (scope_start, scope_end) = self.selection.ordered();
             let requested_element = (requested_scope == MutationValidationScope::SingleParagraph
                 && scope_start.element == scope_end.element)
@@ -162,16 +156,13 @@ impl EditingSession {
             let baseline_generated = self.generated_parentheticals.clone();
             let mut first_project = baseline.clone();
             let mut first_generated = baseline_generated.clone();
-            add_diagnostic_duration(&mut diagnostics.candidate_setup_nanos, setup_started);
 
-            let edit_started = capture_diagnostics.then(Instant::now);
             let first_result = operation(
                 &mut first_project,
                 &self.selection,
                 &mut first_generated,
                 &self.policy,
             );
-            add_diagnostic_duration(&mut diagnostics.edit_operation_nanos, edit_started);
             let (mut project, mut generated, selection) = match first_result {
                 Ok(selection) => {
                     dual_dialogue::prune_removed_group_paragraphs(&baseline, &mut first_project);
@@ -198,12 +189,8 @@ impl EditingSession {
                     if unwrap_ids.is_empty() {
                         (first_project, first_generated, selection)
                     } else {
-                        diagnostics.structural_retries =
-                            diagnostics.structural_retries.saturating_add(1);
-                        let retry_started = capture_diagnostics.then(Instant::now);
                         let retry_result =
                             (|| -> Result<(Project, BTreeSet<String>, Selection), EditError> {
-                                let setup_started = capture_diagnostics.then(Instant::now);
                                 let mut retry_project = baseline.clone();
                                 unwrap_dual_dialogue_groups(&mut retry_project, &unwrap_ids)?;
                                 let retry_selection = remap_selection_by_identity(
@@ -212,28 +199,15 @@ impl EditingSession {
                                     self.selection,
                                 )?;
                                 let mut retry_generated = baseline_generated.clone();
-                                add_diagnostic_duration(
-                                    &mut diagnostics.candidate_setup_nanos,
-                                    setup_started,
-                                );
-                                let edit_started = capture_diagnostics.then(Instant::now);
                                 let selection_result = operation(
                                     &mut retry_project,
                                     &retry_selection,
                                     &mut retry_generated,
                                     &self.policy,
                                 );
-                                add_diagnostic_duration(
-                                    &mut diagnostics.edit_operation_nanos,
-                                    edit_started,
-                                );
                                 let selection = selection_result?;
                                 Ok((retry_project, retry_generated, selection))
                             })();
-                        add_optional_diagnostic_duration(
-                            &mut diagnostics.structural_retry_nanos,
-                            retry_started,
-                        );
                         let (retry_project, retry_generated, selection) = retry_result?;
                         (retry_project, retry_generated, selection)
                     }
@@ -244,12 +218,8 @@ impl EditingSession {
                     if unwrap_ids.is_empty() {
                         return Err(first_error);
                     }
-                    diagnostics.structural_retries =
-                        diagnostics.structural_retries.saturating_add(1);
-                    let retry_started = capture_diagnostics.then(Instant::now);
                     let retry_result =
                         (|| -> Result<(Project, BTreeSet<String>, Selection), EditError> {
-                            let setup_started = capture_diagnostics.then(Instant::now);
                             let mut retry_project = baseline.clone();
                             unwrap_dual_dialogue_groups(&mut retry_project, &unwrap_ids)?;
                             let retry_selection = remap_selection_by_identity(
@@ -258,28 +228,15 @@ impl EditingSession {
                                 self.selection,
                             )?;
                             let mut retry_generated = baseline_generated.clone();
-                            add_diagnostic_duration(
-                                &mut diagnostics.candidate_setup_nanos,
-                                setup_started,
-                            );
-                            let edit_started = capture_diagnostics.then(Instant::now);
                             let selection_result = operation(
                                 &mut retry_project,
                                 &retry_selection,
                                 &mut retry_generated,
                                 &self.policy,
                             );
-                            add_diagnostic_duration(
-                                &mut diagnostics.edit_operation_nanos,
-                                edit_started,
-                            );
                             let selection = selection_result?;
                             Ok((retry_project, retry_generated, selection))
                         })();
-                    add_optional_diagnostic_duration(
-                        &mut diagnostics.structural_retry_nanos,
-                        retry_started,
-                    );
                     let (retry_project, retry_generated, selection) = retry_result?;
                     (retry_project, retry_generated, selection)
                 }
@@ -287,11 +244,9 @@ impl EditingSession {
             };
             let prior_generated = baseline_generated;
             dual_dialogue::prune_removed_group_paragraphs(&self.project, &mut project);
-            let preservation_started = capture_diagnostics.then(Instant::now);
             if let Some(preservation) = project.preservation.as_mut() {
                 preservation.ensure_managed_paragraph_index();
             }
-            add_diagnostic_duration(&mut diagnostics.preservation_nanos, preservation_started);
             invalidate_changed_generated_parentheticals(
                 &self.project,
                 &project,
@@ -337,34 +292,18 @@ impl EditingSession {
                             .is_none_or(|state| state.has_managed_paragraph_index())
                 });
             let scoped_valid = if scoped_preconditions {
-                diagnostics.scoped_candidate_attempts =
-                    diagnostics.scoped_candidate_attempts.saturating_add(1);
-                let scoped_started = capture_diagnostics.then(Instant::now);
                 let scoped_result = (|| match project
                     .validate_scoped_single_element_edit(&self.project, scope_start.element)
                 {
-                    Ok(true) if validate_selection(&project, selection).is_ok() => {
-                        diagnostics.scoped_candidate_accepts =
-                            diagnostics.scoped_candidate_accepts.saturating_add(1);
-                        Ok(true)
-                    }
+                    Ok(true) if validate_selection(&project, selection).is_ok() => Ok(true),
                     Ok(_) => Ok(false),
                     Err(error) => Err(EditError::Model(error)),
                 })();
-                add_optional_diagnostic_duration(
-                    &mut diagnostics.scoped_validation_nanos,
-                    scoped_started,
-                );
                 scoped_result?
             } else {
                 false
             };
             if !scoped_valid {
-                if requested_scope == MutationValidationScope::SingleParagraph {
-                    diagnostics.full_validation_fallbacks =
-                        diagnostics.full_validation_fallbacks.saturating_add(1);
-                }
-                let preservation_started = capture_diagnostics.then(Instant::now);
                 let preservation_result = (|| -> Result<(), EditError> {
                     if let Some(preservation) = project.preservation.as_mut() {
                         preservation
@@ -380,34 +319,21 @@ impl EditingSession {
                     normalize_reconciled_body_run_candidates(&self.project, &mut project)?;
                     Ok(())
                 })();
-                add_diagnostic_duration(&mut diagnostics.preservation_nanos, preservation_started);
                 preservation_result?;
 
-                diagnostics.full_candidate_validations =
-                    diagnostics.full_candidate_validations.saturating_add(1);
-                let full_started = capture_diagnostics.then(Instant::now);
                 let full_result = validate_full_candidate(&project);
-                add_optional_diagnostic_duration(
-                    &mut diagnostics.full_validation_nanos,
-                    full_started,
-                );
                 full_result?;
 
-                let preservation_started = capture_diagnostics.then(Instant::now);
                 if let Some(preservation) = project.preservation.as_mut() {
                     preservation.ensure_source_identity_use_index();
                 }
-                add_diagnostic_duration(&mut diagnostics.preservation_nanos, preservation_started);
-                let selection_started = capture_diagnostics.then(Instant::now);
                 let selection_result = validate_selection(&project, selection);
-                add_optional_diagnostic_duration(
-                    &mut diagnostics.full_validation_nanos,
-                    selection_started,
-                );
                 selection_result?;
             }
             if self.smart_type_learning_allowed() {
-                if let Some(finalizations) = finalizations.as_ref().filter(|items| !items.is_empty()) {
+                if let Some(finalizations) =
+                    finalizations.as_ref().filter(|items| !items.is_empty())
+                {
                     if self.history_limit > 0 {
                         let mut augmented = project.clone();
                         let mut safe = true;
@@ -427,14 +353,10 @@ impl EditingSession {
                     }
                 }
             }
-            let no_op_started = capture_diagnostics.then(Instant::now);
             let no_op = project == self.project && selection == self.selection;
-            add_optional_diagnostic_duration(&mut diagnostics.no_op_equality_nanos, no_op_started);
             if no_op {
-                diagnostics.no_op = true;
                 return Ok(());
             }
-            let derived_started = capture_diagnostics.then(Instant::now);
             let derived_invalidation = if can_skip_derived_invalidation(
                 &self.project,
                 &project,
@@ -445,10 +367,6 @@ impl EditingSession {
             } else {
                 classify_derived_invalidation(&self.project, &project)
             };
-            add_optional_diagnostic_duration(
-                &mut diagnostics.derived_classification_nanos,
-                derived_started,
-            );
             match &derived_invalidation {
                 PendingDerivedInvalidation::Scenes(scenes) => {
                     self.deferred_derived_scenes
@@ -466,7 +384,6 @@ impl EditingSession {
                 }
                 PendingDerivedInvalidation::None => {}
             }
-            let publication_started = capture_diagnostics.then(Instant::now);
             let precise_smart_type_owner = (!structural
                 && scope_start.element == scope_end.element)
                 .then_some(scope_start.element);
@@ -496,32 +413,13 @@ impl EditingSession {
             self.generated_parentheticals = generated;
             self.redo.clear();
             self.revision = self.revision.saturating_add(1);
-            add_optional_diagnostic_duration(
-                &mut diagnostics.history_publication_nanos,
-                publication_started,
-            );
-            let dirty_started = capture_diagnostics.then(Instant::now);
             self.dirty = self.project != self.clean_project;
-            add_optional_diagnostic_duration(
-                &mut diagnostics.dirty_comparison_nanos,
-                dirty_started,
-            );
-            let publication_started = capture_diagnostics.then(Instant::now);
             self.validated_baseline = true;
             self.pending_derived_invalidation
                 .merge(derived_invalidation);
             self.mark_mutated();
-            add_optional_diagnostic_duration(
-                &mut diagnostics.history_publication_nanos,
-                publication_started,
-            );
             Ok(())
-        })();
-        if capture_diagnostics {
-            add_diagnostic_duration(&mut diagnostics.total_nanos, total_started);
-            self.last_mutation_diagnostics = Some(diagnostics);
-        }
-        result
+        })()
     }
 }
 
@@ -533,16 +431,12 @@ fn normalize_reconciled_body_run_candidates(
         let id = candidate.elements[index].id.clone();
         let text = candidate.elements[index].text.clone();
         let runs = candidate.elements[index].runs.clone();
-        let baseline_element = baseline
-            .elements
-            .iter()
-            .find(|element| element.id == id);
+        let baseline_element = baseline.elements.iter().find(|element| element.id == id);
         let baseline_alt_state =
             baseline_element.and_then(|element| element.dialogue_alternatives.clone());
         let candidate_alt_state = candidate.elements[index].dialogue_alternatives.clone();
-        let alt_state_changed = baseline_element.is_some_and(|element| {
-            element.dialogue_alternatives != candidate_alt_state
-        });
+        let alt_state_changed = baseline_element
+            .is_some_and(|element| element.dialogue_alternatives != candidate_alt_state);
         let unchanged = baseline_element
             .is_some_and(|element| element.text == text && element.runs == runs)
             && !alt_state_changed;

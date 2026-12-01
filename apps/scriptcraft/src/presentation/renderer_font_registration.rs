@@ -136,6 +136,4 @@ impl RendererFontRegistration {
         });
         Ok(ready)
     }
-
-
 }

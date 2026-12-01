@@ -9,7 +9,10 @@ pub(super) fn effective_runs(text: &str, runs: &[TextRun]) -> Vec<TextRun> {
         if text.is_empty() {
             Vec::new()
         } else {
-            vec![TextRun { text: text.to_owned(), attributes: Vec::new() }]
+            vec![TextRun {
+                text: text.to_owned(),
+                attributes: Vec::new(),
+            }]
         }
     } else {
         runs.to_vec()
@@ -24,35 +27,59 @@ pub(super) fn slice_runs(runs: &[TextRun], start: usize, end: usize) -> Vec<Text
         let from = start.saturating_sub(base).min(run.text.len());
         let to = end.saturating_sub(base).min(run.text.len());
         if from < to {
-            result.push(TextRun { text: run.text[from..to].to_owned(), attributes: run.attributes.clone() });
+            result.push(TextRun {
+                text: run.text[from..to].to_owned(),
+                attributes: run.attributes.clone(),
+            });
         }
         base = limit;
-        if base >= end { break; }
+        if base >= end {
+            break;
+        }
     }
     result
 }
 
-pub(super) fn attributes_at(runs: &[TextRun], offset: usize, total: usize) -> Vec<scriptcraft_model::RunAttribute> {
+pub(super) fn attributes_at(
+    runs: &[TextRun],
+    offset: usize,
+    total: usize,
+) -> Vec<scriptcraft_model::RunAttribute> {
     let mut base = 0usize;
     for run in runs {
         let limit = base.saturating_add(run.text.len());
-        if offset < limit || (offset == total && limit == total) { return run.attributes.clone(); }
+        if offset < limit || (offset == total && limit == total) {
+            return run.attributes.clone();
+        }
         base = limit;
     }
     Vec::new()
 }
 
 pub(super) fn previous_boundary(text: &str, offset: usize) -> usize {
-    text[..offset].char_indices().next_back().map_or(0, |(index, _)| index)
+    text[..offset]
+        .char_indices()
+        .next_back()
+        .map_or(0, |(index, _)| index)
 }
 
 pub(super) fn next_boundary(text: &str, offset: usize) -> usize {
-    text[offset..].char_indices().nth(1).map_or(text.len(), |(index, _)| offset + index)
+    text[offset..]
+        .char_indices()
+        .nth(1)
+        .map_or(text.len(), |(index, _)| offset + index)
 }
 
-pub(super) fn push_run(runs: &mut Vec<TextRun>, text: &str, attributes: &[scriptcraft_model::RunAttribute]) {
+pub(super) fn push_run(
+    runs: &mut Vec<TextRun>,
+    text: &str,
+    attributes: &[scriptcraft_model::RunAttribute],
+) {
     if !text.is_empty() {
-        runs.push(TextRun { text: text.to_owned(), attributes: attributes.to_vec() });
+        runs.push(TextRun {
+            text: text.to_owned(),
+            attributes: attributes.to_vec(),
+        });
     }
 }
 
@@ -69,7 +96,9 @@ pub(super) fn compose_replacement_chunks(
     chunks: &[String],
     insertion_attributes: &[scriptcraft_model::RunAttribute],
 ) -> Vec<(String, Vec<TextRun>)> {
-    if chunks.is_empty() { return Vec::new(); }
+    if chunks.is_empty() {
+        return Vec::new();
+    }
     let prefix = &left_text[..start];
     let mut result = Vec::with_capacity(chunks.len());
     for (index, chunk) in chunks.iter().enumerate() {
@@ -96,7 +125,9 @@ pub(super) fn set_normalized_text(
     text: String,
     runs: Vec<TextRun>,
 ) -> Result<(), EditError> {
-    if text.len() > MAX_TEXT_BYTES { return Err(EditError::TextTooLong); }
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(EditError::TextTooLong);
+    }
     *target_runs = normalize_runs(&text, &runs).map_err(EditError::FormattedText)?;
     *target_text = text;
     Ok(())

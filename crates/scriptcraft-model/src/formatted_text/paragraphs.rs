@@ -55,7 +55,13 @@ pub fn set_paragraph_formatting(
     if targets.is_empty() {
         return Err(FormattedTextError::EmptyParagraphSelection);
     }
-    if targets.iter().copied().collect::<std::collections::BTreeSet<_>>().len() != targets.len() {
+    if targets
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        != targets.len()
+    {
         return Err(FormattedTextError::DuplicateParagraphTarget);
     }
     if patch.space_before_lines.is_some_and(|lines| lines > 3) {
@@ -78,9 +84,11 @@ pub fn set_paragraph_formatting(
                 let definition = candidate
                     .element_definitions()
                     .get(&element_type)
-                    .ok_or_else(|| FormattedTextError::Model(
-                        crate::ModelError::MissingElementDefinition(element_type.clone()),
-                    ))?;
+                    .ok_or_else(|| {
+                        FormattedTextError::Model(crate::ModelError::MissingElementDefinition(
+                            element_type.clone(),
+                        ))
+                    })?;
                 let old = candidate
                     .direct_paragraph_overrides
                     .get(&id)
@@ -121,9 +129,9 @@ pub fn set_paragraph_formatting(
                     if patch.alignment.is_none() {
                         return Err(FormattedTextError::Model(crate::ModelError::InvalidNumber));
                     }
-                    let alignment = patch.alignment.ok_or(FormattedTextError::Model(
-                        crate::ModelError::InvalidNumber,
-                    ))?;
+                    let alignment = patch
+                        .alignment
+                        .ok_or(FormattedTextError::Model(crate::ModelError::InvalidNumber))?;
                     if paragraph.formatting.alignment == Some(alignment.into()) {
                         continue;
                     }
@@ -140,9 +148,11 @@ pub fn set_paragraph_formatting(
                 let definition = candidate
                     .element_definitions()
                     .get(&element_type)
-                    .ok_or_else(|| FormattedTextError::Model(
-                        crate::ModelError::MissingElementDefinition(element_type.clone()),
-                    ))?;
+                    .ok_or_else(|| {
+                        FormattedTextError::Model(crate::ModelError::MissingElementDefinition(
+                            element_type.clone(),
+                        ))
+                    })?;
                 let mut complete = definition_paragraph_baseline(definition);
                 overlay_title_formatting(&mut complete, paragraph.formatting);
                 if !paragraph_patch_changes(complete, patch, definition.font.size)? {
@@ -219,7 +229,10 @@ fn overlay_title_formatting(
     target: &mut SourceParagraphOverrides,
     source: crate::TitlePageParagraphFormatting,
 ) {
-    target.paragraph.alignment = source.alignment.map(Into::into).or(target.paragraph.alignment);
+    target.paragraph.alignment = source
+        .alignment
+        .map(Into::into)
+        .or(target.paragraph.alignment);
     target.paragraph.first_indent = source.first_indent.or(target.paragraph.first_indent);
     target.paragraph.leading = source.leading.or(target.paragraph.leading);
     target.paragraph.left_indent = source.left_indent.or(target.paragraph.left_indent);
@@ -234,19 +247,33 @@ fn apply_paragraph_patch(
     patch: ParagraphFormattingPatch,
     base_font_size: u8,
 ) -> Result<(), FormattedTextError> {
-    if let Some(value) = patch.alignment { target.paragraph.alignment = Some(value); }
-    if let Some(value) = patch.first_indent { target.paragraph.first_indent = Some(value); }
-    if let Some(value) = patch.leading { target.paragraph.leading = Some(value); }
-    if let Some(value) = patch.left_indent { target.paragraph.left_indent = Some(value); }
-    if let Some(value) = patch.right_indent { target.paragraph.right_indent = Some(value); }
+    if let Some(value) = patch.alignment {
+        target.paragraph.alignment = Some(value);
+    }
+    if let Some(value) = patch.first_indent {
+        target.paragraph.first_indent = Some(value);
+    }
+    if let Some(value) = patch.leading {
+        target.paragraph.leading = Some(value);
+    }
+    if let Some(value) = patch.left_indent {
+        target.paragraph.left_indent = Some(value);
+    }
+    if let Some(value) = patch.right_indent {
+        target.paragraph.right_indent = Some(value);
+    }
     if let Some(lines) = patch.space_before_lines {
         let points = i64::from(base_font_size)
             .checked_mul(i64::from(lines))
             .ok_or(FormattedTextError::Model(crate::ModelError::InvalidNumber))?;
         target.paragraph.space_before = Some(FixedPoint::from_points(points));
     }
-    if let Some(value) = patch.spacing { target.paragraph.spacing = Some(value); }
-    if let Some(value) = patch.starts_new_page { target.starts_new_page = Some(value); }
+    if let Some(value) = patch.spacing {
+        target.paragraph.spacing = Some(value);
+    }
+    if let Some(value) = patch.starts_new_page {
+        target.starts_new_page = Some(value);
+    }
     Ok(())
 }
 
@@ -255,13 +282,27 @@ fn paragraph_patch_changes(
     patch: ParagraphFormattingPatch,
     base_font_size: u8,
 ) -> Result<bool, FormattedTextError> {
-    if patch.alignment.is_some_and(|value| current.paragraph.alignment != Some(value))
-        || patch.first_indent.is_some_and(|value| current.paragraph.first_indent != Some(value))
-        || patch.leading.is_some_and(|value| current.paragraph.leading != Some(value))
-        || patch.left_indent.is_some_and(|value| current.paragraph.left_indent != Some(value))
-        || patch.right_indent.is_some_and(|value| current.paragraph.right_indent != Some(value))
-        || patch.spacing.is_some_and(|value| current.paragraph.spacing != Some(value))
-        || patch.starts_new_page.is_some_and(|value| current.starts_new_page != Some(value))
+    if patch
+        .alignment
+        .is_some_and(|value| current.paragraph.alignment != Some(value))
+        || patch
+            .first_indent
+            .is_some_and(|value| current.paragraph.first_indent != Some(value))
+        || patch
+            .leading
+            .is_some_and(|value| current.paragraph.leading != Some(value))
+        || patch
+            .left_indent
+            .is_some_and(|value| current.paragraph.left_indent != Some(value))
+        || patch
+            .right_indent
+            .is_some_and(|value| current.paragraph.right_indent != Some(value))
+        || patch
+            .spacing
+            .is_some_and(|value| current.paragraph.spacing != Some(value))
+        || patch
+            .starts_new_page
+            .is_some_and(|value| current.starts_new_page != Some(value))
     {
         return Ok(true);
     }
@@ -299,14 +340,37 @@ fn paragraph_source_attributes(
     let spec = overrides.paragraph;
     let attribute = |name, value: Option<String>| (name, value);
     vec![
-        attribute("Alignment", spec.alignment.map(|value| value.fdx_value().to_owned())),
+        attribute(
+            "Alignment",
+            spec.alignment.map(|value| value.fdx_value().to_owned()),
+        ),
         attribute("FirstIndent", spec.first_indent.map(format_inches)),
-        attribute("Leading", Some(spec.leading.map_or_else(|| definition_leading.to_owned(), |value| value.fdx_value().to_owned()))),
+        attribute(
+            "Leading",
+            Some(spec.leading.map_or_else(
+                || definition_leading.to_owned(),
+                |value| value.fdx_value().to_owned(),
+            )),
+        ),
         attribute("LeftIndent", spec.left_indent.map(format_inches)),
         attribute("RightIndent", spec.right_indent.map(format_inches)),
-        attribute("SpaceBefore", spec.space_before.map(FixedPoint::decimal_string)),
-        attribute("Spacing", Some(spec.spacing.map_or_else(|| definition_spacing.to_string(), |value| value.fdx_value().to_owned()))),
-        attribute("StartsNewPage", overrides.starts_new_page.map(|value| if value { "Yes" } else { "No" }.to_owned())),
+        attribute(
+            "SpaceBefore",
+            spec.space_before.map(FixedPoint::decimal_string),
+        ),
+        attribute(
+            "Spacing",
+            Some(spec.spacing.map_or_else(
+                || definition_spacing.to_string(),
+                |value| value.fdx_value().to_owned(),
+            )),
+        ),
+        attribute(
+            "StartsNewPage",
+            overrides
+                .starts_new_page
+                .map(|value| if value { "Yes" } else { "No" }.to_owned()),
+        ),
     ]
 }
 
@@ -316,11 +380,18 @@ fn format_inches(value: FixedPoint) -> String {
     let magnitude = raw.unsigned_abs();
     let mut whole = magnitude / PER_INCH;
     let mut fraction = (magnitude % PER_INCH * 1_000_000 + PER_INCH / 2) / PER_INCH;
-    if fraction == 1_000_000 { whole += 1; fraction = 0; }
+    if fraction == 1_000_000 {
+        whole += 1;
+        fraction = 0;
+    }
     let sign = if raw < 0 { "-" } else { "" };
-    if fraction == 0 { return format!("{sign}{whole}"); }
+    if fraction == 0 {
+        return format!("{sign}{whole}");
+    }
     let mut fraction = format!("{fraction:06}");
-    while fraction.ends_with('0') { fraction.pop(); }
+    while fraction.ends_with('0') {
+        fraction.pop();
+    }
     format!("{sign}{whole}.{fraction}")
 }
 /// A paragraph alignment is exclusive only when the nonempty affected set is

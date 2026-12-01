@@ -13,10 +13,7 @@ impl ScriptCraftApp {
     /// Accepted destinations are inspected and resumed here on the main thread;
     /// native callbacks only enqueue a scoped primitive response.
     pub(crate) fn poll_native_operation_completion(&mut self, ctx: &egui::Context) {
-        if let Some(mut completed) = self
-            .native_operation_coordinator
-            .take_matching_completion()
-        {
+        if let Some(mut completed) = self.native_operation_coordinator.take_matching_completion() {
             self.command_projection_cache = None;
             match completed.operation.kind {
                 NativeOperationKind::PrintPanel => {
@@ -53,7 +50,8 @@ impl ScriptCraftApp {
         mut completed: CompletedNativeOperation,
         ctx: &egui::Context,
     ) {
-        let Some((continuation, selection, pdf_snapshot)) = completed.take_file_panel_selection() else {
+        let Some((continuation, selection, pdf_snapshot)) = completed.take_file_panel_selection()
+        else {
             return;
         };
         match (continuation, selection) {

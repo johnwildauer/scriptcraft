@@ -168,12 +168,12 @@ pub(crate) fn collect_identities(
     let mut board_graph = BoardGraph::default();
     let mut definitions = Vec::new();
     walk_elements(root, &mut |element,
-                               nearest_board,
-                               _,
-                               _,
-                               _,
-                               is_alternate_copy,
-                               source_class| {
+                              nearest_board,
+                              _,
+                              _,
+                              _,
+                              is_alternate_copy,
+                              source_class| {
         if raw_identity_attribute_count(element) > 1 {
             return Err(FdxError::AmbiguousIdentity);
         }
@@ -205,8 +205,8 @@ pub(crate) fn collect_identities(
         let domain = identity_domain(&element.name.local_name);
         let identity =
             ForeignIdentity::new(domain, value.to_owned()).map_err(map_preservation_error)?;
-        let managed_paragraph = element.name.local_name == "Paragraph"
-            && source_class == content::SourceClass::Managed;
+        let managed_paragraph =
+            element.name.local_name == "Paragraph" && source_class == content::SourceClass::Managed;
         definitions.push((
             element.name.local_name.clone(),
             identity,
@@ -220,30 +220,56 @@ pub(crate) fn collect_identities(
     // container; no descendants under unsupported note ancestry are traversed.
     let root_namespace = root.name.namespace_uri.as_deref();
     let first_notes = root.children.iter().find_map(|node| match node {
-        RawNode::Element(element) if is_fdx_element(element, "ScriptNotes", root_namespace) => Some(element),
+        RawNode::Element(element) if is_fdx_element(element, "ScriptNotes", root_namespace) => {
+            Some(element)
+        }
         _ => None,
     });
     if let Some(container) = first_notes {
         for note in container.children.iter().filter_map(|node| match node {
-            RawNode::Element(element) if is_fdx_element(element, "ScriptNote", root_namespace) => Some(element),
+            RawNode::Element(element) if is_fdx_element(element, "ScriptNote", root_namespace) => {
+                Some(element)
+            }
             _ => None,
         }) {
-            if !crate::script_notes::has_supported_range(note, project) { continue; }
-            if raw_identity_attribute_count(note) > 1 { return Err(FdxError::AmbiguousIdentity); }
+            if !crate::script_notes::has_supported_range(note, project) {
+                continue;
+            }
+            if raw_identity_attribute_count(note) > 1 {
+                return Err(FdxError::AmbiguousIdentity);
+            }
             if let Some(value) = raw_identity_attribute(note) {
-                let identity = ForeignIdentity::new(identity_domain("ScriptNote"), value.to_owned())
-                    .map_err(map_preservation_error)?;
-                definitions.push(("ScriptNote".to_owned(), identity, note.attributes.clone(), false));
+                let identity =
+                    ForeignIdentity::new(identity_domain("ScriptNote"), value.to_owned())
+                        .map_err(map_preservation_error)?;
+                definitions.push((
+                    "ScriptNote".to_owned(),
+                    identity,
+                    note.attributes.clone(),
+                    false,
+                ));
             }
             for paragraph in note.children.iter().filter_map(|node| match node {
-                RawNode::Element(element) if is_fdx_element(element, "Paragraph", root_namespace) => Some(element),
+                RawNode::Element(element)
+                    if is_fdx_element(element, "Paragraph", root_namespace) =>
+                {
+                    Some(element)
+                }
                 _ => None,
             }) {
-                if raw_identity_attribute_count(paragraph) > 1 { return Err(FdxError::AmbiguousIdentity); }
+                if raw_identity_attribute_count(paragraph) > 1 {
+                    return Err(FdxError::AmbiguousIdentity);
+                }
                 if let Some(value) = raw_identity_attribute(paragraph) {
-                    let identity = ForeignIdentity::new(ForeignIdDomain::Paragraph, value.to_owned())
-                        .map_err(map_preservation_error)?;
-                    definitions.push(("Paragraph".to_owned(), identity, paragraph.attributes.clone(), false));
+                    let identity =
+                        ForeignIdentity::new(ForeignIdDomain::Paragraph, value.to_owned())
+                            .map_err(map_preservation_error)?;
+                    definitions.push((
+                        "Paragraph".to_owned(),
+                        identity,
+                        paragraph.attributes.clone(),
+                        false,
+                    ));
                 }
             }
         }
@@ -260,7 +286,12 @@ pub(crate) fn collect_identities(
             if let Some(value) = raw_identity_attribute(paragraph) {
                 let identity = ForeignIdentity::new(ForeignIdDomain::Paragraph, value.to_owned())
                     .map_err(map_preservation_error)?;
-                definitions.push(("Paragraph".to_owned(), identity, paragraph.attributes.clone(), false));
+                definitions.push((
+                    "Paragraph".to_owned(),
+                    identity,
+                    paragraph.attributes.clone(),
+                    false,
+                ));
             }
         }
     }
@@ -412,10 +443,18 @@ where
         if depth == 1
             && is_fdx_element(parent, FDX_ROOT, root_namespace)
             && is_fdx_element(element, "ScriptNotes", root_namespace)
-            && parent.children.iter().find_map(|child| match child {
-                RawNode::Element(candidate) if is_fdx_element(candidate, "ScriptNotes", root_namespace) => Some(candidate),
-                _ => None,
-            }).is_some_and(|first| std::ptr::eq(first, element))
+            && parent
+                .children
+                .iter()
+                .find_map(|child| match child {
+                    RawNode::Element(candidate)
+                        if is_fdx_element(candidate, "ScriptNotes", root_namespace) =>
+                    {
+                        Some(candidate)
+                    }
+                    _ => None,
+                })
+                .is_some_and(|first| std::ptr::eq(first, element))
         {
             return content::SourceClass::Structural;
         }
@@ -474,16 +513,21 @@ where
             );
         let board_entity = under_board_container
             && matches!(
-                (parent.name.local_name.as_str(), element.name.local_name.as_str()),
+                (
+                    parent.name.local_name.as_str(),
+                    element.name.local_name.as_str()
+                ),
                 ("DisplayBoards", "DisplayBoard") | ("ListItems", "ListItem") | ("Images", "Image")
             )
             && element.name.namespace_uri.as_deref() == root_namespace;
         if board_entity {
             return content::SourceClass::KnownIdentity;
         }
-        if (depth == 2 || (depth == 3 && grandparent.is_some_and(|container| {
-            is_fdx_element(container, "DisplayBoards", root_namespace)
-        })))
+        if (depth == 2
+            || (depth == 3
+                && grandparent.is_some_and(|container| {
+                    is_fdx_element(container, "DisplayBoards", root_namespace)
+                })))
             && is_fdx_element(parent, "DisplayBoard", root_namespace)
             && matches!(element.name.local_name.as_str(), "Item" | "Picture")
             && element.name.namespace_uri.as_deref() == root_namespace

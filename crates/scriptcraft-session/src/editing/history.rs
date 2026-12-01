@@ -3,7 +3,10 @@
 use super::derived::PendingDerivedInvalidation;
 use super::selection::{validate_selection, validate_title_selection};
 use super::{validate_full_candidate, EditError, EditingSession, Selection};
-use scriptcraft_model::{formatted_text::{InlineRunFormattingPatch, RunStyleFlags}, Project};
+use scriptcraft_model::{
+    formatted_text::{InlineRunFormattingPatch, RunStyleFlags},
+    Project,
+};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,10 +49,17 @@ impl EditingSession {
         validate_selection(&snapshot.project, snapshot.selection)?;
         validate_title_selection(&snapshot.project, snapshot.title_selection)?;
         super::beat_board::validate_beat_selection(&snapshot.project, &snapshot.beat_selection)?;
-        let snapshot_note_selection = self.history_note_selections.last().cloned().unwrap_or_default();
-        super::script_notes::validate_script_note_selection(&snapshot.project, &snapshot_note_selection)?;
-        let continuation_changed = self.project.dialogue_continuation()
-            != snapshot.project.dialogue_continuation();
+        let snapshot_note_selection = self
+            .history_note_selections
+            .last()
+            .cloned()
+            .unwrap_or_default();
+        super::script_notes::validate_script_note_selection(
+            &snapshot.project,
+            &snapshot_note_selection,
+        )?;
+        let continuation_changed =
+            self.project.dialogue_continuation() != snapshot.project.dialogue_continuation();
         self.smart_type_projection
             .note_project_change(&self.project, &snapshot.project, None);
         self.speech_relationship_projection
@@ -71,10 +81,12 @@ impl EditingSession {
         self.history.pop();
         self.history_note_selections.pop();
         self.redo.push(current);
-        self.redo_note_selections.push(self.script_note_selection.clone());
+        self.redo_note_selections
+            .push(self.script_note_selection.clone());
         self.project = snapshot.project;
         if continuation_changed {
-            self.dialogue_continuation_generation = self.dialogue_continuation_generation.wrapping_add(1);
+            self.dialogue_continuation_generation =
+                self.dialogue_continuation_generation.wrapping_add(1);
         }
         self.refresh_layout_inputs_from_project();
         self.selection = snapshot.selection;
@@ -109,10 +121,17 @@ impl EditingSession {
         validate_selection(&snapshot.project, snapshot.selection)?;
         validate_title_selection(&snapshot.project, snapshot.title_selection)?;
         super::beat_board::validate_beat_selection(&snapshot.project, &snapshot.beat_selection)?;
-        let snapshot_note_selection = self.redo_note_selections.last().cloned().unwrap_or_default();
-        super::script_notes::validate_script_note_selection(&snapshot.project, &snapshot_note_selection)?;
-        let continuation_changed = self.project.dialogue_continuation()
-            != snapshot.project.dialogue_continuation();
+        let snapshot_note_selection = self
+            .redo_note_selections
+            .last()
+            .cloned()
+            .unwrap_or_default();
+        super::script_notes::validate_script_note_selection(
+            &snapshot.project,
+            &snapshot_note_selection,
+        )?;
+        let continuation_changed =
+            self.project.dialogue_continuation() != snapshot.project.dialogue_continuation();
         self.smart_type_projection
             .note_project_change(&self.project, &snapshot.project, None);
         self.speech_relationship_projection
@@ -138,7 +157,8 @@ impl EditingSession {
         self.redo_note_selections = remaining_redo_note_selections;
         self.project = snapshot.project;
         if continuation_changed {
-            self.dialogue_continuation_generation = self.dialogue_continuation_generation.wrapping_add(1);
+            self.dialogue_continuation_generation =
+                self.dialogue_continuation_generation.wrapping_add(1);
         }
         self.refresh_layout_inputs_from_project();
         self.selection = snapshot.selection;
@@ -170,7 +190,8 @@ impl EditingSession {
             return;
         }
         self.history.push(snapshot);
-        self.history_note_selections.push(self.script_note_selection.clone());
+        self.history_note_selections
+            .push(self.script_note_selection.clone());
         // All non-redo publishers clear the matching Project redo stack after
         // publishing; clear its parallel selection payload at the same boundary.
         self.redo_note_selections.clear();

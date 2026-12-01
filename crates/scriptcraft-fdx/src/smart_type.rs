@@ -5,11 +5,10 @@ use crate::reader::{parse_document, RawElement, RawNode};
 use crate::tree::{preserved_element, preserved_element_owned};
 use scriptcraft_model::preservation::PreservedNode;
 use scriptcraft_model::{
-    DialogueContinuationSettings, SmartTypeAvailability, SmartTypeCategory, SmartTypeList,
-    SmartTypeSettings, SmartTypeIdentity, SmartTypeSuppression,
-    MAX_SMARTTYPE_ENTRIES_PER_CATEGORY, MAX_SMARTTYPE_ENTRY_BYTES,
-    MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY,
-    MAX_SMARTTYPE_SEPARATOR_BYTES, MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
+    DialogueContinuationSettings, SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity,
+    SmartTypeList, SmartTypeSettings, SmartTypeSuppression, MAX_SMARTTYPE_ENTRIES_PER_CATEGORY,
+    MAX_SMARTTYPE_ENTRY_BYTES, MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SEPARATOR_BYTES,
+    MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY, MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
     MAX_SMARTTYPE_TEXT_BYTES,
 };
 use std::collections::BTreeSet;
@@ -17,7 +16,12 @@ use std::sync::OnceLock;
 
 const SUPPRESSION_NAMESPACE: &str = "urn:scriptcraft:smart-type";
 const SUPPRESSION_CATEGORIES: [&str; 6] = [
-    "Characters", "Extensions", "SceneIntros", "Locations", "Times", "Transitions",
+    "Characters",
+    "Extensions",
+    "SceneIntros",
+    "Locations",
+    "Times",
+    "Transitions",
 ];
 
 const CATEGORY_ELEMENTS: [(&str, &str); 6] = [
@@ -51,7 +55,9 @@ pub(crate) fn generated_smart_type(settings: &SmartTypeSettings) -> PreservedNod
         if matches!(list.availability(), SmartTypeAvailability::Available) {
             for value in list.entries() {
                 let mut entry = preserved_element(entry_name, Vec::new());
-                entry.children.push(PreservedNode::Text(value.clone().into()));
+                entry
+                    .children
+                    .push(PreservedNode::Text(value.clone().into()));
                 element.children.push(PreservedNode::Element(entry));
             }
         }
@@ -70,8 +76,7 @@ struct RawSmartTypeDefaults {
 
 /// Returns the immutable Screenplay continuation defaults from the same cached
 /// raw parse used by the SmartType defaults provider.
-pub fn builtin_dialogue_continuation_defaults(
-) -> Result<DialogueContinuationSettings, FdxError> {
+pub fn builtin_dialogue_continuation_defaults() -> Result<DialogueContinuationSettings, FdxError> {
     let defaults = cached_packaged_defaults()?;
     Ok(defaults.dialogue_continuation)
 }
@@ -116,7 +121,10 @@ pub(crate) fn import_smart_type(
     let defaults = builtin_smart_type_defaults()?;
     let feature = first_direct_element(root, "SmartType", root_namespace);
     let mut entries: [Vec<String>; 6] = std::array::from_fn(|index| {
-        defaults.list(SmartTypeCategory::ALL[index]).entries().to_vec()
+        defaults
+            .list(SmartTypeCategory::ALL[index])
+            .entries()
+            .to_vec()
     });
     let mut unavailable: [Option<usize>; 6] = [None; 6];
     let mut scene_intro_separator = defaults.scene_intro_separator().to_owned();
@@ -137,7 +145,8 @@ pub(crate) fn import_smart_type(
 
     if let Some(feature) = feature {
         for (index, (category_name, entry_name)) in CATEGORY_ELEMENTS.iter().enumerate() {
-            let Some(category) = first_direct_element(feature, category_name, root_namespace) else {
+            let Some(category) = first_direct_element(feature, category_name, root_namespace)
+            else {
                 continue;
             };
             let default_category_bytes = defaults
@@ -165,9 +174,7 @@ pub(crate) fn import_smart_type(
                     let adjusted_total = aggregate_bytes
                         .checked_sub(current_len)
                         .and_then(|total| total.checked_add(value.len()));
-                    if adjusted_total
-                        .is_some_and(|total| total <= MAX_SMARTTYPE_TEXT_BYTES)
-                    {
+                    if adjusted_total.is_some_and(|total| total <= MAX_SMARTTYPE_TEXT_BYTES) {
                         aggregate_bytes = adjusted_total.unwrap_or(aggregate_bytes);
                         if index == 2 {
                             scene_intro_separator = value;
@@ -184,7 +191,8 @@ pub(crate) fn import_smart_type(
                 SeparatorField::Missing | SeparatorField::NotApplicable => {}
             }
 
-            let projection = project_category(category, entry_name, root_namespace, aggregate_bytes);
+            let projection =
+                project_category(category, entry_name, root_namespace, aggregate_bytes);
             if let Some(omitted) = category_unavailable {
                 unavailable[index] = Some(omitted);
                 entries[index].clear();
@@ -230,9 +238,9 @@ fn parse_packaged_defaults() -> Result<RawSmartTypeDefaults, FdxError> {
     }
     let root = roots[0];
     let namespace = root.name.namespace_uri.as_deref();
-    let dialogue_continuation =
-        crate::mores_and_continueds::packaged_defaults(root, namespace)?;
-    let feature = first_direct_element(root, "SmartType", namespace).ok_or(FdxError::InvalidValue)?;
+    let dialogue_continuation = crate::mores_and_continueds::packaged_defaults(root, namespace)?;
+    let feature =
+        first_direct_element(root, "SmartType", namespace).ok_or(FdxError::InvalidValue)?;
     let mut entries: [Vec<String>; 6] = std::array::from_fn(|_| Vec::new());
     let mut total_bytes = 0usize;
     let mut separators = [String::new(), String::new()];
@@ -248,7 +256,9 @@ fn parse_packaged_defaults() -> Result<RawSmartTypeDefaults, FdxError> {
         if index == 2 || index == 4 {
             let separator_index = if index == 2 { 0 } else { 1 };
             separators[separator_index] = match read_separator(category) {
-                SeparatorField::Value(value) if value.len() <= MAX_SMARTTYPE_SEPARATOR_BYTES => value,
+                SeparatorField::Value(value) if value.len() <= MAX_SMARTTYPE_SEPARATOR_BYTES => {
+                    value
+                }
                 _ => return Err(FdxError::InvalidValue),
             };
         }
@@ -317,8 +327,8 @@ fn project_category(
                     continue;
                 };
                 let next_category_bytes = bytes.checked_add(value.len());
-                let next_aggregate_bytes = aggregate_bytes_before
-                    .checked_add(next_category_bytes.unwrap_or(usize::MAX));
+                let next_aggregate_bytes =
+                    aggregate_bytes_before.checked_add(next_category_bytes.unwrap_or(usize::MAX));
                 if value.len() > MAX_SMARTTYPE_ENTRY_BYTES
                     || count > MAX_SMARTTYPE_ENTRIES_PER_CATEGORY
                     || next_aggregate_bytes.map_or(true, |total| total > MAX_SMARTTYPE_TEXT_BYTES)
@@ -385,23 +395,29 @@ fn make_settings(
 ) -> Result<SmartTypeSettings, FdxError> {
     let lists: [Result<SmartTypeList, scriptcraft_model::ModelError>; 6] =
         std::array::from_fn(|index| match unavailable[index] {
-        Some(omitted) => SmartTypeList::unavailable(omitted),
-        None => SmartTypeList::available(entries[index].clone()),
-    });
+            Some(omitted) => SmartTypeList::unavailable(omitted),
+            None => SmartTypeList::available(entries[index].clone()),
+        });
     let lists = lists.map(|result| result.map_err(crate::diagnostics::map_model_error));
     let lists = lists
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?
         .try_into()
         .map_err(|_| FdxError::InvalidValue)?;
-    SmartTypeSettings::new_with_suppression(lists, scene_intro_separator, time_separator, suppression)
-        .map_err(crate::diagnostics::map_model_error)
+    SmartTypeSettings::new_with_suppression(
+        lists,
+        scene_intro_separator,
+        time_separator,
+        suppression,
+    )
+    .map_err(crate::diagnostics::map_model_error)
 }
 
 /// Projects only the first direct-root private extension. Unsupported optional
 /// metadata is represented as unavailable without exposing a trusted prefix.
 fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
-    let Some(extension) = first_direct_element(root, "Suppressions", Some(SUPPRESSION_NAMESPACE)) else {
+    let Some(extension) = first_direct_element(root, "Suppressions", Some(SUPPRESSION_NAMESPACE))
+    else {
         return SmartTypeSuppression::default();
     };
 
@@ -427,11 +443,16 @@ fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
     for child in &extension.children {
         let category = match child {
             RawNode::Element(element)
-                if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) => element,
+                if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) =>
+            {
+                element
+            }
             RawNode::Element(element) if element.name.namespace_uri.is_none() => {
                 return SmartTypeSuppression::unavailable();
             }
-            RawNode::Element(_) | RawNode::Comment(_) | RawNode::ProcessingInstruction { .. } => continue,
+            RawNode::Element(_) | RawNode::Comment(_) | RawNode::ProcessingInstruction { .. } => {
+                continue
+            }
             RawNode::Text(value) | RawNode::CData(value) if is_xml_whitespace(value) => continue,
             RawNode::Text(_) | RawNode::CData(_) => return SmartTypeSuppression::unavailable(),
         };
@@ -449,7 +470,9 @@ fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
                 Some(_) => {}
             }
         }
-        let Some(index) = selector.and_then(|name| SUPPRESSION_CATEGORIES.iter().position(|item| *item == name)) else {
+        let Some(index) =
+            selector.and_then(|name| SUPPRESSION_CATEGORIES.iter().position(|item| *item == name))
+        else {
             return SmartTypeSuppression::unavailable();
         };
         if selected[index] {
@@ -459,12 +482,19 @@ fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
         for identity_node in &category.children {
             let identity = match identity_node {
                 RawNode::Element(element)
-                    if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) => element,
+                    if element.name.namespace_uri.as_deref() == Some(SUPPRESSION_NAMESPACE) =>
+                {
+                    element
+                }
                 RawNode::Element(element) if element.name.namespace_uri.is_none() => {
                     return SmartTypeSuppression::unavailable();
                 }
-                RawNode::Element(_) | RawNode::Comment(_) | RawNode::ProcessingInstruction { .. } => continue,
-                RawNode::Text(value) | RawNode::CData(value) if is_xml_whitespace(value) => continue,
+                RawNode::Element(_)
+                | RawNode::Comment(_)
+                | RawNode::ProcessingInstruction { .. } => continue,
+                RawNode::Text(value) | RawNode::CData(value) if is_xml_whitespace(value) => {
+                    continue
+                }
                 RawNode::Text(_) | RawNode::CData(_) => return SmartTypeSuppression::unavailable(),
             };
             if identity.name.local_name != "Identity" || !identity.attributes.is_empty() {
@@ -500,5 +530,7 @@ fn import_suppressions(root: &RawElement) -> SmartTypeSuppression {
 }
 
 fn is_xml_whitespace(value: &str) -> bool {
-    value.chars().all(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
+    value
+        .chars()
+        .all(|character| matches!(character, ' ' | '\t' | '\n' | '\r'))
 }

@@ -407,10 +407,7 @@ fn page_visual_items(page: &scriptcraft_layout::LayoutPage) -> Vec<PackageVisual
         }
     }
     items.sort_by_key(|(y, layer, sequence, _)| (*y, *layer, *sequence));
-    items
-        .into_iter()
-        .map(|(_, _, _, item)| item)
-        .collect()
+    items.into_iter().map(|(_, _, _, item)| item).collect()
 }
 
 fn append_vector_run(
@@ -444,13 +441,25 @@ fn append_vector_run(
         || strikethrough != strikethrough_geometry.is_some()
         || underline_geometry.is_some_and(|decoration| {
             decoration.font_top <= decoration.font_bottom
-                || baseline_y.raw().checked_sub(decoration.font_top.raw()).is_none()
-                || baseline_y.raw().checked_sub(decoration.font_bottom.raw()).is_none()
+                || baseline_y
+                    .raw()
+                    .checked_sub(decoration.font_top.raw())
+                    .is_none()
+                || baseline_y
+                    .raw()
+                    .checked_sub(decoration.font_bottom.raw())
+                    .is_none()
         })
         || strikethrough_geometry.is_some_and(|decoration| {
             decoration.font_top <= decoration.font_bottom
-                || baseline_y.raw().checked_sub(decoration.font_top.raw()).is_none()
-                || baseline_y.raw().checked_sub(decoration.font_bottom.raw()).is_none()
+                || baseline_y
+                    .raw()
+                    .checked_sub(decoration.font_top.raw())
+                    .is_none()
+                || baseline_y
+                    .raw()
+                    .checked_sub(decoration.font_bottom.raw())
+                    .is_none()
         })
         || !valid_boundaries(display_boundary_offsets, scalar_count, geometry.width)
     {
@@ -478,25 +487,24 @@ fn append_vector_run(
         FontResolutionKind::NearestSans
             | FontResolutionKind::NearestSerif
             | FontResolutionKind::ExactHost
-    ) && resolved_face.source_kind != ResolvedFontSourceKind::Bundled
+    ) && resolved_face.source_kind
+        != ResolvedFontSourceKind::Bundled
         && !resolved_face
             .family_label
             .eq_ignore_ascii_case(&style.declared_family);
-    let size = bounded_font_size(style.size)
-        .ok_or(PackageBuildError::InvalidTypographyEnvironment)?;
+    let size =
+        bounded_font_size(style.size).ok_or(PackageBuildError::InvalidTypographyEnvironment)?;
     let (color_rgb, unsupported_color) = print_color(style.color);
     let (bold, italic) = directwrite_style_flags(style.bold, style.italic);
-    let missing_glyph_count = display_text
-        .chars()
-        .try_fold(0usize, |count, scalar| {
-            let metric = resolved_face
-                .metrics
-                .advance_for(scalar)
-                .ok_or(PackageBuildError::InvalidTypographyEnvironment)?;
-            count
-                .checked_add(usize::from(metric.missing_glyph))
-                .ok_or(PackageBuildError::ResourceLimit)
-        })?;
+    let missing_glyph_count = display_text.chars().try_fold(0usize, |count, scalar| {
+        let metric = resolved_face
+            .metrics
+            .advance_for(scalar)
+            .ok_or(PackageBuildError::InvalidTypographyEnvironment)?;
+        count
+            .checked_add(usize::from(metric.missing_glyph))
+            .ok_or(PackageBuildError::ResourceLimit)
+    })?;
     typography_report.record_run(
         courier_new_substitution,
         nearest_family_substitution,
@@ -549,12 +557,8 @@ fn append_package_line<'a>(
     limits: PackageLimits,
     runs: &mut Vec<VectorTextRun>,
 ) -> Result<(), PackageBuildError> {
-    let baseline_y = validate_measured_line_geometry(
-        line_geometry,
-        paragraph_bounds,
-        metrics,
-        baseline_y,
-    )?;
+    let baseline_y =
+        validate_measured_line_geometry(line_geometry, paragraph_bounds, metrics, baseline_y)?;
     let natural_top_raw = baseline_y
         .raw()
         .checked_sub(metrics.natural_ascent.raw())

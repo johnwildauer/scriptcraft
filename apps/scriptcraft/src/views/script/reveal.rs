@@ -31,8 +31,9 @@ pub(super) fn reveal_caret_if_needed(
         if let (Some(page_index), Some(caret)) = (caret_page_index, caret_geometry) {
             let presented_page = presented_pages[page_index];
             let geometry = viewport_caret_rect(caret, presented_page, scale);
-            let caret_is_clipped_out =
-                geometry.clip.is_some_and(|clip| !clip.intersects(geometry.visual_rect));
+            let caret_is_clipped_out = geometry
+                .clip
+                .is_some_and(|clip| !clip.intersects(geometry.visual_rect));
             if !caret_is_clipped_out && caret_needs_reveal(geometry.visual_rect, editor_clip) {
                 // `None` asks egui for nearest/minimal scrolling;
                 // centering would override the writer's viewport.
@@ -45,7 +46,7 @@ pub(super) fn reveal_caret_if_needed(
 impl ScriptCraftApp {
     pub(super) fn reveal_intent_after_frame(&mut self, zoom_compensation_queued: bool) {
         if !zoom_compensation_queued {
-            self.reveal_intent = RevealIntent::None;
+            self.view.reveal_intent = RevealIntent::None;
         }
     }
 }

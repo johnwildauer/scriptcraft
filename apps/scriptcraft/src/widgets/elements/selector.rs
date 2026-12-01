@@ -1,13 +1,13 @@
 //! Compact presentation for the ordered built-in template catalog.
 
+use super::presentation::{
+    self, detail_frame, listbox_frame, selectable_row, DEFAULT_SELECTOR_SIZE, FOOTER_BUTTON_GAP,
+    FOOTER_BUTTON_HEIGHT, FOOTER_BUTTON_WIDTH, MIN_PANE_WIDTH, MIN_SELECTOR_SIZE,
+    SELECTOR_FOOTER_ALLOWANCE, WINDOW_CONTENT_HORIZONTAL_ALLOWANCE,
+};
 use super::state::{
     selector_mode_can_apply, selector_mode_can_create_new, TemplateSelectorError,
     TemplateSelectorMode,
-};
-use super::presentation::{
-    self, detail_frame, listbox_frame, selectable_row, DEFAULT_SELECTOR_SIZE,
-    FOOTER_BUTTON_GAP, FOOTER_BUTTON_HEIGHT, FOOTER_BUTTON_WIDTH, MIN_PANE_WIDTH,
-    MIN_SELECTOR_SIZE, SELECTOR_FOOTER_ALLOWANCE, WINDOW_CONTENT_HORIZONTAL_ALLOWANCE,
 };
 use crate::chrome::{status_bar, theme};
 use eframe::egui;
@@ -75,56 +75,63 @@ pub(crate) fn show_template_selector(
     applied_appearance: theme::AppliedAppearance,
 ) -> Result<(Option<TemplateSelectorIntent>, theme::AppliedAppearance), ()> {
     let mut outcome = None;
-    root_ctx.show_viewport_immediate(viewport_id(), viewport_builder(mode), |viewport_ui, class| {
-        if class != egui::ViewportClass::Immediate {
-            outcome = Some(Err(()));
-            return;
-        }
-        let child_ctx = viewport_ui.ctx().clone();
-        if child_ctx.input(|input| input.viewport().close_requested()) {
-            outcome = Some(Ok((Some(TemplateSelectorIntent::Cancel), applied_appearance)));
-            return;
-        }
-        let escape_pressed = child_ctx.input(|input| input.key_pressed(egui::Key::Escape));
-        if escape_pressed {
-            outcome = Some(Ok((Some(TemplateSelectorIntent::Cancel), applied_appearance)));
-            return;
-        }
+    root_ctx.show_viewport_immediate(
+        viewport_id(),
+        viewport_builder(mode),
+        |viewport_ui, class| {
+            if class != egui::ViewportClass::Immediate {
+                outcome = Some(Err(()));
+                return;
+            }
+            let child_ctx = viewport_ui.ctx().clone();
+            if child_ctx.input(|input| input.viewport().close_requested()) {
+                outcome = Some(Ok((
+                    Some(TemplateSelectorIntent::Cancel),
+                    applied_appearance,
+                )));
+                return;
+            }
+            let escape_pressed = child_ctx.input(|input| input.key_pressed(egui::Key::Escape));
+            if escape_pressed {
+                outcome = Some(Ok((
+                    Some(TemplateSelectorIntent::Cancel),
+                    applied_appearance,
+                )));
+                return;
+            }
 
-        let native_scale = child_ctx.input(|input| input.viewport().native_pixels_per_point);
-        child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
-        let (_, applied, _) = theme::configure_appearance(
-            &child_ctx,
-            appearance_mode,
-            applied_appearance,
-        );
-        egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
-            let mut selected = selected_template;
-            let mut cancel_clicked = false;
-            let mut primary_clicked = false;
-            show_selector_content(
-                ui,
-                mode,
-                error,
-                focus_requested,
-                &mut selected,
-                &mut cancel_clicked,
-                &mut primary_clicked,
-            );
-            outcome = Some(Ok((
-                resolve_selector_intent(
-                    true,
-                    false,
-                    cancel_clicked,
-                    primary_clicked,
+            let native_scale = child_ctx.input(|input| input.viewport().native_pixels_per_point);
+            child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
+            let (_, applied, _) =
+                theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
+            egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+                let mut selected = selected_template;
+                let mut cancel_clicked = false;
+                let mut primary_clicked = false;
+                show_selector_content(
+                    ui,
                     mode,
-                    selected_template,
-                    selected,
-                ),
-                applied,
-            )));
-        });
-    });
+                    error,
+                    focus_requested,
+                    &mut selected,
+                    &mut cancel_clicked,
+                    &mut primary_clicked,
+                );
+                outcome = Some(Ok((
+                    resolve_selector_intent(
+                        true,
+                        false,
+                        cancel_clicked,
+                        primary_clicked,
+                        mode,
+                        selected_template,
+                        selected,
+                    ),
+                    applied,
+                )));
+            });
+        },
+    );
     outcome.unwrap_or(Ok((None, applied_appearance)))
 }
 
@@ -219,7 +226,9 @@ fn show_selector_content(
     }
     ui.separator();
     let footer_width = ui.available_width();
-    let footer_rect = ui.allocate_space(egui::vec2(footer_width, FOOTER_BUTTON_HEIGHT)).1;
+    let footer_rect = ui
+        .allocate_space(egui::vec2(footer_width, FOOTER_BUTTON_HEIGHT))
+        .1;
     let (cancel_rect, primary_rect) = footer_button_rects(footer_rect);
     let primary_enabled = selector_can_apply(mode, *selected) || selector_can_new(mode, *selected);
     let mut cancel_ui = ui.new_child(
@@ -310,8 +319,7 @@ fn selector_error_text(error: Option<TemplateSelectorError>) -> Option<&'static 
 }
 
 fn footer_button_rects(footer: egui::Rect) -> (egui::Rect, egui::Rect) {
-    let button_gap = FOOTER_BUTTON_GAP
-        .min((footer.width() - MIN_PANE_WIDTH * 2.0).max(0.0));
+    let button_gap = FOOTER_BUTTON_GAP.min((footer.width() - MIN_PANE_WIDTH * 2.0).max(0.0));
     let button_width = ((footer.width() - button_gap).max(0.0) * 0.5).min(FOOTER_BUTTON_WIDTH);
     let cancel = egui::Rect::from_min_size(
         egui::pos2(

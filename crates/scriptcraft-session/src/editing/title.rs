@@ -3,8 +3,8 @@
 use super::history::Snapshot;
 use super::selection::{validate_title_position, validate_title_selection, SelectionOrdering};
 use super::text::{
-    apply_typing_styles, coalesce_runs, effective_title_runs, next_boundary, normalize_run_sequence,
-    previous_boundary, push_run, slice_runs, title_run_attributes_at,
+    apply_typing_styles, coalesce_runs, effective_title_runs, next_boundary,
+    normalize_run_sequence, previous_boundary, push_run, slice_runs, title_run_attributes_at,
 };
 use super::{validate_full_candidate, EditError, EditingSession, Position, Selection};
 use scriptcraft_model::formatted_text::{

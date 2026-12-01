@@ -191,4 +191,3 @@ fn validate_definition_string(value: &str) -> Result<(), ModelError> {
     }
     Ok(())
 }
-

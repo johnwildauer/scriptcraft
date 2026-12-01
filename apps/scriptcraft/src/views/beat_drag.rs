@@ -126,8 +126,7 @@ impl BeatDragCoordinator {
     pub(crate) fn publish_candidate(&mut self, generation: u64, pointer: Pos2) {
         self.update_pointer(generation, pointer);
         if let Some(active) = self.active.as_mut().filter(|active| {
-            active.candidate.generation == generation
-                && active.candidate.terminal.is_none()
+            active.candidate.generation == generation && active.candidate.terminal.is_none()
         }) {
             active.candidate_published = true;
         }
@@ -147,11 +146,7 @@ impl BeatDragCoordinator {
             .map(|active| active.candidate.clone())
     }
 
-    pub(crate) fn set_preview(
-        &mut self,
-        generation: u64,
-        preview: Option<BeatPlacementPreview>,
-    ) {
+    pub(crate) fn set_preview(&mut self, generation: u64, preview: Option<BeatPlacementPreview>) {
         if let Some(active) = self.active.as_mut().filter(|active| {
             active.candidate.generation == generation && active.candidate.terminal.is_none()
         }) {
@@ -179,8 +174,7 @@ impl BeatDragCoordinator {
         command: Command,
     ) -> bool {
         let Some(active) = self.active.as_mut().filter(|active| {
-            active.candidate.generation == generation
-                && active.candidate.terminal.is_none()
+            active.candidate.generation == generation && active.candidate.terminal.is_none()
         }) else {
             return false;
         };
@@ -192,8 +186,7 @@ impl BeatDragCoordinator {
 
     pub(crate) fn claim_invalid(&mut self, generation: u64) -> bool {
         let Some(active) = self.active.as_mut().filter(|active| {
-            active.candidate.generation == generation
-                && active.candidate.terminal.is_none()
+            active.candidate.generation == generation && active.candidate.terminal.is_none()
         }) else {
             return false;
         };
@@ -215,15 +208,22 @@ impl BeatDragCoordinator {
     }
 
     pub(crate) fn cancel_generation(&mut self, generation: u64, source: BeatDragSource) {
-        let Some(externally_engaged) = self.active.as_ref().filter(|active| {
-            active.candidate.generation == generation
-                && active.candidate.source == source
-                && active.candidate.terminal.is_none()
-        }).map(|active| active.candidate.externally_engaged) else {
+        let Some(externally_engaged) = self
+            .active
+            .as_ref()
+            .filter(|active| {
+                active.candidate.generation == generation
+                    && active.candidate.source == source
+                    && active.candidate.terminal.is_none()
+            })
+            .map(|active| active.candidate.externally_engaged)
+        else {
             return;
         };
         if externally_engaged {
-            let Some(active) = self.active.as_mut() else { return };
+            let Some(active) = self.active.as_mut() else {
+                return;
+            };
             active.candidate.preview = None;
             active.candidate.terminal = Some(BeatDragTerminal::InvalidOrCancelled);
         } else {
@@ -237,15 +237,22 @@ impl BeatDragCoordinator {
         document_identity: &Arc<()>,
         mutation_token: u64,
     ) {
-        let Some((generation, compatible, published, engaged)) = self.active.as_ref().filter(|active| {
-            active.candidate.source == source && active.candidate.terminal.is_none()
-        }).map(|active| (
-            active.candidate.generation,
-            Arc::ptr_eq(&active.candidate.document_identity, document_identity)
-                && active.candidate.mutation_token == mutation_token,
-            active.candidate_published,
-            active.candidate.externally_engaged,
-        )) else {
+        let Some((generation, compatible, published, engaged)) = self
+            .active
+            .as_ref()
+            .filter(|active| {
+                active.candidate.source == source && active.candidate.terminal.is_none()
+            })
+            .map(|active| {
+                (
+                    active.candidate.generation,
+                    Arc::ptr_eq(&active.candidate.document_identity, document_identity)
+                        && active.candidate.mutation_token == mutation_token,
+                    active.candidate_published,
+                    active.candidate.externally_engaged,
+                )
+            })
+        else {
             return;
         };
         if !compatible {
@@ -302,17 +309,19 @@ impl BeatDragCoordinator {
     }
 
     pub(crate) fn source_removed(&mut self, source: BeatDragSource) {
-        let Some((generation, terminal)) = self.active.as_ref().filter(|active| {
-            active.candidate.source == source
-        }).map(|active| (active.candidate.generation, active.candidate.terminal)) else {
+        let Some((generation, terminal)) = self
+            .active
+            .as_ref()
+            .filter(|active| active.candidate.source == source)
+            .map(|active| (active.candidate.generation, active.candidate.terminal))
+        else {
             return;
         };
         if terminal.is_none() {
             self.cancel_generation(generation, source);
         }
         if self.active.as_ref().is_some_and(|active| {
-            active.candidate.generation == generation
-                && active.candidate.terminal.is_some()
+            active.candidate.generation == generation && active.candidate.terminal.is_some()
         }) {
             self.acknowledge_source(generation, source);
         }

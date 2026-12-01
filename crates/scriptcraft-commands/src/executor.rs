@@ -118,7 +118,12 @@ pub fn execute_editor_command_on_surface(
         _ => None,
     };
 
-    if matches!(command, Command::EditorDialogueAltAdd | Command::EditorDialogueAltDelete | Command::EditorDialogueAltNavigate { .. }) {
+    if matches!(
+        command,
+        Command::EditorDialogueAltAdd
+            | Command::EditorDialogueAltDelete
+            | Command::EditorDialogueAltNavigate { .. }
+    ) {
         if active_surface != EditorSurface::Body {
             return CommandOutcome::Unavailable(UnavailableReason::Selection);
         }
@@ -141,21 +146,30 @@ pub fn execute_editor_command_on_surface(
     }
 
     if let Command::StoryMapBeatPlacementSet {
-        card, lane_uuid, start_eighths, length_eighths,
-    } = command {
-        let request = crate::story_map_placement_to_core(
-            card, lane_uuid, *start_eighths, *length_eighths,
-        );
+        card,
+        lane_uuid,
+        start_eighths,
+        length_eighths,
+    } = command
+    {
+        let request =
+            crate::story_map_placement_to_core(card, lane_uuid, *start_eighths, *length_eighths);
         return match session.set_story_map_placement(request) {
-            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::Changed) => CommandOutcome::Changed,
-            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::NoOp) => CommandOutcome::NoOp,
-            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::Rejected(reason)) => match reason {
-                scriptcraft_session::editing::StoryMapPlacementRejection::MissingCard
-                | scriptcraft_session::editing::StoryMapPlacementRejection::MissingLane => {
-                    CommandOutcome::Unavailable(UnavailableReason::Selection)
+            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::Changed) => {
+                CommandOutcome::Changed
+            }
+            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::NoOp) => {
+                CommandOutcome::NoOp
+            }
+            Ok(scriptcraft_session::editing::StoryMapPlacementOutcome::Rejected(reason)) => {
+                match reason {
+                    scriptcraft_session::editing::StoryMapPlacementRejection::MissingCard
+                    | scriptcraft_session::editing::StoryMapPlacementRejection::MissingLane => {
+                        CommandOutcome::Unavailable(UnavailableReason::Selection)
+                    }
+                    _ => CommandOutcome::Rejected(CommandRejection::InvalidStoryMapPlacement),
                 }
-                _ => CommandOutcome::Rejected(CommandRejection::InvalidStoryMapPlacement),
-            },
+            }
             Err(error) => CommandOutcome::Failed(error),
         };
     }
@@ -183,9 +197,9 @@ pub fn execute_editor_command_on_surface(
     }
 
     if let Command::EditorSmartTypeAccept { request } = command {
-        let request = match request.to_session_request(std::sync::Arc::clone(
-            session.project().layout_identity(),
-        )) {
+        let request = match request
+            .to_session_request(std::sync::Arc::clone(session.project().layout_identity()))
+        {
             Ok(request) => request,
             Err(error) => return CommandOutcome::Failed(error),
         };
@@ -195,11 +209,15 @@ pub fn execute_editor_command_on_surface(
     }
 
     if let Command::DocumentDialogueBreaksSet { request } = command {
-        let request = match request.to_session_request(std::sync::Arc::clone(
-            session.project().layout_identity(),
-        )) {
+        let request = match request
+            .to_session_request(std::sync::Arc::clone(session.project().layout_identity()))
+        {
             Ok(request) => request,
-            Err(_) => return CommandOutcome::Rejected(CommandRejection::InvalidDialogueContinuationSettings),
+            Err(_) => {
+                return CommandOutcome::Rejected(
+                    CommandRejection::InvalidDialogueContinuationSettings,
+                )
+            }
         };
         let before = session.mutation_token();
         let result = session.set_dialogue_continuation_settings(request);
@@ -223,39 +241,82 @@ pub fn execute_editor_command_on_surface(
     let before = session.mutation_token();
     let result = match command {
         Command::BeatBoardCardCreate { position } => session.create_beat_card(position.to_core()),
-        Command::BeatBoardCardActivate { card } => session.activate_beat_card(card.as_core().clone()),
-        Command::BeatBoardCardGeometrySet { card, rect, activate } => session.set_beat_card_geometry(card.as_core().clone(), rect.to_core(), *activate),
+        Command::BeatBoardCardActivate { card } => {
+            session.activate_beat_card(card.as_core().clone())
+        }
+        Command::BeatBoardCardGeometrySet {
+            card,
+            rect,
+            activate,
+        } => session.set_beat_card_geometry(card.as_core().clone(), rect.to_core(), *activate),
         Command::BeatBoardCardDelete { card } => session.delete_beat_card(card.as_core().clone()),
-        Command::BeatBoardSelectionSet { selection } => session.set_beat_selection(match selection {
-            value => match crate::beat_selection_to_core(value) {
-                Ok(selection) => selection,
-                Err(error) => return CommandOutcome::Rejected(CommandRejection::PositionOutOfRange(error)),
-            },
-        }),
+        Command::BeatBoardSelectionSet { selection } => {
+            session.set_beat_selection(match selection {
+                value => match crate::beat_selection_to_core(value) {
+                    Ok(selection) => selection,
+                    Err(error) => {
+                        return CommandOutcome::Rejected(CommandRejection::PositionOutOfRange(
+                            error,
+                        ))
+                    }
+                },
+            })
+        }
         Command::BeatBoardTextEdit { operation } => {
-            if !matches!(session.beat_selection(), BeatSelection::Text { .. }) { return CommandOutcome::Unavailable(UnavailableReason::Selection); }
+            if !matches!(session.beat_selection(), BeatSelection::Text { .. }) {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
             session.edit_beat_text(crate::beat_text_edit_to_core(operation))
         }
         Command::BeatBoardNavigation { target, extend } => {
-            if !matches!(session.beat_selection(), BeatSelection::Text { .. }) { return CommandOutcome::Unavailable(UnavailableReason::Selection); }
+            if !matches!(session.beat_selection(), BeatSelection::Text { .. }) {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
             let (horizontal, edge) = crate::beat_navigation_to_core(*target);
-            if let Some(edge) = edge { session.navigate_beat_line_edge(edge, *extend) }
-            else { session.navigate_beat_horizontal(horizontal, *extend) }
+            if let Some(edge) = edge {
+                session.navigate_beat_line_edge(edge, *extend)
+            } else {
+                session.navigate_beat_horizontal(horizontal, *extend)
+            }
         }
         Command::BeatBoardStyleToggle { style } => {
-            if !session.beat_selection_is_valid() || !matches!(session.beat_selection(), BeatSelection::Text { field: BeatTextField::Body, .. }) {
+            if !session.beat_selection_is_valid()
+                || !matches!(
+                    session.beat_selection(),
+                    BeatSelection::Text {
+                        field: BeatTextField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.toggle_beat_run_style(style.as_core())
         }
         Command::BeatBoardStyleClear => {
-            if !session.beat_selection_is_valid() || !matches!(session.beat_selection(), BeatSelection::Text { field: BeatTextField::Body, .. }) {
+            if !session.beat_selection_is_valid()
+                || !matches!(
+                    session.beat_selection(),
+                    BeatSelection::Text {
+                        field: BeatTextField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.clear_beat_run_styles()
         }
         Command::BeatBoardRunFormattingSet { patch } => {
-            if !session.beat_selection_is_valid() || !matches!(session.beat_selection(), BeatSelection::Text { field: BeatTextField::Body, .. }) {
+            if !session.beat_selection_is_valid()
+                || !matches!(
+                    session.beat_selection(),
+                    BeatSelection::Text {
+                        field: BeatTextField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.set_beat_run_formatting(patch.as_core())
@@ -264,14 +325,21 @@ pub fn execute_editor_command_on_surface(
             if input.validate().is_err() {
                 return CommandOutcome::Rejected(CommandRejection::InvalidScriptNoteValue);
             }
-            session.create_script_note(ScriptNoteCreationInput {
-                color: input.color.and_then(|color| color.as_core()),
-                note_type: input.note_type.clone(),
-                timestamp: input.timestamp.as_str().to_owned(),
-            }).map(|_| ())
+            session
+                .create_script_note(ScriptNoteCreationInput {
+                    color: input.color.and_then(|color| color.as_core()),
+                    note_type: input.note_type.clone(),
+                    timestamp: input.timestamp.as_str().to_owned(),
+                })
+                .map(|_| ())
         }
         Command::ScriptNoteDelete { note } => {
-            if session.project().script_notes().get(note.as_core()).is_none() {
+            if session
+                .project()
+                .script_notes()
+                .get(note.as_core())
+                .is_none()
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.delete_script_note(note.as_core().clone())
@@ -280,25 +348,36 @@ pub fn execute_editor_command_on_surface(
             if properties.validate().is_err() {
                 return CommandOutcome::Rejected(CommandRejection::InvalidScriptNoteValue);
             }
-            if session.project().script_notes().get(properties.note.as_core()).is_none() {
+            if session
+                .project()
+                .script_notes()
+                .get(properties.note.as_core())
+                .is_none()
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.set_script_note_properties(
-                properties.note.as_core().clone(), match properties.color {
+                properties.note.as_core().clone(),
+                match properties.color {
                     None => ScriptNoteColorUpdate::Preserve,
-                    Some(crate::ScriptNoteColorValue::ThemeDefault) => ScriptNoteColorUpdate::ThemeDefault,
+                    Some(crate::ScriptNoteColorValue::ThemeDefault) => {
+                        ScriptNoteColorUpdate::ThemeDefault
+                    }
                     Some(color) => match color.as_core() {
                         Some(color) => ScriptNoteColorUpdate::Explicit(color),
                         None => ScriptNoteColorUpdate::ThemeDefault,
                     },
                 },
-                properties.note_type.clone(), properties.modified.as_str().to_owned(),
+                properties.note_type.clone(),
+                properties.modified.as_str().to_owned(),
             )
         }
         Command::ScriptNoteSelectionSet { selection } => {
             let selection = match crate::script_note_selection_to_core(selection) {
                 Ok(selection) => selection,
-                Err(error) => return CommandOutcome::Rejected(CommandRejection::PositionOutOfRange(error)),
+                Err(error) => {
+                    return CommandOutcome::Rejected(CommandRejection::PositionOutOfRange(error))
+                }
             };
             if let ScriptNoteSelection::Text { note, .. } = &selection {
                 if session.project().script_notes().get(note).is_none() {
@@ -317,7 +396,10 @@ pub fn execute_editor_command_on_surface(
                 return CommandOutcome::Rejected(CommandRejection::InvalidScriptNoteValue);
             }
             if !session.script_note_selection_is_valid()
-                || !matches!(session.script_note_selection(), ScriptNoteSelection::Text { .. })
+                || !matches!(
+                    session.script_note_selection(),
+                    ScriptNoteSelection::Text { .. }
+                )
             {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
@@ -328,7 +410,10 @@ pub fn execute_editor_command_on_surface(
         }
         Command::ScriptNoteTextNavigate { target, extend } => {
             if !session.script_note_selection_is_valid()
-                || !matches!(session.script_note_selection(), ScriptNoteSelection::Text { .. })
+                || !matches!(
+                    session.script_note_selection(),
+                    ScriptNoteSelection::Text { .. }
+                )
             {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
@@ -340,22 +425,43 @@ pub fn execute_editor_command_on_surface(
             }
         }
         Command::ScriptNoteStyleToggle { style, modified } => {
-            if !session.script_note_selection_is_valid() || !matches!(session.script_note_selection(),
-                ScriptNoteSelection::Text { field: ScriptNoteField::Body, .. }) {
+            if !session.script_note_selection_is_valid()
+                || !matches!(
+                    session.script_note_selection(),
+                    ScriptNoteSelection::Text {
+                        field: ScriptNoteField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.toggle_script_note_run_style(style.as_core(), modified.as_str().to_owned())
         }
         Command::ScriptNoteStyleClear { modified } => {
-            if !session.script_note_selection_is_valid() || !matches!(session.script_note_selection(),
-                ScriptNoteSelection::Text { field: ScriptNoteField::Body, .. }) {
+            if !session.script_note_selection_is_valid()
+                || !matches!(
+                    session.script_note_selection(),
+                    ScriptNoteSelection::Text {
+                        field: ScriptNoteField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.clear_script_note_run_styles(modified.as_str().to_owned())
         }
         Command::ScriptNoteRunFormattingSet { patch, modified } => {
-            if !session.script_note_selection_is_valid() || !matches!(session.script_note_selection(),
-                ScriptNoteSelection::Text { field: ScriptNoteField::Body, .. }) {
+            if !session.script_note_selection_is_valid()
+                || !matches!(
+                    session.script_note_selection(),
+                    ScriptNoteSelection::Text {
+                        field: ScriptNoteField::Body,
+                        ..
+                    }
+                )
+            {
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.set_script_note_run_formatting(patch.as_core(), modified.as_str().to_owned())
@@ -372,8 +478,12 @@ pub fn execute_editor_command_on_surface(
         },
         Command::EditorDialogueAltNavigate { direction } => {
             let direction = match direction {
-                crate::HorizontalDirection::Left => scriptcraft_model::dialogue_alts::DialogueAltDirection::Previous,
-                crate::HorizontalDirection::Right => scriptcraft_model::dialogue_alts::DialogueAltDirection::Next,
+                crate::HorizontalDirection::Left => {
+                    scriptcraft_model::dialogue_alts::DialogueAltDirection::Previous
+                }
+                crate::HorizontalDirection::Right => {
+                    scriptcraft_model::dialogue_alts::DialogueAltDirection::Next
+                }
             };
             match session.navigate_dialogue_alt(direction) {
                 Ok(true) => Ok(()),
@@ -503,9 +613,7 @@ fn outcome_from_edit_result(
     }
 }
 
-fn ignored_word_outcome(
-    result: Result<IgnoredWordMutationOutcome, EditError>,
-) -> CommandOutcome {
+fn ignored_word_outcome(result: Result<IgnoredWordMutationOutcome, EditError>) -> CommandOutcome {
     match result {
         Ok(IgnoredWordMutationOutcome::Changed) => CommandOutcome::Changed,
         Ok(IgnoredWordMutationOutcome::NoOp) => CommandOutcome::NoOp,

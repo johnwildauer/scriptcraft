@@ -26,21 +26,22 @@ pub use script_notes::{
     ScriptNoteColorUpdate, ScriptNoteCreationInput, ScriptNoteField, ScriptNoteHorizontalDirection,
     ScriptNoteLineEdge, ScriptNoteSelection, ScriptNoteTextEditOperation, ScriptNoteTextPosition,
 };
-mod rich_paragraph;
 mod beat_board;
-pub use beat_board::{BeatHorizontalDirection, BeatLineEdge, BeatSelection, BeatTextEditOperation, BeatTextField, BeatTextPosition};
+mod rich_paragraph;
+pub use beat_board::{
+    BeatHorizontalDirection, BeatLineEdge, BeatSelection, BeatTextEditOperation, BeatTextField,
+    BeatTextPosition,
+};
 mod story_map;
 pub use story_map::{
     plan_story_map_placement, StoryMapAffectedPlacement, StoryMapPlacementChangeKind,
     StoryMapPlacementOutcome, StoryMapPlacementPlan, StoryMapPlacementPlanError,
-    StoryMapPlacementRequest, StoryMapPlacementRejection, StoryMapTargetOutcome,
+    StoryMapPlacementRejection, StoryMapPlacementRequest, StoryMapTargetOutcome,
     StoryMapTargetRejection,
 };
 mod candidate;
 mod dialogue_alts;
 pub use dialogue_alts::DialogueAltTarget;
-mod diagnostics;
-pub use diagnostics::EditMutationDiagnostics;
 mod apply_template;
 pub use apply_template::{ApplyTemplateError, ApplyTemplateOutcome};
 mod derived;
@@ -60,8 +61,8 @@ pub use smart_type_learning::{
 mod smart_type_ranking;
 mod speech_relationships;
 pub use speech_relationships::{
-    SpeechRelationshipRefreshOutcome, SpeechRelationshipSnapshot,
-    SpeechRelationshipSnapshotState, SpeechRelationshipWorkSummary,
+    SpeechRelationshipRefreshOutcome, SpeechRelationshipSnapshot, SpeechRelationshipSnapshotState,
+    SpeechRelationshipWorkSummary,
 };
 mod completion;
 pub use completion::{SmartTypeAcceptanceRequest, SmartTypeTabPreparation};

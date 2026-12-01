@@ -11,10 +11,10 @@ use super::smart_type_learning::{
 use super::text::{replace_range, synchronize_body_typing_style};
 use super::{EditError, EditingSession, Position, Selection};
 use scriptcraft_model::{
+    classify_smart_type_heading,
     formatted_text::{project_style_at_caret, RunBoundaryAffinity},
-    classify_smart_type_heading, parse_cue_identity, smart_type_completion_component,
-    BodyOwner, Project, SmartTypeCategory, SmartTypeHeadingKind, StableId,
-    MAX_SMARTTYPE_ENTRY_BYTES, MAX_TEXT_BYTES,
+    parse_cue_identity, smart_type_completion_component, BodyOwner, Project, SmartTypeCategory,
+    SmartTypeHeadingKind, StableId, MAX_SMARTTYPE_ENTRY_BYTES, MAX_TEXT_BYTES,
 };
 use std::ops::Range;
 use std::sync::Arc;
@@ -69,8 +69,10 @@ impl SmartTypeTabPreparation {
     }
 
     fn same_plan(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.expected_document_identity, &other.expected_document_identity)
-            && self.expected_mutation_token == other.expected_mutation_token
+        Arc::ptr_eq(
+            &self.expected_document_identity,
+            &other.expected_document_identity,
+        ) && self.expected_mutation_token == other.expected_mutation_token
             && self.expected_projection_generation == other.expected_projection_generation
             && self.expected_work_generation == other.expected_work_generation
             && self.expected_owner_id == other.expected_owner_id
@@ -103,8 +105,12 @@ impl SmartTypeAcceptanceRequest {
     ) -> Result<Self, EditError> {
         if expected_owner_text.len() > MAX_TEXT_BYTES
             || selected_item.len() > MAX_SMARTTYPE_ENTRY_BYTES
-            || expected_owner_text.chars().any(|character| character == '\n' || character == '\r')
-            || selected_item.chars().any(|character| character == '\n' || character == '\r')
+            || expected_owner_text
+                .chars()
+                .any(|character| character == '\n' || character == '\r')
+            || selected_item
+                .chars()
+                .any(|character| character == '\n' || character == '\r')
             || component_range.start > component_range.end
             || component_range.end != expected_caret_offset
             || expected_caret_offset > expected_owner_text.len()
@@ -150,7 +156,10 @@ impl EditingSession {
         let project = &self.project;
         let owner = project.elements.get(caret.element)?;
         if owner.text.len() > MAX_TEXT_BYTES
-            || owner.text.chars().any(|character| matches!(character, '\n' | '\r'))
+            || owner
+                .text
+                .chars()
+                .any(|character| matches!(character, '\n' | '\r'))
             || caret.offset > owner.text.len()
             || !owner.text.is_char_boundary(caret.offset)
         {
@@ -205,7 +214,10 @@ impl EditingSession {
             return Err(EditError::SmartTypeCompletionRejected);
         };
         if !preparation.same_plan(&live)
-            || !Arc::ptr_eq(&preparation.expected_document_identity, self.project.layout_identity())
+            || !Arc::ptr_eq(
+                &preparation.expected_document_identity,
+                self.project.layout_identity(),
+            )
             || preparation.expected_mutation_token != self.mutation_token()
             || preparation.expected_selection != self.selection
             || preparation.expected_policy != self.smart_type_runtime_policy()
@@ -216,7 +228,10 @@ impl EditingSession {
             return Ok(());
         }
 
-        let owner = self.project.elements.get(preparation.expected_owner_index)
+        let owner = self
+            .project
+            .elements
+            .get(preparation.expected_owner_index)
             .ok_or(EditError::SmartTypeCompletionRejected)?;
         if owner.id != preparation.expected_owner_id
             || owner.element_type.as_str() != preparation.expected_owner_type
@@ -234,7 +249,9 @@ impl EditingSession {
                     SmartTypeCategory::Extensions => SmartTypeCategory::Characters,
                     category => category,
                 },
-            ).into_iter().collect()
+            )
+            .into_iter()
+            .collect()
         } else {
             Vec::new()
         };
@@ -265,7 +282,9 @@ impl EditingSession {
                 if *selection != selection_before {
                     return Err(EditError::SmartTypeCompletionRejected);
                 }
-                let candidate_owner = candidate.elements.get(start.element)
+                let candidate_owner = candidate
+                    .elements
+                    .get(start.element)
                     .ok_or(EditError::SmartTypeCompletionRejected)?;
                 if candidate_owner.id != expected_id
                     || candidate_owner.element_type.as_str() != expected_type
@@ -279,15 +298,19 @@ impl EditingSession {
                     start.offset,
                     RunBoundaryAffinity::Right,
                     typing_style,
-                ).map_err(EditError::FormattedText)?;
+                )
+                .map_err(EditError::FormattedText)?;
                 replace_range(candidate, start, end, &insertion)?;
                 synchronize_body_typing_style(candidate, start, &insertion, insertion_style)?;
-                let prepared_owner = candidate.elements.get(start.element)
+                let prepared_owner = candidate
+                    .elements
+                    .get(start.element)
                     .ok_or(EditError::SmartTypeCompletionRejected)?;
                 if prepared_owner.text != proposed_text {
                     return Err(EditError::SmartTypeCompletionRejected);
                 }
-                let capabilities = candidate.element_semantics(&prepared_owner.element_type())
+                let capabilities = candidate
+                    .element_semantics(&prepared_owner.element_type())
                     .ok_or(EditError::SmartTypeCompletionRejected)?
                     .capabilities();
                 let component = smart_type_completion_component(
@@ -295,9 +318,12 @@ impl EditingSession {
                     final_caret,
                     candidate.smart_type(),
                     capabilities,
-                ).map_err(|_| EditError::SmartTypeCompletionRejected)?
-                    .filter(|component| component.category == expected_category && component.range == expected_component)
-                    .ok_or(EditError::SmartTypeCompletionRejected)?;
+                )
+                .map_err(|_| EditError::SmartTypeCompletionRejected)?
+                .filter(|component| {
+                    component.category == expected_category && component.range == expected_component
+                })
+                .ok_or(EditError::SmartTypeCompletionRejected)?;
                 let _ = component;
                 Ok(target_selection)
             },
@@ -326,9 +352,16 @@ impl EditingSession {
         let defaults = scriptcraft_fdx::builtin_smart_type_defaults().ok()?;
         let recognition = build_smart_type_recognition(configured, &defaults).ok()?;
         let heading = classify_smart_type_heading(&owner.text, &recognition).ok()?;
-        if matches!(heading.kind, SmartTypeHeadingKind::Ambiguous | SmartTypeHeadingKind::Unsupported | SmartTypeHeadingKind::RecognizedTime)
-            || heading.intro.is_none()
-            || !heading.location.as_ref().and_then(|range| owner.text.get(range.clone()))
+        if matches!(
+            heading.kind,
+            SmartTypeHeadingKind::Ambiguous
+                | SmartTypeHeadingKind::Unsupported
+                | SmartTypeHeadingKind::RecognizedTime
+        ) || heading.intro.is_none()
+            || !heading
+                .location
+                .as_ref()
+                .and_then(|range| owner.text.get(range.clone()))
                 .is_some_and(|location| !location.trim().is_empty())
         {
             return None;
@@ -339,13 +372,14 @@ impl EditingSession {
             return None;
         }
 
-        let live_component = smart_type_completion_component(
-            &owner.text,
-            caret,
-            configured,
-            capabilities,
-        ).ok().flatten().filter(|component| component.category == SmartTypeCategory::Times);
-        let (insertion, proposed_text, final_caret, component_range) = if let Some(component) = live_component {
+        let live_component =
+            smart_type_completion_component(&owner.text, caret, configured, capabilities)
+                .ok()
+                .flatten()
+                .filter(|component| component.category == SmartTypeCategory::Times);
+        let (insertion, proposed_text, final_caret, component_range) = if let Some(component) =
+            live_component
+        {
             if heading.time.is_none() || heading.time.as_ref() != Some(&component.range) {
                 return None;
             }
@@ -367,7 +401,11 @@ impl EditingSession {
                 // component at the actual caret, do not manufacture a caret move.
                 return None;
             }
-            if !matches!(heading.kind, SmartTypeHeadingKind::IntroWithLocation | SmartTypeHeadingKind::DanglingTimeSeparator) {
+            if !matches!(
+                heading.kind,
+                SmartTypeHeadingKind::IntroWithLocation
+                    | SmartTypeHeadingKind::DanglingTimeSeparator
+            ) {
                 return None;
             }
             let (matched, suffix_start) = longest_separator_suffix(&owner.text, separator);
@@ -382,8 +420,16 @@ impl EditingSession {
             }
             let location = heading.location.as_ref()?;
             if suffix_start < location.start
-                || owner.text.get(location.start..suffix_start)?.trim().is_empty()
-                || !owner.text.get(location.end.min(suffix_start)..suffix_start)?.trim().is_empty()
+                || owner
+                    .text
+                    .get(location.start..suffix_start)?
+                    .trim()
+                    .is_empty()
+                || !owner
+                    .text
+                    .get(location.end.min(suffix_start)..suffix_start)?
+                    .trim()
+                    .is_empty()
             {
                 return None;
             }
@@ -398,12 +444,11 @@ impl EditingSession {
                 return None;
             }
             let final_caret = proposed.len();
-            let proposed_component = smart_type_completion_component(
-                &proposed,
-                final_caret,
-                configured,
-                capabilities,
-            ).ok().flatten().filter(|component| component.category == SmartTypeCategory::Times)?;
+            let proposed_component =
+                smart_type_completion_component(&proposed, final_caret, configured, capabilities)
+                    .ok()
+                    .flatten()
+                    .filter(|component| component.category == SmartTypeCategory::Times)?;
             if !proposed_component.range.is_empty() {
                 return None;
             }
@@ -417,7 +462,12 @@ impl EditingSession {
             ) {
                 return None;
             }
-            (missing.to_owned(), proposed, final_caret, proposed_component.range)
+            (
+                missing.to_owned(),
+                proposed,
+                final_caret,
+                proposed_component.range,
+            )
         };
         Some(self.tab_plan(
             owner,
@@ -453,53 +503,83 @@ impl EditingSession {
         let defaults = scriptcraft_fdx::builtin_smart_type_defaults().ok()?;
         let recognition = build_smart_type_recognition(project.smart_type(), &defaults).ok()?;
         let extensions = recognition.list(SmartTypeCategory::Extensions).entries();
-        let existing_component = smart_type_completion_component(
-            &owner.text,
-            caret,
-            project.smart_type(),
-            capabilities,
-        ).ok().flatten().filter(|component| component.category == SmartTypeCategory::Extensions);
-        let (insertion, proposed_text, final_caret, component_range, prefix) = if let Some(component) = existing_component {
-            let suffix = owner.text.get(caret..)?;
-            if !suffix.is_empty() && !suffix.strip_prefix(')').is_some_and(|tail| tail.trim().is_empty()) {
-                return None;
-            }
-            let prefix = owner.text.get(component.range.clone())?;
-            (String::new(), owner.text.clone(), caret, component.range, prefix.to_owned())
-        } else {
-            let trimmed_end = owner.text.trim_end().len();
-            let cue = parse_cue_identity(&owner.text, extensions).ok()??;
-            let name = owner.text.get(cue.authored_name.clone())?;
-            if name.trim().is_empty() || name.chars().any(|character| matches!(character, '(' | ')')) {
-                return None;
-            }
-            let logical_end = cue.recognized_extensions.last().map_or(cue.authored_name.end, |range| range.end);
-            if caret < logical_end || caret > owner.text.len()
-                || !owner.text.get(caret..)?.chars().all(char::is_whitespace)
-                || !owner.text.get(logical_end..trimmed_end)?.trim().is_empty()
-            {
-                return None;
-            }
-            let insertion = if owner.text.chars().next_back().is_some_and(char::is_whitespace) {
-                "(".to_owned()
+        let existing_component =
+            smart_type_completion_component(&owner.text, caret, project.smart_type(), capabilities)
+                .ok()
+                .flatten()
+                .filter(|component| component.category == SmartTypeCategory::Extensions);
+        let (insertion, proposed_text, final_caret, component_range, prefix) =
+            if let Some(component) = existing_component {
+                let suffix = owner.text.get(caret..)?;
+                if !suffix.is_empty()
+                    && !suffix
+                        .strip_prefix(')')
+                        .is_some_and(|tail| tail.trim().is_empty())
+                {
+                    return None;
+                }
+                let prefix = owner.text.get(component.range.clone())?;
+                (
+                    String::new(),
+                    owner.text.clone(),
+                    caret,
+                    component.range,
+                    prefix.to_owned(),
+                )
             } else {
-                " (".to_owned()
+                let trimmed_end = owner.text.trim_end().len();
+                let cue = parse_cue_identity(&owner.text, extensions).ok()??;
+                let name = owner.text.get(cue.authored_name.clone())?;
+                if name.trim().is_empty()
+                    || name.chars().any(|character| matches!(character, '(' | ')'))
+                {
+                    return None;
+                }
+                let logical_end = cue
+                    .recognized_extensions
+                    .last()
+                    .map_or(cue.authored_name.end, |range| range.end);
+                if caret < logical_end
+                    || caret > owner.text.len()
+                    || !owner.text.get(caret..)?.chars().all(char::is_whitespace)
+                    || !owner.text.get(logical_end..trimmed_end)?.trim().is_empty()
+                {
+                    return None;
+                }
+                let insertion = if owner
+                    .text
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_whitespace)
+                {
+                    "(".to_owned()
+                } else {
+                    " (".to_owned()
+                };
+                let mut proposed = owner.text.clone();
+                proposed.try_reserve(insertion.len()).ok()?;
+                proposed.push_str(&insertion);
+                if proposed.len() > MAX_TEXT_BYTES {
+                    return None;
+                }
+                let final_caret = proposed.len();
+                let component = smart_type_completion_component(
+                    &proposed,
+                    final_caret,
+                    project.smart_type(),
+                    capabilities,
+                )
+                .ok()
+                .flatten()
+                .filter(|component| component.category == SmartTypeCategory::Extensions)?;
+                (
+                    insertion,
+                    proposed,
+                    final_caret,
+                    component.range,
+                    String::new(),
+                )
             };
-            let mut proposed = owner.text.clone();
-            proposed.try_reserve(insertion.len()).ok()?;
-            proposed.push_str(&insertion);
-            if proposed.len() > MAX_TEXT_BYTES {
-                return None;
-            }
-            let final_caret = proposed.len();
-            let component = smart_type_completion_component(
-                &proposed,
-                final_caret,
-                project.smart_type(),
-                capabilities,
-            ).ok().flatten().filter(|component| component.category == SmartTypeCategory::Extensions)?;
-            (insertion, proposed, final_caret, component.range, String::new())
-        };
         if !self.has_usable_tab_choice(
             owner,
             SmartTypeCategory::Extensions,
@@ -537,19 +617,22 @@ impl EditingSession {
         if self.smart_type_has_exact_component_match(category, prefix) {
             return false;
         }
-        self.smart_type_suggestions(category, prefix, None).into_iter().any(|entry| {
-            effective_smart_type_selected_entry(self.project.smart_type(), category, &entry)
-                .is_some_and(|authoritative| authoritative == entry)
-                && replacement_for_component(
-                    &self.project,
-                    owner,
-                    canonical_text,
-                    component_range.clone(),
-                    caret,
-                    category,
-                    &entry,
-                ).is_some()
-        })
+        self.smart_type_suggestions(category, prefix, None)
+            .into_iter()
+            .any(|entry| {
+                effective_smart_type_selected_entry(self.project.smart_type(), category, &entry)
+                    .is_some_and(|authoritative| authoritative == entry)
+                    && replacement_for_component(
+                        &self.project,
+                        owner,
+                        canonical_text,
+                        component_range.clone(),
+                        caret,
+                        category,
+                        &entry,
+                    )
+                    .is_some()
+            })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -593,7 +676,10 @@ impl EditingSession {
         &mut self,
         request: SmartTypeAcceptanceRequest,
     ) -> Result<(), EditError> {
-        if !self.smart_type_runtime_policy().allows_matching(request.category) {
+        if !self
+            .smart_type_runtime_policy()
+            .allows_matching(request.category)
+        {
             return Err(EditError::SmartTypeCompletionRejected);
         }
         let project = &self.project;
@@ -666,9 +752,14 @@ impl EditingSession {
                 .into_iter()
                 .filter(|evidence| evidence.category == request.category)
                 .filter(|evidence| {
-                    let Some(value) = finalized_text.get(evidence.range.clone()) else { return false; };
+                    let Some(value) = finalized_text.get(evidence.range.clone()) else {
+                        return false;
+                    };
                     finalized_identity.as_ref().is_some_and(|identity| {
-                        scriptcraft_model::SmartTypeIdentity::from_entry(value).ok().as_ref() == Some(identity)
+                        scriptcraft_model::SmartTypeIdentity::from_entry(value)
+                            .ok()
+                            .as_ref()
+                            == Some(identity)
                     })
                 })
                 .take(1)
@@ -681,29 +772,30 @@ impl EditingSession {
             false,
             finalizations,
             move |candidate, _, _, _| {
-            let candidate_owner = candidate
-                .elements
-                .get(start.element)
-                .ok_or(EditError::InvalidElement)?;
-            if candidate_owner.id != request.expected_owner_id
-                || candidate_owner.text != request.expected_owner_text
-            {
-                return Err(EditError::SmartTypeCompletionRejected);
-            }
-            let insertion_style = project_style_at_caret(
-                &candidate_owner.text,
-                &candidate_owner.runs,
-                start.offset,
-                RunBoundaryAffinity::Right,
-                typing_style,
-            )
-            .map_err(EditError::FormattedText)?;
-            replace_range(candidate, start, end, &insertion)?;
-            if !insertion.is_empty() {
-                synchronize_body_typing_style(candidate, start, &insertion, insertion_style)?;
-            }
-            Ok(target_selection)
-        })
+                let candidate_owner = candidate
+                    .elements
+                    .get(start.element)
+                    .ok_or(EditError::InvalidElement)?;
+                if candidate_owner.id != request.expected_owner_id
+                    || candidate_owner.text != request.expected_owner_text
+                {
+                    return Err(EditError::SmartTypeCompletionRejected);
+                }
+                let insertion_style = project_style_at_caret(
+                    &candidate_owner.text,
+                    &candidate_owner.runs,
+                    start.offset,
+                    RunBoundaryAffinity::Right,
+                    typing_style,
+                )
+                .map_err(EditError::FormattedText)?;
+                replace_range(candidate, start, end, &insertion)?;
+                if !insertion.is_empty() {
+                    synchronize_body_typing_style(candidate, start, &insertion, insertion_style)?;
+                }
+                Ok(target_selection)
+            },
+        )
     }
 }
 
@@ -756,20 +848,17 @@ fn replacement_for_component(
         || !text.is_char_boundary(range.start)
         || !text.is_char_boundary(range.end)
         || text.len() > MAX_TEXT_BYTES
-        || text.chars().any(|character| matches!(character, '\n' | '\r'))
+        || text
+            .chars()
+            .any(|character| matches!(character, '\n' | '\r'))
     {
         return None;
     }
     let typed = text.get(range.clone())?;
     let semantics = project.element_semantics(&owner.element_type())?;
     let capabilities = semantics.capabilities();
-    let component = smart_type_completion_component(
-        text,
-        caret,
-        project.smart_type(),
-        capabilities,
-    )
-    .ok()??;
+    let component =
+        smart_type_completion_component(text, caret, project.smart_type(), capabilities).ok()??;
     if component.category != category || component.range != range {
         return None;
     }
@@ -787,7 +876,9 @@ fn replacement_for_component(
             text[..caret].rfind('(')?;
             let suffix = text.get(caret..)?;
             if !suffix.is_empty()
-                && !suffix.strip_prefix(')').is_some_and(|tail| tail.trim().is_empty())
+                && !suffix
+                    .strip_prefix(')')
+                    .is_some_and(|tail| tail.trim().is_empty())
             {
                 return None;
             }
@@ -854,22 +945,33 @@ fn replacement_for_component(
     {
         return None;
     }
-    if matches!(category, SmartTypeCategory::SceneIntros | SmartTypeCategory::Times) {
-        let candidate_text = format!("{}{}{}", &text[..range.start], result.text, &text[range.end..]);
+    if matches!(
+        category,
+        SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
+    ) {
+        let candidate_text = format!(
+            "{}{}{}",
+            &text[..range.start],
+            result.text,
+            &text[range.end..]
+        );
         let heading = classify_smart_type_heading(&candidate_text, project.smart_type()).ok()?;
         match category {
             SmartTypeCategory::SceneIntros => {
-                let expected_intro = range.start
-                    ..range.start.saturating_add(selected_item.len());
+                let expected_intro = range.start..range.start.saturating_add(selected_item.len());
                 if heading.intro != Some(expected_intro)
-                    || matches!(heading.kind, SmartTypeHeadingKind::Ambiguous | SmartTypeHeadingKind::Unsupported | SmartTypeHeadingKind::IntroPrefix)
+                    || matches!(
+                        heading.kind,
+                        SmartTypeHeadingKind::Ambiguous
+                            | SmartTypeHeadingKind::Unsupported
+                            | SmartTypeHeadingKind::IntroPrefix
+                    )
                 {
                     return None;
                 }
             }
             SmartTypeCategory::Times if heading.kind == SmartTypeHeadingKind::RecognizedTime => {
-                let expected_time = range.start
-                    ..range.start.saturating_add(selected_item.len());
+                let expected_time = range.start..range.start.saturating_add(selected_item.len());
                 if heading.time != Some(expected_time) {
                     return None;
                 }
@@ -885,11 +987,15 @@ fn extension_inner(value: &str) -> Option<&str> {
     match (value.starts_with('('), value.ends_with(')')) {
         (true, true) => {
             let inner = value.strip_prefix('(')?.strip_suffix(')')?;
-            (!inner.chars().any(|character| matches!(character, '(' | ')'))).then_some(inner)
+            (!inner
+                .chars()
+                .any(|character| matches!(character, '(' | ')')))
+            .then_some(inner)
         }
-        (false, false) => {
-            (!value.chars().any(|character| matches!(character, '(' | ')'))).then_some(value)
-        }
+        (false, false) => (!value
+            .chars()
+            .any(|character| matches!(character, '(' | ')')))
+        .then_some(value),
         _ => None,
     }
 }
@@ -900,8 +1006,13 @@ fn longest_separator_suffix(text: &str, separator: &str) -> (usize, usize) {
         return best;
     }
     let minimum_start = text.len().saturating_sub(separator.len().saturating_sub(1));
-    for (start, _) in text.char_indices().filter(|(start, _)| *start >= minimum_start) {
-        let Some(suffix) = text.get(start..) else { continue; };
+    for (start, _) in text
+        .char_indices()
+        .filter(|(start, _)| *start >= minimum_start)
+    {
+        let Some(suffix) = text.get(start..) else {
+            continue;
+        };
         if suffix.is_empty()
             || suffix.len() >= separator.len()
             || !separator.is_char_boundary(suffix.len())

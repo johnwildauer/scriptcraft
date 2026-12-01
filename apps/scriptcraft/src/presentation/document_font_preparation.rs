@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use ab_glyph::{Font, FontRef};
 use scriptcraft_model::typography::{
     content_fingerprint, DocumentFontEnvironment, FaceStyle as ResolvedFaceStyle,
-    FontResolutionKind, LeadingResolverKind, RequestedFontResolution, ResolvedFaceMetrics, ResolvedFontFace,
-    ResolvedDecorationMetrics, ResolvedFontId, ResolvedFontSourceKind, ScalarAdvance,
+    FontResolutionKind, LeadingResolverKind, RequestedFontResolution, ResolvedDecorationMetrics,
+    ResolvedFaceMetrics, ResolvedFontFace, ResolvedFontId, ResolvedFontSourceKind, ScalarAdvance,
     MAX_FONT_REQUESTS, MAX_METRIC_UNITS, MAX_RESOLVED_FACES, MAX_SCALAR_ADVANCES,
 };
 use scriptcraft_model::{Project, TextRun};
@@ -16,16 +15,6 @@ const MAX_DOCUMENT_FONT_REQUESTS: usize = MAX_FONT_REQUESTS;
 const MAX_PREPARATION_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PREPARED_ENVIRONMENTS: usize = 2;
 const HOST_CATALOG_GENERATION: u64 = 1;
-
-/// Value-free render-call observation. It contains no signature material or
-/// document values; miss preparation excludes signature calculation and hits.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DocumentFontPreparationObservation {
-    pub(crate) signature_duration: Duration,
-    pub(crate) cache_hit: bool,
-    pub(crate) miss_preparation_duration: Option<Duration>,
-    pub(crate) cache_clear_count: u64,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FontPreparationError {
@@ -87,7 +76,8 @@ impl PreparedDocumentFonts {
             && face.family_label == "Courier Prime"
             && face.face_label == courier_style_name(face.style)
             && *face_index == 0
-            && bytes.as_ref() == super::bundled_font_startup::courier_prime_faces()[expected_style_index]
+            && bytes.as_ref()
+                == super::bundled_font_startup::courier_prime_faces()[expected_style_index]
     }
 
     pub(crate) fn signature_matches(&self, other: &Self) -> bool {
@@ -95,16 +85,11 @@ impl PreparedDocumentFonts {
     }
 }
 
-
 #[derive(Debug)]
 pub(super) struct DocumentFontPreparation {
     native_font_catalog: super::host_font_catalog::NativeFontCatalog,
     prepared_cache: HashMap<PreparationSignature, PreparedDocumentFonts>,
     catalog_generation: u64,
-    // Tracks the prior observed successful preparation, not every cache use.
-    // Starting at the host generation makes the first observation report only
-    // catalog invalidations that occur after this preparation state is created.
-    last_prepared_catalog_generation: u64,
 }
 
 impl Default for DocumentFontPreparation {
@@ -113,7 +98,6 @@ impl Default for DocumentFontPreparation {
             native_font_catalog: super::host_font_catalog::NativeFontCatalog::default(),
             prepared_cache: HashMap::new(),
             catalog_generation: HOST_CATALOG_GENERATION,
-            last_prepared_catalog_generation: HOST_CATALOG_GENERATION,
         }
     }
 }
@@ -126,61 +110,14 @@ impl DocumentFontPreparation {
         &mut self,
         project: &Project,
     ) -> Result<PreparedDocumentFonts, FontPreparationError> {
-        self.prepare_document_inner(project, false)
-            .map(|(prepared, _)| prepared)
-    }
-
-    pub(crate) fn prepare_document_observed(
-        &mut self,
-        project: &Project,
-    ) -> Result<(PreparedDocumentFonts, DocumentFontPreparationObservation), FontPreparationError>
-    {
-        let (prepared, observation) = self.prepare_document_inner(project, true)?;
-        Ok((
-            prepared,
-            observation.expect("observed preparation returns its observation"),
-        ))
-    }
-
-    fn prepare_document_inner(
-        &mut self,
-        project: &Project,
-        observe: bool,
-    ) -> Result<
-        (
-            PreparedDocumentFonts,
-            Option<DocumentFontPreparationObservation>,
-        ),
-        FontPreparationError,
-    > {
         let generation = self
             .catalog_generation
             .saturating_add(self.native_font_catalog.generation());
-        let catalog_invalidation_clear_count = if observe {
-            self.catalog_generation
-                .saturating_sub(self.last_prepared_catalog_generation)
-        } else {
-            0
-        };
-        let signature_started = observe.then(Instant::now);
         let signature = project_font_signature(project, generation)?;
-        let signature_duration = signature_started.map(|started| started.elapsed());
         if let Some(cached) = self.prepared_cache.get(&signature).cloned() {
-            let observation = signature_duration.map(|signature_duration| {
-                DocumentFontPreparationObservation {
-                    signature_duration,
-                    cache_hit: true,
-                    miss_preparation_duration: None,
-                    cache_clear_count: catalog_invalidation_clear_count,
-                }
-            });
-            if observation.is_some() {
-                self.last_prepared_catalog_generation = self.catalog_generation;
-            }
-            return Ok((cached, observation));
+            return Ok(cached);
         }
 
-        let preparation_started = observe.then(Instant::now);
         let mut faces = BTreeMap::new();
         let mut face_bytes = BTreeMap::new();
         let mut face_indices = BTreeMap::new();
@@ -291,11 +228,10 @@ impl DocumentFontPreparation {
                         continue;
                     }
                     fallback_faces.insert((family.clone(), style));
-                    selected[index] = Some(
-                        bundled_ids[index]
-                            .clone()
-                            .ok_or_else(|| FontPreparationError::bounded("bundled-face-missing"))?,
-                    );
+                    selected[index] =
+                        Some(bundled_ids[index].clone().ok_or_else(|| {
+                            FontPreparationError::bounded("bundled-face-missing")
+                        })?);
                 }
             }
             let selected = selected
@@ -341,25 +277,11 @@ impl DocumentFontPreparation {
             fallback_faces,
             signature: signature.clone(),
         };
-        let cache_was_full = self.prepared_cache.len() >= MAX_PREPARED_ENVIRONMENTS;
-        let cache_clear_count = catalog_invalidation_clear_count
-            .saturating_add(if observe && cache_was_full { 1 } else { 0 });
-        if cache_was_full {
+        if self.prepared_cache.len() >= MAX_PREPARED_ENVIRONMENTS {
             self.prepared_cache.clear();
         }
         self.prepared_cache.insert(signature, prepared.clone());
-        let observation = signature_duration.map(|signature_duration| {
-            DocumentFontPreparationObservation {
-                signature_duration,
-                cache_hit: false,
-                miss_preparation_duration: preparation_started.map(|started| started.elapsed()),
-                cache_clear_count,
-            }
-        });
-        if observation.is_some() {
-            self.last_prepared_catalog_generation = self.catalog_generation;
-        }
-        Ok((prepared, observation))
+        Ok(prepared)
     }
 
     pub(crate) fn invalidate_catalog(&mut self) {
@@ -479,10 +401,9 @@ fn project_font_signature(
     let continuation = project.dialogue_continuation();
     let marker_typography = continuation.marker_typography();
     let marker_style = marker_typography.style();
-    let marker_all_caps = marker_style.map_or(
-        true,
-        |style| style.split('+').any(|token| token == "AllCaps"),
-    );
+    let marker_all_caps = marker_style.map_or(true, |style| {
+        style.split('+').any(|token| token == "AllCaps")
+    });
     let bottom_marker = continuation.dialogue_bottom_marker_text();
     let top_marker = continuation.dialogue_top_marker_text();
     if bottom_marker.is_some() || top_marker.is_some() {
@@ -601,8 +522,7 @@ fn generic_family_candidates(selection: FamilySelection) -> &'static [&'static s
 }
 
 fn is_literal_generic_family(family: &str) -> bool {
-    family.trim().eq_ignore_ascii_case("serif")
-        || family.trim().eq_ignore_ascii_case("sans-serif")
+    family.trim().eq_ignore_ascii_case("serif") || family.trim().eq_ignore_ascii_case("sans-serif")
 }
 
 fn native_style(style: ResolvedFaceStyle) -> super::host_font_catalog::FaceStyle {
@@ -732,9 +652,10 @@ fn decoration_metrics(
         || thickness == 0
         || thickness > MAX_METRIC_UNITS as u32
         || position
-            .checked_sub(i32::try_from(thickness).map_err(|_| {
-                FontPreparationError::bounded("invalid-decoration-metrics")
-            })?)
+            .checked_sub(
+                i32::try_from(thickness)
+                    .map_err(|_| FontPreparationError::bounded("invalid-decoration-metrics"))?,
+            )
             .is_none()
     {
         return Err(FontPreparationError::bounded("invalid-decoration-metrics"));
@@ -900,8 +821,8 @@ fn allocate_resolved_font_id(
     existing_indices: &BTreeMap<ResolvedFontId, u32>,
     existing_faces: &BTreeMap<ResolvedFontId, ResolvedFontFace>,
 ) -> Result<ResolvedFontId, FontPreparationError> {
-    let byte_length =
-        u64::try_from(bytes.len()).map_err(|_| FontPreparationError::bounded("resolved-id-bound"))?;
+    let byte_length = u64::try_from(bytes.len())
+        .map_err(|_| FontPreparationError::bounded("resolved-id-bound"))?;
     let style_suffix = match style {
         ResolvedFaceStyle::Regular => "r",
         ResolvedFaceStyle::Bold => "b",

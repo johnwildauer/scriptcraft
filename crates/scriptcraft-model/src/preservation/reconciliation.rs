@@ -469,11 +469,7 @@ impl PreservationState {
                 .collect::<BTreeSet<_>>();
             let removed_values = BTreeSet::from([value.clone()]);
             for section in &mut self.sections {
-                clear_stale_anchor_bindings(
-                    &mut section.children,
-                    &stale_anchors,
-                    &removed_values,
-                );
+                clear_stale_anchor_bindings(&mut section.children, &stale_anchors, &removed_values);
             }
             self.anchors
                 .retain(|anchor| !stale_anchors.contains(&anchor.id));

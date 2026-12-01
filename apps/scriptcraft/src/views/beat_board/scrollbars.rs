@@ -13,11 +13,17 @@ const MIN_THUMB: f32 = 24.0;
 const HIDE_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Axis { Horizontal, Vertical }
+enum Axis {
+    Horizontal,
+    Vertical,
+}
 
 impl Axis {
     fn coordinate(self, point: Pos2) -> f32 {
-        match self { Self::Horizontal => point.x, Self::Vertical => point.y }
+        match self {
+            Self::Horizontal => point.x,
+            Self::Vertical => point.y,
+        }
     }
 }
 
@@ -38,7 +44,10 @@ struct ScrollbarGeometry {
 
 impl ScrollbarGeometry {
     fn axis(self, axis: Axis) -> Option<AxisGeometry> {
-        match axis { Axis::Horizontal => self.horizontal, Axis::Vertical => self.vertical }
+        match axis {
+            Axis::Horizontal => self.horizontal,
+            Axis::Vertical => self.vertical,
+        }
     }
 }
 
@@ -92,7 +101,11 @@ impl ScrollbarInteraction {
 }
 
 fn finite_extent(value: f32) -> f64 {
-    if value.is_finite() { f64::from(value.max(0.0)) } else { 0.0 }
+    if value.is_finite() {
+        f64::from(value.max(0.0))
+    } else {
+        0.0
+    }
 }
 
 fn track_rect(geometry: ViewportGeometry, axis: Axis, other_visible: bool) -> Rect {
@@ -115,23 +128,57 @@ fn track_rect(geometry: ViewportGeometry, axis: Axis, other_visible: bool) -> Re
     }
 }
 
-fn axis_geometry(geometry: ViewportGeometry, axis: Axis, other_visible: bool, maximum: f64, fraction: f64) -> Option<AxisGeometry> {
+fn axis_geometry(
+    geometry: ViewportGeometry,
+    axis: Axis,
+    other_visible: bool,
+    maximum: f64,
+    fraction: f64,
+) -> Option<AxisGeometry> {
     let track = track_rect(geometry, axis, other_visible);
-    let length = match axis { Axis::Horizontal => track.width(), Axis::Vertical => track.height() };
-    if !track.is_positive() || !length.is_finite() || length <= 0.0 || !maximum.is_finite() || maximum <= 0.0 {
+    let length = match axis {
+        Axis::Horizontal => track.width(),
+        Axis::Vertical => track.height(),
+    };
+    if !track.is_positive()
+        || !length.is_finite()
+        || length <= 0.0
+        || !maximum.is_finite()
+        || maximum <= 0.0
+    {
         return None;
     }
-    let thumb_length = ((f64::from(length) * fraction).max(f64::from(MIN_THUMB))).min(f64::from(length)) as f32;
+    let thumb_length =
+        ((f64::from(length) * fraction).max(f64::from(MIN_THUMB))).min(f64::from(length)) as f32;
     let travel = (length - thumb_length).max(0.0);
     let origin = geometry.view.scroll_origin();
-    let origin = match axis { Axis::Horizontal => pixels(origin.x), Axis::Vertical => pixels(origin.y) };
-    let ratio = if maximum > 0.0 { (origin / maximum).clamp(0.0, 1.0) } else { 0.0 };
+    let origin = match axis {
+        Axis::Horizontal => pixels(origin.x),
+        Axis::Vertical => pixels(origin.y),
+    };
+    let ratio = if maximum > 0.0 {
+        (origin / maximum).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let offset = (f64::from(travel) * ratio) as f32;
     let thumb = match axis {
-        Axis::Horizontal => Rect::from_min_size(track.min + Vec2::new(offset, 0.0), Vec2::new(thumb_length, track.height())),
-        Axis::Vertical => Rect::from_min_size(track.min + Vec2::new(0.0, offset), Vec2::new(track.width(), thumb_length)),
+        Axis::Horizontal => Rect::from_min_size(
+            track.min + Vec2::new(offset, 0.0),
+            Vec2::new(thumb_length, track.height()),
+        ),
+        Axis::Vertical => Rect::from_min_size(
+            track.min + Vec2::new(0.0, offset),
+            Vec2::new(track.width(), thumb_length),
+        ),
     };
-    Some(AxisGeometry { axis, track, thumb, max_origin: maximum, travel })
+    Some(AxisGeometry {
+        axis,
+        track,
+        thumb,
+        max_origin: maximum,
+        travel,
+    })
 }
 
 fn geometry_for(geometry: ViewportGeometry) -> ScrollbarGeometry {
@@ -144,13 +191,25 @@ fn geometry_for(geometry: ViewportGeometry) -> ScrollbarGeometry {
     let max_y = (height - viewport_height / z).max(0.0);
     let scaled_width = width * z;
     let scaled_height = height * z;
-    let fraction_x = if scaled_width.is_finite() && scaled_width > 0.0 { (viewport_width / scaled_width).clamp(0.0, 1.0) } else { 1.0 };
-    let fraction_y = if scaled_height.is_finite() && scaled_height > 0.0 { (viewport_height / scaled_height).clamp(0.0, 1.0) } else { 1.0 };
+    let fraction_x = if scaled_width.is_finite() && scaled_width > 0.0 {
+        (viewport_width / scaled_width).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let fraction_y = if scaled_height.is_finite() && scaled_height > 0.0 {
+        (viewport_height / scaled_height).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     let show_x = max_x.is_finite() && max_x > 0.0 && fraction_x < 1.0;
     let show_y = max_y.is_finite() && max_y > 0.0 && fraction_y < 1.0;
     ScrollbarGeometry {
-        horizontal: show_x.then(|| axis_geometry(geometry, Axis::Horizontal, show_y, max_x, fraction_x)).flatten(),
-        vertical: show_y.then(|| axis_geometry(geometry, Axis::Vertical, show_x, max_y, fraction_y)).flatten(),
+        horizontal: show_x
+            .then(|| axis_geometry(geometry, Axis::Horizontal, show_y, max_x, fraction_x))
+            .flatten(),
+        vertical: show_y
+            .then(|| axis_geometry(geometry, Axis::Vertical, show_x, max_y, fraction_y))
+            .flatten(),
     }
 }
 
@@ -168,18 +227,39 @@ fn with_alpha(color: egui::Color32, alpha: u8) -> egui::Color32 {
 
 fn fixed_origin(value: f64) -> BoardFixed {
     let raw = (value.max(0.0) * BoardFixed::SCALE as f64).floor();
-    BoardFixed::from_milli_pixels(if raw.is_finite() { raw.min(i64::MAX as f64) as i64 } else { 0 })
+    BoardFixed::from_milli_pixels(if raw.is_finite() {
+        raw.min(i64::MAX as f64) as i64
+    } else {
+        0
+    })
 }
 
-fn update_origin(geometry: ViewportGeometry, axis_geometry: AxisGeometry, pointer: Pos2, grab_offset: f32) -> BeatBoardViewState {
+fn update_origin(
+    geometry: ViewportGeometry,
+    axis_geometry: AxisGeometry,
+    pointer: Pos2,
+    grab_offset: f32,
+) -> BeatBoardViewState {
     let origin = geometry.view.scroll_origin();
     let (mut x, mut y) = (pixels(origin.x), pixels(origin.y));
     if axis_geometry.travel > 0.0 && axis_geometry.travel.is_finite() {
-        let pointer_offset = (axis_geometry.axis.coordinate(pointer) - axis_geometry.axis.coordinate(axis_geometry.track.min) - grab_offset).clamp(0.0, axis_geometry.travel);
+        let pointer_offset = (axis_geometry.axis.coordinate(pointer)
+            - axis_geometry.axis.coordinate(axis_geometry.track.min)
+            - grab_offset)
+            .clamp(0.0, axis_geometry.travel);
         let value = f64::from(pointer_offset / axis_geometry.travel) * axis_geometry.max_origin;
-        match axis_geometry.axis { Axis::Horizontal => x = value, Axis::Vertical => y = value }
+        match axis_geometry.axis {
+            Axis::Horizontal => x = value,
+            Axis::Vertical => y = value,
+        }
     }
-    let origin = clamp_origin((x, y), geometry.board_width, geometry.board_height, geometry.viewport.size(), scale(geometry.view));
+    let origin = clamp_origin(
+        (x, y),
+        geometry.board_width,
+        geometry.board_height,
+        geometry.viewport.size(),
+        scale(geometry.view),
+    );
     BeatBoardViewState::new(origin, geometry.view.zoom_milli_percent()).unwrap_or(geometry.view)
 }
 
@@ -204,15 +284,22 @@ pub(crate) fn handle(
     }
     let layout = geometry_for(geometry);
     let finite_pointer = pointer.filter(|point| point.x.is_finite() && point.y.is_finite());
-    let pointer_over_bar = finite_pointer.is_some_and(|pointer| [layout.horizontal, layout.vertical]
-        .into_iter().flatten().any(|bar| pointer_in(bar, geometry.viewport, pointer)));
+    let pointer_over_bar = finite_pointer.is_some_and(|pointer| {
+        [layout.horizontal, layout.vertical]
+            .into_iter()
+            .flatten()
+            .any(|bar| pointer_in(bar, geometry.viewport, pointer))
+    });
     let activity_pending = state.hide_at.is_some_and(|deadline| now < deadline);
-    state.visible = state.capture.is_some() || activity_pending || (state.visible && pointer_over_bar);
+    state.visible =
+        state.capture.is_some() || activity_pending || (state.visible && pointer_over_bar);
     if !state.visible {
         state.hovered = None;
     }
     let invalid_capture = state.capture.is_some_and(|capture| capture.token != token);
-    let invalid_press = state.consumed_press.is_some_and(|press_token| press_token != token);
+    let invalid_press = state
+        .consumed_press
+        .is_some_and(|press_token| press_token != token);
     if !enabled || escape || !focused || gone || invalid_capture || invalid_press {
         let had_scrollbar_gesture = state.capture.is_some() || state.consumed_press.is_some();
         state.capture = None;
@@ -248,19 +335,40 @@ pub(crate) fn handle(
     }
 
     if let Some(token) = state.consumed_press {
-        if released || !down { state.consumed_press = None; }
-        else { state.consumed_press = Some(token); }
+        if released || !down {
+            state.consumed_press = None;
+        } else {
+            state.consumed_press = Some(token);
+        }
         return true;
     }
 
     state.hovered = None;
-    if !state.visible { return false; }
-    let Some(pointer) = finite_pointer else { return false };
-    let Some(bar) = [layout.horizontal, layout.vertical].into_iter().flatten().find(|bar| pointer_in(*bar, geometry.viewport, pointer)) else { return false };
-    let on_thumb = bar.thumb.expand(HIT_EXPANSION).intersect(geometry.viewport).contains(pointer);
+    if !state.visible {
+        return false;
+    }
+    let Some(pointer) = finite_pointer else {
+        return false;
+    };
+    let Some(bar) = [layout.horizontal, layout.vertical]
+        .into_iter()
+        .flatten()
+        .find(|bar| pointer_in(*bar, geometry.viewport, pointer))
+    else {
+        return false;
+    };
+    let on_thumb = bar
+        .thumb
+        .expand(HIT_EXPANSION)
+        .intersect(geometry.viewport)
+        .contains(pointer);
     if on_thumb {
         state.hovered = Some(bar.axis);
-        ctx.set_cursor_icon(if pressed { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        ctx.set_cursor_icon(if pressed {
+            egui::CursorIcon::Grabbing
+        } else {
+            egui::CursorIcon::Grab
+        });
     } else {
         ctx.set_cursor_icon(egui::CursorIcon::Default);
     }
@@ -270,7 +378,11 @@ pub(crate) fn handle(
             // Keep the actual pointer-to-thumb offset, including a small signed
             // offset when the expanded hit target is touched just outside the thumb.
             let grab_offset = bar.axis.coordinate(pointer) - bar.axis.coordinate(bar.thumb.min);
-            state.capture = Some(Capture { axis: bar.axis, grab_offset, token });
+            state.capture = Some(Capture {
+                axis: bar.axis,
+                grab_offset,
+                token,
+            });
             *view = update_origin(geometry, bar, pointer, grab_offset);
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         }
@@ -278,12 +390,24 @@ pub(crate) fn handle(
     true
 }
 
-pub(crate) fn paint(ui: &egui::Ui, geometry: ViewportGeometry, state: &ScrollbarInteraction, palette: EditorScrollbarPalette) {
-    if !state.visible { return; }
+pub(crate) fn paint(
+    ui: &egui::Ui,
+    geometry: ViewportGeometry,
+    state: &ScrollbarInteraction,
+    palette: EditorScrollbarPalette,
+) {
+    if !state.visible {
+        return;
+    }
     let layout = geometry_for(geometry);
-    let painter = ui.painter().with_clip_rect(geometry.viewport.intersect(geometry.clip));
+    let painter = ui
+        .painter()
+        .with_clip_rect(geometry.viewport.intersect(geometry.clip));
     for bar in [layout.horizontal, layout.vertical].into_iter().flatten() {
-        let color = if state.capture.is_some_and(|capture| capture.axis == bar.axis) {
+        let color = if state
+            .capture
+            .is_some_and(|capture| capture.axis == bar.axis)
+        {
             palette.dragged_handle
         } else if state.hovered == Some(bar.axis) {
             palette.hovered_handle

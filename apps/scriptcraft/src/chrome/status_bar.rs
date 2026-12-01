@@ -37,16 +37,30 @@ pub(crate) struct ZoomPolicy {
 }
 
 impl ZoomPolicy {
-    pub(crate) const PAGE: Self = Self { min: MIN_ZOOM_PERCENT, max: MAX_ZOOM_PERCENT, label: "Page zoom" };
-    pub(crate) const BEAT: Self = Self { min: 5, max: MAX_ZOOM_PERCENT, label: "Beat Board zoom" };
+    pub(crate) const PAGE: Self = Self {
+        min: MIN_ZOOM_PERCENT,
+        max: MAX_ZOOM_PERCENT,
+        label: "Page zoom",
+    };
+    pub(crate) const BEAT: Self = Self {
+        min: 5,
+        max: MAX_ZOOM_PERCENT,
+        label: "Beat Board zoom",
+    };
 
     pub(crate) fn normalize(self, value: f64) -> u16 {
-        if !value.is_finite() { return 100; }
-        value.round().clamp(f64::from(self.min), f64::from(self.max)) as u16
+        if !value.is_finite() {
+            return 100;
+        }
+        value
+            .round()
+            .clamp(f64::from(self.min), f64::from(self.max)) as u16
     }
 
     pub(crate) fn after_factor(self, current: f64, factor: f32) -> Option<f64> {
-        if !current.is_finite() || !factor.is_finite() || factor <= 0.0 { return None; }
+        if !current.is_finite() || !factor.is_finite() || factor <= 0.0 {
+            return None;
+        }
         Some((current * f64::from(factor)).clamp(f64::from(self.min), f64::from(self.max)))
     }
 }
@@ -335,14 +349,21 @@ fn zoom_controls(
     let old_value = *zoom_percent;
     let slider_response = (slider_rect.width() > 0.0).then(|| {
         one_line_region_at(ui, slider_rect, |slider_ui| {
-            zoom_slider(slider_ui, palette, slider_rect.width(), zoom_percent, policy)
+            zoom_slider(
+                slider_ui,
+                palette,
+                slider_rect.width(),
+                zoom_percent,
+                policy,
+            )
         })
         .inner
     });
 
     let preset_chosen = one_line_region_at(ui, percentage_rect, |percentage_ui| {
         zoom_presets_button(percentage_ui, zoom_percent, percentage_label, policy)
-    }).inner;
+    })
+    .inner;
     (*zoom_percent != old_value || preset_chosen, slider_response)
 }
 
@@ -501,7 +522,9 @@ fn zoom_presets_button(
         .show(|ui| {
             ui.set_min_width(72.0);
             for preset in ZOOM_PRESETS {
-                chosen |= ui.selectable_value(zoom_percent, preset, format!("{preset}%")).clicked();
+                chosen |= ui
+                    .selectable_value(zoom_percent, preset, format!("{preset}%"))
+                    .clicked();
             }
         });
     chosen
@@ -1353,54 +1376,8 @@ fn paint_page_counter(ui: &egui::Ui, text: &str, rect: Rect, color: Color32) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DiagnosticProjection<'a> {
-    pub(crate) performance_summary: &'a str,
-    pub(crate) phase_summary: &'a str,
-    pub(crate) command_detail_summaries: [&'a str; 3],
-    pub(crate) aligned_edit_update_summaries: [&'a str; 2],
-    pub(crate) aligned_edit_update_other_detail_summary: &'a str,
-    pub(crate) layout_build_detail_summary: &'a str,
-    pub(crate) alt_outcome_summary: &'a str,
-    pub(crate) alt_pointer_summary: &'a str,
-    pub(crate) font_preparation_summary: &'a str,
+    pub(crate) summaries: [&'a str; 2],
     pub(crate) diagnostic_message: Option<&'a str>,
-}
-
-impl DiagnosticProjection<'_> {
-    pub(super) fn safe_summary(self) -> String {
-        self.performance_summary.to_owned()
-    }
-
-    pub(super) fn safe_phase_summary(self) -> String {
-        self.phase_summary.to_owned()
-    }
-
-    pub(super) fn safe_command_detail_summaries(self) -> [String; 3] {
-        self.command_detail_summaries.map(str::to_owned)
-    }
-
-    pub(super) fn safe_aligned_edit_update_summaries(self) -> [String; 2] {
-        self.aligned_edit_update_summaries.map(str::to_owned)
-    }
-
-    pub(super) fn safe_aligned_edit_update_other_detail_summary(self) -> String {
-        self.aligned_edit_update_other_detail_summary.to_owned()
-    }
-
-    pub(super) fn safe_layout_build_detail_summary(self) -> String {
-        self.layout_build_detail_summary.to_owned()
-    }
-
-    pub(super) fn safe_alt_outcome_summary(self) -> String {
-        self.alt_outcome_summary.to_owned()
-    }
-
-    pub(super) fn safe_alt_pointer_summary(self) -> String {
-        self.alt_pointer_summary.to_owned()
-    }
-
-    pub(super) fn safe_font_preparation_summary(self) -> String {
-        self.font_preparation_summary.to_owned()
-    }
 }
 
 #[derive(Debug, Default)]
@@ -1474,13 +1451,30 @@ pub(crate) fn show_with_focus_mode(
 }
 
 pub(crate) fn show_beat(
-    ui: &mut egui::Ui, palette: StatusPalette, page: VisiblePage,
-    diagnostics: Option<DiagnosticProjection<'_>>, development_mode: bool,
-    zoom_percent: u16, appearance: AppearanceMode, focus_view: &FocusModeView,
+    ui: &mut egui::Ui,
+    palette: StatusPalette,
+    page: VisiblePage,
+    diagnostics: Option<DiagnosticProjection<'_>>,
+    development_mode: bool,
+    zoom_percent: u16,
+    appearance: AppearanceMode,
+    focus_view: &FocusModeView,
     policy: ZoomPolicy,
 ) -> StatusCommandIntents {
-    show_impl_with_appearance(ui, palette, page, &ready_center(), diagnostics,
-        development_mode, zoom_percent, appearance, None, Some(focus_view), StatusSurfaceOptions::BEAT, policy)
+    show_impl_with_appearance(
+        ui,
+        palette,
+        page,
+        &ready_center(),
+        diagnostics,
+        development_mode,
+        zoom_percent,
+        appearance,
+        None,
+        Some(focus_view),
+        StatusSurfaceOptions::BEAT,
+        policy,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1627,7 +1621,11 @@ fn show_impl_with_appearance(
     } else {
         0.0
     };
-    let page_label_width = if options.show_page { page_label_text_width + page_inset * 2.0 } else { 0.0 };
+    let page_label_width = if options.show_page {
+        page_label_text_width + page_inset * 2.0
+    } else {
+        0.0
+    };
     let percentage_label = format!("{zoom_percent}%");
     let percentage_width = measured_percentage_slot_width(ui);
     let icon_width = status_icon_width();
@@ -1759,20 +1757,22 @@ fn show_impl_with_appearance(
             });
         }
 
-        if options.show_page { one_line_region_at(row_ui, layout.page, |page_ui| {
-            let label = page.label();
-            let page_rect = page_counter_content_rect(page_ui.max_rect())
-                .intersect(page_ui.clip_rect())
-                .intersect(page_ui.max_rect());
-            with_status_text_style(page_ui, |page_ui| {
-                paint_page_counter(
-                    page_ui,
-                    &label,
-                    page_rect,
-                    presentation::default_foreground(page_ui),
-                );
+        if options.show_page {
+            one_line_region_at(row_ui, layout.page, |page_ui| {
+                let label = page.label();
+                let page_rect = page_counter_content_rect(page_ui.max_rect())
+                    .intersect(page_ui.clip_rect())
+                    .intersect(page_ui.max_rect());
+                with_status_text_style(page_ui, |page_ui| {
+                    paint_page_counter(
+                        page_ui,
+                        &label,
+                        page_rect,
+                        presentation::default_foreground(page_ui),
+                    );
+                });
             });
-        }); }
+        }
     });
     if let (true, Some(diagnostics)) = (
         diagnostics_disclosure_enabled(development_mode, options),
@@ -1786,96 +1786,13 @@ fn show_impl_with_appearance(
                 .default_open(false)
                 .open(diagnostics_open)
                 .show(ui, |ui| {
-                    let summary = diagnostics.safe_summary();
-                    let phase_summary = diagnostics.safe_phase_summary();
-                    let command_detail_summaries = diagnostics.safe_command_detail_summaries();
-                    let aligned_edit_update_summaries =
-                        diagnostics.safe_aligned_edit_update_summaries();
-                    let aligned_edit_update_other_detail_summary =
-                        diagnostics.safe_aligned_edit_update_other_detail_summary();
-                    let layout_build_detail_summary =
-                        diagnostics.safe_layout_build_detail_summary();
-                    let alt_outcome_summary = diagnostics.safe_alt_outcome_summary();
-                    let alt_pointer_summary = diagnostics.safe_alt_pointer_summary();
-                    let font_preparation_summary = diagnostics.safe_font_preparation_summary();
                     let summary_height = ui.text_style_height(&egui::TextStyle::Body);
                     let summary_width = ui.available_width();
-                    one_line_region(
-                        ui,
-                        egui::vec2(summary_width, summary_height),
-                        |summary_ui| {
-                            paint_noninteractive_text(
-                                summary_ui,
-                                "status-diagnostics-summary",
-                                &summary,
-                                presentation::default_foreground(summary_ui),
-                            );
-                        },
-                    );
-                    one_line_region(ui, egui::vec2(summary_width, summary_height), |phase_ui| {
-                        paint_noninteractive_text(
-                            phase_ui,
-                            "status-diagnostics-phases",
-                            &phase_summary,
-                            presentation::default_foreground(phase_ui),
-                        );
-                    });
-                    for (summary, id_source) in command_detail_summaries.iter().zip([
-                        "status-diagnostics-command-core",
-                        "status-diagnostics-command-checks",
-                        "status-diagnostics-command-publish",
-                    ]) {
-                        one_line_region(
-                            ui,
-                            egui::vec2(summary_width, summary_height),
-                            |detail_ui| {
-                                paint_noninteractive_text(
-                                    detail_ui,
-                                    id_source,
-                                    summary,
-                                    presentation::default_foreground(detail_ui),
-                                );
-                            },
-                        );
-                    }
-                    for (summary, id_source) in aligned_edit_update_summaries.iter().zip([
-                        "status-diagnostics-edit-update",
-                        "status-diagnostics-edit-update-nested",
-                    ]) {
-                        one_line_region(
-                            ui,
-                            egui::vec2(summary_width, summary_height),
-                            |detail_ui| {
-                                paint_noninteractive_text(
-                                    detail_ui,
-                                    id_source,
-                                    summary,
-                                    presentation::default_foreground(detail_ui),
-                                );
-                            },
-                        );
-                    }
-                    one_line_region(ui, egui::vec2(summary_width, summary_height), |detail_ui| {
-                        paint_noninteractive_text(
-                            detail_ui,
-                            "status-diagnostics-edit-update-other-detail",
-                            &aligned_edit_update_other_detail_summary,
-                            presentation::default_foreground(detail_ui),
-                        );
-                    });
-                    one_line_region(ui, egui::vec2(summary_width, summary_height), |detail_ui| {
-                        paint_noninteractive_text(
-                            detail_ui,
-                            "status-diagnostics-layout-build-detail",
-                            &layout_build_detail_summary,
-                            presentation::default_foreground(detail_ui),
-                        );
-                    });
-                    for (summary, id_source) in [
-                        (&alt_outcome_summary, "status-diagnostics-alt-outcomes"),
-                        (&alt_pointer_summary, "status-diagnostics-alt-pointer"),
-                        (&font_preparation_summary, "status-diagnostics-font-preparation"),
-                    ] {
+                    for (summary, id_source) in diagnostics
+                        .summaries
+                        .iter()
+                        .zip(["status-diagnostics-update", "status-diagnostics-edit-paint"])
+                    {
                         one_line_region(
                             ui,
                             egui::vec2(summary_width, summary_height),

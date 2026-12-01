@@ -288,7 +288,9 @@ fn scale_signed_font_units(
         .ok_or(ModelError::InvalidFontMetrics)?
         / denominator;
     let signed = if numerator < 0 {
-        magnitude.checked_neg().ok_or(ModelError::InvalidFontMetrics)?
+        magnitude
+            .checked_neg()
+            .ok_or(ModelError::InvalidFontMetrics)?
     } else {
         magnitude
     };

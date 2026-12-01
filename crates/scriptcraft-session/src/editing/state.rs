@@ -1,12 +1,10 @@
 //! Editing-session value state, construction, and basic accessors.
 
 use super::derived::PendingDerivedInvalidation;
+use super::selection::{validate_selection, validate_title_selection};
 use super::smart_type::SmartTypeProjectionState;
 use super::speech_relationships::SpeechRelationshipProjectionState;
-use super::selection::{validate_selection, validate_title_selection};
-use super::{
-    validate_full_candidate, EditError, EditMutationDiagnostics, EditPolicy, Position, Selection,
-};
+use super::{validate_full_candidate, EditError, EditPolicy, Position, Selection};
 use scriptcraft_model::formatted_text::{
     project_style_at_caret, InlineRunFormattingPatch, RunBoundaryAffinity, RunStyleFlags,
 };
@@ -52,8 +50,6 @@ pub struct EditingSession {
     pub(super) validated_baseline: bool,
     /// Transient desktop-controlled capture; never serialized or compared as
     /// semantic session state and disabled unless the development host opts in.
-    pub(super) capture_mutation_diagnostics: bool,
-    pub(super) last_mutation_diagnostics: Option<EditMutationDiagnostics>,
     pub(super) pending_derived_invalidation: PendingDerivedInvalidation,
     pub(super) deferred_derived_scenes: BTreeSet<String>,
     pub(super) failed_derived_complete: bool,
@@ -182,8 +178,6 @@ impl EditingSession {
             generated_parentheticals: BTreeSet::new(),
             history_limit,
             validated_baseline: true,
-            capture_mutation_diagnostics: false,
-            last_mutation_diagnostics: None,
             pending_derived_invalidation: PendingDerivedInvalidation::Complete,
             deferred_derived_scenes: BTreeSet::new(),
             failed_derived_complete: false,
@@ -252,16 +246,24 @@ impl EditingSession {
     }
 
     /// Transient Beat body style at the active collapsed text caret.
-    pub fn beat_typing_style(&self) -> RunStyleFlags { self.beat_typing_style }
+    pub fn beat_typing_style(&self) -> RunStyleFlags {
+        self.beat_typing_style
+    }
 
     /// Transient Beat body inline-formatting patch; never persisted or dirtied.
-    pub fn beat_typing_formatting(&self) -> InlineRunFormattingPatch { self.beat_typing_formatting }
+    pub fn beat_typing_formatting(&self) -> InlineRunFormattingPatch {
+        self.beat_typing_formatting
+    }
 
     /// Transient ScriptNote Body style at the active collapsed text caret.
-    pub fn script_note_typing_style(&self) -> RunStyleFlags { self.script_note_typing_style }
+    pub fn script_note_typing_style(&self) -> RunStyleFlags {
+        self.script_note_typing_style
+    }
 
     /// Transient ScriptNote Body inline-formatting patch; never persisted or dirtied.
-    pub fn script_note_typing_formatting(&self) -> InlineRunFormattingPatch { self.script_note_typing_formatting }
+    pub fn script_note_typing_formatting(&self) -> InlineRunFormattingPatch {
+        self.script_note_typing_formatting
+    }
 
     pub const fn dirty(&self) -> bool {
         self.dirty
@@ -288,27 +290,16 @@ impl EditingSession {
         self.mutation_token = self.mutation_token.wrapping_add(1);
     }
 
-    /// Arms one development-only observation for the next actual Body candidate
-    /// mutation. Selection-only commands and Title mutations produce no sample.
-    pub fn begin_mutation_diagnostics(&mut self) {
-        self.capture_mutation_diagnostics = true;
-        self.last_mutation_diagnostics = None;
-    }
-
-    /// Ends the opt-in capture and transfers only the completed value-free
-    /// observation. No timer or document content crosses the core/UI boundary.
-    pub fn take_mutation_diagnostics(&mut self) -> Option<EditMutationDiagnostics> {
-        self.capture_mutation_diagnostics = false;
-        self.last_mutation_diagnostics.take()
-    }
-
     /// Revalidates the live semantic project and selection without mutating it.
     pub fn validate(&self) -> Result<(), EditError> {
         validate_full_candidate(&self.project)?;
         validate_selection(&self.project, self.selection)?;
         super::beat_board::validate_beat_selection(&self.project, &self.beat_selection)?;
         validate_title_selection(&self.project, self.title_selection)?;
-        super::script_notes::validate_script_note_selection(&self.project, &self.script_note_selection)
+        super::script_notes::validate_script_note_selection(
+            &self.project,
+            &self.script_note_selection,
+        )
     }
 
     pub fn mark_saved(&mut self) {

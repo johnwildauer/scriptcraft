@@ -365,7 +365,6 @@ pub(super) fn same_managed_paragraph_shell(
         && id_attributes(before) == id_attributes(after)
 }
 
-
 pub(super) fn source_text_bytes_in_element(element: &PreservedElement) -> usize {
     let mut total = 0usize;
     let mut stack = vec![element];

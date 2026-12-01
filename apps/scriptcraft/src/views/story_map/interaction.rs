@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource, BeatPlacementPreview};
 use eframe::egui::{self, Pos2, Rect, Sense};
 use scriptcraft_commands::{
     BeatCardIdValue, Command, StoryMapLaneIdValue, StoryMapLengthEighthsValue,
@@ -11,9 +12,6 @@ use scriptcraft_model::{Project, StableId, StoryMapLane, StoryMapPlacement};
 use scriptcraft_session::editing::{
     plan_story_map_placement, StoryMapPlacementChangeKind, StoryMapPlacementPlanError,
     StoryMapPlacementRequest,
-};
-use crate::views::beat_drag::{
-    BeatDragCoordinator, BeatDragSource, BeatPlacementPreview,
 };
 
 use super::{
@@ -152,9 +150,18 @@ impl SaveProjectSignature {
             story_map_identity: project.story_map().foreign_id.clone(),
             lanes: project.story_map().lanes.clone(),
             board_identity: project.beat_board().foreign_id.clone(),
-            cards: project.beat_board().cards.iter().map(|card| (
-                card.id.clone(), card.foreign_id.clone(), card.story_map_placement.clone(),
-            )).collect(),
+            cards: project
+                .beat_board()
+                .cards
+                .iter()
+                .map(|card| {
+                    (
+                        card.id.clone(),
+                        card.foreign_id.clone(),
+                        card.story_map_placement.clone(),
+                    )
+                })
+                .collect(),
         }
     }
 }
@@ -190,16 +197,18 @@ impl StoryMapBeatInteractionState {
     }
 
     pub(crate) fn blocks_auto_scroll(&self) -> bool {
-        self.press.is_some()
-            || self.swallow_until_release
-            || self.external_geometry.is_some()
+        self.press.is_some() || self.swallow_until_release || self.external_geometry.is_some()
     }
 
     pub(crate) fn last_primary_down(&self) -> bool {
         self.primary_down
     }
 
-    pub(crate) fn cancel_for_unavailable_geometry(&mut self, primary_down: bool, coordinator: &mut BeatDragCoordinator) {
+    pub(crate) fn cancel_for_unavailable_geometry(
+        &mut self,
+        primary_down: bool,
+        coordinator: &mut BeatDragCoordinator,
+    ) {
         self.primary_down = primary_down;
         self.cancel_capture(primary_down, coordinator);
         if let Some(candidate) = coordinator.candidate().filter(|candidate| {
@@ -214,7 +223,11 @@ impl StoryMapBeatInteractionState {
         }
     }
 
-    pub(crate) fn cancel_local_capture(&mut self, primary_down: bool, coordinator: &mut BeatDragCoordinator) {
+    pub(crate) fn cancel_local_capture(
+        &mut self,
+        primary_down: bool,
+        coordinator: &mut BeatDragCoordinator,
+    ) {
         self.primary_down = primary_down;
         self.cancel_capture(primary_down, coordinator);
     }
@@ -254,8 +267,14 @@ impl StoryMapBeatInteractionState {
                 card_id: press.card_id.clone(),
                 durable_card_id: card.foreign_id.clone(),
                 original: card.story_map_placement.clone(),
-                source_lane_uuid: card.story_map_placement.as_ref().map(|placement| placement.lane_uuid.clone()),
-                destination_lane_uuid: press.candidate.as_ref().map(|candidate| candidate.lane_uuid.clone()),
+                source_lane_uuid: card
+                    .story_map_placement
+                    .as_ref()
+                    .map(|placement| placement.lane_uuid.clone()),
+                destination_lane_uuid: press
+                    .candidate
+                    .as_ref()
+                    .map(|candidate| candidate.lane_uuid.clone()),
                 document_identity: Arc::clone(&press.document_identity),
                 mutation_token: press.mutation_token,
                 pointer_origin: press.origin,
@@ -273,7 +292,9 @@ impl StoryMapBeatInteractionState {
         if !candidate.externally_engaged || candidate.terminal.is_some() {
             return None;
         }
-        let (generation, timeline, lane_rects) = self.external_geometry.as_ref()
+        let (generation, timeline, lane_rects) = self
+            .external_geometry
+            .as_ref()
             .filter(|(generation, _, _)| *generation == candidate.generation)?;
         let card = unique_card(project, &candidate.card_id)?;
         let request = candidate.preview.as_ref().map(|preview| Candidate {
@@ -287,7 +308,10 @@ impl StoryMapBeatInteractionState {
             card_id: candidate.card_id,
             durable_card_id: card.foreign_id.clone(),
             original: card.story_map_placement.clone(),
-            source_lane_uuid: card.story_map_placement.as_ref().map(|placement| placement.lane_uuid.clone()),
+            source_lane_uuid: card
+                .story_map_placement
+                .as_ref()
+                .map(|placement| placement.lane_uuid.clone()),
             destination_lane_uuid: request.as_ref().map(|request| request.lane_uuid.clone()),
             document_identity: candidate.document_identity,
             mutation_token: candidate.mutation_token,
@@ -295,7 +319,12 @@ impl StoryMapBeatInteractionState {
             current_pointer: candidate.current_pointer,
             crossed_threshold: true,
             timeline: Some(*timeline),
-            lane_ids: project.story_map().lanes.iter().map(|lane| lane.uuid.clone()).collect(),
+            lane_ids: project
+                .story_map()
+                .lanes
+                .iter()
+                .map(|lane| lane.uuid.clone())
+                .collect(),
             lane_rects: lane_rects.clone(),
             request,
             project: SaveProjectSignature::capture(project),
@@ -335,12 +364,14 @@ impl StoryMapBeatInteractionState {
             && (!snapshot.crossed_threshold || snapshot.request.is_some())
             && snapshot.project.story_map_identity.is_some()
             && snapshot.project.board_identity.is_some()
-            && snapshot.destination_lane_uuid.as_ref().is_none_or(|lane| {
-                lane_resolves_once(rebased_project, lane)
-            })
-            && snapshot.source_lane_uuid.as_ref().is_none_or(|lane| {
-                lane_resolves_once(rebased_project, lane)
-            });
+            && snapshot
+                .destination_lane_uuid
+                .as_ref()
+                .is_none_or(|lane| lane_resolves_once(rebased_project, lane))
+            && snapshot
+                .source_lane_uuid
+                .as_ref()
+                .is_none_or(|lane| lane_resolves_once(rebased_project, lane));
 
         let generation_still_active = match snapshot.source {
             BeatDragSource::StoryMap => self.press.as_ref().is_some_and(|press| {
@@ -355,30 +386,34 @@ impl StoryMapBeatInteractionState {
                     && press.lane_rects == snapshot.lane_rects
                     && press.candidate == snapshot.request
             }),
-            BeatDragSource::BeatBoard => coordinator.active_for(BeatDragSource::BeatBoard).is_some_and(|candidate| {
-                candidate.generation == snapshot.generation
-                    && candidate.card_id == snapshot.card_id
-                    && candidate.externally_engaged
-                    && candidate.terminal.is_none()
-                    && Arc::ptr_eq(&candidate.document_identity, &snapshot.document_identity)
-                    && candidate.mutation_token == snapshot.mutation_token
-                    && candidate.press_origin == snapshot.pointer_origin
-                    && candidate.current_pointer == snapshot.current_pointer
-                    && candidate.preview.as_ref().map(|preview| Candidate {
-                        lane_uuid: preview.lane_uuid.clone(),
-                        start_eighths: preview.start_eighths,
-                        length_eighths: preview.length_eighths,
-                    }) == snapshot.request
-                    && self.external_geometry.as_ref().is_some_and(|(generation, timeline, rows)| {
-                        *generation == snapshot.generation
-                            && Some(*timeline) == snapshot.timeline
-                            && *rows == snapshot.lane_rects
-                    })
-                    && board_interaction.matches_external_generation(
-                        snapshot.generation,
-                        snapshot.mutation_token,
-                    )
-            }),
+            BeatDragSource::BeatBoard => coordinator
+                .active_for(BeatDragSource::BeatBoard)
+                .is_some_and(|candidate| {
+                    candidate.generation == snapshot.generation
+                        && candidate.card_id == snapshot.card_id
+                        && candidate.externally_engaged
+                        && candidate.terminal.is_none()
+                        && Arc::ptr_eq(&candidate.document_identity, &snapshot.document_identity)
+                        && candidate.mutation_token == snapshot.mutation_token
+                        && candidate.press_origin == snapshot.pointer_origin
+                        && candidate.current_pointer == snapshot.current_pointer
+                        && candidate.preview.as_ref().map(|preview| Candidate {
+                            lane_uuid: preview.lane_uuid.clone(),
+                            start_eighths: preview.start_eighths,
+                            length_eighths: preview.length_eighths,
+                        }) == snapshot.request
+                        && self.external_geometry.as_ref().is_some_and(
+                            |(generation, timeline, rows)| {
+                                *generation == snapshot.generation
+                                    && Some(*timeline) == snapshot.timeline
+                                    && *rows == snapshot.lane_rects
+                            },
+                        )
+                        && board_interaction.matches_external_generation(
+                            snapshot.generation,
+                            snapshot.mutation_token,
+                        )
+                }),
         };
 
         if same_project_inputs && generation_still_active {
@@ -401,9 +436,11 @@ impl StoryMapBeatInteractionState {
                     self.external_geometry = None;
                     return;
                 }
-                if let Some(press) = self.press.as_mut().filter(|press| {
-                    press.generation == snapshot.generation
-                }) {
+                if let Some(press) = self
+                    .press
+                    .as_mut()
+                    .filter(|press| press.generation == snapshot.generation)
+                {
                     press.document_identity = Arc::clone(&new_document_identity);
                     press.mutation_token = new_mutation_token;
                 }
@@ -413,7 +450,11 @@ impl StoryMapBeatInteractionState {
         }
 
         self.planner_preview = None;
-        if let Some(press) = self.press.as_ref().filter(|press| press.generation == snapshot.generation) {
+        if let Some(press) = self
+            .press
+            .as_ref()
+            .filter(|press| press.generation == snapshot.generation)
+        {
             let generation = press.generation;
             self.press = None;
             self.swallow_until_release = primary_down;
@@ -451,14 +492,29 @@ impl StoryMapBeatInteractionState {
                 input.pointer.press_origin(),
                 input.viewport().focused != Some(false),
                 input.key_pressed(egui::Key::Escape),
-                input.events.iter().any(|event| matches!(event, egui::Event::PointerGone)),
+                input
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::PointerGone)),
             )
         });
         let (pressed, released, down, pointer, press_origin, focused, escape, pointer_gone) = input;
         self.primary_down = down;
         if let Some(output) = self.process_external_candidate(
-            ui, project, &document_identity, mutation_token, strip, timeline, enabled,
-            pointer, released, down, focused, escape, pointer_gone, coordinator,
+            ui,
+            project,
+            &document_identity,
+            mutation_token,
+            strip,
+            timeline,
+            enabled,
+            pointer,
+            released,
+            down,
+            focused,
+            escape,
+            pointer_gone,
+            coordinator,
         ) {
             return output;
         }
@@ -513,7 +569,9 @@ impl StoryMapBeatInteractionState {
         }
 
         let hit_point = if pressed {
-            press_origin.filter(|point| finite_pos(*point)).unwrap_or(pointer)
+            press_origin
+                .filter(|point| finite_pos(*point))
+                .unwrap_or(pointer)
         } else {
             pointer
         };
@@ -524,7 +582,12 @@ impl StoryMapBeatInteractionState {
         };
         if pressed {
             if let Some((card_id, pointer_mode)) = hit {
-                let Some(card) = project.beat_board().cards.iter().find(|card| card.id == card_id) else {
+                let Some(card) = project
+                    .beat_board()
+                    .cards
+                    .iter()
+                    .find(|card| card.id == card_id)
+                else {
                     return BeatInteractionOutput::default();
                 };
                 let Some(placement) = card.story_map_placement.as_ref() else {
@@ -551,7 +614,9 @@ impl StoryMapBeatInteractionState {
                             mutation_token,
                             hit_point,
                             pointer,
-                        ) else { return BeatInteractionOutput::default(); };
+                        ) else {
+                            return BeatInteractionOutput::default();
+                        };
                         let mut press_state = Press {
                             generation,
                             card_id: card_id.clone(),
@@ -586,7 +651,8 @@ impl StoryMapBeatInteractionState {
             press_state.latest_pointer = pointer;
             let dx = pointer.x - press_state.origin.x;
             let dy = pointer.y - press_state.origin.y;
-            if dx.is_finite() && dy.is_finite()
+            if dx.is_finite()
+                && dy.is_finite()
                 && f64::from(dx).hypot(f64::from(dy)) >= f64::from(STORY_MAP_BEAT_DRAG_THRESHOLD)
             {
                 press_state.crossed_threshold = true;
@@ -595,37 +661,59 @@ impl StoryMapBeatInteractionState {
                 let latest_pointer = press_state.latest_pointer;
                 update_candidate(press_state, latest_pointer, strip, lanes, timeline);
                 coordinator.publish_candidate(press_state.generation, latest_pointer);
-                coordinator.set_preview(press_state.generation, press_state.candidate.as_ref().map(|candidate| {
-                    BeatPlacementPreview {
-                        lane_uuid: candidate.lane_uuid.clone(),
-                        start_eighths: candidate.start_eighths,
-                        length_eighths: candidate.length_eighths,
-                    }
-                }));
+                coordinator.set_preview(
+                    press_state.generation,
+                    press_state
+                        .candidate
+                        .as_ref()
+                        .map(|candidate| BeatPlacementPreview {
+                            lane_uuid: candidate.lane_uuid.clone(),
+                            start_eighths: candidate.start_eighths,
+                            length_eighths: candidate.length_eighths,
+                        }),
+                );
             }
         }
 
         let preview_request = self.press.as_ref().and_then(|press| {
-            (press.crossed_threshold).then(|| (
-                press.generation,
-                press.card_id.clone(),
-                Arc::clone(&press.document_identity),
-                press.mutation_token,
-                press.candidate.clone(),
-                press.mode,
-            ))
+            (press.crossed_threshold).then(|| {
+                (
+                    press.generation,
+                    press.card_id.clone(),
+                    Arc::clone(&press.document_identity),
+                    press.mutation_token,
+                    press.candidate.clone(),
+                    press.mode,
+                )
+            })
         });
-        let mut output = preview_request.and_then(|(generation, card_id, identity, token, request, mode)| {
-            ui.ctx().set_cursor_icon(match mode {
-                DragMode::Move => egui::CursorIcon::Grabbing,
-                DragMode::TailResize => egui::CursorIcon::ResizeHorizontal,
-            });
-            request.map(|request| self.planner_preview(
-                project, generation, &card_id, BeatDragSource::StoryMap, identity, token, &request,
-            ))
-        }).unwrap_or_default();
-        if self.press.as_ref().is_some_and(|press| press.crossed_threshold)
-            && self.press.as_ref().is_some_and(|press| press.candidate.is_none())
+        let mut output = preview_request
+            .and_then(|(generation, card_id, identity, token, request, mode)| {
+                ui.ctx().set_cursor_icon(match mode {
+                    DragMode::Move => egui::CursorIcon::Grabbing,
+                    DragMode::TailResize => egui::CursorIcon::ResizeHorizontal,
+                });
+                request.map(|request| {
+                    self.planner_preview(
+                        project,
+                        generation,
+                        &card_id,
+                        BeatDragSource::StoryMap,
+                        identity,
+                        token,
+                        &request,
+                    )
+                })
+            })
+            .unwrap_or_default();
+        if self
+            .press
+            .as_ref()
+            .is_some_and(|press| press.crossed_threshold)
+            && self
+                .press
+                .as_ref()
+                .is_some_and(|press| press.candidate.is_none())
         {
             self.planner_preview = None;
         }
@@ -635,20 +723,25 @@ impl StoryMapBeatInteractionState {
                 if press_state.crossed_threshold {
                     if let Some(candidate) = press_state.candidate {
                         let command = make_command(&press_state.card_id, candidate.clone());
-                        let valid = command.is_some_and(|command| coordinator.claim_valid(
-                            press_state.generation,
-                            BeatPlacementPreview {
-                                lane_uuid: candidate.lane_uuid,
-                                start_eighths: candidate.start_eighths,
-                                length_eighths: candidate.length_eighths,
-                            },
-                            command,
-                        ));
-                        if !valid { coordinator.claim_invalid(press_state.generation); }
+                        let valid = command.is_some_and(|command| {
+                            coordinator.claim_valid(
+                                press_state.generation,
+                                BeatPlacementPreview {
+                                    lane_uuid: candidate.lane_uuid,
+                                    start_eighths: candidate.start_eighths,
+                                    length_eighths: candidate.length_eighths,
+                                },
+                                command,
+                            )
+                        });
+                        if !valid {
+                            coordinator.claim_invalid(press_state.generation);
+                        }
                     } else {
                         coordinator.claim_invalid(press_state.generation);
                     }
-                    coordinator.acknowledge_source(press_state.generation, BeatDragSource::StoryMap);
+                    coordinator
+                        .acknowledge_source(press_state.generation, BeatDragSource::StoryMap);
                     self.planner_preview = None;
                 } else {
                     coordinator.finish_unclaimed(press_state.generation, BeatDragSource::StoryMap);
@@ -682,9 +775,9 @@ impl StoryMapBeatInteractionState {
         pointer_gone: bool,
         coordinator: &mut BeatDragCoordinator,
     ) -> Option<BeatInteractionOutput> {
-        let candidate = coordinator.candidate().filter(|candidate| {
-            candidate.source == BeatDragSource::BeatBoard
-        })?;
+        let candidate = coordinator
+            .candidate()
+            .filter(|candidate| candidate.source == BeatDragSource::BeatBoard)?;
         if candidate.terminal.is_some() {
             self.planner_preview = None;
             self.external_geometry = None;
@@ -695,13 +788,22 @@ impl StoryMapBeatInteractionState {
         if !context_compatible {
             self.planner_preview = None;
             self.external_geometry = None;
-            coordinator.invalidate_context(BeatDragSource::BeatBoard, document_identity, mutation_token);
+            coordinator.invalidate_context(
+                BeatDragSource::BeatBoard,
+                document_identity,
+                mutation_token,
+            );
             if candidate.externally_engaged {
                 coordinator.claim_invalid(candidate.generation);
             }
             return Some(BeatInteractionOutput::default());
         }
-        if !project.beat_board().cards.iter().any(|card| card.id == candidate.card_id) {
+        if !project
+            .beat_board()
+            .cards
+            .iter()
+            .any(|card| card.id == candidate.card_id)
+        {
             self.planner_preview = None;
             self.external_geometry = None;
             coordinator.cancel_candidate(candidate.generation, BeatDragSource::BeatBoard);
@@ -745,21 +847,34 @@ impl StoryMapBeatInteractionState {
         }
         self.external_geometry = Some((candidate.generation, *timeline, strip.lane_rows.clone()));
 
-        let card = project.beat_board().cards.iter().find(|card| card.id == candidate.card_id)?;
+        let card = project
+            .beat_board()
+            .cards
+            .iter()
+            .find(|card| card.id == candidate.card_id)?;
         let story_map = project.story_map();
         let preview = (pointer.x >= strip.timeline_viewport.left()
             && pointer.x <= strip.timeline_viewport.right())
-            .then(|| strip.lane_rows.iter().position(|row| {
-            pointer.y >= row.top() && pointer.y < row.bottom()
-        })).flatten().and_then(|lane_index| {
+        .then(|| {
+            strip
+                .lane_rows
+                .iter()
+                .position(|row| pointer.y >= row.top() && pointer.y < row.bottom())
+        })
+        .flatten()
+        .and_then(|lane_index| {
             let lane = story_map.lanes.get(lane_index)?;
             let target_eighths = u64::from(story_map.target_pages).checked_mul(8)?;
-            let length = card.story_map_placement.as_ref()
+            let length = card
+                .story_map_placement
+                .as_ref()
                 .map(|placement| placement.length_eighths)
                 .unwrap_or_else(|| target_eighths.min(8));
             let maximum_start = target_eighths.checked_sub(length)?;
             let page = timeline.screen_to_page(f64::from(pointer.x))?;
-            if !page.is_finite() { return None; }
+            if !page.is_finite() {
+                return None;
+            }
             let maximum_start_page = maximum_start as f64 / 8.0;
             let snapped = snap_nonnegative_eighths(page.clamp(0.0, maximum_start_page))?;
             Some(BeatPlacementPreview {
@@ -791,14 +906,22 @@ impl StoryMapBeatInteractionState {
             BeatInteractionOutput::default()
         };
         if released {
-            let claimed = preview.as_ref().and_then(|preview| {
-                let command = make_command(&candidate.card_id, Candidate {
-                    lane_uuid: preview.lane_uuid.clone(),
-                    start_eighths: preview.start_eighths,
-                    length_eighths: preview.length_eighths,
-                })?;
-                coordinator.claim_valid(candidate.generation, preview.clone(), command).then_some(())
-            }).is_some();
+            let claimed = preview
+                .as_ref()
+                .and_then(|preview| {
+                    let command = make_command(
+                        &candidate.card_id,
+                        Candidate {
+                            lane_uuid: preview.lane_uuid.clone(),
+                            start_eighths: preview.start_eighths,
+                            length_eighths: preview.length_eighths,
+                        },
+                    )?;
+                    coordinator
+                        .claim_valid(candidate.generation, preview.clone(), command)
+                        .then_some(())
+                })
+                .is_some();
             if !claimed {
                 coordinator.claim_invalid(candidate.generation);
             }
@@ -836,13 +959,26 @@ impl StoryMapBeatInteractionState {
             target_pages: story_map.target_pages,
             board_identity: project.beat_board().foreign_id.clone(),
             story_map_identity: story_map.foreign_id.clone(),
-            lane_ids: story_map.lanes.iter().map(|lane| lane.uuid.clone()).collect(),
-            card_semantics: cards.iter().map(|card| (
-                card.id.clone(), card.foreign_id.clone(), card.story_map_placement.clone(),
-            )).collect(),
+            lane_ids: story_map
+                .lanes
+                .iter()
+                .map(|lane| lane.uuid.clone())
+                .collect(),
+            card_semantics: cards
+                .iter()
+                .map(|card| {
+                    (
+                        card.id.clone(),
+                        card.foreign_id.clone(),
+                        card.story_map_placement.clone(),
+                    )
+                })
+                .collect(),
             request: request.clone(),
         };
-        let cached = self.planner_preview.as_ref()
+        let cached = self
+            .planner_preview
+            .as_ref()
             .filter(|cached| cached.key.matches(&key))
             .map(|cached| cached.plan.clone());
         let plan = cached.unwrap_or_else(|| {
@@ -855,27 +991,48 @@ impl StoryMapBeatInteractionState {
             match plan_story_map_placement(project, &request) {
                 Ok(plan) if plan.affected.is_empty() => CachedPlan::NoOp,
                 Ok(plan) => {
-                    let mut ghosts = plan.affected.into_iter().filter_map(|affected| {
-                        let placement = affected.final_placement?;
-                        let role = match affected.change {
-                            StoryMapPlacementChangeKind::Primary => BeatGroupRole::Primary,
-                            StoryMapPlacementChangeKind::InitiallyCarriedFollower => BeatGroupRole::CarriedFollower,
-                            StoryMapPlacementChangeKind::CollisionDisplacement => BeatGroupRole::Displaced,
-                            StoryMapPlacementChangeKind::DisplacementTriggeredFollower => BeatGroupRole::PropagatedFollower,
-                        };
-                        Some(BeatGroupGhost {
-                            card_id: affected.card,
-                            lane_uuid: placement.lane_uuid,
-                            start_eighths: placement.start_eighths,
-                            length_eighths: placement.length_eighths,
-                            role,
+                    let mut ghosts = plan
+                        .affected
+                        .into_iter()
+                        .filter_map(|affected| {
+                            let placement = affected.final_placement?;
+                            let role = match affected.change {
+                                StoryMapPlacementChangeKind::Primary => BeatGroupRole::Primary,
+                                StoryMapPlacementChangeKind::InitiallyCarriedFollower => {
+                                    BeatGroupRole::CarriedFollower
+                                }
+                                StoryMapPlacementChangeKind::CollisionDisplacement => {
+                                    BeatGroupRole::Displaced
+                                }
+                                StoryMapPlacementChangeKind::DisplacementTriggeredFollower => {
+                                    BeatGroupRole::PropagatedFollower
+                                }
+                            };
+                            Some(BeatGroupGhost {
+                                card_id: affected.card,
+                                lane_uuid: placement.lane_uuid,
+                                start_eighths: placement.start_eighths,
+                                length_eighths: placement.length_eighths,
+                                role,
+                            })
                         })
-                    }).collect::<Vec<_>>();
+                        .collect::<Vec<_>>();
                     ghosts.sort_by(|left, right| {
-                        let left_lane = story_map.lanes.iter().position(|lane| lane.uuid == left.lane_uuid).unwrap_or(usize::MAX);
-                        let right_lane = story_map.lanes.iter().position(|lane| lane.uuid == right.lane_uuid).unwrap_or(usize::MAX);
-                        (left_lane, left.start_eighths, left.card_id.as_str())
-                            .cmp(&(right_lane, right.start_eighths, right.card_id.as_str()))
+                        let left_lane = story_map
+                            .lanes
+                            .iter()
+                            .position(|lane| lane.uuid == left.lane_uuid)
+                            .unwrap_or(usize::MAX);
+                        let right_lane = story_map
+                            .lanes
+                            .iter()
+                            .position(|lane| lane.uuid == right.lane_uuid)
+                            .unwrap_or(usize::MAX);
+                        (left_lane, left.start_eighths, left.card_id.as_str()).cmp(&(
+                            right_lane,
+                            right.start_eighths,
+                            right.card_id.as_str(),
+                        ))
                     });
                     CachedPlan::Valid(ghosts)
                 }
@@ -883,7 +1040,10 @@ impl StoryMapBeatInteractionState {
                 Err(StoryMapPlacementPlanError::Failed(_)) => CachedPlan::Failed,
             }
         });
-        self.planner_preview = Some(PlannerPreviewCache { key, plan: plan.clone() });
+        self.planner_preview = Some(PlannerPreviewCache {
+            key,
+            plan: plan.clone(),
+        });
         match plan {
             CachedPlan::Valid(ghosts) => BeatInteractionOutput {
                 suppressed_cards: ghosts.iter().map(|ghost| ghost.card_id.clone()).collect(),
@@ -894,9 +1054,16 @@ impl StoryMapBeatInteractionState {
                 let target_eighths = u64::from(story_map.target_pages).checked_mul(8);
                 let legal = target_eighths.is_some_and(|target| {
                     request.length_eighths > 0
-                        && request.start_eighths.checked_add(request.length_eighths)
+                        && request
+                            .start_eighths
+                            .checked_add(request.length_eighths)
                             .is_some_and(|end| end <= target)
-                }) && story_map.lanes.iter().filter(|lane| lane.uuid == request.lane_uuid).count() == 1;
+                }) && story_map
+                    .lanes
+                    .iter()
+                    .filter(|lane| lane.uuid == request.lane_uuid)
+                    .count()
+                    == 1;
                 if legal {
                     BeatInteractionOutput {
                         suppressed_cards: vec![card_id.clone()],
@@ -924,7 +1091,10 @@ impl StoryMapBeatInteractionState {
         press: &Press,
     ) {
         let lanes = &project.story_map().lanes;
-        let Some(lane_index) = lanes.iter().position(|lane| lane.uuid == press.source_lane_uuid) else {
+        let Some(lane_index) = lanes
+            .iter()
+            .position(|lane| lane.uuid == press.source_lane_uuid)
+        else {
             return;
         };
         let clip = strip
@@ -939,10 +1109,13 @@ impl StoryMapBeatInteractionState {
             press.target_pages,
             timeline,
             clip,
-        ) else { return };
+        ) else {
+            return;
+        };
         let _ = ui.interact(
             rect,
-            ui.id().with(("story-map-beat-placement", press.card_id.as_str())),
+            ui.id()
+                .with(("story-map-beat-placement", press.card_id.as_str())),
             Sense::click_and_drag(),
         );
     }
@@ -963,23 +1136,41 @@ impl StoryMapBeatInteractionState {
     }
 }
 
-fn unique_card<'a>(project: &'a Project, card_id: &StableId) -> Option<&'a scriptcraft_model::BeatCard> {
-    let mut cards = project.beat_board().cards.iter().filter(|card| &card.id == card_id);
+fn unique_card<'a>(
+    project: &'a Project,
+    card_id: &StableId,
+) -> Option<&'a scriptcraft_model::BeatCard> {
+    let mut cards = project
+        .beat_board()
+        .cards
+        .iter()
+        .filter(|card| &card.id == card_id);
     let card = cards.next()?;
     (cards.next().is_none() && !card.foreign_id.is_empty()).then_some(card)
 }
 
 fn durable_card_correspondence(project: &Project, snapshot: &StoryMapSaveCompatibility) -> bool {
-    let mut matches = project.beat_board().cards.iter()
+    let mut matches = project
+        .beat_board()
+        .cards
+        .iter()
         .filter(|card| card.foreign_id == snapshot.durable_card_id);
-    let Some(card) = matches.next() else { return false };
+    let Some(card) = matches.next() else {
+        return false;
+    };
     card.id == snapshot.card_id
         && card.story_map_placement == snapshot.original
         && matches.next().is_none()
 }
 
 fn lane_resolves_once(project: &Project, lane_uuid: &str) -> bool {
-    project.story_map().lanes.iter().filter(|lane| lane.uuid == lane_uuid).count() == 1
+    project
+        .story_map()
+        .lanes
+        .iter()
+        .filter(|lane| lane.uuid == lane_uuid)
+        .count()
+        == 1
 }
 
 fn update_candidate(
@@ -999,13 +1190,18 @@ fn update_candidate(
                 press.candidate = None;
                 return;
             }
-            let Some(lane_index) = strip.lane_rows.iter().position(|row| {
-                pointer.y >= row.top() && pointer.y < row.bottom()
-            }) else {
+            let Some(lane_index) = strip
+                .lane_rows
+                .iter()
+                .position(|row| pointer.y >= row.top() && pointer.y < row.bottom())
+            else {
                 press.candidate = None;
                 return;
             };
-            let Some(lane) = lanes.get(lane_index) else { press.candidate = None; return; };
+            let Some(lane) = lanes.get(lane_index) else {
+                press.candidate = None;
+                return;
+            };
             let Some(target_eighths) = u64::from(press.target_pages).checked_mul(8) else {
                 press.candidate = None;
                 return;
@@ -1016,9 +1212,15 @@ fn update_candidate(
             };
             let maximum_start_page = maximum_start as f64 / 8.0;
             let requested_page = pointer_page - press.pointer_to_anchor_page;
-            if !requested_page.is_finite() { press.candidate = None; return; }
+            if !requested_page.is_finite() {
+                press.candidate = None;
+                return;
+            }
             let clamped = requested_page.clamp(0.0, maximum_start_page);
-            let Some(start) = snap_nonnegative_eighths(clamped) else { press.candidate = None; return; };
+            let Some(start) = snap_nonnegative_eighths(clamped) else {
+                press.candidate = None;
+                return;
+            };
             press.candidate = Some(Candidate {
                 lane_uuid: lane.uuid.clone(),
                 start_eighths: start.min(maximum_start),
@@ -1036,9 +1238,15 @@ fn update_candidate(
             };
             let requested_end = pointer_page - press.pointer_to_anchor_page;
             let requested_length = requested_end - press.original_start as f64 / 8.0;
-            if !requested_length.is_finite() { press.candidate = None; return; }
+            if !requested_length.is_finite() {
+                press.candidate = None;
+                return;
+            }
             let clamped = requested_length.clamp(0.125, maximum_length as f64 / 8.0);
-            let Some(length) = snap_nonnegative_eighths(clamped) else { press.candidate = None; return; };
+            let Some(length) = snap_nonnegative_eighths(clamped) else {
+                press.candidate = None;
+                return;
+            };
             press.candidate = Some(Candidate {
                 lane_uuid: press.source_lane_uuid.clone(),
                 start_eighths: press.original_start,
@@ -1049,20 +1257,35 @@ fn update_candidate(
 }
 
 fn snap_nonnegative_eighths(page_position: f64) -> Option<u64> {
-    if !page_position.is_finite() || page_position < 0.0 { return None; }
+    if !page_position.is_finite() || page_position < 0.0 {
+        return None;
+    }
     let scaled = page_position * 8.0;
-    if !scaled.is_finite() || scaled < 0.0 || scaled >= (u64::MAX as f64) { return None; }
+    if !scaled.is_finite() || scaled < 0.0 || scaled >= (u64::MAX as f64) {
+        return None;
+    }
     let snapped = (scaled + 0.5).floor();
-    if !snapped.is_finite() || snapped < 0.0 || snapped >= (u64::MAX as f64) { return None; }
+    if !snapped.is_finite() || snapped < 0.0 || snapped >= (u64::MAX as f64) {
+        return None;
+    }
     Some(snapped as u64)
 }
 
 fn make_command(card_id: &StableId, candidate: Candidate) -> Option<Command> {
     let card = BeatCardIdValue::from_core(card_id.clone());
     let lane_uuid = StoryMapLaneIdValue::from_core(&candidate.lane_uuid).ok()?;
-    let start_eighths = u32::try_from(candidate.start_eighths).ok().and_then(StoryMapStartEighthsValue::new)?;
-    let length_eighths = u32::try_from(candidate.length_eighths).ok().and_then(StoryMapLengthEighthsValue::new)?;
-    Some(Command::StoryMapBeatPlacementSet { card, lane_uuid, start_eighths, length_eighths })
+    let start_eighths = u32::try_from(candidate.start_eighths)
+        .ok()
+        .and_then(StoryMapStartEighthsValue::new)?;
+    let length_eighths = u32::try_from(candidate.length_eighths)
+        .ok()
+        .and_then(StoryMapLengthEighthsValue::new)?;
+    Some(Command::StoryMapBeatPlacementSet {
+        card,
+        lane_uuid,
+        start_eighths,
+        length_eighths,
+    })
 }
 
 fn finite_pos(position: Pos2) -> bool {

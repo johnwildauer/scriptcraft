@@ -30,7 +30,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
   - Enter and Tab hints show the exact target type and distinguish cycling an empty paragraph from inserting a new one.
   - Guidance is presentation only and never changes editing state.
 - **REQ-WORK-014:** Development diagnostics appear only with the `--dev` startup option, in a collapsed Diagnostics row below the bar. When off, no diagnostics UI exists. Diagnostics never expose screenplay content or unnecessary paths.
-  - The expanded body shows single-line timing and counter summaries; a population with no samples reads as collecting.
+  - The expanded body shows single-line update-time and edit-to-paint summaries (average, p95, maximum) and the latest status diagnostic; a population with no samples reads as collecting.
 - **REQ-WORK-015:** Save failures state that the document is unchanged. A rejected Delete/Backspace join of mismatched element types plays one best-effort rejection sound where supported; the sound never affects success or failure.
 
 ### Sprint Timer

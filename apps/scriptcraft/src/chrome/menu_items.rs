@@ -130,35 +130,59 @@ pub(crate) fn command_for_action(action: MenuAction, surface: EditorSurface) -> 
         MenuAction::ZoomStep(_) => unreachable!("zoom steps are deferred until activation"),
         MenuAction::SetInlineFont(font) => Command::EditorRunFormattingSet {
             surface,
-            patch: RunFormattingPatchValue { font: Some(font), ..RunFormattingPatchValue::default() },
+            patch: RunFormattingPatchValue {
+                font: Some(font),
+                ..RunFormattingPatchValue::default()
+            },
         },
         MenuAction::SetInlineSize(size) => Command::EditorRunFormattingSet {
             surface,
-            patch: RunFormattingPatchValue { size: Some(size), ..RunFormattingPatchValue::default() },
+            patch: RunFormattingPatchValue {
+                size: Some(size),
+                ..RunFormattingPatchValue::default()
+            },
         },
         MenuAction::ClearInlineSize => Command::EditorRunFormattingSet {
             surface,
-            patch: RunFormattingPatchValue { clear_size: true, ..RunFormattingPatchValue::default() },
+            patch: RunFormattingPatchValue {
+                clear_size: true,
+                ..RunFormattingPatchValue::default()
+            },
         },
         MenuAction::SetInlineColor(color) => Command::EditorRunFormattingSet {
             surface,
-            patch: RunFormattingPatchValue { color: Some(color), ..RunFormattingPatchValue::default() },
+            patch: RunFormattingPatchValue {
+                color: Some(color),
+                ..RunFormattingPatchValue::default()
+            },
         },
         MenuAction::SetInlineBackground(background) => Command::EditorRunFormattingSet {
             surface,
-            patch: RunFormattingPatchValue { background: Some(background), ..RunFormattingPatchValue::default() },
+            patch: RunFormattingPatchValue {
+                background: Some(background),
+                ..RunFormattingPatchValue::default()
+            },
         },
         MenuAction::SetParagraphSpacing(spacing) => Command::EditorParagraphFormattingSet {
             surface,
-            patch: ParagraphFormattingPatchValue { spacing: Some(spacing), ..ParagraphFormattingPatchValue::default() },
+            patch: ParagraphFormattingPatchValue {
+                spacing: Some(spacing),
+                ..ParagraphFormattingPatchValue::default()
+            },
         },
         MenuAction::SetSpaceBefore(lines) => Command::EditorParagraphFormattingSet {
             surface,
-            patch: ParagraphFormattingPatchValue { space_before_lines: Some(lines), ..ParagraphFormattingPatchValue::default() },
+            patch: ParagraphFormattingPatchValue {
+                space_before_lines: Some(lines),
+                ..ParagraphFormattingPatchValue::default()
+            },
         },
         MenuAction::SetParagraphLeading(leading) => Command::EditorParagraphFormattingSet {
             surface,
-            patch: ParagraphFormattingPatchValue { leading: Some(leading), ..ParagraphFormattingPatchValue::default() },
+            patch: ParagraphFormattingPatchValue {
+                leading: Some(leading),
+                ..ParagraphFormattingPatchValue::default()
+            },
         },
     }
 }
@@ -172,14 +196,14 @@ pub(crate) fn menu_item_is_checked(
     view: ViewMenuProjection,
 ) -> bool {
     match item.behavior {
-        MenuItemBehavior::MenuCommand(MenuAction::SetScriptView(mode)) => !view.beat_board && mode == script_view_mode,
+        MenuItemBehavior::MenuCommand(MenuAction::SetScriptView(mode)) => {
+            !view.beat_board && mode == script_view_mode
+        }
         MenuItemBehavior::Command(CommandId::ViewBeatBoardShow) => view.beat_board,
         MenuItemBehavior::MenuCommand(MenuAction::SetAppearance(appearance)) => {
             appearance_mode_for_choice(appearance) == view.appearance_mode
         }
-        MenuItemBehavior::MenuCommand(MenuAction::SetZoom(percent)) => {
-            percent == view.zoom_percent
-        }
+        MenuItemBehavior::MenuCommand(MenuAction::SetZoom(percent)) => percent == view.zoom_percent,
         MenuItemBehavior::MenuCommand(action) => formatting.is_checked(action),
         MenuItemBehavior::DisabledPlaceholder(PlaceholderKind::Checked) => true,
         _ => false,
@@ -209,7 +233,8 @@ pub(crate) fn menu_item_can_display_check(item: &MenuItemSpec) -> bool {
             | MenuAction::SetSpaceBefore(_)
             | MenuAction::SetParagraphLeading(_),
         ) => true,
-        MenuItemBehavior::Command(_) | MenuItemBehavior::MenuCommand(MenuAction::ZoomStep(_))
+        MenuItemBehavior::Command(_)
+        | MenuItemBehavior::MenuCommand(MenuAction::ZoomStep(_))
         | MenuItemBehavior::DisabledPlaceholder(_) => false,
     }
 }
@@ -1028,23 +1053,93 @@ const ALIGNMENT_ENTRIES: &[MenuEntrySpec] = &[
 ];
 
 const FONT_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item("format.font.default", "Element Default", None, MenuAction::SetInlineFont(InlineFontValue::ElementDefault)),
-    menu_command_item("format.font.courier-final-draft", "Courier Final Draft", None, MenuAction::SetInlineFont(InlineFontValue::CourierFinalDraft)),
-    menu_command_item("format.font.courier-prime", "Courier Prime", None, MenuAction::SetInlineFont(InlineFontValue::CourierPrime)),
-    menu_command_item("format.font.arial", "Arial", None, MenuAction::SetInlineFont(InlineFontValue::Arial)),
-    menu_command_item("format.font.times-new-roman", "Times New Roman", None, MenuAction::SetInlineFont(InlineFontValue::TimesNewRoman)),
+    menu_command_item(
+        "format.font.default",
+        "Element Default",
+        None,
+        MenuAction::SetInlineFont(InlineFontValue::ElementDefault),
+    ),
+    menu_command_item(
+        "format.font.courier-final-draft",
+        "Courier Final Draft",
+        None,
+        MenuAction::SetInlineFont(InlineFontValue::CourierFinalDraft),
+    ),
+    menu_command_item(
+        "format.font.courier-prime",
+        "Courier Prime",
+        None,
+        MenuAction::SetInlineFont(InlineFontValue::CourierPrime),
+    ),
+    menu_command_item(
+        "format.font.arial",
+        "Arial",
+        None,
+        MenuAction::SetInlineFont(InlineFontValue::Arial),
+    ),
+    menu_command_item(
+        "format.font.times-new-roman",
+        "Times New Roman",
+        None,
+        MenuAction::SetInlineFont(InlineFontValue::TimesNewRoman),
+    ),
 ];
 
 const SIZE_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item("format.size.default", "Element Default", None, MenuAction::ClearInlineSize),
-    menu_command_item("format.size.7", "7", None, MenuAction::SetInlineSize(InlineSizeValue::Seven)),
-    menu_command_item("format.size.8", "8", None, MenuAction::SetInlineSize(InlineSizeValue::Eight)),
-    menu_command_item("format.size.9", "9", None, MenuAction::SetInlineSize(InlineSizeValue::Nine)),
-    menu_command_item("format.size.10", "10", None, MenuAction::SetInlineSize(InlineSizeValue::Ten)),
-    menu_command_item("format.size.12", "12", None, MenuAction::SetInlineSize(InlineSizeValue::Twelve)),
-    menu_command_item("format.size.14", "14", None, MenuAction::SetInlineSize(InlineSizeValue::Fourteen)),
-    menu_command_item("format.size.18", "18", None, MenuAction::SetInlineSize(InlineSizeValue::Eighteen)),
-    menu_command_item("format.size.24", "24", None, MenuAction::SetInlineSize(InlineSizeValue::TwentyFour)),
+    menu_command_item(
+        "format.size.default",
+        "Element Default",
+        None,
+        MenuAction::ClearInlineSize,
+    ),
+    menu_command_item(
+        "format.size.7",
+        "7",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Seven),
+    ),
+    menu_command_item(
+        "format.size.8",
+        "8",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Eight),
+    ),
+    menu_command_item(
+        "format.size.9",
+        "9",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Nine),
+    ),
+    menu_command_item(
+        "format.size.10",
+        "10",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Ten),
+    ),
+    menu_command_item(
+        "format.size.12",
+        "12",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Twelve),
+    ),
+    menu_command_item(
+        "format.size.14",
+        "14",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Fourteen),
+    ),
+    menu_command_item(
+        "format.size.18",
+        "18",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::Eighteen),
+    ),
+    menu_command_item(
+        "format.size.24",
+        "24",
+        None,
+        MenuAction::SetInlineSize(InlineSizeValue::TwentyFour),
+    ),
 ];
 
 const fn palette_item_id(background: bool, index: usize) -> &'static str {
@@ -1139,23 +1234,78 @@ const COLOR_ENTRIES: [MenuEntrySpec; 13] = color_menu_entries(false);
 const HIGHLIGHT_ENTRIES: [MenuEntrySpec; 13] = color_menu_entries(true);
 
 const SPACING_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item("format.spacing.single", "Single", None, MenuAction::SetParagraphSpacing(ParagraphSpacingValue::Single)),
-    menu_command_item("format.spacing.one-and-half", "1.5 Lines", None, MenuAction::SetParagraphSpacing(ParagraphSpacingValue::OneAndHalf)),
-    menu_command_item("format.spacing.double", "Double", None, MenuAction::SetParagraphSpacing(ParagraphSpacingValue::Double)),
+    menu_command_item(
+        "format.spacing.single",
+        "Single",
+        None,
+        MenuAction::SetParagraphSpacing(ParagraphSpacingValue::Single),
+    ),
+    menu_command_item(
+        "format.spacing.one-and-half",
+        "1.5 Lines",
+        None,
+        MenuAction::SetParagraphSpacing(ParagraphSpacingValue::OneAndHalf),
+    ),
+    menu_command_item(
+        "format.spacing.double",
+        "Double",
+        None,
+        MenuAction::SetParagraphSpacing(ParagraphSpacingValue::Double),
+    ),
 ];
 
 const SPACE_BEFORE_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item("format.space-before.none", "None", None, MenuAction::SetSpaceBefore(SpaceBeforeLines::new(0).unwrap())),
-    menu_command_item("format.space-before.one-line", "1 Line", None, MenuAction::SetSpaceBefore(SpaceBeforeLines::new(1).unwrap())),
-    menu_command_item("format.space-before.two-lines", "2 Lines", None, MenuAction::SetSpaceBefore(SpaceBeforeLines::new(2).unwrap())),
-    menu_command_item("format.space-before.three-lines", "3 Lines", None, MenuAction::SetSpaceBefore(SpaceBeforeLines::new(3).unwrap())),
+    menu_command_item(
+        "format.space-before.none",
+        "None",
+        None,
+        MenuAction::SetSpaceBefore(SpaceBeforeLines::new(0).unwrap()),
+    ),
+    menu_command_item(
+        "format.space-before.one-line",
+        "1 Line",
+        None,
+        MenuAction::SetSpaceBefore(SpaceBeforeLines::new(1).unwrap()),
+    ),
+    menu_command_item(
+        "format.space-before.two-lines",
+        "2 Lines",
+        None,
+        MenuAction::SetSpaceBefore(SpaceBeforeLines::new(2).unwrap()),
+    ),
+    menu_command_item(
+        "format.space-before.three-lines",
+        "3 Lines",
+        None,
+        MenuAction::SetSpaceBefore(SpaceBeforeLines::new(3).unwrap()),
+    ),
 ];
 
 const LEADING_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item("format.leading.very-tight", "Very Tight", None, MenuAction::SetParagraphLeading(ParagraphLeadingValue::VeryTight)),
-    menu_command_item("format.leading.tight", "Tight", None, MenuAction::SetParagraphLeading(ParagraphLeadingValue::Tight)),
-    menu_command_item("format.leading.regular", "Regular", None, MenuAction::SetParagraphLeading(ParagraphLeadingValue::Regular)),
-    menu_command_item("format.leading.loose", "Loose", None, MenuAction::SetParagraphLeading(ParagraphLeadingValue::Loose)),
+    menu_command_item(
+        "format.leading.very-tight",
+        "Very Tight",
+        None,
+        MenuAction::SetParagraphLeading(ParagraphLeadingValue::VeryTight),
+    ),
+    menu_command_item(
+        "format.leading.tight",
+        "Tight",
+        None,
+        MenuAction::SetParagraphLeading(ParagraphLeadingValue::Tight),
+    ),
+    menu_command_item(
+        "format.leading.regular",
+        "Regular",
+        None,
+        MenuAction::SetParagraphLeading(ParagraphLeadingValue::Regular),
+    ),
+    menu_command_item(
+        "format.leading.loose",
+        "Loose",
+        None,
+        MenuAction::SetParagraphLeading(ParagraphLeadingValue::Loose),
+    ),
 ];
 
 const STYLE_MENU: MenuSpec = MenuSpec {
@@ -1170,13 +1320,48 @@ const ALIGNMENT_MENU: MenuSpec = MenuSpec {
     accessibility_name: "Alignment",
     entries: ALIGNMENT_ENTRIES,
 };
-const FONT_MENU: MenuSpec = MenuSpec { id: "format.font", label: "Font", accessibility_name: "Font", entries: FONT_ENTRIES };
-const SIZE_MENU: MenuSpec = MenuSpec { id: "format.size", label: "Size", accessibility_name: "Size", entries: SIZE_ENTRIES };
-const COLOR_MENU: MenuSpec = MenuSpec { id: "format.color", label: "Color", accessibility_name: "Color", entries: &COLOR_ENTRIES };
-const HIGHLIGHT_MENU: MenuSpec = MenuSpec { id: "format.highlight", label: "Highlight", accessibility_name: "Highlight", entries: &HIGHLIGHT_ENTRIES };
-const SPACING_MENU: MenuSpec = MenuSpec { id: "format.spacing", label: "Spacing", accessibility_name: "Spacing", entries: SPACING_ENTRIES };
-const SPACE_BEFORE_MENU: MenuSpec = MenuSpec { id: "format.space-before", label: "Space Before", accessibility_name: "Space Before", entries: SPACE_BEFORE_ENTRIES };
-const LEADING_MENU: MenuSpec = MenuSpec { id: "format.leading", label: "Leading", accessibility_name: "Leading", entries: LEADING_ENTRIES };
+const FONT_MENU: MenuSpec = MenuSpec {
+    id: "format.font",
+    label: "Font",
+    accessibility_name: "Font",
+    entries: FONT_ENTRIES,
+};
+const SIZE_MENU: MenuSpec = MenuSpec {
+    id: "format.size",
+    label: "Size",
+    accessibility_name: "Size",
+    entries: SIZE_ENTRIES,
+};
+const COLOR_MENU: MenuSpec = MenuSpec {
+    id: "format.color",
+    label: "Color",
+    accessibility_name: "Color",
+    entries: &COLOR_ENTRIES,
+};
+const HIGHLIGHT_MENU: MenuSpec = MenuSpec {
+    id: "format.highlight",
+    label: "Highlight",
+    accessibility_name: "Highlight",
+    entries: &HIGHLIGHT_ENTRIES,
+};
+const SPACING_MENU: MenuSpec = MenuSpec {
+    id: "format.spacing",
+    label: "Spacing",
+    accessibility_name: "Spacing",
+    entries: SPACING_ENTRIES,
+};
+const SPACE_BEFORE_MENU: MenuSpec = MenuSpec {
+    id: "format.space-before",
+    label: "Space Before",
+    accessibility_name: "Space Before",
+    entries: SPACE_BEFORE_ENTRIES,
+};
+const LEADING_MENU: MenuSpec = MenuSpec {
+    id: "format.leading",
+    label: "Leading",
+    accessibility_name: "Leading",
+    entries: LEADING_ENTRIES,
+};
 
 const INSERT_ENTRIES: &[MenuEntrySpec] = &[
     command_item(

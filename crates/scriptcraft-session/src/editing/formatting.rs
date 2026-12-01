@@ -24,12 +24,23 @@ impl EditingSession {
         let selection = self.selection;
         if selection.anchor == selection.focus {
             let position = selection.focus;
-            self.project.elements.get(position.element).ok_or(EditError::InvalidElement)?;
+            self.project
+                .elements
+                .get(position.element)
+                .ok_or(EditError::InvalidElement)?;
             let mut next = self.body_typing_formatting;
-            if let Some(font) = patch.font { next.font = Some(font); }
-            if let Some(size) = patch.size { next.size = Some(size); }
-            if let Some(color) = patch.color { next.color = Some(color); }
-            if let Some(background) = patch.background { next.background = Some(background); }
+            if let Some(font) = patch.font {
+                next.font = Some(font);
+            }
+            if let Some(size) = patch.size {
+                next.size = Some(size);
+            }
+            if let Some(color) = patch.color {
+                next.color = Some(color);
+            }
+            if let Some(background) = patch.background {
+                next.background = Some(background);
+            }
             if next != self.body_typing_formatting {
                 self.body_typing_formatting = next;
                 self.mark_mutated();
@@ -52,8 +63,7 @@ impl EditingSession {
         let selection = self.selection;
         let targets = selection_paragraph_targets(&self.project, selection, false)?;
         self.mutate(MutationValidationScope::Complete, |project, _, _, _| {
-            set_paragraph_formatting(project, &targets, patch)
-                .map_err(EditError::FormattedText)?;
+            set_paragraph_formatting(project, &targets, patch).map_err(EditError::FormattedText)?;
             Ok(selection)
         })
     }

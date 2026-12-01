@@ -1,8 +1,8 @@
 //! Detached, UI-independent Story Map placement planning and publication.
 
 use scriptcraft_model::{
-    BeatCard, Project, StableId, StoryMap, StoryMapPlacement,
-    MAX_STORY_MAP_LANES, MAX_STORY_MAP_TARGET_PAGES, STORY_MAP_EIGHTHS_PER_PAGE,
+    BeatCard, Project, StableId, StoryMap, StoryMapPlacement, MAX_STORY_MAP_LANES,
+    MAX_STORY_MAP_TARGET_PAGES, STORY_MAP_EIGHTHS_PER_PAGE,
 };
 
 use super::{EditError, EditingSession};
@@ -204,9 +204,11 @@ pub fn plan_story_map_placement(
         primary_delta,
         cards[primary_index].original_lane,
     ) {
-        let original_end = old.checked_end_eighths().ok_or(
-            StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidSourceProject),
-        )?;
+        let original_end =
+            old.checked_end_eighths()
+                .ok_or(StoryMapPlacementPlanError::Rejected(
+                    StoryMapPlacementRejection::InvalidSourceProject,
+                ))?;
         let mut followers = cards
             .iter()
             .enumerate()
@@ -222,9 +224,13 @@ pub fn plan_story_map_placement(
             .collect::<Vec<_>>();
         followers.sort_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)));
         for (lane, _, index) in followers {
-            let original = cards[index].original.as_ref().ok_or(
-                StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-            )?;
+            let original =
+                cards[index]
+                    .original
+                    .as_ref()
+                    .ok_or(StoryMapPlacementPlanError::Rejected(
+                        StoryMapPlacementRejection::InconsistentPlan,
+                    ))?;
             let mut placement = original.clone();
             placement.start_eighths = shift_start(original.start_eighths, delta).ok_or(
                 StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::TargetExceeded),
@@ -264,7 +270,11 @@ pub fn plan_story_map_placement(
                 (state.assignment_recorded
                     && final_lane == lane_index
                     && original.start_eighths != final_value.start_eighths)
-                    .then_some((final_value.start_eighths, state.id.as_str().to_owned(), index))
+                    .then_some((
+                        final_value.start_eighths,
+                        state.id.as_str().to_owned(),
+                        index,
+                    ))
             })
             .collect::<Vec<_>>();
         triggers.sort_by(|left, right| (left.0, &left.1).cmp(&(right.0, &right.1)));
@@ -284,9 +294,13 @@ pub fn plan_story_map_placement(
     let mut updated_board = board.clone();
     for (index, state) in cards.iter().enumerate() {
         if state.original != state.planned {
-            let card: &mut BeatCard = updated_board.cards.get_mut(index).ok_or(
-                StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-            )?;
+            let card: &mut BeatCard =
+                updated_board
+                    .cards
+                    .get_mut(index)
+                    .ok_or(StoryMapPlacementPlanError::Rejected(
+                        StoryMapPlacementRejection::InconsistentPlan,
+                    ))?;
             card.story_map_placement = state.planned.clone();
         }
     }
@@ -301,11 +315,16 @@ pub fn plan_story_map_placement(
                 card: state.id,
                 original: state.original,
                 final_placement: state.planned,
-                change: state.change.unwrap_or(StoryMapPlacementChangeKind::CollisionDisplacement),
+                change: state
+                    .change
+                    .unwrap_or(StoryMapPlacementChangeKind::CollisionDisplacement),
             })
         })
         .collect();
-    Ok(StoryMapPlacementPlan { candidate, affected })
+    Ok(StoryMapPlacementPlan {
+        candidate,
+        affected,
+    })
 }
 
 impl EditingSession {
@@ -350,8 +369,7 @@ impl EditingSession {
             return Ok(StoryMapTargetOutcome::NoOp);
         }
 
-        let Some(target_eighths) = u64::from(target_pages)
-            .checked_mul(STORY_MAP_EIGHTHS_PER_PAGE)
+        let Some(target_eighths) = u64::from(target_pages).checked_mul(STORY_MAP_EIGHTHS_PER_PAGE)
         else {
             return Ok(StoryMapTargetOutcome::Rejected(
                 StoryMapTargetRejection::InvalidTargetPages,
@@ -408,9 +426,13 @@ fn propagate_followers(
     trigger_lane: usize,
     target_eighths: u64,
 ) -> Result<(), StoryMapPlacementPlanError> {
-    let original = cards[trigger_index].original.clone().ok_or(
-        StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-    )?;
+    let original =
+        cards[trigger_index]
+            .original
+            .clone()
+            .ok_or(StoryMapPlacementPlanError::Rejected(
+                StoryMapPlacementRejection::InconsistentPlan,
+            ))?;
     let final_start = cards[trigger_index]
         .planned
         .as_ref()
@@ -419,9 +441,12 @@ fn propagate_followers(
         ))?
         .start_eighths;
     let delta = checked_delta(final_start, original.start_eighths)?;
-    let original_end = original.checked_end_eighths().ok_or(
-        StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidSourceProject),
-    )?;
+    let original_end =
+        original
+            .checked_end_eighths()
+            .ok_or(StoryMapPlacementPlanError::Rejected(
+                StoryMapPlacementRejection::InvalidSourceProject,
+            ))?;
     for lane in trigger_lane.saturating_add(1)..story_map.lanes.len() {
         let mut followers = cards
             .iter()
@@ -436,9 +461,13 @@ fn propagate_followers(
             .collect::<Vec<_>>();
         followers.sort_by(|left, right| left.0.cmp(&right.0));
         for (_, index) in followers {
-            let source = cards[index].original.clone().ok_or(
-                StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-            )?;
+            let source =
+                cards[index]
+                    .original
+                    .clone()
+                    .ok_or(StoryMapPlacementPlanError::Rejected(
+                        StoryMapPlacementRejection::InconsistentPlan,
+                    ))?;
             let mut desired = source.clone();
             desired.start_eighths = shift_start(source.start_eighths, delta).ok_or(
                 StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::TargetExceeded),
@@ -482,8 +511,7 @@ fn resolve_lane_collisions(
                     .filter_map(|blocker_index| {
                         let blocker = cards[*blocker_index].planned.as_ref()?;
                         let blocker_end = blocker.checked_end_eighths()?;
-                        (placement.start_eighths < blocker_end
-                            && blocker.start_eighths < end)
+                        (placement.start_eighths < blocker_end && blocker.start_eighths < end)
                             .then_some((placement.start_eighths, state.id.as_str(), index))
                     })
                     .next()
@@ -493,24 +521,25 @@ fn resolve_lane_collisions(
             return Ok(());
         };
 
-        let mut displaced = cards[displaced_index].planned.clone().ok_or(
-            StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-        )?;
+        let mut displaced =
+            cards[displaced_index]
+                .planned
+                .clone()
+                .ok_or(StoryMapPlacementPlanError::Rejected(
+                    StoryMapPlacementRejection::InconsistentPlan,
+                ))?;
         let mut next_start = displaced.start_eighths;
         let mut resolved = false;
         for _ in 0..=blockers.len() {
-            let end = next_start
-                .checked_add(displaced.length_eighths)
-                .ok_or(StoryMapPlacementPlanError::Rejected(
-                    StoryMapPlacementRejection::InvalidBounds,
-                ))?;
+            let end = next_start.checked_add(displaced.length_eighths).ok_or(
+                StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidBounds),
+            )?;
             let next_blocker_end = blockers
                 .iter()
                 .filter_map(|blocker_index| {
                     let blocker = cards[*blocker_index].planned.as_ref()?;
                     let blocker_end = blocker.checked_end_eighths()?;
-                    (next_start < blocker_end && blocker.start_eighths < end)
-                        .then_some(blocker_end)
+                    (next_start < blocker_end && blocker.start_eighths < end).then_some(blocker_end)
                 })
                 .max();
             let Some(blocker_end) = next_blocker_end else {
@@ -553,18 +582,22 @@ fn assign_placement(
     fixed_priority: bool,
     target_eighths: u64,
 ) -> Result<(), StoryMapPlacementPlanError> {
-    let end = placement.checked_end_eighths().ok_or(
-        StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidBounds),
-    )?;
+    let end = placement
+        .checked_end_eighths()
+        .ok_or(StoryMapPlacementPlanError::Rejected(
+            StoryMapPlacementRejection::InvalidBounds,
+        ))?;
     if placement.length_eighths == 0 {
         return reject(StoryMapPlacementRejection::InvalidBounds);
     }
     if end > target_eighths {
         return reject(StoryMapPlacementRejection::TargetExceeded);
     }
-    let state = cards.get_mut(index).ok_or(
-        StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InconsistentPlan),
-    )?;
+    let state = cards
+        .get_mut(index)
+        .ok_or(StoryMapPlacementPlanError::Rejected(
+            StoryMapPlacementRejection::InconsistentPlan,
+        ))?;
     if state.assignment_recorded {
         if state.planned.as_ref() != Some(&placement) {
             return reject(StoryMapPlacementRejection::InconsistentPlan);
@@ -598,17 +631,17 @@ fn validate_priority_intervals(
                 .ok_or(StoryMapPlacementPlanError::Rejected(
                     StoryMapPlacementRejection::InconsistentPlan,
                 ))?;
-            let end = placement.checked_end_eighths().ok_or(
-                StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidBounds),
-            )?;
+            let end =
+                placement
+                    .checked_end_eighths()
+                    .ok_or(StoryMapPlacementPlanError::Rejected(
+                        StoryMapPlacementRejection::InvalidBounds,
+                    ))?;
             Ok((placement.start_eighths, end, cards[*index].id.as_str()))
         })
         .collect::<Result<Vec<_>, StoryMapPlacementPlanError>>()?;
     intervals.sort_by(|left, right| (left.0, left.2).cmp(&(right.0, right.2)));
-    if intervals
-        .windows(2)
-        .any(|pair| pair[1].0 < pair[0].1)
-    {
+    if intervals.windows(2).any(|pair| pair[1].0 < pair[0].1) {
         return reject(StoryMapPlacementRejection::InconsistentPlan);
     }
     Ok(())
@@ -621,9 +654,11 @@ fn checked_delta(new_start: u64, old_start: u64) -> Result<i64, StoryMapPlacemen
     let old_start = i64::try_from(old_start).map_err(|_| {
         StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidBounds)
     })?;
-    new_start.checked_sub(old_start).ok_or(
-        StoryMapPlacementPlanError::Rejected(StoryMapPlacementRejection::InvalidBounds),
-    )
+    new_start
+        .checked_sub(old_start)
+        .ok_or(StoryMapPlacementPlanError::Rejected(
+            StoryMapPlacementRejection::InvalidBounds,
+        ))
 }
 
 fn shift_start(start: u64, delta: i64) -> Option<u64> {

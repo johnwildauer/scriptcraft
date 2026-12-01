@@ -71,14 +71,9 @@ impl DialogueMarkerTypography {
             family.is_empty()
                 || family.len() > MAX_DIALOGUE_MARKER_FONT_BYTES
                 || !valid_single_line_xml_text(family)
-        }) || self
-            .style
-            .as_ref()
-            .is_some_and(|style| {
-                style.len() > MAX_DIALOGUE_MARKER_STYLE_BYTES
-                    || !valid_single_line_xml_text(style)
-            })
-            || self.size.is_some_and(|size| !(1..=72).contains(&size))
+        }) || self.style.as_ref().is_some_and(|style| {
+            style.len() > MAX_DIALOGUE_MARKER_STYLE_BYTES || !valid_single_line_xml_text(style)
+        }) || self.size.is_some_and(|size| !(1..=72).contains(&size))
         {
             return Err(ModelError::InvalidDialogueContinuationValue);
         }

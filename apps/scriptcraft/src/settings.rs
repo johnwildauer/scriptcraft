@@ -316,10 +316,7 @@ impl SettingsStore {
     }
 
     /// Replaces all six SmartType values and publishes one complete snapshot.
-    pub(crate) fn set_smart_type_preferences(
-        &mut self,
-        updated: SmartTypePreferences,
-    ) -> bool {
+    pub(crate) fn set_smart_type_preferences(&mut self, updated: SmartTypePreferences) -> bool {
         if self.smart_type_preferences() == updated {
             return false;
         }
@@ -329,11 +326,11 @@ impl SettingsStore {
         self.settings.smart_type_show_window = updated.smart_type_show_window;
         self.settings.smart_type_sort_characters_by_dialogue_count =
             updated.smart_type_sort_characters_by_dialogue_count;
-        self.settings.smart_type_character_extension_tab = updated.smart_type_character_extension_tab;
+        self.settings.smart_type_character_extension_tab =
+            updated.smart_type_character_extension_tab;
         self.publish_snapshot();
         true
     }
-
 
     /// Updates the active theme and publishes only a real change.
     pub(crate) fn set_theme(&mut self, theme: ThemeChoice) -> bool {
@@ -374,7 +371,6 @@ impl SettingsStore {
         self.publish_snapshot();
         true
     }
-
 
     /// Restores version-1 defaults and forces a write even when already equal.
     pub(crate) fn reset_to_defaults(&mut self) {

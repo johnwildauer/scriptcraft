@@ -1,5 +1,5 @@
 use crate::{
-    app::{add_performance_counter, ScriptCraftApp},
+    app::{update::finite_positive_rect, ScriptCraftApp},
     chrome::{status_bar::PresentedPage, theme},
     presentation::{auto_scroll, geometry as presentation_geometry},
 };
@@ -8,20 +8,20 @@ use scriptcraft_commands::{EditorSurface, ScriptViewMode};
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::page_policy::{
-    presented_page_policy, resolve_presentation_mode, viewport_paint_page_range,
-};
-use super::caret::{viewport_caret_rect, CaretPresentation};
-use super::smart_type_popup::popup_pointer_owns;
 use super::alt_dialogue_overlay::{
     hovered_control as hovered_alt_control_at, project_visible_controls as project_alt_controls,
     AltOverlayAction, AltOverlayGeometry,
 };
+use super::caret::viewport_caret_rect;
 use super::note_overlay::{
     hovered_marker, marker_at, project_visible_markers, NoteLineKey, NoteMarkerGeometry,
 };
+use super::page_policy::{
+    presented_page_policy, resolve_presentation_mode, viewport_paint_page_range,
+};
 use super::reveal;
 use super::ruler::{paint_ruler, RULER_ALLOCATED_HEIGHT};
+use super::smart_type_popup::popup_pointer_owns;
 use super::zoom_scroll::{
     page_scroll_geometry, prepaint_zoom_scroll_offset, presentation_metrics_at_zoom,
     SCRIPT_VIEW_BOTTOM_PAGE_EDGE_PADDING, SCRIPT_VIEW_TOP_PAGE_EDGE_PADDING,
@@ -132,8 +132,7 @@ impl BodyAutoScrollState {
             return false;
         };
         let eligible_rect = publication.interaction_rect.intersect(publication.clip);
-        finite_positive_rect(eligible_rect)
-            && eligible_rect.contains(point)
+        finite_positive_rect(eligible_rect) && eligible_rect.contains(point)
     }
 
     fn higher_priority_overlay_at(&self, point: Pos2) -> bool {
@@ -146,14 +145,6 @@ impl BodyAutoScrollState {
 
 fn finite_pos(position: Pos2) -> bool {
     position.x.is_finite() && position.y.is_finite()
-}
-
-fn finite_positive_rect(rect: Rect) -> bool {
-    finite_pos(rect.min)
-        && finite_pos(rect.max)
-        && rect.width().is_finite()
-        && rect.height().is_finite()
-        && rect.is_positive()
 }
 
 fn finite_nonnegative_vec(vector: Vec2) -> bool {
@@ -372,7 +363,7 @@ impl ScriptCraftApp {
         self.root_document_view != crate::app::RootDocumentView::Script
             || self.active_editor_surface != EditorSurface::Body
             || self.title_view_state_swapped
-            || self.title_view.surface_focused
+            || self.title_view.view.surface_focused
             || ctx.input(|input| {
                 input.viewport().focused == Some(false) || input.viewport().close_requested()
             })
@@ -385,8 +376,7 @@ impl ScriptCraftApp {
             || self.story_map_context_menu.open
             || self.sprint_timer.popup_open
             || native_output_owner
-            || (self.menu_policy.in_window_shortcuts_owned()
-                && crate::chrome::menu::in_window_menu_popup_open(ctx))
+            || self.menu_popup_blocks_input(ctx)
             || egui::Popup::is_any_open(ctx)
     }
 
@@ -399,8 +389,8 @@ impl ScriptCraftApp {
             return false;
         }
         if !self.body_auto_scroll.gesture.is_active()
-            && (self.pending_zoom_anchor.is_some()
-                || self.reveal_intent == super::RevealIntent::Conditional)
+            && (self.view.pending_zoom_anchor.is_some()
+                || self.view.reveal_intent == super::RevealIntent::Conditional)
         {
             return false;
         }
@@ -419,8 +409,8 @@ impl ScriptCraftApp {
         }
         let state = &self.title_view.auto_scroll;
         if !state.gesture.is_active()
-            && (self.pending_zoom_anchor.is_some()
-                || self.reveal_intent == super::RevealIntent::Conditional)
+            && (self.view.pending_zoom_anchor.is_some()
+                || self.view.reveal_intent == super::RevealIntent::Conditional)
         {
             return false;
         }
@@ -464,8 +454,7 @@ impl ScriptCraftApp {
             signature.surface == surface
                 && signature.viewport == viewport
                 && signature.root_view == self.root_document_view
-                && signature.mode
-                    == resolve_presentation_mode(surface, || self.script_view_mode)
+                && signature.mode == resolve_presentation_mode(surface, || self.script_view_mode)
                 && signature.zoom_percent == zoom_percent
                 && signature.pixels_per_point == ctx.pixels_per_point()
                 && signature.revision == self.session.revision()
@@ -493,11 +482,7 @@ impl ScriptCraftApp {
             self.native_output_modal_active || self.native_operation_coordinator.is_active();
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let native_output_owner = self.native_output_modal_active;
-        let title_focus = if self.title_view_state_swapped {
-            self.surface_focused
-        } else {
-            self.title_view.surface_focused
-        };
+        let title_focus = self.surface_view(EditorSurface::TitlePage).surface_focused;
         self.root_document_view != crate::app::RootDocumentView::Script
             || self.active_editor_surface != EditorSurface::TitlePage
             || !self.title_page_window_open
@@ -515,8 +500,7 @@ impl ScriptCraftApp {
             || self.story_map_context_menu.open
             || self.sprint_timer.popup_open
             || native_output_owner
-            || (self.menu_policy.in_window_shortcuts_owned()
-                && crate::chrome::menu::in_window_menu_popup_open(ctx))
+            || self.menu_popup_blocks_input(ctx)
             || egui::Popup::is_any_open(ctx)
     }
 
@@ -525,26 +509,13 @@ impl ScriptCraftApp {
             EditorSurface::Body => self.body_auto_scroll_blocked(ctx),
             EditorSurface::TitlePage => {
                 self.title_auto_scroll_blocked(ctx)
-                    || (self.title_view_state_swapped && !self.surface_focused)
+                    || (self.title_view_state_swapped && !self.view.surface_focused)
             }
         }
     }
 
     pub(crate) fn live_document_surface(&mut self, ui: &mut egui::Ui, surface: EditorSurface) {
-        let phase_started = self
-            .development_mode
-            .then(|| (Instant::now(), self.performance.paint_nanos));
-        if self.development_mode {
-            self.responsiveness.begin_document_surface(surface);
-        }
         self.live_document_surface_inner(ui, surface);
-        if let Some((started, paint_nanos_before)) = phase_started {
-            self.responsiveness.record_document_surface(
-                started.elapsed(),
-                paint_nanos_before,
-                self.performance.paint_nanos,
-            );
-        }
     }
 
     fn live_document_surface_inner(&mut self, ui: &mut egui::Ui, surface: EditorSurface) {
@@ -560,11 +531,11 @@ impl ScriptCraftApp {
             Ok(layout) => layout,
             Err(error) => {
                 self.reset_page_auto_scroll(surface);
-                self.page_geometry.invalidate();
-                self.page_scale = None;
+                self.view.page_geometry.invalidate();
+                self.view.page_scale = None;
                 self.show_error(format!(
                     "LAYOUT_BUILD_FAILED: {}; document unchanged",
-                    crate::app::diagnostics::safe_layout_error_category(&error)
+                    crate::app::errors::safe_layout_error_category(&error)
                 ));
                 return;
             }
@@ -593,14 +564,14 @@ impl ScriptCraftApp {
                 self.reset_page_auto_scroll(surface);
                 // add_font publishes at the next egui pass. Do not allow either
                 // editor surface to build a galley with a merely queued family.
-                self.page_geometry.invalidate();
-                self.page_scale = None;
+                self.view.page_geometry.invalidate();
+                self.view.page_scale = None;
                 ui.ctx().request_repaint();
                 return;
             }
             Ok(true) => {}
         }
-        self.rendered_revision = Some(self.session.revision());
+        self.view.rendered_revision = Some(self.session.revision());
         let editor_id = ui.id().with(EDITOR_SURFACE_ID);
         let ruler_rect = if surface == EditorSurface::Body && self.settings_store.ruler_visible() {
             let (_, rect) =
@@ -617,7 +588,6 @@ impl ScriptCraftApp {
             .take(layout.pages.len())
             .collect::<Vec<Option<Vec<Option<presentation_geometry::PresentationLine<'_>>>>>>();
         let mut rendered_scale = 1.0;
-        let mut visible_pages = 0;
         let mut frame_note_markers = Vec::<NoteMarkerGeometry>::new();
         let mut hovered_note_marker: Option<NoteLineKey> = None;
         let mut frame_alt_controls = Vec::<AltOverlayGeometry>::new();
@@ -625,8 +595,8 @@ impl ScriptCraftApp {
         // Snapshot routing geometry before input callbacks; those callbacks hold the context lock.
         let mut popup_hit_rect = self.smart_type_popup_routing_rect(ui.ctx());
         let mut popup_editor_bounds = None;
-        let reveal_intent = self.reveal_intent;
-        let pending_zoom_anchor = self.pending_zoom_anchor;
+        let reveal_intent = self.view.reveal_intent;
+        let pending_zoom_anchor = self.view.pending_zoom_anchor;
         let zoom_compensation_offset = pending_zoom_anchor.and_then(|anchor| {
             prepaint_zoom_scroll_offset(
                 anchor,
@@ -641,16 +611,13 @@ impl ScriptCraftApp {
                     )
                 }),
                 layout.inputs.font_size as f32,
-                self.zoom_percent,
+                self.view.zoom_percent,
                 scroll_outer_rect,
                 ui.spacing().item_spacing.y,
             )
             .map(|plan| plan.scroll_offset)
         });
         let zoom_compensation_queued = zoom_compensation_offset.is_some();
-        if zoom_compensation_queued {
-            add_performance_counter(&mut self.performance.zoom_compensations_queued, 1);
-        }
         let selection = match surface {
             EditorSurface::Body => self.session.selection(),
             EditorSurface::TitlePage => self.session.title_selection(),
@@ -660,7 +627,7 @@ impl ScriptCraftApp {
             ui.available_width().max(0.0),
             layout.inputs.paper_width as f32,
             layout.inputs.font_size as f32,
-            self.zoom_percent,
+            self.view.zoom_percent,
         );
         let page_compatibility = Some(BodyScrollCompatibility {
             surface,
@@ -691,8 +658,7 @@ impl ScriptCraftApp {
                 .as_ref()
                 .is_some_and(|previous| !previous.compatible_with(current))
         });
-        if page_compatibility_changed || self.page_auto_scroll_blocked(surface, ui.ctx())
-        {
+        if page_compatibility_changed || self.page_auto_scroll_blocked(surface, ui.ctx()) {
             self.reset_page_auto_scroll(surface);
         }
         let prior_actual_valid = self.page_auto_scroll(surface).actual.is_some_and(|actual| {
@@ -704,7 +670,11 @@ impl ScriptCraftApp {
             self.reset_page_auto_scroll(surface);
         }
         let pointer = ui.ctx().input(|input| input.pointer.latest_pos());
-        let wheel_over_page = self.page_auto_scroll(surface).publication.as_ref().is_some_and(|publication| {
+        let wheel_over_page = self
+            .page_auto_scroll(surface)
+            .publication
+            .as_ref()
+            .is_some_and(|publication| {
                 pointer.is_some_and(|point| {
                     publication
                         .interaction_rect
@@ -720,31 +690,40 @@ impl ScriptCraftApp {
                     .any(|event| matches!(event, egui::Event::MouseWheel { .. }))
             });
         let popup_or_overlay_press = ui.ctx().input(|input| {
-                input.events.iter().any(|event| match event {
-                    egui::Event::PointerButton {
-                        pos,
-                        button,
-                        pressed: true,
-                        ..
-                    } if !popup_pointer_owns(popup_hit_rect, Some(*pos))
-                        && *button == egui::PointerButton::Secondary
-                        && self.page_auto_scroll(surface).contains_body_region(*pos) => true,
-                    egui::Event::PointerButton {
-                        pos,
-                        pressed: true,
-                        ..
-                    } => !popup_pointer_owns(popup_hit_rect, Some(*pos))
-                        && self.page_auto_scroll(surface).higher_priority_overlay_at(*pos),
-                    _ => false,
-                })
-            });
+            input.events.iter().any(|event| match event {
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: true,
+                    ..
+                } if !popup_pointer_owns(popup_hit_rect, Some(*pos))
+                    && *button == egui::PointerButton::Secondary
+                    && self.page_auto_scroll(surface).contains_body_region(*pos) =>
+                {
+                    true
+                }
+                egui::Event::PointerButton {
+                    pos, pressed: true, ..
+                } => {
+                    !popup_pointer_owns(popup_hit_rect, Some(*pos))
+                        && self
+                            .page_auto_scroll(surface)
+                            .higher_priority_overlay_at(*pos)
+                }
+                _ => false,
+            })
+        });
         let pending_manual_owner = element_windows_own_input
             || wheel_over_page
             || popup_or_overlay_press
             || ui.ctx().input(|input| input.viewport().close_requested())
             || (pending_zoom_anchor.is_some()
-                    || reveal_intent == super::RevealIntent::Conditional
-                    || stock_scrollbar_owns_input(ui, scroll_area_id, self.page_auto_scroll(surface).actual));
+                || reveal_intent == super::RevealIntent::Conditional
+                || stock_scrollbar_owns_input(
+                    ui,
+                    scroll_area_id,
+                    self.page_auto_scroll(surface).actual,
+                ));
         if pending_manual_owner {
             self.cancel_page_auto_scroll(surface);
         }
@@ -752,21 +731,22 @@ impl ScriptCraftApp {
         let mut page_auto_frame = auto_scroll::GestureFrame::default();
         if !self.page_auto_scroll_blocked(surface, ui.ctx()) {
             let publication = self.page_auto_scroll(surface).publication.clone();
-            page_auto_frame = self.page_auto_scroll_mut(surface).gesture.process_body_frame(
-                ui.ctx(),
-                |point| {
+            page_auto_frame = self
+                .page_auto_scroll_mut(surface)
+                .gesture
+                .process_body_frame(ui.ctx(), |point| {
                     publication
                         .as_ref()
                         .is_some_and(|publication| publication.eligible(point))
-                },
-            );
+                });
         }
         let mut page_auto_request = None;
-        if page_auto_frame.active
-            && !pending_manual_owner
-            && !page_compatibility_changed
-        {
-            if let Some(actual) = self.page_auto_scroll(surface).actual.filter(|_| prior_actual_valid) {
+        if page_auto_frame.active && !pending_manual_owner && !page_compatibility_changed {
+            if let Some(actual) = self
+                .page_auto_scroll(surface)
+                .actual
+                .filter(|_| prior_actual_valid)
+            {
                 let maximum = (actual.content_size - actual.inner_rect.size()).max(Vec2::ZERO);
                 let requested = actual.offset + page_auto_frame.delta;
                 if finite_nonnegative_vec(maximum)
@@ -820,7 +800,7 @@ impl ScriptCraftApp {
                 viewport_width,
                 layout.inputs.paper_width as f32,
                 layout.inputs.font_size as f32,
-                self.zoom_percent,
+                self.view.zoom_percent,
             );
             let geometry = page_scroll_geometry(viewport_width, metrics.page_width);
             debug_assert_eq!(
@@ -829,7 +809,7 @@ impl ScriptCraftApp {
             );
             let scale = metrics.scale;
             rendered_scale = scale;
-            self.page_scale = Some(scale);
+            self.view.page_scale = Some(scale);
             ui.set_min_width(geometry.content_width);
             // Allocate every page row to preserve full scroll extent and source geometry;
             // page painting is a separate viewport-bounded pass below.
@@ -842,7 +822,6 @@ impl ScriptCraftApp {
                 ui.spacing_mut().item_spacing.y = 0.0;
             }
             for (page_index, page) in layout.pages.iter().enumerate() {
-                add_performance_counter(&mut self.performance.pages_considered, 1);
                 let policy = presented_page_policy(
                     presentation_mode,
                     layout.inputs.paper_height as f32,
@@ -876,19 +855,6 @@ impl ScriptCraftApp {
                 ui.spacing_mut().item_spacing.y = vertical_item_spacing;
             }
             let paint_range = viewport_paint_page_range(&presented_pages, editor_clip);
-            if self.development_mode {
-                visible_pages = presented_pages
-                    .iter()
-                    .filter(|page| page.rect.intersects(editor_clip))
-                    .count();
-            }
-            let painted_in_range = paint_range.map_or(0, |(first, last)| {
-                last.saturating_sub(first).saturating_add(1)
-            });
-            add_performance_counter(
-                &mut self.performance.pages_culled,
-                presented_pages.len().saturating_sub(painted_in_range) as u64,
-            );
             let caret_page_index =
                 self.caret_page_index(&layout, surface, selection, reveal_intent, paint_range);
             let mut pages_to_project = paint_range
@@ -979,15 +945,13 @@ impl ScriptCraftApp {
                     ui.input(|input| input.pointer.latest_pos()),
                 );
             }
-            let hovered_key = hovered_note_marker
-                .map(|key| (key.page_index, key.line_index));
+            let hovered_key = hovered_note_marker.map(|key| (key.page_index, key.line_index));
             if self.script_note_workspace.hovered_marker != hovered_key {
                 self.script_note_workspace.hovered_marker = hovered_key;
                 ui.ctx().request_repaint();
             }
             let caret_geometry = self.resolve_caret_geometry(
                 &layout,
-                surface,
                 selection,
                 reveal_intent,
                 caret_page_index,
@@ -997,15 +961,18 @@ impl ScriptCraftApp {
             if surface == EditorSurface::Body
                 && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
             {
-                let popup_anchor = caret_page_index
-                    .zip(caret_geometry)
-                    .and_then(|(page_index, caret)| {
-                        presented_pages.get(page_index).map(|page| {
-                            viewport_caret_rect(caret, *page, scale).visual_rect
-                        })
-                    });
+                let popup_anchor =
+                    caret_page_index
+                        .zip(caret_geometry)
+                        .and_then(|(page_index, caret)| {
+                            presented_pages
+                                .get(page_index)
+                                .map(|page| viewport_caret_rect(caret, *page, scale).visual_rect)
+                        });
                 if let (Some(anchor), Some(bounds)) = (popup_anchor, popup_editor_bounds) {
-                    if let Some(painted_rect) = self.paint_smart_type_popup(ui.ctx(), anchor, bounds) {
+                    if let Some(painted_rect) =
+                        self.paint_smart_type_popup(ui.ctx(), anchor, bounds)
+                    {
                         popup_hit_rect = Some(painted_rect);
                     }
                 } else {
@@ -1108,10 +1075,6 @@ impl ScriptCraftApp {
         if self.development_mode {
             self.responsiveness
                 .note_revision_painted(self.session.revision(), Instant::now());
-            if surface == EditorSurface::Body {
-                self.responsiveness
-                    .note_pages(visible_pages, layout.pages.len());
-            }
         }
         ui.style_mut().spacing.scroll.fade = scroll_fade;
         let scale = rendered_scale;
@@ -1120,10 +1083,9 @@ impl ScriptCraftApp {
 
         let actual_clip = scroll_output.inner_rect.intersect(ui.clip_rect());
         let geometry_count_matches = presented_pages.len() == layout.pages.len();
-        let zoom_anchor_was_pending = pending_zoom_anchor.is_some();
         let needs_repaint = if geometry_count_matches {
-            self.page_geometry.publish(
-                self.performance.frames,
+            self.view.page_geometry.publish(
+                self.frame_index,
                 self.session.revision(),
                 ui.ctx().content_rect(),
                 scale,
@@ -1132,17 +1094,13 @@ impl ScriptCraftApp {
                 published_scroll_offset,
             )
         } else {
-            self.page_geometry.invalidate();
+            self.view.page_geometry.invalidate();
             true
         };
         if geometry_count_matches {
             // The request is consumed only after the scaled page geometry has
             // been published. Invalid/missing anchors simply preserve old behavior.
-            if zoom_anchor_was_pending {
-                add_performance_counter(&mut self.performance.zoom_geometry_published, 1);
-                add_performance_counter(&mut self.performance.zoom_anchor_consumed, 1);
-            }
-            self.pending_zoom_anchor = None;
+            self.view.pending_zoom_anchor = None;
         }
         if needs_repaint {
             self.request_repaint(ui.ctx());
@@ -1189,9 +1147,11 @@ impl ScriptCraftApp {
                 && response.secondary_clicked()
                 && (response.interact_pointer_pos().is_some_and(|pointer| {
                     hovered_alt_control_at(&frame_alt_controls, Some(pointer)).is_some()
-                }) || ui.input(|input| input.pointer.press_origin()).is_some_and(|origin| {
-                    hovered_alt_control_at(&frame_alt_controls, Some(origin)).is_some()
-                }));
+                }) || ui
+                    .input(|input| input.pointer.press_origin())
+                    .is_some_and(|origin| {
+                        hovered_alt_control_at(&frame_alt_controls, Some(origin)).is_some()
+                    }));
             self.handle_pointer_response(
                 ui,
                 editor_id,
@@ -1221,8 +1181,7 @@ impl ScriptCraftApp {
                 }
             }
         }
-        self.native_input_diagnostics.focused = self.surface_focused && !element_windows_own_input;
-        if self.surface_focused && !element_windows_own_input {
+        if self.view.surface_focused && !element_windows_own_input {
             ui.ctx().memory_mut(|memory| {
                 memory.set_focus_lock_filter(
                     editor_id,
@@ -1234,9 +1193,6 @@ impl ScriptCraftApp {
                     },
                 );
             });
-            self.native_input_diagnostics.focus_lock_installed = true;
-        } else {
-            self.native_input_diagnostics.focus_lock_installed = false;
         }
         let publication_valid = layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
             && geometry_count_matches
@@ -1287,9 +1243,9 @@ fn stock_scrollbar_owns_input(
         return false;
     };
     let bar_width = ui.style().spacing.scroll.bar_width;
-    let pointer = ui.ctx().input(|input| {
-        (input.pointer.primary_down(), input.pointer.latest_pos())
-    });
+    let pointer = ui
+        .ctx()
+        .input(|input| (input.pointer.primary_down(), input.pointer.latest_pos()));
     let (primary_down, Some(pointer)) = pointer else {
         return false;
     };

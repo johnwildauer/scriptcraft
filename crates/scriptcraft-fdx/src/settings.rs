@@ -1,13 +1,15 @@
 //! FDX page-layout and settings values mapped onto model values.
 
+use crate::constants::FDX_ROOT;
+use crate::document::InvisiblesColor;
 use crate::reader::{attribute, RawElement, RawNode};
 use crate::tree::new_lineage_element;
 use crate::FdxError;
-use crate::constants::FDX_ROOT;
-use crate::document::InvisiblesColor;
 use scriptcraft_model::formatting::FixedPoint;
 use scriptcraft_model::layout_inputs::{DocumentLeading, DocumentPageLayout};
-use scriptcraft_model::preservation::{PreservedElement, PreservedNode, PreservedSection, SourceName};
+use scriptcraft_model::preservation::{
+    PreservedElement, PreservedNode, PreservedSection, SourceName,
+};
 
 /// Normalize PageLayout color settings in the retained source graph without
 /// changing the imported byte snapshot. Element FontSpec colors are normalized
@@ -76,19 +78,15 @@ pub(crate) fn raw_root_page_layout(root: &RawElement) -> DocumentPageLayout {
         })
         .collect::<Vec<_>>();
     if let [page_size] = page_sizes.as_slice() {
-        projection.paper_width = rounded_page_value(attribute(page_size, "Width"), true, false)
-            .unwrap_or(612);
+        projection.paper_width =
+            rounded_page_value(attribute(page_size, "Width"), true, false).unwrap_or(612);
         projection.paper_height =
             rounded_page_value(attribute(page_size, "Height"), true, false).unwrap_or(792);
     }
     projection.margin_top =
         rounded_page_value(attribute(page_layout, "TopMargin"), false, true).unwrap_or(72);
-    projection.margin_bottom = rounded_page_value(
-        attribute(page_layout, "BottomMargin"),
-        false,
-        true,
-    )
-    .unwrap_or(72);
+    projection.margin_bottom =
+        rounded_page_value(attribute(page_layout, "BottomMargin"), false, true).unwrap_or(72);
 
     let standard_horizontal_margins = 108u64 + 72;
     if standard_horizontal_margins >= u64::from(projection.paper_width)
@@ -120,8 +118,7 @@ pub(crate) fn raw_root_invisibles_color(root: &RawElement) -> InvisiblesColor {
         return InvisiblesColor::default();
     }
     let mut values = layout.attributes.iter().filter_map(|attribute| {
-        (attribute.name.namespace_uri.is_none()
-            && attribute.name.local_name == "InvisiblesColor")
+        (attribute.name.namespace_uri.is_none() && attribute.name.local_name == "InvisiblesColor")
             .then_some(attribute.value.as_str())
     });
     let Some(value) = values.next() else {
@@ -185,7 +182,10 @@ pub(crate) fn page_layout_element(
         DocumentLeading::Unsupported => return Err(FdxError::InvalidValue),
     };
     let mut attributes = vec![
-        ("BottomMargin".to_owned(), page_layout.margin_bottom.to_string()),
+        (
+            "BottomMargin".to_owned(),
+            page_layout.margin_bottom.to_string(),
+        ),
         ("DocumentLeading".to_owned(), document_leading.to_owned()),
         ("InvisiblesColor".to_owned(), "#808080808080".to_owned()),
     ];
@@ -208,8 +208,14 @@ pub(crate) fn page_layout_element(
         &page_layout_node.name,
         "PageSize",
         vec![
-            ("Height".to_owned(), points_as_inches(page_layout.paper_height)?),
-            ("Width".to_owned(), points_as_inches(page_layout.paper_width)?),
+            (
+                "Height".to_owned(),
+                points_as_inches(page_layout.paper_height)?,
+            ),
+            (
+                "Width".to_owned(),
+                points_as_inches(page_layout.paper_width)?,
+            ),
         ],
     );
     page_size.children = Default::default();
@@ -242,9 +248,7 @@ pub(crate) fn reconcile_root_page_layout(
         .iter_mut()
         .flat_map(|section| &mut section.children)
         .filter_map(|node| match node {
-            PreservedNode::Element(element) if element.name.local_name == FDX_ROOT => {
-                Some(element)
-            }
+            PreservedNode::Element(element) if element.name.local_name == FDX_ROOT => Some(element),
             _ => None,
         });
     let root = roots.next().ok_or(FdxError::InvalidRoot)?;
@@ -284,7 +288,12 @@ pub(crate) fn reconcile_root_page_layout(
 
     let generated = page_layout_element(&root.name, page_layout)?;
     if insertion == 0
-        || matches!(insertion.checked_sub(1).and_then(|index| root.children.get(index)), Some(PreservedNode::Element(_)))
+        || matches!(
+            insertion
+                .checked_sub(1)
+                .and_then(|index| root.children.get(index)),
+            Some(PreservedNode::Element(_))
+        )
     {
         root.children
             .insert(insertion, PreservedNode::Text("\n\n  ".into()));

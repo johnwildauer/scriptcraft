@@ -1,13 +1,15 @@
 //! Canonical run-style primitives and UTF-8 range projections.
 
+use super::normalize::{
+    canonical_style_value, canonicalize_run_attributes, insert_run_attribute, normalize_runs,
+};
+use super::paragraphs::ParagraphTarget;
 use crate::{
     element::{BodyOwner, RunAttribute, TextRun},
     error::ModelError,
     preservation::PreservationError,
     project::Project,
 };
-use super::normalize::{canonical_style_value, canonicalize_run_attributes, insert_run_attribute, normalize_runs};
-use super::paragraphs::ParagraphTarget;
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,8 +40,7 @@ impl RunStyle {
 
     fn matches_token(self, token: &str) -> bool {
         token == self.canonical_token()
-            || (self == Self::Strikethrough
-                && matches!(token, "Strikethrough" | "StrikeThrough"))
+            || (self == Self::Strikethrough && matches!(token, "Strikethrough" | "StrikeThrough"))
     }
 }
 
@@ -364,13 +365,20 @@ fn update_run_style(
     let mut projection = parse_style_attribute(&result)?;
     projection.flags.set(style, enabled);
     let canonical = canonical_style_value(&projection);
-    let style_index = result.iter().position(|attribute| attribute.name == "Style");
+    let style_index = result
+        .iter()
+        .position(|attribute| attribute.name == "Style");
     match (style_index, canonical) {
         (Some(index), Some(value)) => result[index].value = value,
-        (Some(index), None) => { result.remove(index); }
+        (Some(index), None) => {
+            result.remove(index);
+        }
         (None, Some(value)) => insert_run_attribute(
             &mut result,
-            RunAttribute { name: "Style".to_owned(), value },
+            RunAttribute {
+                name: "Style".to_owned(),
+                value,
+            },
         )?,
         (None, None) => {}
     }
@@ -617,14 +625,28 @@ pub fn set_paragraph_run_formatting(
     for (target, range) in selections {
         let (id, text, runs, has_provenance) = match *target {
             ParagraphTarget::Body(index) => {
-                let element = candidate.elements.get(index)
+                let element = candidate
+                    .elements
+                    .get(index)
                     .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (element.id.clone(), element.text.clone(), element.runs.clone(), element.source_provenance.is_some())
+                (
+                    element.id.clone(),
+                    element.text.clone(),
+                    element.runs.clone(),
+                    element.source_provenance.is_some(),
+                )
             }
             ParagraphTarget::TitlePage(index) => {
-                let paragraph = candidate.title_page.get(index)
+                let paragraph = candidate
+                    .title_page
+                    .get(index)
                     .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (paragraph.id.clone(), paragraph.text.clone(), paragraph.runs.clone(), paragraph.source_provenance.is_some())
+                (
+                    paragraph.id.clone(),
+                    paragraph.text.clone(),
+                    paragraph.runs.clone(),
+                    paragraph.source_provenance.is_some(),
+                )
             }
         };
         validate_range(&text, range)?;
@@ -648,10 +670,12 @@ pub fn set_paragraph_run_formatting(
         }
         changed = true;
         match target {
-            ParagraphTarget::Body(index) => BodyOwner::update(&mut candidate.elements[index], |element| {
-                element.text = text.clone();
-                element.runs = transformed.clone();
-            }),
+            ParagraphTarget::Body(index) => {
+                BodyOwner::update(&mut candidate.elements[index], |element| {
+                    element.text = text.clone();
+                    element.runs = transformed.clone();
+                })
+            }
             ParagraphTarget::TitlePage(index) => {
                 candidate.title_page[index].text = text.clone();
                 candidate.title_page[index].runs = transformed.clone();
@@ -661,7 +685,9 @@ pub fn set_paragraph_run_formatting(
             if preservation.has_managed_element(&id) {
                 preservation.sync_managed_text_runs(&id, &text, &transformed)?;
             } else if has_provenance {
-                return Err(FormattedTextError::Preservation(PreservationError::ManagedAnchorMissing));
+                return Err(FormattedTextError::Preservation(
+                    PreservationError::ManagedAnchorMissing,
+                ));
             }
         }
     }
@@ -678,8 +704,16 @@ fn patch_inline_attributes(
 ) -> Result<Vec<RunAttribute>, FormattedTextError> {
     let mut result = source.to_vec();
     for (name, requested) in [
-        ("Font", patch.font.map(|value| value.map(|font| font.fdx_value()))),
-        ("Color", patch.color.map(|value| value.map(|color| color.fdx_value()))),
+        (
+            "Font",
+            patch.font.map(|value| value.map(|font| font.fdx_value())),
+        ),
+        (
+            "Color",
+            patch
+                .color
+                .map(|value| value.map(|color| color.fdx_value())),
+        ),
         (
             "Background",
             patch
@@ -688,30 +722,49 @@ fn patch_inline_attributes(
         ),
     ] {
         let Some(value) = requested else { continue };
-        let mut matches = result.iter().enumerate().filter(|(_, attribute)| attribute.name == name);
+        let mut matches = result
+            .iter()
+            .enumerate()
+            .filter(|(_, attribute)| attribute.name == name);
         let index = matches.next().map(|(index, _)| index);
         if matches.next().is_some() {
             return Err(FormattedTextError::AmbiguousInlineAttribute);
         }
         match (index, value) {
             (Some(index), Some(value)) => result[index].value = value.to_owned(),
-            (Some(index), None) => { result.remove(index); }
-            (None, Some(value)) => insert_run_attribute(&mut result, RunAttribute { name: name.to_owned(), value: value.to_owned() })?,
+            (Some(index), None) => {
+                result.remove(index);
+            }
+            (None, Some(value)) => insert_run_attribute(
+                &mut result,
+                RunAttribute {
+                    name: name.to_owned(),
+                    value: value.to_owned(),
+                },
+            )?,
             (None, None) => {}
         }
     }
     if let Some(requested) = patch.size {
-        let mut matches = result.iter().enumerate().filter(|(_, attribute)| attribute.name == "Size");
+        let mut matches = result
+            .iter()
+            .enumerate()
+            .filter(|(_, attribute)| attribute.name == "Size");
         let index = matches.next().map(|(index, _)| index);
         if matches.next().is_some() {
             return Err(FormattedTextError::AmbiguousInlineAttribute);
         }
         match (index, requested) {
             (Some(index), Some(size)) => result[index].value = size.points().to_string(),
-            (Some(index), None) => { result.remove(index); }
+            (Some(index), None) => {
+                result.remove(index);
+            }
             (None, Some(size)) => insert_run_attribute(
                 &mut result,
-                RunAttribute { name: "Size".to_owned(), value: size.points().to_string() },
+                RunAttribute {
+                    name: "Size".to_owned(),
+                    value: size.points().to_string(),
+                },
             )?,
             (None, None) => {}
         }
@@ -743,7 +796,11 @@ pub fn set_inline_run_formatting_for_range(
         } else {
             push_run_fragment(&mut transformed, &run.text[..local_start], &run.attributes);
             let attributes = patch_inline_attributes(&run.attributes, patch)?;
-            push_run_fragment(&mut transformed, &run.text[local_start..local_end], &attributes);
+            push_run_fragment(
+                &mut transformed,
+                &run.text[local_start..local_end],
+                &attributes,
+            );
             push_run_fragment(&mut transformed, &run.text[local_end..], &run.attributes);
         }
         global_start = global_end;

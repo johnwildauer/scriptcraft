@@ -1,12 +1,12 @@
 //! Session-owned, transactional editing for alternate Dialogue variants.
 
-use super::{candidate::MutationValidationScope, EditError, EditingSession, Position, Selection};
 use super::text::body_change;
+use super::{candidate::MutationValidationScope, EditError, EditingSession, Position, Selection};
 use scriptcraft_model::{
     body_offsets::{flat_offset_to_position, paragraph_flat_start},
     dialogue_alts::{
-        DialogueAltAddIds, DialogueAltDirection, DialogueAltEdit, DialogueAltError,
-        DialogueAltId, DialogueAlternatives,
+        DialogueAltAddIds, DialogueAltDirection, DialogueAltEdit, DialogueAltError, DialogueAltId,
+        DialogueAlternatives,
     },
     script_notes::{BodyTextReplacement, ScriptNoteRange},
     BodyOwner, ModelError, Project, StableId,
@@ -240,8 +240,8 @@ impl EditingSession {
             .preservation
             .as_ref()
             .is_some_and(|preservation| preservation.has_inline_alts(&owner.id));
-        let inline_source_supported = !has_inline_alts
-            || (is_dialogue && owner.dialogue_alternatives.is_some());
+        let inline_source_supported =
+            !has_inline_alts || (is_dialogue && owner.dialogue_alternatives.is_some());
         let collapsed_dialogue_owner = selection.anchor == selection.focus && is_dialogue;
         let (total_variant_count, active_ordinal) = owner
             .dialogue_alternatives

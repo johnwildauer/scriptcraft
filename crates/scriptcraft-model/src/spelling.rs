@@ -160,14 +160,12 @@ pub fn validate_added_ignored_word(input: &str) -> Result<String, ModelError> {
 
 /// Validates an imported spelling value exactly as stored, without trimming it.
 pub fn validate_imported_ignored_word(word: &str) -> Result<(), ModelError> {
-    if word.is_empty()
-        || word.len() > MAX_IGNORED_WORD_BYTES
-        || !is_xml_safe_single_line(word)
-    {
+    if word.is_empty() || word.len() > MAX_IGNORED_WORD_BYTES || !is_xml_safe_single_line(word) {
         return Err(ModelError::InvalidSpellingValue);
     }
     let mut ranges = spelling_token_ranges(word).into_iter();
-    if !matches!(ranges.next(), Some(range) if range == (0..word.len())) || ranges.next().is_some() {
+    if !matches!(ranges.next(), Some(range) if range == (0..word.len())) || ranges.next().is_some()
+    {
         return Err(ModelError::InvalidSpellingValue);
     }
     Ok(())

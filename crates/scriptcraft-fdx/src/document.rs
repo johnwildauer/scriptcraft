@@ -50,18 +50,26 @@ impl StoryMapViewState {
             && scroll_origin.raw() >= 0
             && scroll_origin <= MAX_BOARD_DIMENSION
             && (1..=120_000_000).contains(&zoom_milli_percent))
-            .then_some(Self {
-                height,
-                width,
-                scroll_origin,
-                zoom_milli_percent,
-            })
+        .then_some(Self {
+            height,
+            width,
+            scroll_origin,
+            zoom_milli_percent,
+        })
     }
 
-    pub const fn height(self) -> u32 { self.height }
-    pub const fn width(self) -> Option<BoardFixed> { self.width }
-    pub const fn scroll_origin(self) -> BoardFixed { self.scroll_origin }
-    pub const fn zoom_milli_percent(self) -> u32 { self.zoom_milli_percent }
+    pub const fn height(self) -> u32 {
+        self.height
+    }
+    pub const fn width(self) -> Option<BoardFixed> {
+        self.width
+    }
+    pub const fn scroll_origin(self) -> BoardFixed {
+        self.scroll_origin
+    }
+    pub const fn zoom_milli_percent(self) -> u32 {
+        self.zoom_milli_percent
+    }
 }
 
 impl Default for StoryMapViewState {
@@ -89,7 +97,10 @@ impl BeatBoardViewState {
             && scroll_origin.x <= MAX_BOARD_DIMENSION
             && scroll_origin.y <= MAX_BOARD_DIMENSION
             && (5_000..=300_000).contains(&zoom_milli_percent))
-            .then_some(Self { scroll_origin, zoom_milli_percent })
+        .then_some(Self {
+            scroll_origin,
+            zoom_milli_percent,
+        })
     }
 
     pub const fn scroll_origin(self) -> BeatPoint {
@@ -103,7 +114,10 @@ impl BeatBoardViewState {
 
 impl Default for BeatBoardViewState {
     fn default() -> Self {
-        Self { scroll_origin: BeatPoint::default(), zoom_milli_percent: 100_000 }
+        Self {
+            scroll_origin: BeatPoint::default(),
+            zoom_milli_percent: 100_000,
+        }
     }
 }
 

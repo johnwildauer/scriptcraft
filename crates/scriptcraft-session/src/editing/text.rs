@@ -65,10 +65,15 @@ pub(super) fn apply_typing_styles(
         .position(|attribute| attribute.name == "Style");
     match (index, canonical) {
         (Some(index), Some(value)) => attributes[index].value = value,
-        (Some(index), None) => { attributes.remove(index); }
+        (Some(index), None) => {
+            attributes.remove(index);
+        }
         (None, Some(value)) => insert_run_attribute(
             &mut attributes,
-            RunAttribute { name: "Style".to_owned(), value },
+            RunAttribute {
+                name: "Style".to_owned(),
+                value,
+            },
         )
         .map_err(EditError::FormattedText)?,
         (None, None) => {}
@@ -76,10 +81,7 @@ pub(super) fn apply_typing_styles(
     canonicalize_run_attributes(&attributes).map_err(EditError::FormattedText)
 }
 
-pub(super) fn normalize_run_sequence(
-    text: &str,
-    runs: &mut Vec<TextRun>,
-) -> Result<(), EditError> {
+pub(super) fn normalize_run_sequence(text: &str, runs: &mut Vec<TextRun>) -> Result<(), EditError> {
     *runs = normalize_runs(text, runs).map_err(EditError::FormattedText)?;
     Ok(())
 }
@@ -175,8 +177,14 @@ pub(super) fn replace_element_text(
 ) -> Result<(), EditError> {
     let replacement = body_change::text_replacement(
         project,
-        Position { element: element_index, offset: start },
-        Position { element: element_index, offset: end },
+        Position {
+            element: element_index,
+            offset: start,
+        },
+        Position {
+            element: element_index,
+            offset: end,
+        },
         inserted,
     )?;
     replace_element_text_raw(project, element_index, start, end, inserted)?;
@@ -247,11 +255,8 @@ fn replace_element_text_raw(
         }
     });
     let normalized_text = project.elements[element_index].text.clone();
-    let normalized_runs = normalize_runs(
-        &normalized_text,
-        &project.elements[element_index].runs,
-    )
-    .map_err(EditError::FormattedText)?;
+    let normalized_runs = normalize_runs(&normalized_text, &project.elements[element_index].runs)
+        .map_err(EditError::FormattedText)?;
     BodyOwner::update(&mut project.elements[element_index], |item| {
         item.runs = normalized_runs;
     });
@@ -304,13 +309,7 @@ pub(super) fn canonicalize_action_intro_token(
     {
         if current != canonical {
             let replacement = char::from(canonical).to_string();
-            replace_element_text_raw(
-                project,
-                element_index,
-                offset,
-                offset + 1,
-                &replacement,
-            )?;
+            replace_element_text_raw(project, element_index, offset, offset + 1, &replacement)?;
         }
     }
     Ok(())

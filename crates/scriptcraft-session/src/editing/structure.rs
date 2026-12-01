@@ -4,9 +4,7 @@ use super::candidate::MutationValidationScope;
 use super::policy::{resolve_enter, resolve_tab, EnterAction, TabAction};
 use super::selection::SelectionOrdering;
 use super::smart_type_learning::finalizations_for_owner;
-use super::text::{
-    body_change, effective_runs, normalize_run_sequence, replace_range, slice_runs,
-};
+use super::text::{body_change, effective_runs, normalize_run_sequence, replace_range, slice_runs};
 use super::{
     EditError, EditingSession, ParagraphKeyTarget, ParagraphKeyTargets, Position, Selection,
 };
@@ -60,19 +58,28 @@ impl EditingSession {
     pub fn enter(&mut self) -> Result<(), EditError> {
         let finalizations = self.selection.ordered();
         let learning = if self.smart_type_learning_allowed() && finalizations.0 == finalizations.1 {
-            self.project.elements.get(finalizations.0.element).and_then(|owner| {
-                let prefix = owner.text.get(..finalizations.0.offset)?;
-                let suffix = owner.text.get(finalizations.0.offset..)?;
-                let advances = resolve_enter(
-                    &self.project,
-                    self.selection,
-                    &self.generated_parentheticals,
-                    &self.policy,
-                ).ok().is_some_and(|decision| !matches!(decision.action, EnterAction::NoOp));
-                (advances && suffix.chars().all(char::is_whitespace))
-                    .then(|| finalizations_for_owner(&self.project, finalizations.0.element, prefix))
-            }).unwrap_or_default()
-        } else { Vec::new() };
+            self.project
+                .elements
+                .get(finalizations.0.element)
+                .and_then(|owner| {
+                    let prefix = owner.text.get(..finalizations.0.offset)?;
+                    let suffix = owner.text.get(finalizations.0.offset..)?;
+                    let advances = resolve_enter(
+                        &self.project,
+                        self.selection,
+                        &self.generated_parentheticals,
+                        &self.policy,
+                    )
+                    .ok()
+                    .is_some_and(|decision| !matches!(decision.action, EnterAction::NoOp));
+                    (advances && suffix.chars().all(char::is_whitespace)).then(|| {
+                        finalizations_for_owner(&self.project, finalizations.0.element, prefix)
+                    })
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         self.mutate_with_smart_type_finalization(
             MutationValidationScope::Complete,
             true,
@@ -132,11 +139,7 @@ impl EditingSession {
                             .get(element)
                             .ok_or(EditError::InvalidElement)?
                             .element_type();
-                        let new = ScreenplayElement::new(
-                            id.clone(),
-                            element_type,
-                            "",
-                        )?;
+                        let new = ScreenplayElement::new(id.clone(), element_type, "")?;
                         if let Some(anchor) =
                             project.elements.get(element).map(|item| item.id.clone())
                         {
@@ -168,14 +171,23 @@ impl EditingSession {
                         let old_len = project.elements[position.element].text.len();
                         replace_range(
                             project,
-                            Position { offset: 0, ..position },
-                            Position { offset: old_len, ..position },
+                            Position {
+                                offset: 0,
+                                ..position
+                            },
+                            Position {
+                                offset: old_len,
+                                ..position
+                            },
                             "",
                         )?;
                         generated.remove(project.elements[position.element].id.as_str());
                         split_at(
                             project,
-                            Position { offset: 0, ..position },
+                            Position {
+                                offset: 0,
+                                ..position
+                            },
                             element_type,
                         )
                     }
@@ -209,26 +221,37 @@ impl EditingSession {
     /// without changing the project, selection, or history.
     pub fn tab(&mut self) -> Result<(), EditError> {
         let decision = resolve_tab(
-                &self.project,
-                self.selection,
-                &self.generated_parentheticals,
-                &self.policy,
-            )?;
+            &self.project,
+            self.selection,
+            &self.generated_parentheticals,
+            &self.policy,
+        )?;
         if matches!(decision.action, TabAction::NoOp) {
             return Ok(());
         }
         let learning = if self.smart_type_learning_allowed()
-            && matches!(decision.action, TabAction::InsertAfter { .. } | TabAction::RepairAndInsert { .. })
-        {
+            && matches!(
+                decision.action,
+                TabAction::InsertAfter { .. } | TabAction::RepairAndInsert { .. }
+            ) {
             let (start, end) = self.selection.ordered();
             if start == end {
-                self.project.elements.get(start.element).and_then(|owner| {
-                    let suffix = owner.text.get(start.offset..)?;
-                    suffix.chars().all(char::is_whitespace)
-                        .then(|| finalizations_for_owner(&self.project, start.element, &owner.text))
-                }).unwrap_or_default()
-            } else { Vec::new() }
-        } else { Vec::new() };
+                self.project
+                    .elements
+                    .get(start.element)
+                    .and_then(|owner| {
+                        let suffix = owner.text.get(start.offset..)?;
+                        suffix.chars().all(char::is_whitespace).then(|| {
+                            finalizations_for_owner(&self.project, start.element, &owner.text)
+                        })
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
         self.mutate_with_smart_type_finalization(
             MutationValidationScope::Complete,
             true,
@@ -290,8 +313,14 @@ impl EditingSession {
                             let old_len = project.elements[position.element].text.len();
                             replace_range(
                                 project,
-                                Position { offset: 0, ..position },
-                                Position { offset: old_len, ..position },
+                                Position {
+                                    offset: 0,
+                                    ..position
+                                },
+                                Position {
+                                    offset: old_len,
+                                    ..position
+                                },
                                 "",
                             )?;
                             generated.remove(project.elements[position.element].id.as_str());
@@ -562,8 +591,8 @@ fn insert_tab_owner_below(
         .ok_or(EditError::InvalidElement)?
         .id
         .clone();
-    let exits_final_right = dual_dialogue::group_at_element_index(project, element).is_some_and(
-        |group| {
+    let exits_final_right =
+        dual_dialogue::group_at_element_index(project, element).is_some_and(|group| {
             dual_dialogue::active_dual_dialogue_projection(project, group).is_some_and(
                 |projection| {
                     projection
@@ -573,8 +602,7 @@ fn insert_tab_owner_below(
                         .is_some_and(|id| id == &source_id)
                 },
             )
-        },
-    );
+        });
     let selection = insert_dialogue_below(project, element, element_type.clone())?;
     let destination = element + 1;
     let new_id = project
@@ -914,8 +942,8 @@ pub(super) fn remove_body_owner(project: &mut Project, index: usize) -> Result<(
     let Some(_) = project.elements.get(index) else {
         return Ok(());
     };
-    let document_len = scriptcraft_model::flat_document_len(project)
-        .ok_or(EditError::InvalidSelection)?;
+    let document_len =
+        scriptcraft_model::flat_document_len(project).ok_or(EditError::InvalidSelection)?;
     let start = scriptcraft_model::paragraph_flat_start(project, index)
         .ok_or(EditError::InvalidSelection)?;
     // A nonfinal removal consumes its text and following separator; a final
@@ -927,7 +955,10 @@ pub(super) fn remove_body_owner(project: &mut Project, index: usize) -> Result<(
                 .ok_or(EditError::InvalidSelection)?,
         )
     } else if index > 0 {
-        (start.checked_sub(1).ok_or(EditError::InvalidSelection)?, document_len)
+        (
+            start.checked_sub(1).ok_or(EditError::InvalidSelection)?,
+            document_len,
+        )
     } else {
         (start, document_len)
     };
@@ -998,7 +1029,9 @@ pub(super) fn join_at(project: &mut Project, index: usize) -> Result<(), EditErr
     };
     let separator = scriptcraft_model::position_to_flat_offset(project, left_end)
         .ok_or(EditError::InvalidSelection)?;
-    let separator_end = separator.checked_add(1).ok_or(EditError::InvalidSelection)?;
+    let separator_end = separator
+        .checked_add(1)
+        .ok_or(EditError::InvalidSelection)?;
     let replacement = body_change::flat_replacement(project, separator, separator_end, 0)?;
     join_at_raw(project, index)?;
     body_change::apply(project, replacement)
@@ -1042,8 +1075,7 @@ fn insert_body_owner(
         scriptcraft_model::paragraph_flat_start(project, index)
             .ok_or(EditError::InvalidSelection)?
     } else {
-        scriptcraft_model::flat_document_len(project)
-            .ok_or(EditError::InvalidSelection)?
+        scriptcraft_model::flat_document_len(project).ok_or(EditError::InvalidSelection)?
     };
     // Owner insertion changes flattened content only by its one virtual
     // separator; any generated parenthetical is a separate text primitive.
@@ -1052,7 +1084,8 @@ fn insert_body_owner(
         return Err(EditError::InvalidSelection);
     }
     let inserted_len = separator_len;
-    let replacement = body_change::flat_replacement(project, flat_position, flat_position, inserted_len)?;
+    let replacement =
+        body_change::flat_replacement(project, flat_position, flat_position, inserted_len)?;
     project.elements.insert(index, BodyOwner::shared(new));
     body_change::apply(project, replacement)
 }

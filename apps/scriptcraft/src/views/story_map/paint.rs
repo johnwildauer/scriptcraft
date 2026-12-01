@@ -12,7 +12,9 @@ use super::{
         STORY_MAP_BEAT_GHOST_CORNER_RADIUS, STORY_MAP_TARGET_ICON_SIZE,
         STORY_MAP_TARGET_ICON_WIDTH,
     },
-    geometry::{interval_intersects_visible_range, placed_beat_rect, StripGeometry, TimelineGeometry},
+    geometry::{
+        interval_intersects_visible_range, placed_beat_rect, StripGeometry, TimelineGeometry,
+    },
     interaction::{BeatGroupRole, BeatInteractionOutput},
     style,
 };
@@ -41,12 +43,8 @@ pub(crate) fn paint_shell(
             Pos2::new(geometry.label_column.left(), row.top()),
             Pos2::new(geometry.label_column.right(), row.bottom()),
         ));
-        let resolved = style::resolve_lane_style(
-            project,
-            lane,
-            prepared_fonts,
-            palette.script_workspace.page,
-        );
+        let resolved =
+            style::resolve_lane_style(project, lane, prepared_fonts, palette.script_workspace.page);
         paint_label(ui, label_cell, &lane.label, resolved.font, resolved.color);
     }
     paint_row_separator(ui, geometry.ruler_row, story_palette.separator);
@@ -54,11 +52,8 @@ pub(crate) fn paint_shell(
         Pos2::new(geometry.label_column.left(), geometry.script_row.top()),
         Pos2::new(geometry.label_column.right(), geometry.script_row.bottom()),
     ));
-    let script_style = style::resolve_scene_heading_style(
-        project,
-        prepared_fonts,
-        palette.script_workspace.page,
-    );
+    let script_style =
+        style::resolve_scene_heading_style(project, prepared_fonts, palette.script_workspace.page);
     paint_label(
         ui,
         script_label_cell,
@@ -111,15 +106,17 @@ pub(crate) fn paint_lane_foreground_and_divider(
             continue;
         }
         painter.line_segment(
-            [Pos2::new(row_clip.left(), y), Pos2::new(row_clip.right(), y)],
+            [
+                Pos2::new(row_clip.left(), y),
+                Pos2::new(row_clip.right(), y),
+            ],
             Stroke::new(stroke_width, palette.separator),
         );
     }
 
-    let Some(x) = snap_to_device_pixel_center(
-        f64::from(strip.label_column.right()),
-        pixels_per_point,
-    ) else {
+    let Some(x) =
+        snap_to_device_pixel_center(f64::from(strip.label_column.right()), pixels_per_point)
+    else {
         return;
     };
     if x < clip.left() || x > clip.right() {
@@ -147,7 +144,8 @@ pub(crate) fn paint_dynamic_lane_grid(
     let Some(first) = bounded_eighth_index((visible_start * 8.0).ceil()) else {
         return;
     };
-    let Some(last) = bounded_eighth_index((visible_end.min(timeline.domain_pages) * 8.0).floor()) else {
+    let Some(last) = bounded_eighth_index((visible_end.min(timeline.domain_pages) * 8.0).floor())
+    else {
         return;
     };
     if first > last {
@@ -233,7 +231,9 @@ pub(crate) fn paint_static_beats(
         if matching_lanes.next().is_some() {
             continue;
         }
-        let Some(end_eighths) = placement.checked_end_eighths() else { continue };
+        let Some(end_eighths) = placement.checked_end_eighths() else {
+            continue;
+        };
         let start_page = placement.start_eighths as f64 / 8.0;
         let end_page = end_eighths as f64 / 8.0;
         if !interval_intersects_visible_range(timeline, start_page, end_page) {
@@ -247,7 +247,9 @@ pub(crate) fn paint_static_beats(
             target_pages,
             timeline,
             clip,
-        ) else { continue };
+        ) else {
+            continue;
+        };
         if !block.is_positive() || !ui.is_rect_visible(block) {
             continue;
         }
@@ -270,23 +272,65 @@ pub(crate) fn paint_group_preview(
     page_palette: PagePalette,
     prepared_fonts: Option<&PreparedDocumentFonts>,
 ) {
-    let clip = strip.timeline_viewport.intersect(strip.rect).intersect(ui.clip_rect());
+    let clip = strip
+        .timeline_viewport
+        .intersect(strip.rect)
+        .intersect(ui.clip_rect());
     let painter = ui.painter().with_clip_rect(clip);
     for ghost in &output.ghosts {
-        let mut matching = lanes.iter().enumerate().filter(|(_, lane)| lane.uuid == ghost.lane_uuid);
-        let Some((lane_index, lane)) = matching.next() else { continue };
-        if matching.next().is_some() { continue; }
+        let mut matching = lanes
+            .iter()
+            .enumerate()
+            .filter(|(_, lane)| lane.uuid == ghost.lane_uuid);
+        let Some((lane_index, lane)) = matching.next() else {
+            continue;
+        };
+        if matching.next().is_some() {
+            continue;
+        }
         let Some(block) = placed_beat_rect(
-            strip, lane_index, ghost.start_eighths, ghost.length_eighths, target_pages, timeline, clip,
-        ) else { continue };
-        if !ui.is_rect_visible(block) { continue; }
-        let Some(card) = cards.iter().find(|card| card.id == ghost.card_id) else { continue };
+            strip,
+            lane_index,
+            ghost.start_eighths,
+            ghost.length_eighths,
+            target_pages,
+            timeline,
+            clip,
+        ) else {
+            continue;
+        };
+        if !ui.is_rect_visible(block) {
+            continue;
+        }
+        let Some(card) = cards.iter().find(|card| card.id == ghost.card_id) else {
+            continue;
+        };
         let (fill, border, title) = match ghost.role {
-            BeatGroupRole::Primary => (palette.beat_drag_fill, palette.beat_drag_border, palette.beat_drag_title),
-            BeatGroupRole::CarriedFollower => (palette.beat_carried_fill, palette.beat_carried_border, palette.beat_carried_title),
-            BeatGroupRole::Displaced => (palette.beat_displaced_fill, palette.beat_displaced_border, palette.beat_displaced_title),
-            BeatGroupRole::PropagatedFollower => (palette.beat_propagated_fill, palette.beat_propagated_border, palette.beat_propagated_title),
-            BeatGroupRole::Rejected => (palette.beat_rejected_fill, palette.beat_rejected_border, palette.beat_rejected_title),
+            BeatGroupRole::Primary => (
+                palette.beat_drag_fill,
+                palette.beat_drag_border,
+                palette.beat_drag_title,
+            ),
+            BeatGroupRole::CarriedFollower => (
+                palette.beat_carried_fill,
+                palette.beat_carried_border,
+                palette.beat_carried_title,
+            ),
+            BeatGroupRole::Displaced => (
+                palette.beat_displaced_fill,
+                palette.beat_displaced_border,
+                palette.beat_displaced_title,
+            ),
+            BeatGroupRole::PropagatedFollower => (
+                palette.beat_propagated_fill,
+                palette.beat_propagated_border,
+                palette.beat_propagated_title,
+            ),
+            BeatGroupRole::Rejected => (
+                palette.beat_rejected_fill,
+                palette.beat_rejected_border,
+                palette.beat_rejected_title,
+            ),
         };
         painter.rect_filled(block, STORY_MAP_BEAT_GHOST_CORNER_RADIUS, fill);
         painter.rect_stroke(
@@ -312,11 +356,7 @@ fn paint_static_title(ui: &egui::Ui, block: Rect, title: &str, font: FontId, col
     }
     let font = font_for_active_family(ui, &font);
     let painter = ui.painter().with_clip_rect(block);
-    let complete = painter.layout_no_wrap(
-        title.to_owned(),
-        font.clone(),
-        color,
-    );
+    let complete = painter.layout_no_wrap(title.to_owned(), font.clone(), color);
     let complete_size = complete.size();
     if !complete_size.x.is_finite() || !complete_size.y.is_finite() {
         return;
@@ -328,11 +368,7 @@ fn paint_static_title(ui: &egui::Ui, block: Rect, title: &str, font: FontId, col
         let mut fitted = None;
         while !words.is_empty() {
             let candidate = words.join(" ");
-            let candidate_galley = painter.layout_no_wrap(
-                candidate,
-                font.clone(),
-                color,
-            );
+            let candidate_galley = painter.layout_no_wrap(candidate, font.clone(), color);
             let size = candidate_galley.size();
             if !size.x.is_finite() || !size.y.is_finite() {
                 return;
@@ -420,7 +456,10 @@ pub(crate) fn paint_target_length_button(
     geometry: &StripGeometry,
     palette: StoryMapPalette,
 ) -> Option<egui::Response> {
-    let cell = geometry.label_column.intersect(geometry.ruler_row).intersect(ui.clip_rect());
+    let cell = geometry
+        .label_column
+        .intersect(geometry.ruler_row)
+        .intersect(ui.clip_rect());
     if !cell.is_positive() {
         return None;
     }
@@ -445,28 +484,29 @@ pub(crate) fn paint_target_length_button(
         return None;
     }
     let allocated_size = rect.size();
-    let response = ui.scope(|ui| {
-        let widgets = &mut ui.style_mut().visuals.widgets;
-        widgets.inactive.fg_stroke.color = palette.ruler_mark;
-        widgets.hovered.fg_stroke.color = palette.text_foreground;
-        widgets.active.fg_stroke.color = palette.text_foreground;
-        widgets.open.fg_stroke.color = palette.text_foreground;
-        ui.put(
-            rect,
-            egui::Button::new(
-                crate::presentation::material_font::rich_text(
-                    egui_material_icons::icons::ICON_STRAIGHTEN.outlined(),
-                    None,
+    let response = ui
+        .scope(|ui| {
+            let widgets = &mut ui.style_mut().visuals.widgets;
+            widgets.inactive.fg_stroke.color = palette.ruler_mark;
+            widgets.hovered.fg_stroke.color = palette.text_foreground;
+            widgets.active.fg_stroke.color = palette.text_foreground;
+            widgets.open.fg_stroke.color = palette.text_foreground;
+            ui.put(
+                rect,
+                egui::Button::new(
+                    crate::presentation::material_font::rich_text(
+                        egui_material_icons::icons::ICON_STRAIGHTEN.outlined(),
+                        None,
+                    )
+                    .size(STORY_MAP_TARGET_ICON_SIZE),
                 )
-                .size(STORY_MAP_TARGET_ICON_SIZE),
+                .frame(false)
+                .min_size(allocated_size),
             )
-            .frame(false)
-            .min_size(allocated_size),
-        )
-    })
-    .inner
-    .on_hover_text("Change Target Script Length")
-    .on_hover_cursor(egui::CursorIcon::PointingHand);
+        })
+        .inner
+        .on_hover_text("Change Target Script Length")
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::WidgetType::Button,
@@ -495,7 +535,10 @@ fn paint_label(ui: &egui::Ui, cell: Rect, label: &str, font: FontId, color: Colo
 fn paint_row_separator(ui: &egui::Ui, row: Rect, color: Color32) {
     if row.is_positive() {
         ui.painter().with_clip_rect(row).line_segment(
-            [Pos2::new(row.left(), row.bottom() - 0.5), Pos2::new(row.right(), row.bottom() - 0.5)],
+            [
+                Pos2::new(row.left(), row.bottom() - 0.5),
+                Pos2::new(row.right(), row.bottom() - 0.5),
+            ],
             Stroke::new(1.0, color),
         );
     }

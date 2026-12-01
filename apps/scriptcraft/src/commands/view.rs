@@ -65,7 +65,11 @@ impl ScriptCraftApp {
                     if self.beat_zoom_target() {
                         self.set_beat_zoom(f64::from(next), false, ctx);
                     } else {
-                        let surface = if self.title_view_state_swapped { EditorSurface::TitlePage } else { self.active_editor_surface() };
+                        let surface = if self.title_view_state_swapped {
+                            EditorSurface::TitlePage
+                        } else {
+                            self.active_editor_surface()
+                        };
                         self.set_zoom_for_surface(surface, next, ctx);
                     }
                 }
@@ -73,8 +77,16 @@ impl ScriptCraftApp {
             }
             Command::ViewZoomPinch { factor } => {
                 let beat = self.beat_zoom_target();
-                let surface = if self.title_view_state_swapped { EditorSurface::TitlePage } else { self.active_editor_surface() };
-                let current = if beat { self.beat_pinch_zoom_percent } else { self.pinch_zoom_for_surface(surface) };
+                let surface = if self.title_view_state_swapped {
+                    EditorSurface::TitlePage
+                } else {
+                    self.active_editor_surface()
+                };
+                let current = if beat {
+                    self.beat_pinch_zoom_percent
+                } else {
+                    self.pinch_zoom_for_surface(surface)
+                };
                 let policy = self.active_zoom_policy();
                 if let Some(next) = policy.after_factor(current, factor.get()) {
                     if beat {
@@ -99,9 +111,9 @@ impl ScriptCraftApp {
                     }
                     self.script_view_mode = mode;
                     if self.title_view_state_swapped {
-                        self.title_view.rendered_revision = None;
-                        self.title_view.page_geometry.invalidate();
-                        self.title_view.page_scale = None;
+                        self.title_view.view.rendered_revision = None;
+                        self.title_view.view.page_geometry.invalidate();
+                        self.title_view.view.page_scale = None;
                     } else {
                         self.invalidate_surface(EditorSurface::Body);
                     }

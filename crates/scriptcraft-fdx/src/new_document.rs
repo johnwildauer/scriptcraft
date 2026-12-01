@@ -105,12 +105,8 @@ pub(crate) fn make_new_document_nodes(
                     .element_definitions()
                     .get(&member.element_type())
                     .ok_or(FdxError::InvalidValue)?;
-                let mut generated = new_paragraph(
-                    member,
-                    definition,
-                    overrides,
-                    &mut paragraph_ids,
-                )?;
+                let mut generated =
+                    new_paragraph(member, definition, overrides, &mut paragraph_ids)?;
                 if let PreservedNode::Element(paragraph) = &mut generated {
                     crate::dialogue_alts_output::attach_generated_inline(paragraph, member)?;
                     alt_owner_paragraph_ids.insert(
@@ -133,12 +129,8 @@ pub(crate) fn make_new_document_nodes(
             .element_definitions()
             .get(&element.element_type())
             .ok_or(FdxError::InvalidValue)?;
-        let mut paragraph = new_paragraph(
-            element,
-            definition,
-            direct_overrides,
-            &mut paragraph_ids,
-        )?;
+        let mut paragraph =
+            new_paragraph(element, definition, direct_overrides, &mut paragraph_ids)?;
         if let PreservedNode::Element(generated) = &mut paragraph {
             crate::dialogue_alts_output::attach_generated_inline(generated, element)?;
             alt_owner_paragraph_ids.insert(
@@ -192,8 +184,7 @@ pub(crate) fn make_new_document_nodes(
     }
     root.children.push(PreservedNode::Element(content));
     let page_layout = crate::settings::page_layout_element(&root.name, project.page_layout())?;
-    root.children
-        .push(PreservedNode::Element(page_layout));
+    root.children.push(PreservedNode::Element(page_layout));
     root.children
         .push(PreservedNode::Element(window_state_element(
             &root.name,
@@ -206,23 +197,25 @@ pub(crate) fn make_new_document_nodes(
             context.text_state(),
             context.invisibles_state().show_body,
         )?));
-    root.children
-        .push(PreservedNode::Element(crate::split_state::script_panel_element(
-            &root.name,
-            context.display_mode(),
-        )));
+    root.children.push(PreservedNode::Element(
+        crate::split_state::script_panel_element(&root.name, context.display_mode()),
+    ));
     for definition in project.element_definitions().iter() {
-        let settings = crate::element_settings_serialization::serialize_element_settings(definition, &root)?;
+        let settings =
+            crate::element_settings_serialization::serialize_element_settings(definition, &root)?;
         root.children.push(PreservedNode::Element(settings));
     }
-    root.children
-        .push(crate::smart_type::generated_smart_type(project.smart_type()));
-    if let Some(suppressions) = crate::smart_type_output::generated_smart_type_suppressions(
+    root.children.push(crate::smart_type::generated_smart_type(
         project.smart_type(),
-    )? {
+    ));
+    if let Some(suppressions) =
+        crate::smart_type_output::generated_smart_type_suppressions(project.smart_type())?
+    {
         root.children.push(suppressions);
     }
-    if let Some(ignored_words) = crate::ignored_words::generated_ignored_words(project.ignored_words())? {
+    if let Some(ignored_words) =
+        crate::ignored_words::generated_ignored_words(project.ignored_words())?
+    {
         root.children.push(ignored_words);
     }
     root.children.push(
@@ -248,13 +241,11 @@ pub(crate) fn make_new_document_nodes(
             ),
             None => None,
         };
-        title_content
-            .children
-            .push(new_title_page_paragraph(
-                element,
-                definition,
-                &mut paragraph_ids,
-            )?);
+        title_content.children.push(new_title_page_paragraph(
+            element,
+            definition,
+            &mut paragraph_ids,
+        )?);
     }
     title_page
         .children
@@ -291,12 +282,26 @@ pub(crate) fn make_new_document_nodes(
 
 fn project_beat_ids(project: &Project) -> BTreeSet<String> {
     let mut reserved = BTreeSet::new();
-    if let Some(id) = &project.story_map().foreign_id { reserved.insert(id.clone()); }
-    reserved.extend(project.story_map().lanes.iter().map(|lane| lane.uuid.clone()));
-    if let Some(id) = &project.beat_board().foreign_id { reserved.insert(id.clone()); }
+    if let Some(id) = &project.story_map().foreign_id {
+        reserved.insert(id.clone());
+    }
+    reserved.extend(
+        project
+            .story_map()
+            .lanes
+            .iter()
+            .map(|lane| lane.uuid.clone()),
+    );
+    if let Some(id) = &project.beat_board().foreign_id {
+        reserved.insert(id.clone());
+    }
     for card in &project.beat_board().cards {
         reserved.insert(card.foreign_id.clone());
-        reserved.extend(card.paragraphs.iter().filter_map(|paragraph| paragraph.foreign_id.clone()));
+        reserved.extend(
+            card.paragraphs
+                .iter()
+                .filter_map(|paragraph| paragraph.foreign_id.clone()),
+        );
     }
     reserved
 }

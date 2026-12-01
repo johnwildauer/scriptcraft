@@ -2,8 +2,8 @@
 
 use super::EditingSession;
 use scriptcraft_model::{
-    derive_speech_relationships, unchanged_speech_scenes, Project,
-    SmartTypeCategory, SpeechRelationshipProjection, SpeechRelationshipProjectionError,
+    derive_speech_relationships, unchanged_speech_scenes, Project, SmartTypeCategory,
+    SpeechRelationshipProjection, SpeechRelationshipProjectionError,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -99,12 +99,8 @@ impl SpeechRelationshipProjectionState {
             self.reset_for_replacement(after);
             return;
         }
-        let extensions_changed = before
-            .smart_type()
-            .list(SmartTypeCategory::Extensions)
-            != after
-                .smart_type()
-                .list(SmartTypeCategory::Extensions);
+        let extensions_changed = before.smart_type().list(SmartTypeCategory::Extensions)
+            != after.smart_type().list(SmartTypeCategory::Extensions);
         let before_settings = before.dialogue_continuation();
         let after_settings = after.dialogue_continuation();
         let continuation_setting_changed = before_settings.automatic_character_continueds()

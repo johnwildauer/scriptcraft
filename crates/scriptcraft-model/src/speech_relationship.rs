@@ -1,8 +1,8 @@
 //! Pure, bounded speech grouping and same-scene continuation projection.
 
 use crate::{
-    parse_cue_identity, DialogueContinuationSettings, ParserLimit, Project,
-    StableId, MAX_ELEMENTS, MAX_SMARTTYPE_ENTRIES_PER_CATEGORY, MAX_SMARTTYPE_TEXT_BYTES,
+    parse_cue_identity, DialogueContinuationSettings, ParserLimit, Project, StableId, MAX_ELEMENTS,
+    MAX_SMARTTYPE_ENTRIES_PER_CATEGORY, MAX_SMARTTYPE_TEXT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -207,7 +207,8 @@ pub fn derive_speech_relationships(
     let mut speeches = Vec::new();
     let mut automatic_continueds = Vec::new();
     let mut ordered_scenes = dependencies.iter().collect::<Vec<_>>();
-    ordered_scenes.sort_by_key(|(_, owners)| owners.first().map_or(usize::MAX, |owner| owner.index));
+    ordered_scenes
+        .sort_by_key(|(_, owners)| owners.first().map_or(usize::MAX, |owner| owner.index));
     for (scene_name, scene_owners) in ordered_scenes {
         let scene_owner = StableId::new(scene_name.as_str().to_owned())
             .map_err(|_| SpeechRelationshipProjectionError::AmbiguousOwnerIdentity)?;
@@ -431,7 +432,10 @@ fn active_dual_members(
             .element_semantics(&element.element_type())
             .map(|semantics| semantics.capabilities())
             .unwrap_or_default();
-        if by_id.insert(element.id.clone(), (index, capabilities)).is_some() {
+        if by_id
+            .insert(element.id.clone(), (index, capabilities))
+            .is_some()
+        {
             return Err(SpeechRelationshipProjectionError::AmbiguousOwnerIdentity);
         }
     }
@@ -498,7 +502,11 @@ fn scene_dependencies(
     let dual_membership = project
         .dual_dialogue_groups
         .iter()
-        .flat_map(|group| group.member_ids().map(move |member| (member.clone(), group.id.clone())))
+        .flat_map(|group| {
+            group
+                .member_ids()
+                .map(move |member| (member.clone(), group.id.clone()))
+        })
         .collect::<BTreeMap<_, _>>();
     let mut identities = BTreeSet::new();
     for (index, owner) in project.elements.iter().enumerate() {
@@ -516,7 +524,9 @@ fn scene_dependencies(
             .unwrap_or_default();
         if capabilities.scene_boundary {
             current_scene = Some(element.id.as_str().to_owned());
-            dependencies.entry(element.id.as_str().to_owned()).or_default();
+            dependencies
+                .entry(element.id.as_str().to_owned())
+                .or_default();
         }
         let Some(scene) = current_scene.as_ref() else {
             continue;
@@ -549,13 +559,19 @@ fn is_hidden_owner(project: &Project, element: &crate::ScreenplayElement) -> boo
         || element.runs.iter().any(|run| {
             run.attributes.iter().any(|attribute| {
                 attribute.name == "Style"
-                    && attribute.value.split('+').any(|token| token == "HiddenText")
+                    && attribute
+                        .value
+                        .split('+')
+                        .any(|token| token == "HiddenText")
             })
         })
 }
 
 fn is_transparent_neutral(element_type: &str) -> bool {
-    matches!(element_type, "Summary" | "Outline 1" | "Outline 2" | "Outline 3" | "Note")
+    matches!(
+        element_type,
+        "Summary" | "Outline 1" | "Outline 2" | "Outline 3" | "Note"
+    )
 }
 
 fn is_qualifying_interruption(element_type: &str) -> bool {

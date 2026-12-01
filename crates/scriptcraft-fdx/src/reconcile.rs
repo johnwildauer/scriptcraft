@@ -7,14 +7,14 @@ use crate::reader::validate_xml_chars;
 use crate::writer::validate_qname;
 use scriptcraft_model::dual_dialogue::DualDialogueGroup;
 use scriptcraft_model::element_type::ElementTypeKey;
+use scriptcraft_model::formatted_text::{
+    run_attributes_equivalent, run_attributes_preserve_unknown_data,
+};
 use scriptcraft_model::preservation::{
     is_user_paragraph_data_name, DependencyConfidence, PreservedAttribute, PreservedElement,
     PreservedNode, PreservedSection, SectionKind, SharedVec, SourceName, SourceOwnership,
 };
 use scriptcraft_model::title_page::TitlePageParagraph;
-use scriptcraft_model::formatted_text::{
-    run_attributes_equivalent, run_attributes_preserve_unknown_data,
-};
 use scriptcraft_model::{Project, RunAttribute, ScreenplayElement, StableId, TextRun};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -670,7 +670,10 @@ fn template_text(element: &PreservedElement) -> String {
     preserved_text_projection(element)
 }
 
-fn source_template_attributes_match(element: &PreservedElement, attributes: &[RunAttribute]) -> bool {
+fn source_template_attributes_match(
+    element: &PreservedElement,
+    attributes: &[RunAttribute],
+) -> bool {
     let source_attributes = source_template_attributes(element);
     run_attributes_equivalent(&source_attributes, attributes).unwrap_or(false)
 }

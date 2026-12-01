@@ -172,7 +172,8 @@ impl FontSourceBackend for FontKitSystemBackend {
                 // handle that aliases an already filtered, byte-verified face.
                 let requested_properties = requested_properties(style);
                 let family_names = [FamilyName::Title(requested_family.to_owned())];
-                let Ok(selected_handle) = source.select_best_match(&family_names, &requested_properties)
+                let Ok(selected_handle) =
+                    source.select_best_match(&family_names, &requested_properties)
                 else {
                     return BackendQuery {
                         candidate_count,
@@ -725,4 +726,3 @@ fn valid_sfnt_at(bytes: &[u8], start: usize) -> bool {
                 .is_some_and(|end| end <= bytes.len())
     })
 }
-

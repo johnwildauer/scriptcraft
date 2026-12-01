@@ -48,4 +48,3 @@ impl fmt::Display for ElementTypeKey {
         formatter.write_str(self.as_str())
     }
 }
-

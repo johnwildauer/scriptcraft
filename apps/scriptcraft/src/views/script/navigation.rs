@@ -1,13 +1,10 @@
 //! Script View Body navigation selection geometry.
 
 use super::{paint::ordered_selection, ScriptCraftApp};
-use crate::app::add_performance_nanos;
 use crate::presentation::geometry as presentation_geometry;
 use eframe::egui;
 use scriptcraft_commands::{HorizontalDirection, LineEdge, VerticalDirection};
-use scriptcraft_layout::InteractionQueryDiagnostics;
 use scriptcraft_session::editing::{EditError, Position, Selection};
-use std::time::Instant;
 
 fn dual_group_navigation_edge(
     project: &scriptcraft_model::Project,
@@ -33,7 +30,7 @@ impl ScriptCraftApp {
         direction: HorizontalDirection,
         extend: bool,
     ) -> Selection {
-        self.preferred_vertical_x = None;
+        self.view.preferred_vertical_x = None;
         let selection = self.session.selection();
         if selection.anchor != selection.focus && !extend {
             let position = if direction == HorizontalDirection::Right {
@@ -113,32 +110,13 @@ impl ScriptCraftApp {
         let layout = match self.layout_for_render(self.active_editor_surface()) {
             Ok(layout) => layout,
             Err(_) => {
-                self.preferred_vertical_x = None;
+                self.view.preferred_vertical_x = None;
                 return Err(EditError::InvalidElement);
             }
         };
-        let interaction_started = Instant::now();
-        self.performance.caret_lookups = self.performance.caret_lookups.saturating_add(1);
-        let mut query_diagnostics = InteractionQueryDiagnostics::default();
-        let current_index = layout.body_line_index_for_position_with_diagnostics(
-            current.element,
-            current.offset,
-            &mut query_diagnostics,
-        );
-        self.performance.indexed_interaction_queries = self
-            .performance
-            .indexed_interaction_queries
-            .saturating_add(1);
-        self.performance.interaction_index_entries_examined = self
-            .performance
-            .interaction_index_entries_examined
-            .saturating_add(query_diagnostics.index_entries_examined);
-        add_performance_nanos(
-            &mut self.performance.caret_lookup_nanos,
-            interaction_started.elapsed().as_nanos(),
-        );
+        let current_index = layout.body_line_index_for_position(current.element, current.offset);
         let Some(current_index) = current_index else {
-            self.preferred_vertical_x = None;
+            self.view.preferred_vertical_x = None;
             return Ok(selection);
         };
         let down = direction == VerticalDirection::Down;
@@ -150,11 +128,11 @@ impl ScriptCraftApp {
             current_index.checked_sub(1)
         };
         let Some(current_line) = layout.body_line(current_index) else {
-            self.preferred_vertical_x = None;
+            self.view.preferred_vertical_x = None;
             return Ok(selection);
         };
         let Some(target_index) = target_index else {
-            self.preferred_vertical_x = None;
+            self.view.preferred_vertical_x = None;
             let next = Position {
                 element: current_line.element,
                 offset: if down {
@@ -173,7 +151,7 @@ impl ScriptCraftApp {
             });
         };
         let Some(target_line) = layout.body_line(target_index) else {
-            self.preferred_vertical_x = None;
+            self.view.preferred_vertical_x = None;
             return Ok(selection);
         };
         let project = self.session.project();
@@ -187,7 +165,7 @@ impl ScriptCraftApp {
             (None, None) => false,
         };
         if let Some(group) = target_group.filter(|_| mode_transition) {
-            self.preferred_vertical_x = None;
+            self.view.preferred_vertical_x = None;
             let next =
                 dual_group_navigation_edge(project, group, direction == VerticalDirection::Down)
                     .unwrap_or(Position {
@@ -203,14 +181,14 @@ impl ScriptCraftApp {
                 Selection::caret(next)
             });
         }
-        let scale = self.page_scale.unwrap_or(1.0);
+        let scale = self.view.page_scale.unwrap_or(1.0);
         let current_projection = self
             .project_line_for_interaction(ctx, current_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
         let target_projection = self
             .project_line_for_interaction(ctx, target_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
-        let existing_goal = self.preferred_vertical_x;
+        let existing_goal = self.view.preferred_vertical_x;
         let current_fallback = current_projection
             .is_none()
             .then(|| presentation_geometry::project_line(current_line, scale).ok());
@@ -226,7 +204,7 @@ impl ScriptCraftApp {
             )
             .unwrap_or(current_line.geometry.x.raw())
         });
-        self.preferred_vertical_x = Some(goal);
+        self.view.preferred_vertical_x = Some(goal);
         let target_fallback = target_projection
             .is_none()
             .then(|| presentation_geometry::project_line(target_line, scale).ok());
@@ -257,7 +235,7 @@ impl ScriptCraftApp {
         edge: LineEdge,
         extend: bool,
     ) -> Selection {
-        self.preferred_vertical_x = None;
+        self.view.preferred_vertical_x = None;
         let selection = self.session.selection();
         let position = if edge == LineEdge::End {
             Position {

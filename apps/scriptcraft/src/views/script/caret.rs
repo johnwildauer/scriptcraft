@@ -7,7 +7,7 @@ use crate::{
 };
 use eframe::egui;
 use scriptcraft_commands::EditorSurface;
-use scriptcraft_layout::{Caret, InteractionQueryDiagnostics, ScreenplayLayout};
+use scriptcraft_layout::{Caret, ScreenplayLayout};
 use scriptcraft_session::editing::Selection;
 use std::time::Duration;
 
@@ -35,8 +35,9 @@ pub(super) fn viewport_caret_rect(
         CaretPresentation::Projected(projected) => {
             let page_origin = page_local_screen_origin(page, scale);
             let viewport_rect = projected.rect.translate(page_origin.to_vec2());
-            let canonical_line_rect =
-                projected.canonical_line_rect.translate(page_origin.to_vec2());
+            let canonical_line_rect = projected
+                .canonical_line_rect
+                .translate(page_origin.to_vec2());
             let viewport_clip = egui::Rect::from_min_max(
                 egui::pos2(
                     page_origin.x + projected.horizontal_clip_x[0],
@@ -105,9 +106,10 @@ fn caret_blink_repaint_delay(time: f64) -> Duration {
 
 impl ScriptCraftApp {
     pub(super) fn update_caret_blink_focus(&mut self, ctx: &egui::Context, surface_focused: bool) {
-        self.caret_blink_focus_generation = self.caret_blink_focus_generation.wrapping_add(1);
+        self.view.caret_blink_focus_generation =
+            self.view.caret_blink_focus_generation.wrapping_add(1);
         if surface_focused {
-            self.caret_blink_reset_time = ctx.input(|input| input.time.max(0.0));
+            self.view.caret_blink_reset_time = ctx.input(|input| input.time.max(0.0));
         }
     }
 
@@ -120,50 +122,26 @@ impl ScriptCraftApp {
         paint_range: Option<(usize, usize)>,
     ) -> Option<usize> {
         if reveal_intent == RevealIntent::Conditional {
-            let mut query_diagnostics = InteractionQueryDiagnostics::default();
-            let page = match surface {
-                EditorSurface::Body => layout.page_for_position_in_range_with_diagnostics(
+            match surface {
+                EditorSurface::Body => layout.page_for_position_in_range(
                     selection.focus.element,
                     selection.focus.offset,
                     None,
-                    &mut query_diagnostics,
                 ),
                 EditorSurface::TitlePage => {
                     layout.title_page_for_position(selection.focus.element, selection.focus.offset)
                 }
-            };
-            self.performance.indexed_interaction_queries = self
-                .performance
-                .indexed_interaction_queries
-                .saturating_add(1);
-            self.performance.interaction_index_entries_examined = self
-                .performance
-                .interaction_index_entries_examined
-                .saturating_add(query_diagnostics.index_entries_examined);
-            page
+            }
         } else if selection.anchor == selection.focus {
-            paint_range.and_then(|(first, last)| {
-                let mut query_diagnostics = InteractionQueryDiagnostics::default();
-                let page = match surface {
-                    EditorSurface::Body => layout.page_for_position_in_range_with_diagnostics(
-                        selection.focus.element,
-                        selection.focus.offset,
-                        Some((first, last)),
-                        &mut query_diagnostics,
-                    ),
-                    EditorSurface::TitlePage => layout
-                        .title_page_for_position(selection.focus.element, selection.focus.offset)
-                        .filter(|page| *page >= first && *page <= last),
-                };
-                self.performance.indexed_interaction_queries = self
-                    .performance
-                    .indexed_interaction_queries
-                    .saturating_add(1);
-                self.performance.interaction_index_entries_examined = self
-                    .performance
-                    .interaction_index_entries_examined
-                    .saturating_add(query_diagnostics.index_entries_examined);
-                page
+            paint_range.and_then(|(first, last)| match surface {
+                EditorSurface::Body => layout.page_for_position_in_range(
+                    selection.focus.element,
+                    selection.focus.offset,
+                    Some((first, last)),
+                ),
+                EditorSurface::TitlePage => layout
+                    .title_page_for_position(selection.focus.element, selection.focus.offset)
+                    .filter(|page| *page >= first && *page <= last),
             })
         } else {
             None
@@ -173,7 +151,6 @@ impl ScriptCraftApp {
     pub(super) fn resolve_caret_geometry(
         &mut self,
         layout: &ScreenplayLayout,
-        surface: EditorSurface,
         selection: Selection,
         reveal_intent: RevealIntent,
         caret_page_index: Option<usize>,
@@ -181,31 +158,18 @@ impl ScriptCraftApp {
         scale: f32,
     ) -> Option<CaretPresentation> {
         let resolve_caret = caret_page_index.is_some_and(|page_index| {
-            reveal_intent == RevealIntent::Conditional
-                || selection.anchor == selection.focus
+            reveal_intent == RevealIntent::Conditional || selection.anchor == selection.focus
         });
         if !resolve_caret {
             return None;
         }
 
-        let caret_started = std::time::Instant::now();
-        self.performance.caret_lookups = self.performance.caret_lookups.saturating_add(1);
-        let mut query_diagnostics = InteractionQueryDiagnostics::default();
         let caret = Caret {
             element: selection.focus.element,
             offset: selection.focus.offset,
         };
-        let located = if surface == EditorSurface::Body {
-            layout.line_for_caret_with_diagnostics(&caret, &mut query_diagnostics)
-        } else {
-            // Title's prior wrapper did not publish its internal
-            // diagnostics, so preserve the established desktop count.
-            layout.line_for_caret_with_diagnostics(
-                &caret,
-                &mut InteractionQueryDiagnostics::default(),
-            )
-        };
-        let result = located.ok().and_then(|located| {
+        let located = layout.line_for_caret(&caret);
+        located.ok().and_then(|located| {
             let projection = frame_projections
                 .get(located.page_index)
                 .and_then(Option::as_ref)
@@ -232,19 +196,6 @@ impl ScriptCraftApp {
                     )
                 })
                 .map(CaretPresentation::Projected)
-        });
-        self.performance.indexed_interaction_queries = self
-            .performance
-            .indexed_interaction_queries
-            .saturating_add(1);
-        self.performance.interaction_index_entries_examined = self
-            .performance
-            .interaction_index_entries_examined
-            .saturating_add(query_diagnostics.index_entries_examined);
-        self.performance.caret_lookup_nanos = self
-            .performance
-            .caret_lookup_nanos
-            .saturating_add(caret_started.elapsed().as_nanos());
-        result
+        })
     }
 }

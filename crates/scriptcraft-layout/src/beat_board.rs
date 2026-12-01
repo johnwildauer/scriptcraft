@@ -80,8 +80,12 @@ impl BeatCardLayout {
         let right = width.saturating_sub(padding).max(left);
         let top = padding.min(height);
         let bottom = height.saturating_sub(padding).max(top);
-        let title_bottom = top.saturating_add(metrics.title_height.raw().max(0)).min(bottom);
-        let body_top = title_bottom.saturating_add(metrics.title_body_gap.raw().max(0)).min(bottom);
+        let title_bottom = top
+            .saturating_add(metrics.title_height.raw().max(0))
+            .min(bottom);
+        let body_top = title_bottom
+            .saturating_add(metrics.title_body_gap.raw().max(0))
+            .min(bottom);
         let rect = |y: i64, h: i64| FixedRect {
             x: FixedPoint::from_raw(left),
             y: FixedPoint::from_raw(y),
@@ -111,11 +115,17 @@ impl BeatCardLayout {
         };
 
         let mut title_scalars = wrap::project_resolved_display_scalars(
-            &card.title, 0..card.title.len(), &[], &title_style, &card_environment.fonts,
+            &card.title,
+            0..card.title.len(),
+            &[],
+            &title_style,
+            &card_environment.fonts,
         )?;
         // Imported line breaks remain canonical source scalars, but a fixed
         // single-line title displays each as a measured space.
-        let face = card_environment.fonts.require_face(&title_style.resolved_font_id)?;
+        let face = card_environment
+            .fonts
+            .require_face(&title_style.resolved_font_id)?;
         for scalar in &mut title_scalars {
             if matches!(scalar.character, '\r' | '\n') {
                 scalar.character = ' ';
@@ -124,8 +134,15 @@ impl BeatCardLayout {
         }
         let title_line = |count: usize, end: usize| -> Result<LayoutLine, LayoutError> {
             let wrapped = wrap::make_resolved_wrapped_line(
-                &card.title, 0, None, paragraph, &title_style, &card_environment, &[],
-                &title_scalars, ResolvedWrappedLine {
+                &card.title,
+                0,
+                None,
+                paragraph,
+                &title_style,
+                &card_environment,
+                &[],
+                &title_scalars,
+                ResolvedWrappedLine {
                     scalar_range: 0..count,
                     source_range: 0..end,
                     first_visual_line: true,
@@ -138,7 +155,11 @@ impl BeatCardLayout {
         let title = title_line(title_scalars.len(), card.title.len())?;
         let truncated_title = if title.geometry.width > title_rect.width {
             let ellipsis_width = face.metrics.scale_advance('…', title_style.size)?;
-            let available = title_rect.width.raw().saturating_sub(ellipsis_width.raw().max(0)).max(0);
+            let available = title_rect
+                .width
+                .raw()
+                .saturating_sub(ellipsis_width.raw().max(0))
+                .max(0);
             let mut count = 0;
             let mut width = 0i64;
             while count < title_scalars.len() {
@@ -156,7 +177,9 @@ impl BeatCardLayout {
                 width = width.saturating_add(unit);
                 count = end;
             }
-            let end = title_scalars.get(count.wrapping_sub(1)).map_or(0, |scalar| scalar.source_range.end);
+            let end = title_scalars
+                .get(count.wrapping_sub(1))
+                .map_or(0, |scalar| scalar.source_range.end);
             let prefix = title_line(count, end)?;
             let ellipsis = BeatDisplayOnlySpan {
                 text: "…",
@@ -177,7 +200,12 @@ impl BeatCardLayout {
         let mut y = body_top;
         for (index, source) in card.paragraphs.iter().enumerate() {
             let wrapped = wrap::wrap_resolved_for_card(
-                &source.text, index, paragraph, &body_style, &card_environment, &source.runs,
+                &source.text,
+                index,
+                paragraph,
+                &body_style,
+                &card_environment,
+                &source.runs,
             )?;
             for line in wrapped {
                 let line = ScreenplayLayout::make_line(0, line, false, FixedPoint::from_raw(y));
@@ -192,7 +220,10 @@ impl BeatCardLayout {
             truncated_title,
             body_lines,
             body_content_height: FixedPoint::from_raw(y.saturating_sub(body_top)),
-            body_is_empty: card.paragraphs.iter().all(|paragraph| paragraph.text.is_empty()),
+            body_is_empty: card
+                .paragraphs
+                .iter()
+                .all(|paragraph| paragraph.text.is_empty()),
         })
     }
 
@@ -200,7 +231,11 @@ impl BeatCardLayout {
     pub fn visible_body_lines(&self) -> impl Iterator<Item = &LayoutLine> {
         let bottom = self.body_rect.bottom().raw();
         self.body_lines.iter().take_while(move |line| {
-            line.geometry.y.raw().saturating_add(line.geometry.height.raw()) <= bottom
+            line.geometry
+                .y
+                .raw()
+                .saturating_add(line.geometry.height.raw())
+                <= bottom
         })
     }
 
@@ -215,10 +250,16 @@ impl BeatCardLayout {
 
     /// Map on a previously chosen body line; no selection or scrolling policy is implied.
     pub fn body_caret_for_x(&self, line_index: usize, x: FixedPoint) -> Option<Caret> {
-        self.body_lines.get(line_index).map(|line| located(line).fixed_caret_for_x(x))
+        self.body_lines
+            .get(line_index)
+            .map(|line| located(line).fixed_caret_for_x(x))
     }
 
-    pub fn body_caret_geometry(&self, line_index: usize, caret: &Caret) -> Result<FixedRect, LayoutError> {
+    pub fn body_caret_geometry(
+        &self,
+        line_index: usize,
+        caret: &Caret,
+    ) -> Result<FixedRect, LayoutError> {
         let line = self.body_lines.get(line_index).ok_or(LayoutError {
             kind: crate::geometry::LayoutErrorKind::InvalidPosition,
         })?;
@@ -227,7 +268,10 @@ impl BeatCardLayout {
 }
 
 fn located(line: &LayoutLine) -> LocatedLayoutLine<'_> {
-    LocatedLayoutLine { page_index: 0, line }
+    LocatedLayoutLine {
+        page_index: 0,
+        line,
+    }
 }
 
 fn board_dimension(value: BoardFixed) -> i64 {
@@ -236,9 +280,23 @@ fn board_dimension(value: BoardFixed) -> i64 {
     raw / 10 + if raw % 10 >= 5 { 1 } else { 0 }
 }
 
-fn base_style(environment: &LayoutEnvironment, bold: bool) -> Result<EffectiveTextStyle, LayoutError> {
-    let face = environment.fonts.resolve_face_id("Arial", FaceStyle::from_flags(bold, false), None)?.clone();
+fn base_style(
+    environment: &LayoutEnvironment,
+    bold: bool,
+) -> Result<EffectiveTextStyle, LayoutError> {
+    let face = environment
+        .fonts
+        .resolve_face_id("Arial", FaceStyle::from_flags(bold, false), None)?
+        .clone();
     Ok(EffectiveTextStyle::new(
-        "Arial", None, face, FixedPoint::from_points(12), bold, false, false, false, false,
+        "Arial",
+        None,
+        face,
+        FixedPoint::from_points(12),
+        bold,
+        false,
+        false,
+        false,
+        false,
     )?)
 }

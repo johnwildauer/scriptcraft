@@ -24,8 +24,8 @@ impl ScriptCraftApp {
             match event {
                 egui::Event::PointerMoved(position)
                 | egui::Event::PointerButton { pos: position, .. } => {
-                    pointer = (position.x.is_finite() && position.y.is_finite())
-                        .then_some(*position);
+                    pointer =
+                        (position.x.is_finite() && position.y.is_finite()).then_some(*position);
                 }
                 egui::Event::PointerGone => pointer = None,
                 egui::Event::MouseWheel { .. }
@@ -64,14 +64,11 @@ impl ScriptCraftApp {
         let factors = ctx.input_mut(|input| {
             let previous_event_count = input.events.len();
             let mut owners = owners.into_iter();
-            let factors = self
-                .title_view
-                .wheel_zoom
-                .adapt_events_filtered(
-                    &mut input.events,
-                    viewport_height_points,
-                    |_| owners.next().flatten(),
-                );
+            let factors = self.title_view.wheel_zoom.adapt_events_filtered(
+                &mut input.events,
+                viewport_height_points,
+                |_| owners.next().flatten(),
+            );
             let consumed_event = input.events.len() < previous_event_count;
             input.raw.events.clone_from(&input.events);
             if consumed_event && !zoom_scroll::has_nonzero_mouse_wheel(&input.raw.events) {
@@ -176,7 +173,18 @@ impl ScriptCraftApp {
         if let Some(reported) = reported {
             self.latest_window_state = Some(reported);
         }
-        if let Some(commands) = take_window_restore_commands(&mut self.pending_window_restore) {
+        if let Some(commands) = self.pending_window_restore.take().map(|state| {
+            [
+                egui::ViewportCommand::OuterPosition(egui::pos2(
+                    state.left as f32,
+                    state.top as f32,
+                )),
+                egui::ViewportCommand::InnerSize(egui::vec2(
+                    state.width as f32,
+                    state.height as f32,
+                )),
+            ]
+        }) {
             self.restore_imported_window(commands, ctx);
         }
     }
@@ -240,17 +248,4 @@ fn window_state_from_rects(
         bounded_integer(inner.width())?,
         bounded_integer(inner.height())?,
     )
-}
-
-fn window_restore_commands(state: fdx::WindowState) -> [egui::ViewportCommand; 2] {
-    [
-        egui::ViewportCommand::OuterPosition(egui::pos2(state.left as f32, state.top as f32)),
-        egui::ViewportCommand::InnerSize(egui::vec2(state.width as f32, state.height as f32)),
-    ]
-}
-
-fn take_window_restore_commands(
-    pending: &mut Option<fdx::WindowState>,
-) -> Option<[egui::ViewportCommand; 2]> {
-    pending.take().map(window_restore_commands)
 }

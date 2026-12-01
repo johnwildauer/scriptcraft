@@ -61,11 +61,14 @@ pub(super) fn listbox_frame(ui: &egui::Ui) -> egui::Frame {
         } else {
             visuals.extreme_bg_color
         })
-        .stroke(egui::Stroke::new(FRAME_BORDER_WIDTH, if dark {
-            DARK_PANE_BORDER
-        } else {
-            visuals.widgets.noninteractive.bg_stroke.color
-        }))
+        .stroke(egui::Stroke::new(
+            FRAME_BORDER_WIDTH,
+            if dark {
+                DARK_PANE_BORDER
+            } else {
+                visuals.widgets.noninteractive.bg_stroke.color
+            },
+        ))
         .inner_margin(egui::Margin::symmetric(0, LIST_INSET))
 }
 
@@ -79,11 +82,14 @@ pub(super) fn detail_frame(ui: &egui::Ui) -> egui::Frame {
         } else {
             visuals.panel_fill
         })
-        .stroke(egui::Stroke::new(FRAME_BORDER_WIDTH, if dark {
-            DARK_PANE_BORDER
-        } else {
-            visuals.widgets.noninteractive.bg_stroke.color
-        }))
+        .stroke(egui::Stroke::new(
+            FRAME_BORDER_WIDTH,
+            if dark {
+                DARK_PANE_BORDER
+            } else {
+                visuals.widgets.noninteractive.bg_stroke.color
+            },
+        ))
         .inner_margin(egui::Margin::same(DETAIL_INSET))
 }
 
@@ -114,10 +120,8 @@ pub(super) fn selectable_row(
 
     let response = ui.scope(|ui| {
         ui.set_style(style);
-        ui.spacing_mut().button_padding = egui::vec2(
-            SELECTABLE_ROW_PADDING_X,
-            SELECTABLE_ROW_PADDING_Y,
-        );
+        ui.spacing_mut().button_padding =
+            egui::vec2(SELECTABLE_ROW_PADDING_X, SELECTABLE_ROW_PADDING_Y);
         let (rect, response) = ui.allocate_exact_size(
             egui::vec2(
                 ui.available_width().max(MIN_PANE_WIDTH),
@@ -179,9 +183,7 @@ pub(super) fn selectable_row(
         }
         response
     });
-    response
-        .inner
-        .on_hover_cursor(egui::CursorIcon::Default)
+    response.inner.on_hover_cursor(egui::CursorIcon::Default)
 }
 
 /// Small read-only label/value line shared by the inspector detail sections.

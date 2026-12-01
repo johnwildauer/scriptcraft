@@ -2,11 +2,10 @@
 
 use eframe::egui::{self, Color32, FontId};
 use egui::epaint::text::{Galley, LayoutJob};
-use scriptcraft_layout::{Caret, LayoutLine, MeasuredStyledSpan, MeasuredTextLine, PositionedStyledSpan};
-use scriptcraft_model::{
-    formatting::FixedPoint,
-    typography::ScaledDecorationGeometry,
+use scriptcraft_layout::{
+    Caret, LayoutLine, MeasuredStyledSpan, MeasuredTextLine, PositionedStyledSpan,
 };
+use scriptcraft_model::{formatting::FixedPoint, typography::ScaledDecorationGeometry};
 use std::sync::Arc;
 
 /// One ephemeral span in the canonical desktop line projection. `origin_x`,
@@ -35,8 +34,6 @@ pub(crate) struct PresentationLine<'a> {
     pub horizontal_clip_x: [f32; 2],
     /// Paint-only broad phase; never used as a clip or interaction bound.
     pub metric_cull_bounds: egui::Rect,
-    /// Natural font-table metrics exceed the interaction line box.
-    pub natural_extent_exceeds_line_box: bool,
     pub spans: Vec<PresentationSpan<'a>>,
 }
 
@@ -49,7 +46,6 @@ pub(crate) struct GeneratedPresentationLine<'a> {
     pub baseline_y: f32,
     pub horizontal_clip_x: [f32; 2],
     pub metric_cull_bounds: egui::Rect,
-    pub natural_extent_exceeds_line_box: bool,
     pub spans: Vec<GeneratedPresentationSpan<'a>>,
 }
 
@@ -201,8 +197,6 @@ pub(crate) fn project_line<'a>(
             line_box_bottom.max(baseline_y).max(natural_bottom),
         ),
     );
-    let natural_extent_exceeds_line_box =
-        natural_top < line_box_top || natural_bottom > line_box_bottom;
     let spans: Vec<PresentationSpan<'a>> = line
         .spans
         .iter()
@@ -246,7 +240,6 @@ pub(crate) fn project_line<'a>(
         baseline_y,
         horizontal_clip_x,
         metric_cull_bounds,
-        natural_extent_exceeds_line_box,
         spans,
     })
 }
@@ -351,7 +344,10 @@ pub(crate) fn project_generated_line<'a>(
     }
     let mut metric_cull_bounds = egui::Rect::from_min_max(
         egui::pos2(clip_left, line_box_top.min(natural_top)),
-        egui::pos2(paragraph_right, line_box_bottom.max(baseline_y).max(natural_bottom)),
+        egui::pos2(
+            paragraph_right,
+            line_box_bottom.max(baseline_y).max(natural_bottom),
+        ),
     );
     for span in &spans {
         if span.core.underline != span.core.underline_geometry.is_some()
@@ -359,9 +355,12 @@ pub(crate) fn project_generated_line<'a>(
         {
             return Err(PresentationProjectionError::InvalidDecorationGeometry);
         }
-        for geometry in [span.core.underline_geometry, span.core.strikethrough_geometry]
-            .into_iter()
-            .flatten()
+        for geometry in [
+            span.core.underline_geometry,
+            span.core.strikethrough_geometry,
+        ]
+        .into_iter()
+        .flatten()
         {
             let rect = project_measured_decoration_rect(span, geometry, baseline_y, scale)?;
             if rect.width() > 0.0 && rect.height() > 0.0 {
@@ -375,8 +374,6 @@ pub(crate) fn project_generated_line<'a>(
         baseline_y,
         horizontal_clip_x: [clip_left, paragraph_right],
         metric_cull_bounds,
-        natural_extent_exceeds_line_box: natural_top < line_box_top
-            || natural_bottom > line_box_bottom,
         spans,
     })
 }

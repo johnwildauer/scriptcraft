@@ -66,8 +66,7 @@ pub fn parse_cue_identity(
         }
     }
     for extension in RECOGNIZED_CUE_EXTENSIONS {
-        let continuation = extension.eq_ignore_ascii_case("(CONT'D)")
-            || extension == "(CONT’D)";
+        let continuation = extension.eq_ignore_ascii_case("(CONT'D)") || extension == "(CONT’D)";
         extensions.push((extension.to_lowercase(), continuation));
     }
     extensions.sort_by(|left, right| right.0.len().cmp(&left.0.len()));
@@ -88,13 +87,9 @@ pub fn parse_cue_identity(
     let mut work = 0usize;
     loop {
         let candidate_end = trim_end_index(cue, trimmed_start..end);
-        let Some((start, continuation)) = matching_suffix(
-            cue,
-            trimmed_start,
-            candidate_end,
-            &extensions,
-            &mut work,
-        )? else {
+        let Some((start, continuation)) =
+            matching_suffix(cue, trimmed_start, candidate_end, &extensions, &mut work)?
+        else {
             end = candidate_end;
             break;
         };
@@ -214,8 +209,7 @@ pub fn parse_scene_heading_with_values(
     if heading.len() > MAX_PARSER_INPUT_BYTES {
         return Err(ParserLimit::InputTooLong);
     }
-    if intro_presets.len() > MAX_PARSER_LIST_ENTRIES
-        || time_presets.len() > MAX_PARSER_LIST_ENTRIES
+    if intro_presets.len() > MAX_PARSER_LIST_ENTRIES || time_presets.len() > MAX_PARSER_LIST_ENTRIES
     {
         return Err(ParserLimit::TooManyListEntries);
     }
@@ -228,7 +222,9 @@ pub fn parse_scene_heading_with_values(
 
     let (heading_start, heading_end) = trim_range(heading, 0..heading.len());
     if heading_start == heading_end {
-        return Ok(SceneHeadingParse::UnknownLocation(heading_start..heading_end));
+        return Ok(SceneHeadingParse::UnknownLocation(
+            heading_start..heading_end,
+        ));
     }
     let mut work = 0usize;
     let mut intro_matches = Vec::new();
@@ -264,7 +260,10 @@ pub fn parse_scene_heading_with_values(
                 for (relative, _) in heading[heading_start..heading_end].char_indices() {
                     let time_start = heading_start.saturating_add(relative);
                     if time_start <= heading_start
-                        || !heading[..time_start].chars().next_back().is_some_and(char::is_whitespace)
+                        || !heading[..time_start]
+                            .chars()
+                            .next_back()
+                            .is_some_and(char::is_whitespace)
                     {
                         continue;
                     }
@@ -283,7 +282,8 @@ pub fn parse_scene_heading_with_values(
                     time,
                     time_separator,
                     &mut work,
-                )? else {
+                )?
+                else {
                     continue;
                 };
                 let sep_start = time_start.saturating_sub(time_separator.len());
@@ -297,9 +297,9 @@ pub fn parse_scene_heading_with_values(
     time_matches.sort_by(|left, right| right.1.cmp(&left.1));
     time_matches.dedup();
     let selected_time = time_matches.first().copied();
-    let ambiguous_time = time_matches.get(1).is_some_and(|candidate| {
-        selected_time.is_some_and(|selected| candidate.1 == selected.1)
-    });
+    let ambiguous_time = time_matches
+        .get(1)
+        .is_some_and(|candidate| selected_time.is_some_and(|selected| candidate.1 == selected.1));
     if ambiguous_time {
         return Ok(SceneHeadingParse::Ambiguous);
     }
@@ -317,10 +317,12 @@ pub fn parse_scene_heading_with_values(
             return Ok(SceneHeadingParse::Ambiguous);
         }
         let time_separator_range = selected_time.map(|time| time.1..time.1 + time_separator.len());
-        let time_range = selected_time.map(|time| {
-            let raw_start = time.1.saturating_add(time_separator.len());
-            trim_range(heading, raw_start..time.2)
-        }).map(|(start, end)| start..end);
+        let time_range = selected_time
+            .map(|time| {
+                let raw_start = time.1.saturating_add(time_separator.len());
+                trim_range(heading, raw_start..time.2)
+            })
+            .map(|(start, end)| start..end);
         return Ok(SceneHeadingParse::Components(SceneHeadingComponents {
             intro: Some(heading_start..intro_end),
             intro_separator: Some(intro_end..intro_separator_end),
@@ -334,7 +336,9 @@ pub fn parse_scene_heading_with_values(
     if selected_time.is_some() {
         return Ok(SceneHeadingParse::Ambiguous);
     }
-    Ok(SceneHeadingParse::UnknownLocation(heading_start..heading_end))
+    Ok(SceneHeadingParse::UnknownLocation(
+        heading_start..heading_end,
+    ))
 }
 
 fn charge_work(work: &mut usize, amount: usize) -> Result<(), ParserLimit> {
@@ -356,7 +360,9 @@ fn match_prefix(text: &str, start: usize, end: usize, candidate: &str) -> Option
 
 fn prefix_boundary(text: &str, end: usize, limit: usize, separator: &str) -> bool {
     if !separator.is_empty() {
-        return text.get(end..).is_some_and(|tail| tail.starts_with(separator))
+        return text
+            .get(end..)
+            .is_some_and(|tail| tail.starts_with(separator))
             && end.saturating_add(separator.len()) < limit;
     }
     if end >= limit {

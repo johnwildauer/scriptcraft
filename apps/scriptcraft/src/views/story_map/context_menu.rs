@@ -65,12 +65,16 @@ pub(crate) fn show(
     }
 
     let anchor = state.anchor.unwrap_or(root_bounds.min);
-    let row_size = Vec2::new(STORY_MAP_CONTEXT_MENU_WIDTH, STORY_MAP_CONTEXT_MENU_ROW_HEIGHT * 2.0);
-    let margin = ctx.style().spacing.menu_margin;
-    let size = row_size + Vec2::new(
-        f32::from(margin.left) + f32::from(margin.right),
-        f32::from(margin.top) + f32::from(margin.bottom),
+    let row_size = Vec2::new(
+        STORY_MAP_CONTEXT_MENU_WIDTH,
+        STORY_MAP_CONTEXT_MENU_ROW_HEIGHT * 2.0,
     );
+    let margin = ctx.style().spacing.menu_margin;
+    let size = row_size
+        + Vec2::new(
+            f32::from(margin.left) + f32::from(margin.right),
+            f32::from(margin.top) + f32::from(margin.bottom),
+        );
     let position = clamp_origin(anchor, size, root_bounds);
     let mut action = None;
     let area = egui::Area::new(egui::Id::new("story-map-context-menu"))
@@ -81,11 +85,20 @@ pub(crate) fn show(
                 ui.set_min_width(STORY_MAP_CONTEXT_MENU_WIDTH);
                 ui.set_max_width(STORY_MAP_CONTEXT_MENU_WIDTH);
                 for (label, selected) in [
-                    ("Hide Outline Editor", StoryMapContextMenuAction::HideOutlineEditor),
-                    ("Change Target Script Length", StoryMapContextMenuAction::ChangeTargetScriptLength { anchor }),
+                    (
+                        "Hide Outline Editor",
+                        StoryMapContextMenuAction::HideOutlineEditor,
+                    ),
+                    (
+                        "Change Target Script Length",
+                        StoryMapContextMenuAction::ChangeTargetScriptLength { anchor },
+                    ),
                 ] {
                     let response = ui.add_sized(
-                        Vec2::new(STORY_MAP_CONTEXT_MENU_WIDTH, STORY_MAP_CONTEXT_MENU_ROW_HEIGHT),
+                        Vec2::new(
+                            STORY_MAP_CONTEXT_MENU_WIDTH,
+                            STORY_MAP_CONTEXT_MENU_ROW_HEIGHT,
+                        ),
                         egui::Button::new(label).frame(false),
                     );
                     response.widget_info(|| {

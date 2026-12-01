@@ -3,7 +3,6 @@ use crate::{
     geometry::DisplaySourceSegment,
     inputs::{EffectiveGeometryMode, EffectiveParagraph, LayoutPurpose},
     wrap::{self as layout_wrap, WrappedLine},
-    LayoutBuildDiagnostics,
 };
 use scriptcraft_model::typography::EffectiveTextStyle as ResolvedTextStyle;
 use scriptcraft_model::{ElementTypeKey, StableId, TextRun};
@@ -11,7 +10,6 @@ use std::{
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
     sync::Arc,
-    time::Instant,
 };
 
 const MAX_CACHED_ELEMENT_WRAPS: usize = 4_096;
@@ -91,7 +89,12 @@ impl ElementWrapContext {
                     .map_or(0, |key| key.as_str().len()),
             )
             .saturating_add(self.resolved_text_style.declared_family.len())
-            .saturating_add(self.resolved_text_style.source_color.as_ref().map_or(0, String::len))
+            .saturating_add(
+                self.resolved_text_style
+                    .source_color
+                    .as_ref()
+                    .map_or(0, String::len),
+            )
             .saturating_add(self.resolved_text_style.resolved_font_id.as_str().len())
             .saturating_add(self.layout_environment.page.name.len())
             .saturating_add(
@@ -194,7 +197,10 @@ impl ElementWrapCache {
         identity.geometry_mode.hash(&mut hasher);
         identity.paragraph.hash(&mut hasher);
         identity.resolved_text_style.hash(&mut hasher);
-        identity.layout_environment.cache_fingerprint().hash(&mut hasher);
+        identity
+            .layout_environment
+            .cache_fingerprint()
+            .hash(&mut hasher);
         identity.runs.len().hash(&mut hasher);
         for run in identity.runs {
             run.text.hash(&mut hasher);
@@ -230,7 +236,6 @@ impl ElementWrapCache {
         geometry_mode: EffectiveGeometryMode,
         layout_environment: &LayoutEnvironment,
         generated_suffix: Option<&str>,
-        diagnostics: Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<Vec<WrappedLine>, crate::geometry::LayoutError> {
         if self.layout_environment.as_deref() != Some(layout_environment) {
             return Err(crate::geometry::LayoutError {
@@ -268,10 +273,6 @@ impl ElementWrapCache {
                 entry.insertion_order,
                 fingerprint,
             ));
-            if let Some(diagnostics) = diagnostics {
-                diagnostics.element_wraps_reused =
-                    diagnostics.element_wraps_reused.saturating_add(1);
-            }
             return Ok(entry
                 .lines
                 .iter()
@@ -282,7 +283,6 @@ impl ElementWrapCache {
                 })
                 .collect());
         }
-        let started = diagnostics.as_ref().map(|_| Instant::now());
         let context = ElementWrapContext::from_identity(identity);
         let lines = layout_wrap::wrap_resolved_for_layout(
             text,
@@ -296,9 +296,6 @@ impl ElementWrapCache {
             0,
             0,
         )?;
-        if let (Some(diagnostics), Some(started)) = (diagnostics, started) {
-            diagnostics.record_element_wrap(started);
-        }
         let cached_lines = lines
             .iter()
             .cloned()
@@ -307,22 +304,23 @@ impl ElementWrapCache {
                 line
             })
             .collect::<Vec<_>>();
-        let byte_cost = context
-            .heap_bytes()
-            .saturating_add(text.len())
-            .saturating_add(cached_lines.iter().fold(0usize, |total, line| {
-                total
-                    .saturating_add(line.text.len())
-                    .saturating_add(line.display_text.len())
-                    .saturating_add(
-                        line.display_source_map
-                            .len()
-                            .saturating_mul(std::mem::size_of::<DisplaySourceSegment>()),
-                    )
-                    .saturating_add(line.resolved_scalars.len().saturating_mul(
-                        std::mem::size_of::<layout_wrap::ResolvedDisplayScalar>(),
-                    ))
-            }));
+        let byte_cost =
+            context
+                .heap_bytes()
+                .saturating_add(text.len())
+                .saturating_add(cached_lines.iter().fold(0usize, |total, line| {
+                    total
+                        .saturating_add(line.text.len())
+                        .saturating_add(line.display_text.len())
+                        .saturating_add(
+                            line.display_source_map
+                                .len()
+                                .saturating_mul(std::mem::size_of::<DisplaySourceSegment>()),
+                        )
+                        .saturating_add(line.resolved_scalars.len().saturating_mul(
+                            std::mem::size_of::<layout_wrap::ResolvedDisplayScalar>(),
+                        ))
+                }));
         if byte_cost > MAX_CACHED_ELEMENT_WRAP_BYTES {
             return Ok(lines);
         }

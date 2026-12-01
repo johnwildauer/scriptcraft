@@ -167,10 +167,9 @@ impl ScriptCraftApp {
             .map(FdxSaveTarget::from_baseline)
             .unwrap_or_else(FdxSaveTarget::new_unsaved);
         let before_save_project = self.session.project().clone();
-        let gesture_compatibility = self.story_map_beat_interaction.capture_save_compatibility(
-            &before_save_project,
-            &self.beat_drag_coordinator,
-        );
+        let gesture_compatibility = self
+            .story_map_beat_interaction
+            .capture_save_compatibility(&before_save_project, &self.beat_drag_coordinator);
         let active_before_save = self.active_body_dual_dialogue_group.clone();
         let text_state = self.root_text_state();
         match fdx_storage::save_session_with_view_state(
@@ -203,15 +202,16 @@ impl ScriptCraftApp {
                 });
                 self.set_active_body_group(rebased_active);
                 let primary_down = self.story_map_beat_interaction.last_primary_down();
-                self.story_map_beat_interaction.reconcile_after_successful_save(
-                    gesture_compatibility,
-                    self.session.project(),
-                    self.session.project().layout_identity().clone(),
-                    self.session.mutation_token(),
-                    primary_down,
-                    &mut self.beat_drag_coordinator,
-                    &mut self.beat_interaction,
-                );
+                self.story_map_beat_interaction
+                    .reconcile_after_successful_save(
+                        gesture_compatibility,
+                        self.session.project(),
+                        self.session.project().layout_identity().clone(),
+                        self.session.mutation_token(),
+                        primary_down,
+                        &mut self.beat_drag_coordinator,
+                        &mut self.beat_interaction,
+                    );
                 // Save preflight always prepares and publishes complete derived
                 // data. The session's pending-work state, not a revision marker,
                 // keeps the timer from repeating that work.
@@ -237,9 +237,9 @@ impl ScriptCraftApp {
         // The immediate title viewport temporarily swaps child-local renderer
         // state into the root fields. Persist the body's zoom in either phase.
         let body_zoom = if self.title_view_state_swapped {
-            self.title_view.zoom_percent
+            self.title_view.view.zoom_percent
         } else {
-            self.zoom_percent
+            self.view.zoom_percent
         };
         fdx::TextState {
             scaling: body_zoom.clamp(
@@ -253,18 +253,17 @@ impl ScriptCraftApp {
     fn invalidate_after_save_rebase(&mut self) {
         self.layout_cache = LayoutCache::default();
         self.title_layout_cache = LayoutCache::default();
-        self.page_geometry.invalidate();
-        self.rendered_revision = None;
-        self.preferred_vertical_x = None;
-        self.page_scale = None;
-        self.effective_pixels_per_point = None;
-        self.title_view.page_geometry.invalidate();
-        self.title_view.rendered_revision = None;
-        self.title_view.pending_zoom_anchor = None;
-        self.title_view.preferred_vertical_x = None;
-        self.title_view.page_scale = None;
-        self.title_view.effective_pixels_per_point = None;
-        self.last_layout_identity = None;
+        self.view.page_geometry.invalidate();
+        self.view.rendered_revision = None;
+        self.view.preferred_vertical_x = None;
+        self.view.page_scale = None;
+        self.view.effective_pixels_per_point = None;
+        self.title_view.view.page_geometry.invalidate();
+        self.title_view.view.rendered_revision = None;
+        self.title_view.view.pending_zoom_anchor = None;
+        self.title_view.view.preferred_vertical_x = None;
+        self.title_view.view.page_scale = None;
+        self.title_view.view.effective_pixels_per_point = None;
     }
 
     fn show_fdx_save_error(&mut self, error: fdx_storage::TransactionalSaveError) {
@@ -280,15 +279,15 @@ impl ScriptCraftApp {
             use crate::platform::macos::macos_native_dialogs::{
                 NativeFilePanelContinuation, NativeFilePanelRequest,
             };
-            let result = self.native_operation_coordinator.present_file_panel(
-                NativeFilePanelRequest {
-                    continuation: NativeFilePanelContinuation::SaveAs,
-                    title: "Save As",
-                    default_filename: "Untitled Screenplay.fdx",
-                    allowed_extensions: &["fdx"],
-                    include_title_page: false,
-                },
-            );
+            let result =
+                self.native_operation_coordinator
+                    .present_file_panel(NativeFilePanelRequest {
+                        continuation: NativeFilePanelContinuation::SaveAs,
+                        title: "Save As",
+                        default_filename: "Untitled Screenplay.fdx",
+                        allowed_extensions: &["fdx"],
+                        include_title_page: false,
+                    });
             return if result.is_ok() {
                 SaveOutcome::Pending
             } else {
@@ -298,13 +297,13 @@ impl ScriptCraftApp {
         }
         #[cfg(not(target_os = "macos"))]
         {
-        let picker_result = rfd::FileDialog::new()
-            .add_filter("Final Draft document", &["fdx"])
-            .set_file_name("Untitled Screenplay.fdx")
-            .save_file();
-        save_picker_outcome(picker_result, |path| {
-            self.dispatch_save_as_path(&path, true, ctx)
-        })
+            let picker_result = rfd::FileDialog::new()
+                .add_filter("Final Draft document", &["fdx"])
+                .set_file_name("Untitled Screenplay.fdx")
+                .save_file();
+            save_picker_outcome(picker_result, |path| {
+                self.dispatch_save_as_path(&path, true, ctx)
+            })
         }
     }
 
@@ -336,13 +335,11 @@ impl ScriptCraftApp {
     }
 
     pub(crate) fn sync_native_title(&mut self, ctx: &egui::Context) {
-        if let Some(title) =
-            changed_native_document_title(
-                &self.native_title,
-                self.native_path.as_deref(),
-                &self.fresh_document_title,
-            )
-        {
+        if let Some(title) = changed_native_document_title(
+            &self.native_title,
+            self.native_path.as_deref(),
+            &self.fresh_document_title,
+        ) {
             commands::DesktopViewportEffects::title(ctx, title.clone());
             ctx.send_viewport_cmd_to(
                 title_page::viewport_id(),

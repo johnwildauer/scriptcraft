@@ -1,5 +1,5 @@
-use scriptcraft_model::{formatted_text::InlineColor, StableId};
 use crate::app::spelling::AuxiliarySpellingContextTarget;
+use scriptcraft_model::{formatted_text::InlineColor, StableId};
 #[cfg(target_os = "windows")]
 use std::collections::HashMap;
 
@@ -37,7 +37,12 @@ impl WorkAreaBounds {
             && bottom.is_finite()
             && right > left
             && bottom > top)
-            .then_some(Self { left, top, right, bottom })
+            .then_some(Self {
+                left,
+                top,
+                right,
+                bottom,
+            })
     }
 
     pub(crate) fn rect(self) -> eframe::egui::Rect {
@@ -285,7 +290,11 @@ impl ScriptNoteWorkspaceState {
         self.reset_generation = self.reset_generation.wrapping_add(1);
     }
 
-    pub(crate) fn update_defaults(&mut self, color: Option<InlineColor>, note_type: Option<String>) {
+    pub(crate) fn update_defaults(
+        &mut self,
+        color: Option<InlineColor>,
+        note_type: Option<String>,
+    ) {
         self.last_color = color;
         self.last_type = note_type;
     }

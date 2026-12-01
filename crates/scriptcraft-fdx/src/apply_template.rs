@@ -81,4 +81,3 @@ pub fn extract_element_template_settings(
         retained_settings,
     })
 }
-

@@ -5,16 +5,13 @@ use crate::{
     cache::PreparedBodyParagraph,
     geometry::{
         self, FixedRect, GeneratedContentKind, GeneratedRow, GeneratedSourceOwner,
-        GeneratedVisualOrder, LayoutError, LayoutPage, LayoutLine, MeasuredGeneratedText,
+        GeneratedVisualOrder, LayoutError, LayoutLine, LayoutPage, MeasuredGeneratedText,
         MeasuredTextLine, ScreenplayLayout,
     },
     inputs::{self, EffectiveParagraph},
     paginate,
 };
-use scriptcraft_model::{
-    formatting::FixedPoint,
-    Project, StableId,
-};
+use scriptcraft_model::{formatting::FixedPoint, Project, StableId};
 use std::sync::Arc;
 
 pub(crate) struct PreparedSpeechParagraph {
@@ -60,7 +57,13 @@ impl FlowItem {
     }
 
     fn hard_start(&self) -> bool {
-        matches!(self, Self::Source { hard_start: true, .. })
+        matches!(
+            self,
+            Self::Source {
+                hard_start: true,
+                ..
+            }
+        )
     }
 
     fn gap_before(&self) -> FixedPoint {
@@ -84,7 +87,6 @@ pub(crate) fn place_speech(
     cue_owner: &StableId,
     dialogue_member_ids: &[StableId],
     paragraphs: Vec<PreparedSpeechParagraph>,
-    diagnostics: &mut Option<&mut crate::LayoutBuildDiagnostics>,
 ) -> Result<(), LayoutError> {
     if paragraphs.is_empty() {
         return Ok(());
@@ -114,14 +116,9 @@ pub(crate) fn place_speech(
                 } else {
                     FixedPoint::default()
                 },
-                hard_start: line_index == 0
-                    && prepared.paragraph.starts_new_page
-                    && seen_dialogue,
+                hard_start: line_index == 0 && prepared.paragraph.starts_new_page && seen_dialogue,
             });
-            if line_index == 0
-                && prepared.paragraph.starts_new_page
-                && !seen_dialogue
-            {
+            if line_index == 0 && prepared.paragraph.starts_new_page && !seen_dialogue {
                 promoted_page_start = true;
             }
         }
@@ -168,24 +165,24 @@ pub(crate) fn place_speech(
             marker_style.as_ref(),
             &layout.layout_environment,
         )?
-            .map(|measured| GeneratedRow {
-                kind: GeneratedContentKind::DialogueBottomMarker,
-                source_owner: marker_owner.clone(),
-                visual_order: GeneratedVisualOrder(0),
-                measured,
-            }),
+        .map(|measured| GeneratedRow {
+            kind: GeneratedContentKind::DialogueBottomMarker,
+            source_owner: marker_owner.clone(),
+            visual_order: GeneratedVisualOrder(0),
+            measured,
+        }),
         top: prepare_marker_row(
             top.as_deref(),
             marker_paragraph,
             marker_style.as_ref(),
             &layout.layout_environment,
         )?
-            .map(|measured| GeneratedRow {
-                kind: GeneratedContentKind::DialogueTopMarker,
-                source_owner: marker_owner,
-                visual_order: GeneratedVisualOrder(0),
-                measured,
-            }),
+        .map(|measured| GeneratedRow {
+            kind: GeneratedContentKind::DialogueTopMarker,
+            source_owner: marker_owner,
+            visual_order: GeneratedVisualOrder(0),
+            measured,
+        }),
     };
 
     ensure_body_page(layout);
@@ -196,7 +193,7 @@ pub(crate) fn place_speech(
     }
     let has_hard_start = items.iter().skip(1).any(FlowItem::hard_start);
     if !has_hard_start && fits_items(layout, &items, 0, items.len(), false, None, None) {
-        place_items(layout, &items, 0, items.len(), diagnostics.as_deref_mut());
+        place_items(layout, &items, 0, items.len());
         return Ok(());
     }
     let mut cursor = 0usize;
@@ -204,9 +201,7 @@ pub(crate) fn place_speech(
     let mut prior_dialogue = false;
     while cursor < items.len() {
         ensure_body_page(layout);
-        if items[cursor].hard_start()
-            && layout.pages.last().is_some_and(page_has_content)
-        {
+        if items[cursor].hard_start() && layout.pages.last().is_some_and(page_has_content) {
             layout.pages.push(layout.new_page(false));
         }
 
@@ -222,14 +217,22 @@ pub(crate) fn place_speech(
                 .then_some(index)
             });
         if active_hard_start.is_none()
-            && fits_items(layout, &items, cursor, items.len(), continued, top_row, None)
+            && fits_items(
+                layout,
+                &items,
+                cursor,
+                items.len(),
+                continued,
+                top_row,
+                None,
+            )
         {
             if continued {
                 if let Some(row) = rows.top.as_ref() {
                     place_marker_row(layout, row);
                 }
             }
-            place_items(layout, &items, cursor, items.len(), diagnostics.as_deref_mut());
+            place_items(layout, &items, cursor, items.len());
             cursor = items.len();
             continue;
         }
@@ -243,42 +246,61 @@ pub(crate) fn place_speech(
                 .iter()
                 .filter(|item| item.dialogue())
                 .count();
-            if previous_dialogue
-                && (prior_dialogue || dialogue_lines > 0)
-                && future_dialogue
-            {
+            if previous_dialogue && (prior_dialogue || dialogue_lines > 0) && future_dialogue {
                 legal.push((end, dialogue_lines, is_sentence_boundary(&items[end - 1])));
             }
         }
 
         let preferred = select_fitting_boundary(&legal, 2, |end| {
-            fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
-                && fresh_continuation_preferred(
+            fits_items(
+                layout,
+                &items,
+                cursor,
+                end,
+                continued,
+                top_row,
+                rows.bottom.as_ref(),
+            ) && fresh_continuation_preferred(
+                layout,
+                &items,
+                end,
+                rows.top.as_ref(),
+                rows.bottom.as_ref(),
+            )
+        });
+        let current_two_line = preferred.or_else(|| {
+            select_fitting_boundary(&legal, 2, |end| {
+                fits_items(
+                    layout,
+                    &items,
+                    cursor,
+                    end,
+                    continued,
+                    top_row,
+                    rows.bottom.as_ref(),
+                ) && fresh_continuation_fits(
                     layout,
                     &items,
                     end,
                     rows.top.as_ref(),
                     rows.bottom.as_ref(),
+                    2,
                 )
-        });
-        let current_two_line = preferred.or_else(|| {
-            select_fitting_boundary(&legal, 2, |end| {
-                fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
-                    && fresh_continuation_fits(
-                        layout,
-                        &items,
-                        end,
-                        rows.top.as_ref(),
-                        rows.bottom.as_ref(),
-                        2,
-                    )
             })
         });
         let chosen = current_two_line.or_else(|| {
-            (!page_has_prior_content).then(|| {
-                select_fitting_boundary(&legal, 1, |end| {
-                    fits_items(layout, &items, cursor, end, continued, top_row, rows.bottom.as_ref())
-                        && fresh_continuation_fits(
+            (!page_has_prior_content)
+                .then(|| {
+                    select_fitting_boundary(&legal, 1, |end| {
+                        fits_items(
+                            layout,
+                            &items,
+                            cursor,
+                            end,
+                            continued,
+                            top_row,
+                            rows.bottom.as_ref(),
+                        ) && fresh_continuation_fits(
                             layout,
                             &items,
                             end,
@@ -286,21 +308,22 @@ pub(crate) fn place_speech(
                             rows.bottom.as_ref(),
                             1,
                         )
+                    })
                 })
-            })
-            .flatten()
+                .flatten()
         });
 
         if let Some((end, _, _)) = chosen {
             let is_hard = forced_end == Some(end);
-            let can_mark = !is_hard || (prior_dialogue || items[cursor..end].iter().any(FlowItem::dialogue));
+            let can_mark =
+                !is_hard || (prior_dialogue || items[cursor..end].iter().any(FlowItem::dialogue));
             let place_top = continued && can_mark;
             if place_top {
                 if let Some(row) = rows.top.as_ref() {
                     place_marker_row(layout, row);
                 }
             }
-            place_items(layout, &items, cursor, end, diagnostics.as_deref_mut());
+            place_items(layout, &items, cursor, end);
             if can_mark {
                 if let Some(row) = rows.bottom.as_ref() {
                     place_marker_row(layout, row);
@@ -323,47 +346,32 @@ pub(crate) fn place_speech(
         // On an otherwise empty page, marker reservation may be the only
         // obstruction. Suppress both rows for this break and consume at least
         // one prepared visual line, preserving bounded forward progress.
-        let unmarked_complete = fits_items(
-            layout,
-            &items,
-            cursor,
-            items.len(),
-            false,
-            None,
-            None,
-        );
+        let unmarked_complete = fits_items(layout, &items, cursor, items.len(), false, None, None);
         let unmarked = select_fitting_boundary(&legal, 1, |end| {
             fits_items(layout, &items, cursor, end, false, None, None)
         });
-        let marker_blocked = (unmarked_complete || unmarked.is_some())
-            && (continued || rows.bottom.is_some() || rows.top.is_some());
         let mut end = if unmarked_complete {
             items.len()
         } else {
             unmarked.map_or_else(
-            || {
-                items
-                    .iter()
-                    .enumerate()
-                    .skip(cursor)
-                    .find_map(|(index, item)| item.dialogue().then_some(index.saturating_add(1)))
-                    .unwrap_or_else(|| cursor.saturating_add(1).min(items.len()))
-            },
-            |(end, _, _)| end,
+                || {
+                    items
+                        .iter()
+                        .enumerate()
+                        .skip(cursor)
+                        .find_map(|(index, item)| {
+                            item.dialogue().then_some(index.saturating_add(1))
+                        })
+                        .unwrap_or_else(|| cursor.saturating_add(1).min(items.len()))
+                },
+                |(end, _, _)| end,
             )
         };
         if let Some(forced_end) = forced_end.filter(|end| *end > cursor) {
             end = end.min(forced_end);
         }
-        let suppressed_markers = marker_blocked;
         continued = false;
-        if suppressed_markers {
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                diagnostics.speech_marker_limitations =
-                    diagnostics.speech_marker_limitations.saturating_add(1);
-            }
-        }
-        place_items(layout, &items, cursor, end, diagnostics.as_deref_mut());
+        place_items(layout, &items, cursor, end);
         prior_dialogue |= items[cursor..end].iter().any(FlowItem::dialogue);
         cursor = end;
         if cursor < items.len() {
@@ -433,14 +441,7 @@ fn fresh_continuation_fits(
         minimum_dialogue_lines,
     ) || (minimum_dialogue_lines > 1
         && fresh_prefix_fits(
-            layout,
-            items,
-            start,
-            scan_end,
-            page_top,
-            top_row,
-            bottom_row,
-            1,
+            layout, items, start, scan_end, page_top, top_row, bottom_row, 1,
         ))
 }
 
@@ -472,14 +473,7 @@ fn fresh_continuation_preferred(
         .find_map(|(index, item)| item.hard_start().then_some(index))
         .unwrap_or(items.len());
     fresh_prefix_fits(
-        layout,
-        items,
-        start,
-        scan_end,
-        page_top,
-        top_row,
-        bottom_row,
-        2,
+        layout, items, start, scan_end, page_top, top_row, bottom_row, 2,
     )
 }
 
@@ -541,7 +535,10 @@ fn is_sentence_boundary(item: &FlowItem) -> bool {
     };
     let mut characters = text.trim_end().chars().collect::<Vec<_>>();
     while characters.last().is_some_and(|character| {
-        matches!(character, '\'' | '"' | '’' | '”' | ')' | ']' | '}' | '»' | '›')
+        matches!(
+            character,
+            '\'' | '"' | '’' | '”' | ')' | ']' | '}' | '»' | '›'
+        )
     }) {
         characters.pop();
     }
@@ -640,36 +637,42 @@ fn fits_marker_at(layout: &ScreenplayLayout, row: &GeneratedRow, mut top: FixedP
         if geometry::natural_bottom(top, line.vertical_metrics).raw() > bottom.raw() {
             return false;
         }
-        top = FixedPoint::from_raw(top.raw().saturating_add(line.vertical_metrics.leading.raw()));
+        top = FixedPoint::from_raw(
+            top.raw()
+                .saturating_add(line.vertical_metrics.leading.raw()),
+        );
     }
     true
 }
 
 fn content_bottom(layout: &ScreenplayLayout) -> FixedPoint {
     FixedPoint::from_points(i64::from(
-        layout.inputs.paper_height.saturating_sub(layout.inputs.margin_bottom),
+        layout
+            .inputs
+            .paper_height
+            .saturating_sub(layout.inputs.margin_bottom),
     ))
 }
 
 fn advance_row(mut top: FixedPoint, row: &GeneratedRow) -> FixedPoint {
     for line in row.measured.lines.iter() {
-        top = FixedPoint::from_raw(top.raw().saturating_add(line.vertical_metrics.leading.raw()));
+        top = FixedPoint::from_raw(
+            top.raw()
+                .saturating_add(line.vertical_metrics.leading.raw()),
+        );
     }
     top
 }
 
-fn place_items(
-    layout: &mut ScreenplayLayout,
-    items: &[FlowItem],
-    start: usize,
-    end: usize,
-    mut diagnostics: Option<&mut crate::LayoutBuildDiagnostics>,
-) {
+fn place_items(layout: &mut ScreenplayLayout, items: &[FlowItem], start: usize, end: usize) {
     for (offset, item) in items[start..end].iter().enumerate() {
-        let Some(page) = layout.pages.last_mut() else { continue };
-        let adjacent_to_top_marker = page.generated_rows.last().is_some_and(|row| {
-            row.kind == GeneratedContentKind::DialogueTopMarker
-        });
+        let Some(page) = layout.pages.last_mut() else {
+            continue;
+        };
+        let adjacent_to_top_marker = page
+            .generated_rows
+            .last()
+            .is_some_and(|row| row.kind == GeneratedContentKind::DialogueTopMarker);
         if page_has_content(page) && !(offset == 0 && adjacent_to_top_marker) {
             page.next_line_top = FixedPoint::from_raw(
                 page.next_line_top
@@ -686,7 +689,6 @@ fn place_items(
                     *element,
                     layout.pages[page_index].number,
                     top,
-                    diagnostics.as_deref_mut(),
                 );
                 if geometry::natural_bottom(top, placed.vertical_metrics).raw()
                     > content_bottom(layout).raw()
@@ -697,9 +699,16 @@ fn place_items(
                 let page = &mut layout.pages[page_index];
                 page.lines.push(placed);
                 page.occupied_lines = page.occupied_lines.saturating_add(1);
-                page.next_line_top = FixedPoint::from_raw(page.next_line_top.raw().saturating_add(leading));
+                page.next_line_top =
+                    FixedPoint::from_raw(page.next_line_top.raw().saturating_add(leading));
             }
-            FlowItem::Generated { kind, source_owner, visual_order, text, line } => {
+            FlowItem::Generated {
+                kind,
+                source_owner,
+                visual_order,
+                text,
+                line,
+            } => {
                 let top = layout.pages[page_index].next_line_top;
                 place_generated_line(
                     &mut layout.pages[page_index],
@@ -759,7 +768,9 @@ fn place_generated_line(
     line: &MeasuredTextLine,
     top: FixedPoint,
 ) {
-    let placed_line = line.translated_y(FixedPoint::from_raw(top.raw().saturating_sub(line.geometry.y.raw())));
+    let placed_line = line.translated_y(FixedPoint::from_raw(
+        top.raw().saturating_sub(line.geometry.y.raw()),
+    ));
     let leading = placed_line.vertical_metrics.leading;
     page.generated_rows.push(GeneratedRow {
         kind,

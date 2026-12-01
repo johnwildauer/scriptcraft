@@ -1,12 +1,12 @@
 //! Semantic, identity, budget, and retained-source verification for FDX output.
 
-use crate::diagnostics::{FdxError, SaveDiagnosticCode};
 use crate::context::{SaveContext, SaveOperation};
+use crate::diagnostics::{FdxError, SaveDiagnosticCode};
 use crate::reader::validate_xml_chars;
 use crate::writer::validate_qname;
 use crate::{
-    MAX_ATTRIBUTES_PER_ELEMENT, MAX_SOURCE_BYTES, MAX_SOURCE_EVENTS, MAX_SOURCE_NAME_OR_VALUE_BYTES,
-    MAX_SOURCE_TEXT_BYTES,
+    MAX_ATTRIBUTES_PER_ELEMENT, MAX_SOURCE_BYTES, MAX_SOURCE_EVENTS,
+    MAX_SOURCE_NAME_OR_VALUE_BYTES, MAX_SOURCE_TEXT_BYTES,
 };
 use scriptcraft_model::dual_dialogue::DualDialogueGroup;
 use scriptcraft_model::preservation::{
@@ -14,11 +14,10 @@ use scriptcraft_model::preservation::{
     PreservedNode, PreservedSection, ReferencePolicy, SourceAnchorId, SourceName, SourceOwnership,
 };
 use scriptcraft_model::{
-    BeatBoard, BodyOwner, Project, SmartTypeAvailability, SmartTypeCategory, StoryMap,
-    SmartTypeSuppressionAvailability, TitlePageParagraph, MAX_DIALOGUE_MARKER_FONT_BYTES,
-    MAX_DIALOGUE_MARKER_STYLE_BYTES, MAX_DIALOGUE_MARKER_TEXT_BYTES,
-    MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY,
-    MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
+    BeatBoard, BodyOwner, Project, SmartTypeAvailability, SmartTypeCategory,
+    SmartTypeSuppressionAvailability, StoryMap, TitlePageParagraph, MAX_DIALOGUE_MARKER_FONT_BYTES,
+    MAX_DIALOGUE_MARKER_STYLE_BYTES, MAX_DIALOGUE_MARKER_TEXT_BYTES, MAX_SMARTTYPE_IDENTITY_BYTES,
+    MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY, MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,10 +60,14 @@ pub(crate) fn identity_set(identities: &[ForeignIdentity]) -> BTreeSet<ForeignId
 }
 
 fn beat_card_ids(board: &BeatBoard) -> BTreeSet<ForeignIdentity> {
-    board.cards.iter().map(|card| ForeignIdentity {
-        domain: ForeignIdDomain::ListItem,
-        value: card.foreign_id.clone(),
-    }).collect()
+    board
+        .cards
+        .iter()
+        .map(|card| ForeignIdentity {
+            domain: ForeignIdDomain::ListItem,
+            value: card.foreign_id.clone(),
+        })
+        .collect()
 }
 
 /// Compare the graph outside the precisely identified managed changes. Entity
@@ -87,40 +90,74 @@ pub(crate) fn same_unrelated_board_graph(
     }
     let old_cards = beat_card_ids(old_board);
     let new_cards = beat_card_ids(new_board);
-    let changing_cards = old_cards.symmetric_difference(&new_cards).cloned().collect::<BTreeSet<_>>();
-    let deleted_cards = old_cards.difference(&new_cards).cloned().collect::<BTreeSet<_>>();
+    let changing_cards = old_cards
+        .symmetric_difference(&new_cards)
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let deleted_cards = old_cards
+        .difference(&new_cards)
+        .cloned()
+        .collect::<BTreeSet<_>>();
     let mut changing_entities = changing_cards;
     if old_board.foreign_id != new_board.foreign_id {
         for id in old_board.foreign_id.iter().chain(&new_board.foreign_id) {
-            changing_entities.insert(ForeignIdentity { domain: ForeignIdDomain::Board, value: id.clone() });
+            changing_entities.insert(ForeignIdentity {
+                domain: ForeignIdDomain::Board,
+                value: id.clone(),
+            });
         }
     }
     changing_entities.extend(removed_duplicates.iter().cloned());
     let generated_story_map = if old_story_map.foreign_id.is_none() {
         new_story_map.foreign_id.as_deref()
-    } else { None };
+    } else {
+        None
+    };
     let entities = |graph: &BoardGraph, current_side: bool| {
-        graph.entities.iter().filter(|entity| !changing_entities.contains(&entity.identity)
-                && !(current_side && generated_story_map == Some(entity.identity.value.as_str())))
+        graph
+            .entities
+            .iter()
+            .filter(|entity| {
+                !changing_entities.contains(&entity.identity)
+                    && !(current_side
+                        && generated_story_map == Some(entity.identity.value.as_str()))
+            })
             .map(|entity| {
                 let mut entity = entity.clone();
                 entity.source_order = 0;
                 entity
-            }).collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
     };
-    let managed_cards = old_cards.union(&new_cards).cloned().collect::<BTreeSet<_>>();
-    let boards = old_board.foreign_id.iter().chain(&new_board.foreign_id)
-        .map(|id| ForeignIdentity { domain: ForeignIdDomain::Board, value: id.clone() })
+    let managed_cards = old_cards
+        .union(&new_cards)
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let boards = old_board
+        .foreign_id
+        .iter()
+        .chain(&new_board.foreign_id)
+        .map(|id| ForeignIdentity {
+            domain: ForeignIdDomain::Board,
+            value: id.clone(),
+        })
         .collect::<BTreeSet<_>>();
     let references = |graph: &BoardGraph| {
-        graph.references.iter().filter(|reference| {
-            !removed_duplicates.contains(&reference.source)
-                && !(boards.contains(&reference.source) && managed_cards.contains(&reference.target))
-                && !(reference.source.domain == ForeignIdDomain::Board
-                    && deleted_cards.contains(&reference.target))
-        }).cloned().collect::<Vec<_>>() 
+        graph
+            .references
+            .iter()
+            .filter(|reference| {
+                !removed_duplicates.contains(&reference.source)
+                    && !(boards.contains(&reference.source)
+                        && managed_cards.contains(&reference.target))
+                    && !(reference.source.domain == ForeignIdDomain::Board
+                        && deleted_cards.contains(&reference.target))
+            })
+            .cloned()
+            .collect::<Vec<_>>()
     };
-    entities(original, false) == entities(current, true) && references(original) == references(current)
+    entities(original, false) == entities(current, true)
+        && references(original) == references(current)
 }
 
 pub(crate) fn verify_story_map_board_graph(
@@ -129,10 +166,18 @@ pub(crate) fn verify_story_map_board_graph(
 ) -> Result<(), FdxError> {
     let identity = ForeignIdentity {
         domain: ForeignIdDomain::Board,
-        value: story_map.foreign_id.as_deref().filter(|id| !id.is_empty())
-            .ok_or_else(|| SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error())?.to_owned(),
+        value: story_map
+            .foreign_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error())?
+            .to_owned(),
     };
-    let matches = graph.entities.iter().filter(|entity| entity.identity == identity).collect::<Vec<_>>();
+    let matches = graph
+        .entities
+        .iter()
+        .filter(|entity| entity.identity == identity)
+        .collect::<Vec<_>>();
     if matches.len() != 1 || matches[0].kind != BoardEntityKind::DisplayBoard {
         return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
     }
@@ -152,7 +197,9 @@ pub(crate) fn verify_managed_beat_graph(
         value: board.foreign_id.clone().ok_or_else(mismatch)?,
     };
     let card_ids = beat_card_ids(board);
-    if card_ids.len() != board.cards.len() { return Err(mismatch()); }
+    if card_ids.len() != board.cards.len() {
+        return Err(mismatch());
+    }
     let mut owners = BTreeSet::new();
     owners.insert(board_id.clone());
     owners.extend(card_ids.iter().cloned());
@@ -161,33 +208,54 @@ pub(crate) fn verify_managed_beat_graph(
             domain: ForeignIdDomain::Paragraph,
             value: paragraph.foreign_id.clone().ok_or_else(mismatch)?,
         };
-        if !owners.insert(identity) { return Err(mismatch()); }
+        if !owners.insert(identity) {
+            return Err(mismatch());
+        }
     }
     let mut occurrences = BTreeMap::<ForeignIdentity, usize>::new();
-    for identity in identities.iter().chain(graph.entities.iter().map(|entity| &entity.identity)) {
+    for identity in identities
+        .iter()
+        .chain(graph.entities.iter().map(|entity| &entity.identity))
+    {
         let count = occurrences.entry(identity.clone()).or_default();
         *count = count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
     }
-    let entity_kinds = graph.entities.iter().map(|entity| (entity.identity.clone(), entity.kind))
+    let entity_kinds = graph
+        .entities
+        .iter()
+        .map(|entity| (entity.identity.clone(), entity.kind))
         .collect::<BTreeMap<_, _>>();
     let mut values = BTreeSet::new();
     for owner in &owners {
-        if !values.insert(owner.value.as_str()) { return Err(mismatch()); }
-        if occurrences.get(owner) != Some(&1) { return Err(mismatch()); }
+        if !values.insert(owner.value.as_str()) {
+            return Err(mismatch());
+        }
+        if occurrences.get(owner) != Some(&1) {
+            return Err(mismatch());
+        }
         let expected_kind = match &owner.domain {
             ForeignIdDomain::Board => Some(BoardEntityKind::DisplayBoard),
             ForeignIdDomain::ListItem => Some(BoardEntityKind::ListItem),
             ForeignIdDomain::Paragraph => None,
             _ => return Err(mismatch()),
         };
-        if entity_kinds.get(owner).copied() != expected_kind { return Err(mismatch()); }
+        if entity_kinds.get(owner).copied() != expected_kind {
+            return Err(mismatch());
+        }
     }
-    let actual = graph.references.iter().filter(|reference| {
-        reference.source == board_id && card_ids.contains(&reference.target)
-    }).collect::<Vec<_>>();
-    if actual.len() != board.cards.len() || actual.iter().zip(&board.cards).any(|(reference, card)| {
-        reference.target.value != card.foreign_id || reference.policy != ReferencePolicy::RequiredInternal
-    }) { return Err(mismatch()); }
+    let actual = graph
+        .references
+        .iter()
+        .filter(|reference| reference.source == board_id && card_ids.contains(&reference.target))
+        .collect::<Vec<_>>();
+    if actual.len() != board.cards.len()
+        || actual.iter().zip(&board.cards).any(|(reference, card)| {
+            reference.target.value != card.foreign_id
+                || reference.policy != ReferencePolicy::RequiredInternal
+        })
+    {
+        return Err(mismatch());
+    }
     Ok(())
 }
 
@@ -209,26 +277,44 @@ pub(crate) fn intended_output_graph(
     let raw = crate::beat_board_output::raw_element(root);
     if transactional {
         let namespace = raw.name.namespace_uri.as_deref();
-        let boards = raw.children.iter().find_map(|node| match node {
-            crate::reader::RawNode::Element(element)
-                if element.name.local_name == "DisplayBoards"
-                    && element.name.namespace_uri.as_deref() == namespace => Some(element),
-            _ => None,
-        }).ok_or(FdxError::InvalidRoot)?;
-        let count = boards.children.iter().filter(|node| matches!(node,
-            crate::reader::RawNode::Element(board)
-                if board.name.local_name == "DisplayBoard"
-                    && board.name.namespace_uri.as_deref() == namespace
-                    && crate::reader::attribute(board, "Type") == Some("Beat")
-        )).count();
-        if count != 1 { return Err(FdxError::AmbiguousIdentity); }
+        let boards = raw
+            .children
+            .iter()
+            .find_map(|node| match node {
+                crate::reader::RawNode::Element(element)
+                    if element.name.local_name == "DisplayBoards"
+                        && element.name.namespace_uri.as_deref() == namespace =>
+                {
+                    Some(element)
+                }
+                _ => None,
+            })
+            .ok_or(FdxError::InvalidRoot)?;
+        let count = boards
+            .children
+            .iter()
+            .filter(|node| {
+                matches!(node,
+                    crate::reader::RawNode::Element(board)
+                        if board.name.local_name == "DisplayBoard"
+                            && board.name.namespace_uri.as_deref() == namespace
+                            && crate::reader::attribute(board, "Type") == Some("Beat")
+                )
+            })
+            .count();
+        if count != 1 {
+            return Err(FdxError::AmbiguousIdentity);
+        }
     }
     crate::identity::collect_identities(&raw, project)
 }
 
 /// Generated nodes have no imported ownership or anchors. Compare their XML
 /// projection with the reread tree while ignoring only those in-memory fields.
-pub(crate) fn same_generated_source_tree(expected: &[PreservedNode], actual: &[PreservedNode]) -> bool {
+pub(crate) fn same_generated_source_tree(
+    expected: &[PreservedNode],
+    actual: &[PreservedNode],
+) -> bool {
     fn xml_projection(nodes: &[PreservedNode]) -> Vec<PreservedNode> {
         let mut nodes = normalize_source_tree(nodes);
         let mut stack = nodes.iter_mut().collect::<Vec<_>>();
@@ -238,11 +324,14 @@ pub(crate) fn same_generated_source_tree(expected: &[PreservedNode], actual: &[P
                 element.ownership = SourceOwnership::Opaque;
                 element.dependency_confidence = DependencyConfidence::Unknown;
                 element.anchor = None;
-                if element.name.qualified_name.as_deref() == Some(element.name.local_name.as_str()) {
+                if element.name.qualified_name.as_deref() == Some(element.name.local_name.as_str())
+                {
                     element.name.qualified_name = None;
                 }
                 for attribute in &mut element.attributes {
-                    if attribute.name.qualified_name.as_deref() == Some(attribute.name.local_name.as_str()) {
+                    if attribute.name.qualified_name.as_deref()
+                        == Some(attribute.name.local_name.as_str())
+                    {
                         attribute.name.qualified_name = None;
                     }
                 }
@@ -300,7 +389,8 @@ pub(crate) fn same_semantic_elements(
         && left.iter().zip(right).all(|(left, right)| {
             left.element_type() == right.element_type()
                 && left.text == right.text
-                && (!scriptcraft_model::SemanticCapabilities::for_key(&left.element_type()).dialogue
+                && (!scriptcraft_model::SemanticCapabilities::for_key(&left.element_type())
+                    .dialogue
                     || left.dialogue_alternatives == right.dialogue_alternatives)
                 && if left.runs.is_empty() {
                     right.runs.iter().all(|run| run.attributes.is_empty())
@@ -435,19 +525,32 @@ pub fn same_beat_board_projection(left: &Project, right: &Project) -> bool {
     let left = left.beat_board();
     let right = right.beat_board();
     let creation_ids = |board: &scriptcraft_model::BeatBoard| -> Option<Vec<String>> {
-        let cards = board.cards.iter().map(|card| (&card.id, &card.foreign_id))
+        let cards = board
+            .cards
+            .iter()
+            .map(|card| (&card.id, &card.foreign_id))
             .collect::<std::collections::BTreeMap<_, _>>();
         if cards.len() != board.cards.len() || board.card_creation_order.len() != cards.len() {
             return None;
         }
         let mut seen = BTreeSet::new();
-        board.card_creation_order.iter().map(|id| {
-            if !seen.insert(id) { return None; }
-            cards.get(id).map(|id| id.as_str().to_owned())
-        }).collect()
+        board
+            .card_creation_order
+            .iter()
+            .map(|id| {
+                if !seen.insert(id) {
+                    return None;
+                }
+                cards.get(id).map(|id| id.as_str().to_owned())
+            })
+            .collect()
     };
-    let Some(left_creation) = creation_ids(left) else { return false };
-    let Some(right_creation) = creation_ids(right) else { return false };
+    let Some(left_creation) = creation_ids(left) else {
+        return false;
+    };
+    let Some(right_creation) = creation_ids(right) else {
+        return false;
+    };
     left.foreign_id == right.foreign_id
         && left.width == right.width
         && left.height == right.height
@@ -459,12 +562,16 @@ pub fn same_beat_board_projection(left: &Project, right: &Project) -> bool {
                 && left.rect == right.rect
                 && left.story_map_placement == right.story_map_placement
                 && left.paragraphs.len() == right.paragraphs.len()
-                && left.paragraphs.iter().zip(&right.paragraphs).all(|(left, right)| {
-                    left.foreign_id == right.foreign_id
-                        && left.text == right.text
-                        && left.runs == right.runs
-                        && left.direct_settings == right.direct_settings
-                })
+                && left
+                    .paragraphs
+                    .iter()
+                    .zip(&right.paragraphs)
+                    .all(|(left, right)| {
+                        left.foreign_id == right.foreign_id
+                            && left.text == right.text
+                            && left.runs == right.runs
+                            && left.direct_settings == right.direct_settings
+                    })
         })
 }
 
@@ -488,12 +595,22 @@ pub fn same_story_map_projection(left: &Project, right: &Project) -> bool {
 /// session-local stable IDs and import-coordinate ordinals.
 pub fn same_script_notes_projection(left: &Project, right: &Project) -> bool {
     fn note_key(note: &scriptcraft_model::ScriptNote) -> Option<String> {
-        note.ref_id.as_deref().filter(|value| !value.is_empty()).map(|value| format!("R:{value}"))
-            .or_else(|| note.numeric_id.as_deref().filter(|value| !value.is_empty()).map(|value| format!("I:{value}")))
+        note.ref_id
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(|value| format!("R:{value}"))
+            .or_else(|| {
+                note.numeric_id
+                    .as_deref()
+                    .filter(|value| !value.is_empty())
+                    .map(|value| format!("I:{value}"))
+            })
     }
     let left_notes = left.script_notes().iter().collect::<Vec<_>>();
     let right_notes = right.script_notes().iter().collect::<Vec<_>>();
-    if left_notes.len() != right_notes.len() { return false; }
+    if left_notes.len() != right_notes.len() {
+        return false;
+    }
     for (expected, actual) in left_notes.iter().zip(&right_notes) {
         if note_key(expected) != note_key(actual)
             || expected.numeric_id != actual.numeric_id
@@ -507,13 +624,19 @@ pub fn same_script_notes_projection(left: &Project, right: &Project) -> bool {
             || expected.date_time != actual.date_time
             || expected.date_modified != actual.date_modified
             || expected.paragraphs.len() != actual.paragraphs.len()
-        { return false; }
-        for (expected_paragraph, actual_paragraph) in expected.paragraphs.iter().zip(&actual.paragraphs) {
+        {
+            return false;
+        }
+        for (expected_paragraph, actual_paragraph) in
+            expected.paragraphs.iter().zip(&actual.paragraphs)
+        {
             if expected_paragraph.durable_id != actual_paragraph.durable_id
                 || expected_paragraph.text != actual_paragraph.text
                 || expected_paragraph.runs != actual_paragraph.runs
                 || expected_paragraph.direct_settings != actual_paragraph.direct_settings
-            { return false; }
+            {
+                return false;
+            }
         }
     }
     true
@@ -560,8 +683,13 @@ pub fn same_dialogue_continuation_projection(left: &Project, right: &Project) ->
         .or(defaults.marker_typography().font_family())
         == actual_font.font_family()
         && expected_font.size().or(defaults.marker_typography().size()) == actual_font.size()
-        && expected_font.style().or(defaults.marker_typography().style()) == actual_font.style()
-        && expected_font.adornment_style().or(defaults.marker_typography().adornment_style())
+        && expected_font
+            .style()
+            .or(defaults.marker_typography().style())
+            == actual_font.style()
+        && expected_font
+            .adornment_style()
+            .or(defaults.marker_typography().adornment_style())
             == actual_font.adornment_style()
 }
 
@@ -576,7 +704,6 @@ pub(crate) fn verify_writer_semantic_projection(
     }
 }
 
-
 fn account_generated_suppressions(
     project: &Project,
     events: &mut usize,
@@ -587,7 +714,14 @@ fn account_generated_suppressions(
     if suppression.availability() != SmartTypeSuppressionAvailability::Available {
         return Err(FdxError::InvalidValue);
     }
-    let selectors = ["Characters", "Extensions", "SceneIntros", "Locations", "Times", "Transitions"];
+    let selectors = [
+        "Characters",
+        "Extensions",
+        "SceneIntros",
+        "Locations",
+        "Times",
+        "Transitions",
+    ];
     let mut total = 0usize;
     let mut identity_count = 0usize;
     let mut category_count = 0usize;
@@ -601,20 +735,27 @@ fn account_generated_suppressions(
             continue;
         }
         nonempty = true;
-        category_count = category_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+        category_count = category_count
+            .checked_add(1)
+            .ok_or(FdxError::ResourceLimit)?;
         *events = events.checked_add(2).ok_or(FdxError::ResourceLimit)?;
         account_generated_xml_name("scst:Category", payload_bytes)?;
         account_generated_xml_attribute("Name", selectors[index], payload_bytes)?;
         for identity in identities {
-            identity_count = identity_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+            identity_count = identity_count
+                .checked_add(1)
+                .ok_or(FdxError::ResourceLimit)?;
             let value = identity.as_str();
             if value.is_empty() || value.len() > MAX_SMARTTYPE_IDENTITY_BYTES {
                 return Err(FdxError::ResourceLimit);
             }
-            total = total.checked_add(value.len())
+            total = total
+                .checked_add(value.len())
                 .filter(|bytes| *bytes <= MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES)
                 .ok_or(FdxError::ResourceLimit)?;
-            *text_bytes = text_bytes.checked_add(value.len()).ok_or(FdxError::ResourceLimit)?;
+            *text_bytes = text_bytes
+                .checked_add(value.len())
+                .ok_or(FdxError::ResourceLimit)?;
             *events = events.checked_add(2).ok_or(FdxError::ResourceLimit)?;
             account_generated_xml_name("scst:Identity", payload_bytes)?;
             account_generated_xml_text(value, payload_bytes)?;
@@ -627,11 +768,18 @@ fn account_generated_suppressions(
         account_generated_xml_attribute("xmlns:scst", "urn:scriptcraft:smart-type", payload_bytes)?;
         account_generated_xml_attribute("Version", "1", payload_bytes)?;
         // Include conservative markup overhead for start/end tags, quotes, and delimiters.
-        let structural_bytes = identity_count.checked_mul(40)
-            .and_then(|bytes| category_count.checked_mul(48).and_then(|categories| bytes.checked_add(categories)))
+        let structural_bytes = identity_count
+            .checked_mul(40)
+            .and_then(|bytes| {
+                category_count
+                    .checked_mul(48)
+                    .and_then(|categories| bytes.checked_add(categories))
+            })
             .and_then(|bytes| bytes.checked_add(160))
             .ok_or(FdxError::ResourceLimit)?;
-        *payload_bytes = payload_bytes.checked_add(structural_bytes).ok_or(FdxError::ResourceLimit)?;
+        *payload_bytes = payload_bytes
+            .checked_add(structural_bytes)
+            .ok_or(FdxError::ResourceLimit)?;
     }
     if total > MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES {
         return Err(FdxError::ResourceLimit);
@@ -644,22 +792,34 @@ fn account_generated_xml_name(value: &str, payload_bytes: &mut usize) -> Result<
         return Err(FdxError::ResourceLimit);
     }
     validate_xml_chars(value)?;
-    *payload_bytes = payload_bytes.checked_add(value.len())
+    *payload_bytes = payload_bytes
+        .checked_add(value.len())
         .ok_or(FdxError::ResourceLimit)?;
     Ok(())
 }
 
-fn account_generated_xml_attribute(name: &str, value: &str, payload_bytes: &mut usize) -> Result<(), FdxError> {
+fn account_generated_xml_attribute(
+    name: &str,
+    value: &str,
+    payload_bytes: &mut usize,
+) -> Result<(), FdxError> {
     account_generated_xml_name(name, payload_bytes)?;
     if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
         return Err(FdxError::ResourceLimit);
     }
     validate_xml_chars(value)?;
     let escaped = value.chars().try_fold(0usize, |total, character| {
-        let width = match character { '&' => 5, '<' | '>' => 4, '"' | '\'' => 6, _ => character.len_utf8() };
+        let width = match character {
+            '&' => 5,
+            '<' | '>' => 4,
+            '"' | '\'' => 6,
+            _ => character.len_utf8(),
+        };
         total.checked_add(width).ok_or(FdxError::ResourceLimit)
     })?;
-    *payload_bytes = payload_bytes.checked_add(escaped).and_then(|bytes| bytes.checked_add(3))
+    *payload_bytes = payload_bytes
+        .checked_add(escaped)
+        .and_then(|bytes| bytes.checked_add(3))
         .ok_or(FdxError::ResourceLimit)?;
     Ok(())
 }
@@ -667,14 +827,24 @@ fn account_generated_xml_attribute(name: &str, value: &str, payload_bytes: &mut 
 fn account_generated_xml_text(value: &str, payload_bytes: &mut usize) -> Result<(), FdxError> {
     validate_xml_chars(value)?;
     let escaped = value.chars().try_fold(0usize, |total, character| {
-        let width = match character { '&' => 5, '<' => 4, '>' => 4, _ => character.len_utf8() };
+        let width = match character {
+            '&' => 5,
+            '<' => 4,
+            '>' => 4,
+            _ => character.len_utf8(),
+        };
         total.checked_add(width).ok_or(FdxError::ResourceLimit)
     })?;
-    *payload_bytes = payload_bytes.checked_add(escaped).ok_or(FdxError::ResourceLimit)?;
+    *payload_bytes = payload_bytes
+        .checked_add(escaped)
+        .ok_or(FdxError::ResourceLimit)?;
     Ok(())
 }
 
-pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveContext) -> Result<(), FdxError> {
+pub(crate) fn validate_project_output_budgets(
+    project: &Project,
+    context: &SaveContext,
+) -> Result<(), FdxError> {
     let mut text_bytes = 0usize;
     let mut payload_bytes = 0usize;
     let mut event_count = 3usize;
@@ -696,39 +866,61 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
     // A missing first supported DisplayBoards container is generated with the
     // Story Map board; account for it even when source-backed output reuses one.
     event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
-    text_bytes = text_bytes.checked_add(target.len()).ok_or(FdxError::ResourceLimit)?;
-    payload_bytes = payload_bytes.checked_add(target.len()).ok_or(FdxError::ResourceLimit)?;
-    let board_id = story_map.foreign_id.as_deref().ok_or(FdxError::AmbiguousIdentity)?;
-    let mut story_map_attributes = vec![("Type", "StoryMap".to_owned()), ("Id", board_id.to_owned())];
+    text_bytes = text_bytes
+        .checked_add(target.len())
+        .ok_or(FdxError::ResourceLimit)?;
+    payload_bytes = payload_bytes
+        .checked_add(target.len())
+        .ok_or(FdxError::ResourceLimit)?;
+    let board_id = story_map
+        .foreign_id
+        .as_deref()
+        .ok_or(FdxError::AmbiguousIdentity)?;
+    let mut story_map_attributes =
+        vec![("Type", "StoryMap".to_owned()), ("Id", board_id.to_owned())];
     if context.operation() != SaveOperation::DirectSerialization {
         let view = context.story_map_view_state();
         story_map_attributes.push(("Height", view.height().to_string()));
         if let Some(width) = view.width() {
             story_map_attributes.push(("Width", crate::story_map_output::decimal_milli(width)));
         }
-        story_map_attributes.push(("ScrollOrigin", format!("{},0", crate::story_map_output::decimal_milli(view.scroll_origin()))));
+        story_map_attributes.push((
+            "ScrollOrigin",
+            format!(
+                "{},0",
+                crate::story_map_output::decimal_milli(view.scroll_origin())
+            ),
+        ));
         let zoom = view.zoom_milli_percent();
         story_map_attributes.push(("ZoomLevel", format!("{}.{:03}", zoom / 1_000, zoom % 1_000)));
     }
     event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
     let mut account_attribute = |name: &str, value: &str| -> Result<(), FdxError> {
-        if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES || value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+        if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+            || value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
+        {
             return Err(FdxError::ResourceLimit);
         }
         validate_xml_chars(name)?;
         validate_xml_chars(value)?;
-        payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+        payload_bytes = payload_bytes
+            .checked_add(name.len())
+            .and_then(|bytes| bytes.checked_add(value.len()))
             .ok_or(FdxError::ResourceLimit)?;
         Ok(())
     };
-    for (name, value) in story_map_attributes { account_attribute(name, &value)?; }
+    for (name, value) in story_map_attributes {
+        account_attribute(name, &value)?;
+    }
     event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
     for lane in &story_map.lanes {
         event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
         let level = lane.level.to_string();
         for (name, value) in [
-            ("Id", lane.uuid.as_str()), ("Label", lane.label.as_str()),
-            ("Level", level.as_str()), ("Type", lane.lane_type.as_str()),
+            ("Id", lane.uuid.as_str()),
+            ("Label", lane.label.as_str()),
+            ("Level", level.as_str()),
+            ("Type", lane.lane_type.as_str()),
         ] {
             account_attribute(name, value)?;
         }
@@ -736,14 +928,27 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
     for card in &project.beat_board().cards {
         if let Some(placement) = &card.story_map_placement {
             event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
-            let lane_type = story_map.lanes.iter().find(|lane| lane.uuid == placement.lane_uuid)
-                .map(|lane| lane.lane_type.as_str()).ok_or(FdxError::InvalidValue)?;
+            let lane_type = story_map
+                .lanes
+                .iter()
+                .find(|lane| lane.uuid == placement.lane_uuid)
+                .map(|lane| lane.lane_type.as_str())
+                .ok_or(FdxError::InvalidValue)?;
             for (name, value) in [
-                ("Type", "PageGoal".to_owned()), ("Order", "0".to_owned()),
+                ("Type", "PageGoal".to_owned()),
+                ("Order", "0".to_owned()),
                 ("Level", lane_type.to_owned()),
-                ("Number", crate::story_map_output::decimal_eighths(placement.start_eighths)),
-                ("Length", crate::story_map_output::decimal_eighths(placement.length_eighths)),
-            ] { account_attribute(name, &value)?; }
+                (
+                    "Number",
+                    crate::story_map_output::decimal_eighths(placement.start_eighths),
+                ),
+                (
+                    "Length",
+                    crate::story_map_output::decimal_eighths(placement.length_eighths),
+                ),
+            ] {
+                account_attribute(name, &value)?;
+            }
         }
     }
     if project.preservation.is_none() {
@@ -753,7 +958,9 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
         event_count = event_count.checked_add(7).ok_or(FdxError::ResourceLimit)?;
         for category in SmartTypeCategory::ALL {
             let separator = match category {
-                SmartTypeCategory::SceneIntros => Some(project.smart_type().scene_intro_separator()),
+                SmartTypeCategory::SceneIntros => {
+                    Some(project.smart_type().scene_intro_separator())
+                }
                 SmartTypeCategory::Times => Some(project.smart_type().time_separator()),
                 _ => None,
             };
@@ -791,9 +998,26 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
         )?;
         let settings = project.dialogue_continuation();
         let dialogue_attributes = [
-            ("AutomaticCharacterContinueds", if settings.automatic_character_continueds() { "Yes" } else { "No" }),
-            ("BottomOfPage", if settings.bottom_of_page() { "Yes" } else { "No" }),
-            ("TopOfNext", if settings.top_of_next() { "Yes" } else { "No" }),
+            (
+                "AutomaticCharacterContinueds",
+                if settings.automatic_character_continueds() {
+                    "Yes"
+                } else {
+                    "No"
+                },
+            ),
+            (
+                "BottomOfPage",
+                if settings.bottom_of_page() {
+                    "Yes"
+                } else {
+                    "No"
+                },
+            ),
+            (
+                "TopOfNext",
+                if settings.top_of_next() { "Yes" } else { "No" },
+            ),
             ("DialogueBottom", settings.dialogue_bottom()),
             ("DialogueTop", settings.dialogue_top()),
         ];
@@ -802,11 +1026,17 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
             typography.font_family().map(|value| ("Font", value)),
             typography.size().map(|value| ("Size", "")),
             typography.style().map(|value| ("Style", value)),
-            typography.adornment_style().map(|value| ("AdornmentStyle", "")),
+            typography
+                .adornment_style()
+                .map(|value| ("AdornmentStyle", "")),
         ];
-        event_count = event_count.checked_add(3 + dialogue_attributes.len()).ok_or(FdxError::ResourceLimit)?;
+        event_count = event_count
+            .checked_add(3 + dialogue_attributes.len())
+            .ok_or(FdxError::ResourceLimit)?;
         for (name, value) in dialogue_attributes {
-            payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+            payload_bytes = payload_bytes
+                .checked_add(name.len())
+                .and_then(|bytes| bytes.checked_add(value.len()))
                 .ok_or(FdxError::ResourceLimit)?;
         }
         for (index, attribute) in font_attributes.into_iter().enumerate() {
@@ -814,16 +1044,23 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
                 let numeric_value = match index {
                     1 => typography.size().map(|number| number.to_string()),
-                    3 => typography.adornment_style().map(|number| number.to_string()),
+                    3 => typography
+                        .adornment_style()
+                        .map(|number| number.to_string()),
                     _ => None,
                 };
                 let value = numeric_value.as_deref().unwrap_or(value);
-                payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+                payload_bytes = payload_bytes
+                    .checked_add(name.len())
+                    .and_then(|bytes| bytes.checked_add(value.len()))
                     .ok_or(FdxError::ResourceLimit)?;
             }
         }
     }
-    if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES || event_count > MAX_SOURCE_EVENTS {
+    if text_bytes > MAX_SOURCE_TEXT_BYTES
+        || payload_bytes > MAX_SOURCE_BYTES
+        || event_count > MAX_SOURCE_EVENTS
+    {
         return Err(FdxError::ResourceLimit);
     }
     let board = project.beat_board();
@@ -832,7 +1069,9 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
             return Err(FdxError::ResourceLimit);
         }
         validate_xml_chars(id)?;
-        payload_bytes = payload_bytes.checked_add(id.len()).ok_or(FdxError::ResourceLimit)?;
+        payload_bytes = payload_bytes
+            .checked_add(id.len())
+            .ok_or(FdxError::ResourceLimit)?;
     }
     for card in &board.cards {
         event_count = event_count.checked_add(3).ok_or(FdxError::ResourceLimit)?;
@@ -841,7 +1080,9 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 return Err(FdxError::ResourceLimit);
             }
             validate_xml_chars(value)?;
-            payload_bytes = payload_bytes.checked_add(value.len()).ok_or(FdxError::ResourceLimit)?;
+            payload_bytes = payload_bytes
+                .checked_add(value.len())
+                .ok_or(FdxError::ResourceLimit)?;
         }
         for paragraph in &card.paragraphs {
             if let Some(id) = &paragraph.foreign_id {
@@ -849,7 +1090,9 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                     return Err(FdxError::ResourceLimit);
                 }
                 validate_xml_chars(id)?;
-                payload_bytes = payload_bytes.checked_add(id.len()).ok_or(FdxError::ResourceLimit)?;
+                payload_bytes = payload_bytes
+                    .checked_add(id.len())
+                    .ok_or(FdxError::ResourceLimit)?;
             }
         }
         if event_count > MAX_SOURCE_EVENTS {
@@ -857,28 +1100,50 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
         }
     }
     for note in project.script_notes().iter() {
-        event_count = event_count.checked_add(1).and_then(|value| value.checked_add(10))
+        event_count = event_count
+            .checked_add(1)
+            .and_then(|value| value.checked_add(10))
             .ok_or(FdxError::ResourceLimit)?;
         let range = format!("{},{}", note.range.start(), note.range.end());
-        let values = [note.color.as_str(), note.date_modified.as_str(), note.date_time.as_str(),
-            note.numeric_id.as_deref().unwrap_or(""), note.title.as_str(), range.as_str(),
-            note.ref_id.as_deref().unwrap_or(""), note.note_type.as_deref().unwrap_or(""),
-            note.writer_id.as_str(), note.writer_name.as_str()];
+        let values = [
+            note.color.as_str(),
+            note.date_modified.as_str(),
+            note.date_time.as_str(),
+            note.numeric_id.as_deref().unwrap_or(""),
+            note.title.as_str(),
+            range.as_str(),
+            note.ref_id.as_deref().unwrap_or(""),
+            note.note_type.as_deref().unwrap_or(""),
+            note.writer_id.as_str(),
+            note.writer_name.as_str(),
+        ];
         for value in values {
-            if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES { return Err(FdxError::ResourceLimit); }
+            if value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+                return Err(FdxError::ResourceLimit);
+            }
             validate_xml_chars(value)?;
-            payload_bytes = payload_bytes.checked_add(value.len()).ok_or(FdxError::ResourceLimit)?;
+            payload_bytes = payload_bytes
+                .checked_add(value.len())
+                .ok_or(FdxError::ResourceLimit)?;
         }
         for paragraph in &note.paragraphs {
             event_count = event_count.checked_add(12).ok_or(FdxError::ResourceLimit)?;
             if let Some(id) = &paragraph.durable_id {
-                if id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES { return Err(FdxError::ResourceLimit); }
+                if id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+                    return Err(FdxError::ResourceLimit);
+                }
                 validate_xml_chars(id)?;
-                payload_bytes = payload_bytes.checked_add(id.len()).ok_or(FdxError::ResourceLimit)?;
+                payload_bytes = payload_bytes
+                    .checked_add(id.len())
+                    .ok_or(FdxError::ResourceLimit)?;
             }
             validate_xml_chars(&paragraph.text)?;
-            text_bytes = text_bytes.checked_add(paragraph.text.len()).ok_or(FdxError::ResourceLimit)?;
-            payload_bytes = payload_bytes.checked_add(paragraph.text.len()).ok_or(FdxError::ResourceLimit)?;
+            text_bytes = text_bytes
+                .checked_add(paragraph.text.len())
+                .ok_or(FdxError::ResourceLimit)?;
+            payload_bytes = payload_bytes
+                .checked_add(paragraph.text.len())
+                .ok_or(FdxError::ResourceLimit)?;
             for run in &paragraph.runs {
                 event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
                 if !run.text.is_empty() {
@@ -887,18 +1152,25 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 for attribute in &run.attributes {
                     if attribute.name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
                         || attribute.value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
-                    { return Err(FdxError::ResourceLimit); }
+                    {
+                        return Err(FdxError::ResourceLimit);
+                    }
                     validate_qname(&attribute.name)?;
                     validate_xml_chars(&attribute.value)?;
-                    payload_bytes = payload_bytes.checked_add(attribute.name.len())
+                    payload_bytes = payload_bytes
+                        .checked_add(attribute.name.len())
                         .and_then(|size| size.checked_add(attribute.value.len()))
                         .ok_or(FdxError::ResourceLimit)?;
                     event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
                 }
             }
         }
-        if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES
-            || event_count > MAX_SOURCE_EVENTS { return Err(FdxError::ResourceLimit); }
+        if text_bytes > MAX_SOURCE_TEXT_BYTES
+            || payload_bytes > MAX_SOURCE_BYTES
+            || event_count > MAX_SOURCE_EVENTS
+        {
+            return Err(FdxError::ResourceLimit);
+        }
     }
     for (text, runs) in project
         .title_page
@@ -911,15 +1183,23 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 .map(|element| (element.text.as_str(), element.runs.as_slice())),
         )
         .chain(board.cards.iter().flat_map(|card| {
-            card.paragraphs.iter().map(|paragraph| (paragraph.text.as_str(), paragraph.runs.as_slice()))
+            card.paragraphs
+                .iter()
+                .map(|paragraph| (paragraph.text.as_str(), paragraph.runs.as_slice()))
         }))
     {
         validate_xml_chars(text)?;
         event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
-        text_bytes = text_bytes.checked_add(text.len()).ok_or(FdxError::ResourceLimit)?;
-        payload_bytes = payload_bytes.checked_add(text.len()).ok_or(FdxError::ResourceLimit)?;
+        text_bytes = text_bytes
+            .checked_add(text.len())
+            .ok_or(FdxError::ResourceLimit)?;
+        payload_bytes = payload_bytes
+            .checked_add(text.len())
+            .ok_or(FdxError::ResourceLimit)?;
         let run_count = runs.len().max(usize::from(runs.is_empty()));
-        event_count = event_count.checked_add(run_count).ok_or(FdxError::ResourceLimit)?;
+        event_count = event_count
+            .checked_add(run_count)
+            .ok_or(FdxError::ResourceLimit)?;
         if runs.is_empty() && !text.is_empty() {
             event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
         }
@@ -930,7 +1210,9 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
             if run.attributes.len() > MAX_ATTRIBUTES_PER_ELEMENT {
                 return Err(FdxError::ResourceLimit);
             }
-            event_count = event_count.checked_add(run.attributes.len()).ok_or(FdxError::ResourceLimit)?;
+            event_count = event_count
+                .checked_add(run.attributes.len())
+                .ok_or(FdxError::ResourceLimit)?;
             for attribute in &run.attributes {
                 if attribute.name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
                     || attribute.value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
@@ -939,97 +1221,157 @@ pub(crate) fn validate_project_output_budgets(project: &Project, context: &SaveC
                 }
                 validate_qname(&attribute.name)?;
                 validate_xml_chars(&attribute.value)?;
-                payload_bytes = payload_bytes.checked_add(attribute.name.len())
+                payload_bytes = payload_bytes
+                    .checked_add(attribute.name.len())
                     .and_then(|size| size.checked_add(attribute.value.len()))
                     .ok_or(FdxError::ResourceLimit)?;
             }
         }
-        if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES
-            || event_count > MAX_SOURCE_EVENTS {
+        if text_bytes > MAX_SOURCE_TEXT_BYTES
+            || payload_bytes > MAX_SOURCE_BYTES
+            || event_count > MAX_SOURCE_EVENTS
+        {
             return Err(FdxError::ResourceLimit);
         }
     }
-    if project.elements.iter().any(|owner| owner.dialogue_alternatives.as_ref()
-        .is_some_and(|alternatives| !alternatives.inactive.is_empty()))
-    {
+    if project.elements.iter().any(|owner| {
+        owner
+            .dialogue_alternatives
+            .as_ref()
+            .is_some_and(|alternatives| !alternatives.inactive.is_empty())
+    }) {
         event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
     }
     for owner in &project.elements {
-        let Some(alternatives) = &owner.dialogue_alternatives else { continue };
+        let Some(alternatives) = &owner.dialogue_alternatives else {
+            continue;
+        };
         event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
         let current = alternatives.current.to_string();
-        if current.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES { return Err(FdxError::ResourceLimit); }
+        if current.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+            return Err(FdxError::ResourceLimit);
+        }
         validate_xml_chars(&current)?;
-        payload_bytes = payload_bytes.checked_add("Current".len()).and_then(|bytes| bytes.checked_add(current.len()))
+        payload_bytes = payload_bytes
+            .checked_add("Current".len())
+            .and_then(|bytes| bytes.checked_add(current.len()))
             .ok_or(FdxError::ResourceLimit)?;
         event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
-        let definition = project.element_definitions().get(&owner.element_type())
+        let definition = project
+            .element_definitions()
+            .get(&owner.element_type())
             .filter(|definition| definition.capabilities().dialogue)
-            .or_else(|| project.element_definitions().iter().find(|definition| definition.key.as_str() == "Dialogue"));
+            .or_else(|| {
+                project
+                    .element_definitions()
+                    .iter()
+                    .find(|definition| definition.key.as_str() == "Dialogue")
+            });
         for alternative in &alternatives.inactive {
             let id = alternative.id.to_string();
-            if id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES { return Err(FdxError::ResourceLimit); }
+            if id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+                return Err(FdxError::ResourceLimit);
+            }
             validate_xml_chars(&id)?;
             // The numeric ID appears once on Alt and once inline. Account for
             // both values, their nodes, and the fixed Paragraph boilerplate.
-            payload_bytes = payload_bytes.checked_add("Id".len()).and_then(|bytes| bytes.checked_add(id.len()))
+            payload_bytes = payload_bytes
+                .checked_add("Id".len())
+                .and_then(|bytes| bytes.checked_add(id.len()))
                 .and_then(|bytes| bytes.checked_add(id.len()))
                 .ok_or(FdxError::ResourceLimit)?;
-            text_bytes = text_bytes.checked_add(id.len()).ok_or(FdxError::ResourceLimit)?;
+            text_bytes = text_bytes
+                .checked_add(id.len())
+                .ok_or(FdxError::ResourceLimit)?;
             event_count = event_count.checked_add(15).ok_or(FdxError::ResourceLimit)?;
             for (name, value) in [
-                ("Alignment", "Left"), ("FirstIndent", "0.00"),
-                ("Leading", "Regular"), ("LeftIndent", "2.50"),
-                ("OutlineLevel", "1"), ("RightIndent", "-1.11"),
-                ("SpaceBefore", "0"), ("Spacing", "1"),
+                ("Alignment", "Left"),
+                ("FirstIndent", "0.00"),
+                ("Leading", "Regular"),
+                ("LeftIndent", "2.50"),
+                ("OutlineLevel", "1"),
+                ("RightIndent", "-1.11"),
+                ("SpaceBefore", "0"),
+                ("Spacing", "1"),
                 ("StartsNewPage", "No"),
             ] {
-                payload_bytes = payload_bytes.checked_add(name.len()).and_then(|bytes| bytes.checked_add(value.len()))
+                payload_bytes = payload_bytes
+                    .checked_add(name.len())
+                    .and_then(|bytes| bytes.checked_add(value.len()))
                     .ok_or(FdxError::ResourceLimit)?;
             }
-            let durable_owner_id = owner.source_provenance.as_ref()
-                .and_then(|source| source.foreign_id.as_deref()).unwrap_or("00000000-0000-0000-0000-000000000000");
-            if durable_owner_id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES { return Err(FdxError::ResourceLimit); }
+            let durable_owner_id = owner
+                .source_provenance
+                .as_ref()
+                .and_then(|source| source.foreign_id.as_deref())
+                .unwrap_or("00000000-0000-0000-0000-000000000000");
+            if durable_owner_id.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES {
+                return Err(FdxError::ResourceLimit);
+            }
             validate_xml_chars(durable_owner_id)?;
-            payload_bytes = payload_bytes.checked_add("id".len())
+            payload_bytes = payload_bytes
+                .checked_add("id".len())
                 .and_then(|bytes| bytes.checked_add(durable_owner_id.len()))
                 .ok_or(FdxError::ResourceLimit)?;
             validate_xml_chars(&alternative.text)?;
-            text_bytes = text_bytes.checked_add(alternative.text.len()).ok_or(FdxError::ResourceLimit)?;
-            payload_bytes = payload_bytes.checked_add(alternative.text.len()).ok_or(FdxError::ResourceLimit)?;
+            text_bytes = text_bytes
+                .checked_add(alternative.text.len())
+                .ok_or(FdxError::ResourceLimit)?;
+            payload_bytes = payload_bytes
+                .checked_add(alternative.text.len())
+                .ok_or(FdxError::ResourceLimit)?;
             let projected_runs = match definition {
                 Some(definition) if definition.capabilities().dialogue => {
                     crate::dialogue_alts_output::complete_alt_output_runs(
-                        definition, &alternative.text, &alternative.runs,
+                        definition,
+                        &alternative.text,
+                        &alternative.runs,
                     )?
                 }
                 _ => alternative.runs.clone(),
             };
-            event_count = event_count.checked_add(projected_runs.len().max(usize::from(projected_runs.is_empty() && !alternative.text.is_empty())))
+            event_count = event_count
+                .checked_add(projected_runs.len().max(usize::from(
+                    projected_runs.is_empty() && !alternative.text.is_empty(),
+                )))
                 .ok_or(FdxError::ResourceLimit)?;
             for run in &projected_runs {
-                if !run.text.is_empty() { event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?; }
-                if run.attributes.len() > MAX_ATTRIBUTES_PER_ELEMENT { return Err(FdxError::ResourceLimit); }
+                if !run.text.is_empty() {
+                    event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
+                }
+                if run.attributes.len() > MAX_ATTRIBUTES_PER_ELEMENT {
+                    return Err(FdxError::ResourceLimit);
+                }
                 for attribute in &run.attributes {
                     if attribute.name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
                         || attribute.value.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES
-                    { return Err(FdxError::ResourceLimit); }
+                    {
+                        return Err(FdxError::ResourceLimit);
+                    }
                     validate_qname(&attribute.name)?;
                     validate_xml_chars(&attribute.name)?;
                     validate_xml_chars(&attribute.value)?;
-                    payload_bytes = payload_bytes.checked_add(attribute.name.len())
+                    payload_bytes = payload_bytes
+                        .checked_add(attribute.name.len())
                         .and_then(|size| size.checked_add(attribute.value.len()))
                         .ok_or(FdxError::ResourceLimit)?;
                     event_count = event_count.checked_add(1).ok_or(FdxError::ResourceLimit)?;
                 }
             }
-            if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES
-                || event_count > MAX_SOURCE_EVENTS { return Err(FdxError::ResourceLimit); }
+            if text_bytes > MAX_SOURCE_TEXT_BYTES
+                || payload_bytes > MAX_SOURCE_BYTES
+                || event_count > MAX_SOURCE_EVENTS
+            {
+                return Err(FdxError::ResourceLimit);
+            }
         }
     }
-    if text_bytes > MAX_SOURCE_TEXT_BYTES || payload_bytes > MAX_SOURCE_BYTES
+    if text_bytes > MAX_SOURCE_TEXT_BYTES
+        || payload_bytes > MAX_SOURCE_BYTES
         || event_count > MAX_SOURCE_EVENTS
-    { return Err(FdxError::ResourceLimit); }
+    {
+        return Err(FdxError::ResourceLimit);
+    }
     Ok(())
 }
 
@@ -1038,11 +1380,19 @@ fn validate_dialogue_continuation_values(project: &Project) -> Result<(), FdxErr
     for (name, value) in [
         (
             "AutomaticCharacterContinueds",
-            if settings.automatic_character_continueds() { "Yes" } else { "No" },
+            if settings.automatic_character_continueds() {
+                "Yes"
+            } else {
+                "No"
+            },
         ),
         (
             "BottomOfPage",
-            if settings.bottom_of_page() { "Yes" } else { "No" },
+            if settings.bottom_of_page() {
+                "Yes"
+            } else {
+                "No"
+            },
         ),
         (
             "TopOfNext",
@@ -1068,11 +1418,7 @@ fn validate_dialogue_continuation_values(project: &Project) -> Result<(), FdxErr
             typography.font_family(),
             MAX_DIALOGUE_MARKER_FONT_BYTES,
         ),
-        (
-            "Style",
-            typography.style(),
-            MAX_DIALOGUE_MARKER_STYLE_BYTES,
-        ),
+        ("Style", typography.style(), MAX_DIALOGUE_MARKER_STYLE_BYTES),
     ] {
         if let Some(value) = value {
             if name.len() > MAX_SOURCE_NAME_OR_VALUE_BYTES

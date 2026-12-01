@@ -64,11 +64,9 @@ pub(super) fn validate_title_text_shape(
     if source_text != semantic.text {
         return Err(PreservationError::UnsupportedTextMapping);
     }
-    let semantic_runs = crate::formatted_text::normalize_runs(
-        &semantic.text,
-        &title_effective_runs(semantic),
-    )
-    .map_err(|_| PreservationError::UnsupportedTextMapping)?;
+    let semantic_runs =
+        crate::formatted_text::normalize_runs(&semantic.text, &title_effective_runs(semantic))
+            .map_err(|_| PreservationError::UnsupportedTextMapping)?;
     let source_runs = templates
         .iter()
         .filter_map(|template| {
@@ -106,9 +104,10 @@ pub(super) fn validate_title_text_shape(
         && templates.iter().any(|template| {
             !template.attributes.is_empty()
                 || !template.namespace_bindings.is_empty()
-                || template.children.iter().any(|child| {
-                    !matches!(child, PreservedNode::Text(_) | PreservedNode::CData(_))
-                })
+                || template
+                    .children
+                    .iter()
+                    .any(|child| !matches!(child, PreservedNode::Text(_) | PreservedNode::CData(_)))
         })
     {
         // Retained source-only payload in an empty Text slot cannot be
@@ -309,14 +308,10 @@ pub(super) fn title_text_children_from_templates(
     recipient_template_count: usize,
     semantic: &TitlePageParagraph,
 ) -> Result<Vec<PreservedNode>, PreservationError> {
-    let runs = crate::formatted_text::normalize_runs(
-        &semantic.text,
-        &title_effective_runs(semantic),
-    )
-    .map_err(|_| PreservationError::UnsupportedTextMapping)?;
-    if super::text::has_conflicting_expanded_run_attributes(
-        &templates.iter().collect::<Vec<_>>(),
-    ) {
+    let runs =
+        crate::formatted_text::normalize_runs(&semantic.text, &title_effective_runs(semantic))
+            .map_err(|_| PreservationError::UnsupportedTextMapping)?;
+    if super::text::has_conflicting_expanded_run_attributes(&templates.iter().collect::<Vec<_>>()) {
         return Err(PreservationError::UnsupportedTextMapping);
     }
     let mut used = BTreeSet::new();
@@ -325,10 +320,9 @@ pub(super) fn title_text_children_from_templates(
         let exact = templates.iter().enumerate().find_map(|(index, template)| {
             (!used.contains(&index)
                 && (index < recipient_template_count
-                    || !template
-                        .children
-                        .iter()
-                        .any(|node| !matches!(node, PreservedNode::Text(_) | PreservedNode::CData(_))))
+                    || !template.children.iter().any(|node| {
+                        !matches!(node, PreservedNode::Text(_) | PreservedNode::CData(_))
+                    }))
                 && super::text::text_element_matches_run(template, run)
                 && template
                     .children
@@ -362,7 +356,7 @@ pub(super) fn title_text_children_from_templates(
                     PreservedNode::Text(text) | PreservedNode::CData(text) => !text.is_empty(),
                     _ => false,
                 }))
-                .then_some(index)
+            .then_some(index)
         });
         let element = if let Some(index) = exact.or(namespace_compatible).or(positional) {
             used.insert(index);
@@ -435,7 +429,8 @@ pub(super) fn title_text_children_from_templates(
                     inserted = true;
                 }
             }
-            PreservedNode::Element(_) | PreservedNode::Comment(_)
+            PreservedNode::Element(_)
+            | PreservedNode::Comment(_)
             | PreservedNode::ProcessingInstruction { .. } => rebuilt.push(child.clone()),
             PreservedNode::Text(text) | PreservedNode::CData(text) if text.trim().is_empty() => {
                 rebuilt.push(child.clone());

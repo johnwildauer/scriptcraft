@@ -211,11 +211,10 @@ impl ScriptCraftApp {
                 Selection::caret(next)
             });
         };
-        let scale = if self.title_view_state_swapped {
-            self.page_scale.unwrap_or(1.0)
-        } else {
-            self.title_view.page_scale.unwrap_or(1.0)
-        };
+        let scale = self
+            .surface_view(EditorSurface::TitlePage)
+            .page_scale
+            .unwrap_or(1.0);
         let current_projection = self
             .project_line_for_interaction(ctx, current_line, scale)
             .map_err(|_| EditError::InvalidElement)?;
@@ -294,7 +293,9 @@ impl ScriptCraftApp {
     /// Edit command, without making the command target depend on popup focus.
     pub(crate) fn restore_editor_focus(&mut self, ctx: &egui::Context) {
         if self.root_document_view == crate::app::RootDocumentView::BeatBoard
-            && self.active_editor_surface == EditorSurface::Body && !self.title_view_state_swapped {
+            && self.active_editor_surface == EditorSurface::Body
+            && !self.title_view_state_swapped
+        {
             if self.beat_text.focused {
                 if let Some(id) = self.beat_text.viewport_id {
                     ctx.memory_mut(|memory| memory.request_focus(id));
@@ -381,7 +382,7 @@ impl ScriptCraftApp {
         }
         let current = self.active_selection();
         let drag_current = Selection {
-            anchor: self.drag_anchor.unwrap_or(current.anchor),
+            anchor: self.view.drag_anchor.unwrap_or(current.anchor),
             focus: current.focus,
         };
         let Some(desired) = pointer_selection(
@@ -401,17 +402,17 @@ impl ScriptCraftApp {
             DesktopCommandOutcome::Editor(CommandOutcome::Changed | CommandOutcome::NoOp)
         ) {
             match phase {
-                PointerPhase::Press => self.drag_anchor = Some(core_position),
+                PointerPhase::Press => self.view.drag_anchor = Some(core_position),
                 PointerPhase::Drag => {}
                 PointerPhase::Release | PointerPhase::DoubleClick | PointerPhase::TripleClick => {
-                    self.drag_anchor = None;
+                    self.view.drag_anchor = None;
                 }
             }
-            self.preferred_vertical_x = None;
-            self.rendered_revision = None;
+            self.view.preferred_vertical_x = None;
+            self.view.rendered_revision = None;
             // Pointer selection is authoritative: it must not inherit a reveal
             // request queued by an earlier edit or navigation command.
-            self.reveal_intent = crate::views::script::RevealIntent::None;
+            self.view.reveal_intent = crate::views::script::RevealIntent::None;
             self.clear_error();
         }
         outcome

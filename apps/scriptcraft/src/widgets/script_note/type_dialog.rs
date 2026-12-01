@@ -75,10 +75,7 @@ fn set_button_visuals(
     visuals.active.corner_radius = egui::CornerRadius::same(6);
 }
 
-pub(crate) fn show(
-    app: &mut ScriptCraftApp,
-    root_ctx: &egui::Context,
-) -> Option<TypeDialogAction> {
+pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option<TypeDialogAction> {
     if !app.script_note_workspace.new_type_dialog_open {
         if app.script_note_workspace.type_dialog_close_pending {
             close(root_ctx);
@@ -154,12 +151,12 @@ pub(crate) fn show(
             Vec2::new(content_width, LABEL_HEIGHT),
         );
         painter.text(
-            label_rect.left_center(), 
-            egui::Align2::LEFT_CENTER, 
-            "Enter Type:", 
-            ui.style()
-            .text_styles[&egui::TextStyle::Body].clone(), 
-            ui.visuals().text_color());
+            label_rect.left_center(),
+            egui::Align2::LEFT_CENTER,
+            "Enter Type:",
+            ui.style().text_styles[&egui::TextStyle::Body].clone(),
+            ui.visuals().text_color(),
+        );
         // ui.put(
         //     label_rect,
         //     egui::Label::new("Enter Type:").halign(egui::Align::Min),
@@ -185,7 +182,9 @@ pub(crate) fn show(
         if (response.has_focus() || response.lost_focus())
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
         {
-            action = Some(TypeDialogAction::Apply(app.script_note_workspace.type_draft.clone()));
+            action = Some(TypeDialogAction::Apply(
+                app.script_note_workspace.type_draft.clone(),
+            ));
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape))
             || ui.input(|input| input.viewport().close_requested())
@@ -213,50 +212,62 @@ pub(crate) fn show(
         let cancel_left = ok_left - BUTTON_GAP - BUTTON_SIZE.x;
         let cancel_rect = Rect::from_min_size(Pos2::new(cancel_left, button_top), BUTTON_SIZE);
         let ok_rect = Rect::from_min_size(Pos2::new(ok_left, button_top), BUTTON_SIZE);
-        let cancel_clicked = ui.scope(|ui| {
-            set_button_visuals(
-                ui,
-                palette.controls.inactive_fill,
-                palette.controls.hovered_fill,
-                palette.controls.active_fill,
-                palette.controls.inactive_foreground,
-                palette.controls.inactive_border,
-                palette.controls.hovered_border,
-                palette.controls.active_border,
-            );
-            ui.put(
-                cancel_rect,
-                egui::Button::new(egui::RichText::new("Cancel").size(13.0))
-                    .min_size(BUTTON_SIZE),
-            )
-        }).inner.clicked();
+        let cancel_clicked = ui
+            .scope(|ui| {
+                set_button_visuals(
+                    ui,
+                    palette.controls.inactive_fill,
+                    palette.controls.hovered_fill,
+                    palette.controls.active_fill,
+                    palette.controls.inactive_foreground,
+                    palette.controls.inactive_border,
+                    palette.controls.hovered_border,
+                    palette.controls.active_border,
+                );
+                ui.put(
+                    cancel_rect,
+                    egui::Button::new(egui::RichText::new("Cancel").size(13.0))
+                        .min_size(BUTTON_SIZE),
+                )
+            })
+            .inner
+            .clicked();
         if cancel_clicked {
             action = Some(TypeDialogAction::Cancel);
         }
-        let ok_clicked = ui.scope(|ui| {
-            set_button_visuals(
-                ui,
-                Color32::from_rgb(0, 122, 255),
-                Color32::from_rgb(0, 105, 225),
-                Color32::from_rgb(0, 88, 195),
-                Color32::WHITE,
-                Color32::from_rgb(0, 105, 225),
-                Color32::from_rgb(0, 88, 195),
-                Color32::from_rgb(0, 72, 165),
-            );
-            ui.put(
-                ok_rect,
-                egui::Button::new(egui::RichText::new("OK").size(13.0).color(Color32::WHITE))
-                    .min_size(BUTTON_SIZE),
-            )
-        }).inner.clicked();
+        let ok_clicked = ui
+            .scope(|ui| {
+                set_button_visuals(
+                    ui,
+                    Color32::from_rgb(0, 122, 255),
+                    Color32::from_rgb(0, 105, 225),
+                    Color32::from_rgb(0, 88, 195),
+                    Color32::WHITE,
+                    Color32::from_rgb(0, 105, 225),
+                    Color32::from_rgb(0, 88, 195),
+                    Color32::from_rgb(0, 72, 165),
+                );
+                ui.put(
+                    ok_rect,
+                    egui::Button::new(egui::RichText::new("OK").size(13.0).color(Color32::WHITE))
+                        .min_size(BUTTON_SIZE),
+                )
+            })
+            .inner
+            .clicked();
         if ok_clicked {
-            action = Some(TypeDialogAction::Apply(app.script_note_workspace.type_draft.clone()));
+            action = Some(TypeDialogAction::Apply(
+                app.script_note_workspace.type_draft.clone(),
+            ));
         }
         ctx.memory_mut(|memory| {
             memory.set_focus_lock_filter(
                 egui::Id::new(viewport_id()),
-                egui::EventFilter { tab: true, escape: true, ..Default::default() },
+                egui::EventFilter {
+                    tab: true,
+                    escape: true,
+                    ..Default::default()
+                },
             );
         });
     });
@@ -280,4 +291,133 @@ pub(crate) fn show(
         }
     }
     action
+}
+
+fn clear_type_dialog_draft(app: &mut ScriptCraftApp) {
+    let workspace = &mut app.script_note_workspace;
+    workspace.new_type_dialog_open = false;
+    workspace.type_draft.clear();
+    workspace.type_dialog_error = false;
+    workspace.type_dialog_focused = false;
+}
+
+pub(crate) fn handle_type_dialog_intent(
+    app: &mut ScriptCraftApp,
+    ctx: &egui::Context,
+    action: TypeDialogAction,
+) {
+    use crate::commands::{CommandInvocation, DesktopCommandOutcome};
+    use scriptcraft_commands::{
+        Command, CommandOrigin, CommandOutcome, ScriptNoteColorValue, ScriptNoteFieldValue,
+        ScriptNoteIdValue, ScriptNotePropertiesValue, ScriptNoteSelectionValue,
+        ScriptNoteTextPositionValue, ScriptNoteTimestampValue,
+    };
+    use scriptcraft_session::editing::{
+        ScriptNoteField, ScriptNoteSelection, ScriptNoteTextPosition,
+    };
+
+    let draft = match action {
+        TypeDialogAction::Cancel => {
+            let return_focus = app.script_note_workspace.type_return_focus.take();
+            clear_type_dialog_draft(app);
+            close(ctx);
+            if let Some(field) = return_focus {
+                app.script_note_workspace.field = Some(field);
+                app.script_note_workspace.focused = true;
+                ctx.send_viewport_cmd_to(
+                    super::viewport::viewport_id(),
+                    egui::ViewportCommand::Focus,
+                );
+            }
+            return;
+        }
+        TypeDialogAction::Apply(draft) => draft,
+    };
+    let requested_type = if draft.is_empty() || draft == "None" {
+        None
+    } else {
+        Some(draft)
+    };
+    let current_note = app
+        .script_note_workspace
+        .open_note
+        .as_ref()
+        .and_then(|id| app.session.project().script_notes().get(id))
+        .map(|note| {
+            (
+                note.id.clone(),
+                super::properties::resolve_color(
+                    note.color_projection(),
+                    app.theme_palette.script_workspace.page.text,
+                )
+                .default_color,
+            )
+        });
+    let Some((note_id, color)) = current_note else {
+        app.script_note_workspace.type_dialog_error = true;
+        return;
+    };
+    let outcome = ScriptNoteTimestampValue::new(scriptcraft_fdx::current_timestamp())
+        .ok()
+        .map(|modified| {
+            app.dispatch_command(
+                CommandInvocation::new(
+                    Command::ScriptNotePropertiesSet {
+                        properties: ScriptNotePropertiesValue {
+                            note: ScriptNoteIdValue::from_core(note_id.clone()),
+                            color: color.and_then(ScriptNoteColorValue::from_core),
+                            note_type: requested_type,
+                            modified,
+                        },
+                    },
+                    CommandOrigin::Pointer,
+                ),
+                ctx,
+            )
+            .outcome
+        });
+    if !matches!(
+        outcome,
+        Some(DesktopCommandOutcome::Editor(
+            CommandOutcome::Changed | CommandOutcome::NoOp
+        ))
+    ) {
+        app.script_note_workspace.type_dialog_error = true;
+        return;
+    }
+    clear_type_dialog_draft(app);
+    app.script_note_workspace.type_return_focus = None;
+    close(ctx);
+    app.script_note_workspace.field = Some(ScriptNoteField::Body);
+    app.script_note_workspace.focused = true;
+    let body_position = match app.session.script_note_selection() {
+        ScriptNoteSelection::Text {
+            note,
+            field: ScriptNoteField::Body,
+            focus,
+            ..
+        } if note == &note_id => *focus,
+        _ => ScriptNoteTextPosition {
+            paragraph: 0,
+            offset: 0,
+        },
+    };
+    let position = ScriptNoteTextPositionValue {
+        paragraph: body_position.paragraph as u32,
+        offset: body_position.offset as u32,
+    };
+    let selection = ScriptNoteSelectionValue::Text {
+        note: ScriptNoteIdValue::from_core(note_id),
+        field: ScriptNoteFieldValue::Body,
+        anchor: position,
+        focus: position,
+    };
+    let _ = app.dispatch_command(
+        CommandInvocation::new(
+            Command::ScriptNoteSelectionSet { selection },
+            CommandOrigin::InternalFollowUp,
+        ),
+        ctx,
+    );
+    ctx.send_viewport_cmd_to(super::viewport::viewport_id(), egui::ViewportCommand::Focus);
 }

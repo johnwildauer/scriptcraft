@@ -11,11 +11,7 @@ use std::collections::BTreeMap;
 
 const MAX_FONT_FAMILY_BYTES: usize = 128;
 
-fn is_preserved_fdx_element(
-    element: &PreservedElement,
-    name: &str,
-    root_ns: Option<&str>,
-) -> bool {
+fn is_preserved_fdx_element(element: &PreservedElement, name: &str, root_ns: Option<&str>) -> bool {
     element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }
 

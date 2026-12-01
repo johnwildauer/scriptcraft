@@ -1,4 +1,5 @@
 use crate::presentation::material_font::{MaterialIconAxes, MaterialIconAxisOverrides};
+use crate::settings::Settings;
 use eframe::egui::Color32;
 use egui_material_icons::{
     icons::{
@@ -12,7 +13,6 @@ use egui_material_icons::{
     MaterialIcon,
 };
 use scriptcraft_commands::{Command, CommandId, ScriptViewMode};
-use crate::settings::Settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ToolbarIconVariant {
@@ -434,7 +434,8 @@ const CLOSE_TITLE_PAGE_ITEM: ToolbarItemSpec = ToolbarItemSpec {
 };
 
 const NEW_ITEM: ToolbarItemSpec = action("new", "New", ICON_DRAFT, CommandId::FileNew);
-const OPEN_ITEM: ToolbarItemSpec = action("open", "Open", ICON_FILE_OPEN, CommandId::FileOpenRequest);
+const OPEN_ITEM: ToolbarItemSpec =
+    action("open", "Open", ICON_FILE_OPEN, CommandId::FileOpenRequest);
 const SAVE_ITEM: ToolbarItemSpec = action("save", "Save", ICON_SAVE, CommandId::FileSave);
 const SAVE_AS_ITEM: ToolbarItemSpec = action(
     "save-as",

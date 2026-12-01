@@ -1,14 +1,12 @@
 use super::{
-    cache::add_elapsed_nanos,
     geometry::{
         Caret, FixedRect, LayoutError, LayoutErrorKind, LayoutLine, LocatedLayoutLine, Rect,
         ScreenplayLayout, SourceRange,
     },
     inputs::LayoutComposition,
-    paginate, LayoutBuildDiagnostics,
+    paginate,
 };
 use scriptcraft_model::formatting::FixedPoint;
-use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LineLocation {
@@ -23,30 +21,6 @@ pub(super) struct BodyLineIndexEntry {
     absolute_bottom_y: i64,
     element: usize,
     source: SourceRange,
-}
-
-/// Value-free work count for one indexed interaction query. It counts index
-/// entries actually inspected, including binary-search probes.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct InteractionQueryDiagnostics {
-    pub index_entries_examined: u64,
-    pub index_queries: u64,
-    pub equal_y_candidates_examined: u64,
-}
-
-impl InteractionQueryDiagnostics {
-    fn query(&mut self) {
-        self.index_queries = self.index_queries.saturating_add(1);
-    }
-
-    fn examined(&mut self) {
-        self.index_entries_examined = self.index_entries_examined.saturating_add(1);
-    }
-
-    fn equal_y_candidate(&mut self) {
-        self.equal_y_candidates_examined = self.equal_y_candidates_examined.saturating_add(1);
-        self.examined();
-    }
 }
 
 impl LocatedLayoutLine<'_> {
@@ -179,35 +153,18 @@ impl ScreenplayLayout {
         x: FixedPoint,
         y: FixedPoint,
     ) -> Option<Caret> {
-        self.nearest_line_hit_test_fixed_with_diagnostics(
-            page,
-            x,
-            y,
-            &mut InteractionQueryDiagnostics::default(),
-        )
-    }
-
-    pub fn nearest_line_hit_test_fixed_with_diagnostics(
-        &self,
-        page: usize,
-        x: FixedPoint,
-        y: FixedPoint,
-        diagnostics: &mut InteractionQueryDiagnostics,
-    ) -> Option<Caret> {
-        self.nearest_line_location_fixed_with_diagnostics(page, x, y, diagnostics)
+        self.nearest_line_location_fixed(page, x, y)
             .map(|location| location.fixed_caret_for_x(x))
     }
 
     /// Selects the same nearest core line as fixed hit testing without mapping
     /// the pointer's x coordinate to a caret.
-    pub fn nearest_line_location_fixed_with_diagnostics(
+    pub fn nearest_line_location_fixed(
         &self,
         page: usize,
         x: FixedPoint,
         y: FixedPoint,
-        diagnostics: &mut InteractionQueryDiagnostics,
     ) -> Option<LocatedLayoutLine<'_>> {
-        diagnostics.query();
         let horizontal_distance = |line: &LayoutLine| {
             let left = line.paragraph_bounds.x.raw();
             let right = left.saturating_add(line.paragraph_bounds.width.raw());
@@ -233,7 +190,6 @@ impl ScreenplayLayout {
                 .iter()
                 .enumerate()
                 .min_by_key(|(index, entry)| {
-                    diagnostics.examined();
                     (
                         interval_distance(pointer_y, entry.absolute_y, entry.absolute_bottom_y),
                         horizontal_distance(
@@ -254,29 +210,24 @@ impl ScreenplayLayout {
             .ok()?
             .saturating_mul(page_height)
             .saturating_add(y.raw());
-        let insertion = self.body_line_y_order.partition_point(|index| {
-            diagnostics.examined();
-            self.body_line_index[*index].absolute_y < pointer_y
-        });
+        let insertion = self
+            .body_line_y_order
+            .partition_point(|index| self.body_line_index[*index].absolute_y < pointer_y);
         let neighbor_coordinates = [
             insertion.checked_sub(1),
             (insertion < self.body_line_y_order.len()).then_some(insertion),
         ];
         let mut best: Option<(i64, i64, usize)> = None;
         for coordinate_index in neighbor_coordinates.into_iter().flatten() {
-            diagnostics.examined();
             let y = self.body_line_index[self.body_line_y_order[coordinate_index]].absolute_y;
-            let start = self.body_line_y_order.partition_point(|index| {
-                diagnostics.examined();
-                self.body_line_index[*index].absolute_y < y
-            });
-            let end = self.body_line_y_order.partition_point(|index| {
-                diagnostics.examined();
-                self.body_line_index[*index].absolute_y <= y
-            });
+            let start = self
+                .body_line_y_order
+                .partition_point(|index| self.body_line_index[*index].absolute_y < y);
+            let end = self
+                .body_line_y_order
+                .partition_point(|index| self.body_line_index[*index].absolute_y <= y);
             for coordinate_index in start..end {
                 let index = self.body_line_y_order[coordinate_index];
-                diagnostics.equal_y_candidate();
                 let entry = self.body_line_index[index];
                 let line = &self.pages[entry.location.page].lines[entry.location.line];
                 let candidate = (
@@ -310,33 +261,18 @@ impl ScreenplayLayout {
     }
 
     pub fn caret_geometry(&self, caret: Caret) -> Result<FixedRect, LayoutError> {
-        self.caret_geometry_with_diagnostics(caret, &mut InteractionQueryDiagnostics::default())
-    }
-
-    pub fn caret_geometry_with_diagnostics(
-        &self,
-        caret: Caret,
-        diagnostics: &mut InteractionQueryDiagnostics,
-    ) -> Result<FixedRect, LayoutError> {
-        self.line_for_caret_with_diagnostics(&caret, diagnostics)?
-            .fixed_caret_geometry(&caret)
+        self.line_for_caret(&caret)?.fixed_caret_geometry(&caret)
     }
 
     /// Finds the core line that owns a canonical caret without computing its x
     /// coordinate.
-    pub fn line_for_caret_with_diagnostics(
-        &self,
-        caret: &Caret,
-        diagnostics: &mut InteractionQueryDiagnostics,
-    ) -> Result<LocatedLayoutLine<'_>, LayoutError> {
-        diagnostics.query();
+    pub fn line_for_caret(&self, caret: &Caret) -> Result<LocatedLayoutLine<'_>, LayoutError> {
         let Some(locations) = self.element_line_index.get(caret.element) else {
             return Err(LayoutError {
                 kind: LayoutErrorKind::InvalidPosition,
             });
         };
         for location in locations {
-            diagnostics.examined();
             let line = &self.pages[location.page].lines[location.line];
             if caret.offset >= line.source.start
                 && caret.offset <= line.source.end
@@ -369,7 +305,11 @@ impl ScreenplayLayout {
     /// index. Title-page lines are excluded, and no page or line rescan occurs.
     pub fn last_body_line(&self) -> Option<LocatedLayoutLine<'_>> {
         let entry = self.body_line_index.last()?;
-        let line = self.pages.get(entry.location.page)?.lines.get(entry.location.line)?;
+        let line = self
+            .pages
+            .get(entry.location.page)?
+            .lines
+            .get(entry.location.line)?;
         Some(LocatedLayoutLine {
             page_index: entry.location.page,
             line,
@@ -378,28 +318,20 @@ impl ScreenplayLayout {
 
     /// First page owning this element/source range in the same page-and-line
     /// order used by the former complete-layout owner scan.
-    pub fn page_for_position_with_diagnostics(
-        &self,
-        element: usize,
-        offset: usize,
-        diagnostics: &mut InteractionQueryDiagnostics,
-    ) -> Option<usize> {
-        self.page_for_position_in_range_with_diagnostics(element, offset, None, diagnostics)
+    pub fn page_for_position(&self, element: usize, offset: usize) -> Option<usize> {
+        self.page_for_position_in_range(element, offset, None)
     }
 
-    pub fn page_for_position_in_range_with_diagnostics(
+    pub fn page_for_position_in_range(
         &self,
         element: usize,
         offset: usize,
         page_range: Option<(usize, usize)>,
-        diagnostics: &mut InteractionQueryDiagnostics,
     ) -> Option<usize> {
-        diagnostics.query();
         self.element_line_index
             .get(element)?
             .iter()
             .find_map(|location| {
-                diagnostics.examined();
                 if page_range
                     .is_some_and(|(first, last)| location.page < first || location.page > last)
                 {
@@ -412,19 +344,12 @@ impl ScreenplayLayout {
 
     /// Locates the current body line in document order for vertical movement.
     /// Title-page lines are deliberately outside this navigation domain.
-    pub fn body_line_index_for_position_with_diagnostics(
-        &self,
-        element: usize,
-        offset: usize,
-        diagnostics: &mut InteractionQueryDiagnostics,
-    ) -> Option<usize> {
-        diagnostics.query();
+    pub fn body_line_index_for_position(&self, element: usize, offset: usize) -> Option<usize> {
         self.body_lines_by_element
             .get(element)?
             .iter()
             .copied()
             .find(|index| {
-                diagnostics.examined();
                 let entry = self.body_line_index[*index];
                 offset >= entry.source.start && offset <= entry.source.end
             })
@@ -473,12 +398,8 @@ impl ScreenplayLayout {
         if self.composition != LayoutComposition::TitlePageEditor {
             return None;
         }
-        self.page_for_position_with_diagnostics(
-            element,
-            offset,
-            &mut InteractionQueryDiagnostics::default(),
-        )
-        .filter(|page| self.pages.get(*page).is_some_and(|page| page.title_page))
+        self.page_for_position(element, offset)
+            .filter(|page| self.pages.get(*page).is_some_and(|page| page.title_page))
     }
 
     pub fn title_caret_geometry(&self, caret: Caret) -> Result<FixedRect, LayoutError> {
@@ -490,11 +411,7 @@ impl ScreenplayLayout {
         self.caret_geometry(caret)
     }
 
-    pub(super) fn rebuild_interaction_indexes(
-        &mut self,
-        mut diagnostics: Option<&mut LayoutBuildDiagnostics>,
-    ) {
-        let started = diagnostics.as_ref().map(|_| Instant::now());
+    pub(super) fn rebuild_interaction_indexes(&mut self) {
         let max_element = self
             .pages
             .iter()
@@ -554,16 +471,11 @@ impl ScreenplayLayout {
                 }
             }
         }
-        let sort_started = diagnostics.as_ref().map(|_| Instant::now());
         self.body_line_y_order = (0..self.body_line_index.len()).collect();
         self.body_line_y_order.sort_by_key(|index| {
             let entry = self.body_line_index[*index];
             (entry.absolute_y, entry.location.page, entry.location.line)
         });
-        if let Some(diagnostics) = diagnostics.as_deref_mut() {
-            add_elapsed_nanos(&mut diagnostics.body_y_sort_nanos, sort_started);
-            add_elapsed_nanos(&mut diagnostics.interaction_index_nanos, started);
-        }
     }
 }
 

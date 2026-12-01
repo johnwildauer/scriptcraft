@@ -51,10 +51,8 @@ impl ScriptCraftApp {
             }
             Command::FileNewFromTemplateOpen => {
                 let effective_template = self.settings_store.effective_template();
-                self.element_windows.open_new_template_selector(
-                    self.active_editor_surface(),
-                    effective_template,
-                );
+                self.element_windows
+                    .open_new_template_selector(self.active_editor_surface(), effective_template);
                 self.command_projection_cache = None;
                 self.transfer_focus_to_element_windows(ctx);
                 ctx.request_repaint();
@@ -185,13 +183,13 @@ impl ScriptCraftApp {
         // The dialogs own input even though Body and Title remain painted. Clear
         // only transient interaction/focus presentation; semantic selections and
         // any active IME composition are retained for a safe return.
-        self.surface_focused = false;
-        self.title_view.surface_focused = false;
+        self.view.surface_focused = false;
+        self.title_view.view.surface_focused = false;
         self.set_active_body_group(None);
-        self.drag_anchor = None;
-        self.title_view.drag_anchor = None;
-        self.reveal_intent = crate::views::script::RevealIntent::None;
-        self.title_view.reveal_intent = crate::views::script::RevealIntent::None;
+        self.view.drag_anchor = None;
+        self.title_view.view.drag_anchor = None;
+        self.view.reveal_intent = crate::views::script::RevealIntent::None;
+        self.title_view.view.reveal_intent = crate::views::script::RevealIntent::None;
         ctx.memory_mut(|memory| {
             if let Some(editor_id) = self.editor_surface_id {
                 memory.surrender_focus(editor_id);
@@ -227,15 +225,8 @@ impl ScriptCraftApp {
     /// Applies a queued final return only when the current root pass is allowed
     /// to restore editor focus. Keeping the request queued preserves temporary
     /// replacement/modal/native-output locks.
-    pub(crate) fn consume_pending_element_focus_return(
-        &mut self,
-        ctx: &eframe::egui::Context,
-    ) {
-        if self
-            .element_windows
-            .pending_root_focus_return()
-            .is_none()
-        {
+    pub(crate) fn consume_pending_element_focus_return(&mut self, ctx: &eframe::egui::Context) {
+        if self.element_windows.pending_root_focus_return().is_none() {
             return;
         }
         if self.element_windows.owns_input()
@@ -253,10 +244,7 @@ impl ScriptCraftApp {
             return;
         }
 
-        let Some(requested_surface) = self
-            .element_windows
-            .take_pending_root_focus_return()
-        else {
+        let Some(requested_surface) = self.element_windows.take_pending_root_focus_return() else {
             return;
         };
 
@@ -289,8 +277,8 @@ impl ScriptCraftApp {
             self.title_viewport_unsupported,
         );
         self.set_active_editor_surface(surface);
-        self.surface_focused = surface == EditorSurface::Body;
-        self.title_view.surface_focused = surface == EditorSurface::TitlePage;
+        self.view.surface_focused = surface == EditorSurface::Body;
+        self.title_view.view.surface_focused = surface == EditorSurface::TitlePage;
         if surface == EditorSurface::Body {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
         }

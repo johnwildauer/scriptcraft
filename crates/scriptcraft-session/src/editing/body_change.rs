@@ -2,8 +2,7 @@
 
 use super::{EditError, Position};
 use scriptcraft_model::{
-    script_notes::BodyTextReplacement,
-    flat_document_len, position_to_flat_offset, Project,
+    flat_document_len, position_to_flat_offset, script_notes::BodyTextReplacement, Project,
 };
 
 pub(crate) fn text_replacement(

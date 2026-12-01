@@ -1,7 +1,7 @@
 //! Root eframe adapter, input handling, and application update composition.
 
 use crate::app;
-use crate::app::{measure_root_other_bucket, responsiveness, RootDocumentView, ScriptCraftApp};
+use crate::app::{RootDocumentView, ScriptCraftApp};
 use crate::chrome::status_bar::status_modifiers_changed;
 use crate::chrome::status_bar::DiagnosticProjection;
 use crate::chrome::toolbar::toolbar_content_height;
@@ -14,7 +14,7 @@ use crate::{
         script::{self as script_view, zoom_scroll::page_geometry_input_invalidated, RevealIntent},
         title_page,
     },
-    widgets::{elements, sprint_timer},
+    widgets::{elements, script_note::type_dialog, sprint_timer},
 };
 use eframe::egui;
 use scriptcraft_commands::{Command, CommandId, CommandOrigin, EditorSurface, ZoomFactor};
@@ -94,26 +94,20 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         .exact_size(toolbar_content_height(&ctx.global_style()))
         .show_inside(ui, |ui| app.toolbar(ui));
     let viewport_rect = ctx.content_rect();
-    let page_number = app.page_geometry.visible_page(
-        app.performance.frames,
+    let page_number = app.view.page_geometry.visible_page(
+        app.frame_index,
         app.session.revision(),
         viewport_rect,
-        app.page_scale.unwrap_or(f32::NAN),
-        app.reveal_intent == RevealIntent::Conditional
-            || page_geometry_input_invalidated(&ctx, app.page_geometry.clip()),
+        app.view.page_scale.unwrap_or(f32::NAN),
+        app.view.reveal_intent == RevealIntent::Conditional
+            || page_geometry_input_invalidated(&ctx, app.view.page_geometry.clip()),
     );
-    let (modifiers, ime_event_in_frame) = ctx.input(|input| {
-        (
-            input.modifiers,
-            input
-                .events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Ime(_))),
-        )
-    });
+    let modifiers = ctx.input(|input| input.modifiers);
+    let ime_event_in_frame = ime_event_in_frame(&ctx);
     let availability = app.app_command_availability();
     let element_windows_own_input = app.element_windows.owns_input();
-    let body_focused = app.root_document_view == RootDocumentView::Script && app.surface_focused
+    let body_focused = app.root_document_view == RootDocumentView::Script
+        && app.view.surface_focused
         && app.active_editor_surface() == EditorSurface::Body
         && !element_windows_own_input
         && !availability.replacement_pending
@@ -121,7 +115,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         && !availability.native_output_active
         && !availability.story_map_target_dialog_open
         && !availability.story_map_context_menu_open
-        && !(app.menu_policy.in_window_shortcuts_owned() && menu::in_window_menu_popup_open(&ctx));
+        && !app.menu_popup_blocks_input(&ctx);
     let explicit_tab_category = (body_focused
         && !ime_event_in_frame
         && modifiers == egui::Modifiers::NONE
@@ -137,7 +131,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     let center = status_bar::project_center(
         &app.session,
         body_focused,
-        app.ime_active || ime_event_in_frame,
+        app.view.ime_active || ime_event_in_frame,
         element_windows_own_input
             || availability.replacement_pending
             || availability.modal_blocked
@@ -149,88 +143,19 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         shortcuts::ShortcutPlatform::current(),
         &controls.shortcuts,
     );
-    let diagnostics_calculation_started = app.development_mode.then(Instant::now);
-    let performance_summary = app
+    let summaries = app.development_mode.then(|| app.responsiveness.summaries());
+    let diagnostic_message = app
         .development_mode
-        .then(|| app.responsiveness.safe_summary());
-    let phase_summary = app
-        .development_mode
-        .then(|| app.responsiveness.phase_summary());
-    let command_detail_summaries = app
-        .development_mode
-        .then(|| app.responsiveness.command_detail_summaries());
-    let aligned_edit_update_summaries = app
-        .development_mode
-        .then(|| app.responsiveness.aligned_edit_update_summaries());
-    let aligned_edit_update_other_detail_summary = app.development_mode.then(|| {
-        app.responsiveness
-            .aligned_edit_update_other_detail_summary()
+        .then(|| {
+            app.diagnostic_message
+                .as_ref()
+                .map(|m| m.as_str().to_owned())
+        })
+        .flatten();
+    let diagnostics = summaries.as_ref().map(|s| DiagnosticProjection {
+        summaries: [s[0].as_str(), s[1].as_str()],
+        diagnostic_message: diagnostic_message.as_deref(),
     });
-    let layout_build_detail_summary = app
-        .development_mode
-        .then(|| app.responsiveness.layout_build_detail_summary());
-    let alt_outcome_summary = app
-        .development_mode
-        .then(|| app.responsiveness.alt_outcome_summary());
-    let alt_pointer_summary = app
-        .development_mode
-        .then(|| app.responsiveness.alt_pointer_summary());
-    let font_preparation_summary = app
-        .development_mode
-        .then(|| app.responsiveness.font_preparation_summary());
-    if let Some(started) = diagnostics_calculation_started {
-        app.responsiveness
-            .record_diagnostics_calculation(started.elapsed());
-    }
-    let diagnostic_message = if app.development_mode {
-        app.diagnostic_message
-            .as_ref()
-            .map(|message| message.as_str().to_owned())
-    } else {
-        None
-    };
-    let diagnostics = match (
-        performance_summary.as_deref(),
-        phase_summary.as_deref(),
-        command_detail_summaries.as_ref(),
-        aligned_edit_update_summaries.as_ref(),
-        aligned_edit_update_other_detail_summary.as_deref(),
-        layout_build_detail_summary.as_deref(),
-        alt_outcome_summary.as_deref(),
-        alt_pointer_summary.as_deref(),
-        font_preparation_summary.as_deref(),
-    ) {
-        (
-            Some(performance_summary),
-            Some(phase_summary),
-            Some(command_details),
-            Some(aligned_details),
-            Some(aligned_edit_update_other_detail_summary),
-            Some(layout_build_detail_summary),
-            Some(alt_outcome_summary),
-            Some(alt_pointer_summary),
-            Some(font_preparation_summary),
-        ) => Some(DiagnosticProjection {
-            performance_summary,
-            phase_summary,
-            command_detail_summaries: [
-                command_details[0].as_str(),
-                command_details[1].as_str(),
-                command_details[2].as_str(),
-            ],
-            aligned_edit_update_summaries: [
-                aligned_details[0].as_str(),
-                aligned_details[1].as_str(),
-            ],
-            aligned_edit_update_other_detail_summary,
-            layout_build_detail_summary,
-            alt_outcome_summary,
-            alt_pointer_summary,
-            font_preparation_summary,
-            diagnostic_message: diagnostic_message.as_deref(),
-        }),
-        _ => None,
-    };
     let mut timer_button_rect = None;
     let status_panel = egui::Panel::bottom("status")
         .frame(status_bar::status_panel_frame(
@@ -243,20 +168,30 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             status_bar::apply_status_palette(ui, app.theme_palette.status);
             let focus_view = app.focus_mode.view();
             let status_intents = if app.root_document_view == RootDocumentView::BeatBoard {
-                status_bar::show_beat(ui, app.theme_palette.status, page_number, diagnostics,
-                    app.development_mode, app.active_zoom(), app.appearance_mode, &focus_view,
-                    app.active_zoom_policy())
-            } else { status_bar::show_with_focus_mode(
-                ui,
-                app.theme_palette.status,
-                page_number,
-                &center,
-                diagnostics,
-                app.development_mode,
-                app.zoom_percent,
-                app.appearance_mode,
-                &focus_view,
-            ) };
+                status_bar::show_beat(
+                    ui,
+                    app.theme_palette.status,
+                    page_number,
+                    diagnostics,
+                    app.development_mode,
+                    app.active_zoom(),
+                    app.appearance_mode,
+                    &focus_view,
+                    app.active_zoom_policy(),
+                )
+            } else {
+                status_bar::show_with_focus_mode(
+                    ui,
+                    app.theme_palette.status,
+                    page_number,
+                    &center,
+                    diagnostics,
+                    app.development_mode,
+                    app.view.zoom_percent,
+                    app.appearance_mode,
+                    &focus_view,
+                )
+            };
             timer_button_rect = status_intents.timer_button_rect;
             for command in status_intents.commands {
                 let opening_timer = matches!(&command, Command::ToolsSprintTimerTogglePopup)
@@ -273,7 +208,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
                     );
                 }
             }
-    });
+        });
     status_bar::paint_panel_top_border(ui, status_panel.response.rect, app.theme_palette.status);
     // Claim Escape before the active root editor sees it; modal owners retain
     // priority through the shared Story Map input gate.
@@ -289,7 +224,11 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     let frame = if app.root_document_view == RootDocumentView::BeatBoard {
         egui::Frame::NONE.fill(app.theme_palette.script_workspace.background)
     } else {
-        script_view::central_panel_frame(&ctx, app.script_view_mode, app.theme_palette.script_workspace)
+        script_view::central_panel_frame(
+            &ctx,
+            app.script_view_mode,
+            app.theme_palette.script_workspace,
+        )
     };
     let central = egui::CentralPanel::default()
         .frame(frame)
@@ -299,19 +238,21 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
                 app.show_beat_board(ui);
             } else {
                 let editor_scrollbar = app.theme_palette.script_workspace.editor_scrollbar;
-                script_view::with_editor_surface_scrollbar_presentation(ui, editor_scrollbar, |ui| {
-                    app.live_document_surface(ui, EditorSurface::Body)
-                });
+                script_view::with_editor_surface_scrollbar_presentation(
+                    ui,
+                    editor_scrollbar,
+                    |ui| app.live_document_surface(ui, EditorSurface::Body),
+                );
             }
             scene_interaction
-    });
+        });
     let mut scene_interaction = central.inner;
     let availability = app.app_command_availability();
     let higher_priority_input_owner = availability.modal_blocked
         || availability.replacement_pending
         || availability.native_output_active
         || app.element_windows.owns_input()
-        || app.title_view.surface_focused
+        || app.title_view.view.surface_focused
         || app.title_view_state_swapped
         || app.title_page_window_open
         || app.script_note_workspace.open_note.is_some()
@@ -350,7 +291,10 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     }
     if app.story_map_preview.is_open() && !app.story_map_preview_input_blocked(&ctx) {
         let (primary_pressed, pointer) = ctx.input(|input| {
-            (input.pointer.primary_pressed(), input.pointer.interact_pos())
+            (
+                input.pointer.primary_pressed(),
+                input.pointer.interact_pos(),
+            )
         });
         if primary_pressed
             && !scene_interaction.scene_clicked
@@ -426,18 +370,22 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
 impl eframe::App for ScriptCraftApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         if self.root_document_view == RootDocumentView::BeatBoard {
-            self.theme_palette.script_workspace.background.to_normalized_gamma_f32()
+            self.theme_palette
+                .script_workspace
+                .background
+                .to_normalized_gamma_f32()
         } else {
-            script_view::chrome_clear_color(self.script_view_mode, self.theme_palette.script_workspace)
+            script_view::chrome_clear_color(
+                self.script_view_mode,
+                self.theme_palette.script_workspace,
+            )
         }
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let root_viewport = raw_input.viewport_id == egui::ViewportId::ROOT;
-        if root_viewport {
-            auto_scroll::set_route_owner(ctx, None);
-        } else {
-            auto_scroll::set_route_owner(ctx, None);
+        auto_scroll::set_route_owner(ctx, None);
+        if !root_viewport {
             self.reset_body_auto_scroll();
         }
         let target_dialog_open = self.story_map_target_dialog.owns_input();
@@ -446,7 +394,8 @@ impl eframe::App for ScriptCraftApp {
             raw_input.events.clear();
         } else if root_viewport && story_map_context_open {
             let popup_rect = self.story_map_context_menu.popup_rect();
-            let popup_contains = |point: egui::Pos2| popup_rect.is_some_and(|rect| rect.contains(point));
+            let popup_contains =
+                |point: egui::Pos2| popup_rect.is_some_and(|rect| rect.contains(point));
             let outside_press = raw_input.events.iter().any(|event| {
                 matches!(event,
                     egui::Event::PointerButton {
@@ -457,17 +406,29 @@ impl eframe::App for ScriptCraftApp {
                     } if !popup_contains(*pos))
             });
             let escape_pressed = raw_input.events.iter().any(|event| {
-                matches!(event, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. })
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
             });
             if outside_press || escape_pressed {
                 self.story_map_context_menu.close();
                 self.command_projection_cache = None;
             }
             raw_input.events.retain(|event| match event {
-                egui::Event::PointerMoved(_) | egui::Event::PointerGone
+                egui::Event::PointerMoved(_)
+                | egui::Event::PointerGone
                 | egui::Event::WindowFocused(_) => true,
                 egui::Event::PointerButton { pos, .. } => !outside_press && popup_contains(*pos),
-                egui::Event::Key { key: egui::Key::Escape, pressed: false, .. } => true,
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: false,
+                    ..
+                } => true,
                 _ => false,
             });
         }
@@ -497,27 +458,42 @@ impl eframe::App for ScriptCraftApp {
         let effective_pixels_per_point = status_bar::resolved_ui_pixels_per_point(native_scale);
         ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
         let title_page_viewport = raw_input.viewport_id == title_page::viewport_id();
-        let script_note_viewport = raw_input.viewport_id == crate::widgets::script_note::viewport::viewport_id()
-            || raw_input.viewport_id == crate::widgets::script_note::type_dialog::viewport_id()
-            || raw_input.viewport_id == crate::widgets::script_note::properties::color_viewport_id()
+        let script_note_viewport = raw_input.viewport_id
+            == crate::widgets::script_note::viewport::viewport_id()
+            || raw_input.viewport_id == type_dialog::viewport_id()
+            || raw_input.viewport_id
+                == crate::widgets::script_note::properties::color_viewport_id()
             || raw_input.viewport_id == crate::widgets::script_note::properties::type_viewport_id();
-        let target_dialog_viewport = raw_input.viewport_id
-            == crate::views::story_map::target_dialog::viewport_id();
+        let target_dialog_viewport =
+            raw_input.viewport_id == crate::views::story_map::target_dialog::viewport_id();
         let independent_dialog_viewport = script_note_viewport || target_dialog_viewport;
         let type_dialog_open = self.script_note_workspace.new_type_dialog_open;
         let note_family_open = self.script_note_workspace.open_note.is_some() || type_dialog_open;
         if raw_input.viewport_id == egui::ViewportId::ROOT && note_family_open {
-            let root_pointer_click = raw_input.events.iter().any(|event| {
-                matches!(event, egui::Event::PointerButton { pressed: true, .. })
-            });
+            let root_origin = raw_input
+                .viewports
+                .get(&raw_input.viewport_id)
+                .and_then(|viewport| viewport.outer_rect)
+                .map_or(egui::Pos2::ZERO, |rect| rect.min);
+            let content_origin = raw_input
+                .screen_rect
+                .map_or(egui::Pos2::ZERO, |rect| rect.min);
+            let root_pointer_click = raw_input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::PointerButton { pressed: true, .. }));
             if root_pointer_click {
-                let root_origin = raw_input.viewports.get(&raw_input.viewport_id)
-                    .and_then(|viewport| viewport.outer_rect).map_or(egui::Pos2::ZERO, |rect| rect.min);
-                let content_origin = raw_input.screen_rect.map_or(egui::Pos2::ZERO, |rect| rect.min);
-                let regions = self.script_note_workspace.native_position
+                let regions = self
+                    .script_note_workspace
+                    .native_position
                     .map(crate::widgets::script_note::geometry::CardRegions::at);
                 for event in &raw_input.events {
-                    let egui::Event::PointerButton { pos, pressed: true, .. } = event else { continue };
+                    let egui::Event::PointerButton {
+                        pos, pressed: true, ..
+                    } = event
+                    else {
+                        continue;
+                    };
                     let screen_pos = root_origin + (*pos - content_origin);
                     if self.script_note_workspace.color_menu_open
                         && !regions.is_some_and(|regions| regions.color_region.contains(screen_pos))
@@ -534,15 +510,20 @@ impl eframe::App for ScriptCraftApp {
                 }
             }
             let outside_note_click = raw_input.events.iter().any(|event| {
-                let egui::Event::PointerButton { pos, pressed: true, .. } = event else { return false };
-                let root_origin = raw_input.viewports.get(&raw_input.viewport_id)
-                    .and_then(|viewport| viewport.outer_rect).map_or(egui::Pos2::ZERO, |rect| rect.min);
-                let content_origin = raw_input.screen_rect.map_or(egui::Pos2::ZERO, |rect| rect.min);
+                let egui::Event::PointerButton {
+                    pos, pressed: true, ..
+                } = event
+                else {
+                    return false;
+                };
                 let screen_pos = root_origin + (*pos - content_origin);
                 let note_rect = self.script_note_workspace.native_position.map(|origin| {
-                    egui::Rect::from_min_size(origin, crate::widgets::script_note::geometry::CARD_SIZE)
+                    egui::Rect::from_min_size(
+                        origin,
+                        crate::widgets::script_note::geometry::CARD_SIZE,
+                    )
                 });
-                let type_rect = crate::widgets::script_note::type_dialog::rect(&self.script_note_workspace);
+                let type_rect = type_dialog::rect(&self.script_note_workspace);
                 (!note_rect.is_some_and(|rect| rect.contains(screen_pos))
                     && !type_rect.is_some_and(|rect| rect.contains(screen_pos)))
             });
@@ -555,10 +536,12 @@ impl eframe::App for ScriptCraftApp {
         let element_viewport = raw_input.viewport_id
             == crate::widgets::elements::inspector::viewport_id()
             || raw_input.viewport_id == crate::widgets::elements::selector::viewport_id();
-        let scale_changed = !element_viewport && !independent_dialog_viewport && !type_dialog_open
-            && self.effective_pixels_per_point != Some(effective_pixels_per_point);
-        if !element_viewport && !independent_dialog_viewport && !type_dialog_open {
-            self.effective_pixels_per_point = Some(effective_pixels_per_point);
+        let page_viewport_active =
+            !element_viewport && !independent_dialog_viewport && !type_dialog_open;
+        let scale_changed = page_viewport_active
+            && self.view.effective_pixels_per_point != Some(effective_pixels_per_point);
+        if page_viewport_active {
+            self.view.effective_pixels_per_point = Some(effective_pixels_per_point);
         }
 
         // Keep the middle-button gesture state viewport-local while routing both windows through the
@@ -603,18 +586,19 @@ impl eframe::App for ScriptCraftApp {
             viewport_close_requested,
             target_dialog_open || story_map_context_open,
         );
-        let beat_root_input = !title_page_viewport && !element_viewport
-            && !script_note_viewport && !target_dialog_viewport
+        let beat_root_input = !title_page_viewport
+            && !element_viewport
+            && !script_note_viewport
+            && !target_dialog_viewport
             && self.root_document_view == RootDocumentView::BeatBoard;
         if beat_root_input {
             self.handle_beat_navigation_input(ctx, raw_input, viewport_close_requested);
         } else {
-        let mut pointer = ctx.input(|input| input.pointer.latest_pos());
-        let body_wheel_over_route = root_viewport
-            && !title_page_viewport
-            && self.root_document_view == RootDocumentView::Script
-            && raw_input.events.iter().any(|event| {
-                match event {
+            let mut pointer = ctx.input(|input| input.pointer.latest_pos());
+            let body_wheel_over_route = root_viewport
+                && !title_page_viewport
+                && self.root_document_view == RootDocumentView::Script
+                && raw_input.events.iter().any(|event| match event {
                     egui::Event::PointerMoved(position)
                     | egui::Event::PointerButton { pos: position, .. } => {
                         pointer = Some(*position);
@@ -629,132 +613,135 @@ impl eframe::App for ScriptCraftApp {
                             || self.body_auto_scroll_contains_route(ctx, pointer)
                     }
                     _ => false,
-                }
-            });
-        if body_wheel_over_route {
-            self.cancel_body_auto_scroll();
-        }
-        let body_middle_owners = if root_viewport
-            && !title_page_viewport
-            && !element_viewport
-            && !independent_dialog_viewport
-            && !type_dialog_open
-            && !target_dialog_open
-            && !story_map_context_open
-            && !element_dialog_open
-            && self.root_document_view == RootDocumentView::Script
-            && !viewport_close_requested
-            && !raw_focus_lost
-        {
-            raw_input
-                .events
-                .iter()
-                .filter_map(|event| match event {
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Middle,
-                        pressed: true,
-                        ..
-                    } => Some(if self.body_auto_scroll_owns_middle(ctx, None) {
-                        Some(AutoScrollOwner::Body)
-                    } else if self.story_map_auto_scroll_owns_middle(ctx, *pos) {
-                        Some(AutoScrollOwner::Outline)
-                    } else if self.body_auto_scroll_owns_middle(ctx, Some(*pos)) {
-                        Some(AutoScrollOwner::Body)
-                    } else {
-                        None
-                    }),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-        let wheel_factors = {
-            let adapter = if title_page_viewport {
-                &mut self.title_view.wheel_zoom
-            } else {
-                &mut self.wheel_zoom
-            };
-            if viewport_close_requested || element_dialog_open || element_viewport
-                || independent_dialog_viewport || type_dialog_open || target_dialog_open
-                || story_map_context_open
+                });
+            if body_wheel_over_route {
+                self.cancel_body_auto_scroll();
+            }
+            let body_middle_owners = if root_viewport
+                && !title_page_viewport
+                && !element_viewport
+                && !independent_dialog_viewport
+                && !type_dialog_open
+                && !target_dialog_open
+                && !story_map_context_open
+                && !element_dialog_open
+                && self.root_document_view == RootDocumentView::Script
+                && !viewport_close_requested
+                && !raw_focus_lost
             {
-                adapter.reset();
+                raw_input
+                    .events
+                    .iter()
+                    .filter_map(|event| match event {
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Middle,
+                            pressed: true,
+                            ..
+                        } => Some(if self.body_auto_scroll_owns_middle(ctx, None) {
+                            Some(AutoScrollOwner::Body)
+                        } else if self.story_map_auto_scroll_owns_middle(ctx, *pos) {
+                            Some(AutoScrollOwner::Outline)
+                        } else if self.body_auto_scroll_owns_middle(ctx, Some(*pos)) {
+                            Some(AutoScrollOwner::Body)
+                        } else {
+                            None
+                        }),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            } else {
                 Vec::new()
-            } else if title_page_viewport {
-                // The immediate Title callback owns this viewport's wheel/middle
-                // adaptation after its independent transient state is active.
-                Vec::new()
-            } else if root_viewport
+            };
+            let wheel_factors = {
+                let adapter = if title_page_viewport {
+                    &mut self.title_view.wheel_zoom
+                } else {
+                    &mut self.wheel_zoom
+                };
+                if viewport_close_requested
+                    || element_dialog_open
+                    || element_viewport
+                    || independent_dialog_viewport
+                    || type_dialog_open
+                    || target_dialog_open
+                    || story_map_context_open
+                {
+                    adapter.reset();
+                    Vec::new()
+                } else if title_page_viewport {
+                    // The immediate Title callback owns this viewport's wheel/middle
+                    // adaptation after its independent transient state is active.
+                    Vec::new()
+                } else if root_viewport && self.root_document_view == RootDocumentView::Script {
+                    let mut owners = body_middle_owners.into_iter();
+                    adapter.adapt_events_filtered(
+                        &mut raw_input.events,
+                        viewport_height_points,
+                        |_| {
+                            let owner = owners.next().flatten();
+                            if let Some(owner) = owner {
+                                auto_scroll::set_route_owner(ctx, Some(owner));
+                            }
+                            owner
+                        },
+                    )
+                } else {
+                    adapter.adapt_events(&mut raw_input.events, viewport_height_points)
+                }
+            };
+            if root_viewport
+                && !title_page_viewport
                 && self.root_document_view == RootDocumentView::Script
             {
-                let mut owners = body_middle_owners.into_iter();
-                adapter.adapt_events_filtered(
-                    &mut raw_input.events,
-                    viewport_height_points,
-                    |_| {
-                        let owner = owners.next().flatten();
-                        if let Some(owner) = owner {
-                            auto_scroll::set_route_owner(ctx, Some(owner));
+                let mut pointer = ctx.input(|input| input.pointer.latest_pos());
+                for event in &mut raw_input.events {
+                    match event {
+                        egui::Event::PointerMoved(position)
+                        | egui::Event::PointerButton { pos: position, .. } => {
+                            pointer = (position.x.is_finite() && position.y.is_finite())
+                                .then_some(*position);
                         }
-                        owner
-                    },
-                )
-            } else {
-                adapter.adapt_events(&mut raw_input.events, viewport_height_points)
-            }
-        };
-        if root_viewport
-            && !title_page_viewport
-            && self.root_document_view == RootDocumentView::Script
-        {
-            let mut pointer = ctx.input(|input| input.pointer.latest_pos());
-            for event in &mut raw_input.events {
-                match event {
-                    egui::Event::PointerMoved(position)
-                    | egui::Event::PointerButton { pos: position, .. } => {
-                        pointer = (position.x.is_finite() && position.y.is_finite())
-                            .then_some(*position);
-                    }
-                    egui::Event::PointerGone => pointer = None,
-                    egui::Event::MouseWheel {
-                        unit: egui::MouseWheelUnit::Line,
-                        delta,
-                        ..
-                    } if self.body_auto_scroll_contains_route(ctx, pointer) => {
-                        if let Some(scaled) = crate::presentation::wheel_scroll::scale_line_delta(
-                            *delta,
-                            self.settings_store.scroll_sensitivity(),
-                        ) {
-                            *delta = scaled;
+                        egui::Event::PointerGone => pointer = None,
+                        egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Line,
+                            delta,
+                            ..
+                        } if self.body_auto_scroll_contains_route(ctx, pointer) => {
+                            if let Some(scaled) =
+                                crate::presentation::wheel_scroll::scale_line_delta(
+                                    *delta,
+                                    self.settings_store.scroll_sensitivity(),
+                                )
+                            {
+                                *delta = scaled;
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
-        }
-        let surface = if title_page_viewport {
-            Some(EditorSurface::TitlePage)
-        } else if independent_dialog_viewport {
-            None
-        } else if element_viewport {
-            None
-        } else {
-            Some(EditorSurface::Body)
-        };
-        if title_page_viewport && !self.title_page_window_open {
-            self.title_view.wheel_zoom.reset();
-        } else if let Some(surface) = surface {
-            self.dispatch_wheel_zoom_factors(surface, ctx, wheel_factors);
-        }
+            let surface = if title_page_viewport {
+                Some(EditorSurface::TitlePage)
+            } else if independent_dialog_viewport {
+                None
+            } else if element_viewport {
+                None
+            } else {
+                Some(EditorSurface::Body)
+            };
+            if title_page_viewport && !self.title_page_window_open {
+                self.title_view.wheel_zoom.reset();
+            } else if let Some(surface) = surface {
+                self.dispatch_wheel_zoom_factors(surface, ctx, wheel_factors);
+            }
 
-        for event in &raw_input.events {
-            if !element_dialog_open && !element_viewport {
-                    if !independent_dialog_viewport && !type_dialog_open && !target_dialog_open {
+            for event in &raw_input.events {
+                if !element_dialog_open && page_viewport_active && !target_dialog_open {
                     if let egui::Event::Zoom(factor) = event {
-                        if let Some(surface) = surface { self.set_active_editor_surface(surface); }
-                        self.record_native_event("zoom");
+                        if let Some(surface) = surface {
+                            self.set_active_editor_surface(surface);
+                        }
                         if let Ok(factor) = ZoomFactor::new(*factor) {
                             self.dispatch_command(
                                 CommandInvocation::new(
@@ -767,14 +754,18 @@ impl eframe::App for ScriptCraftApp {
                     }
                 }
             }
-        }
-        // The app has consumed the event for page zoom. Keep it out of egui's
-        // later input-state zoom delta so no other surface can apply it again.
-        if element_dialog_open || element_viewport || independent_dialog_viewport || type_dialog_open || target_dialog_open {
-            raw_input
-                .events
-                .retain(|event| !matches!(event, egui::Event::Zoom(_)));
-        }
+            // The app has consumed the event for page zoom. Keep it out of egui's
+            // later input-state zoom delta so no other surface can apply it again.
+            if element_dialog_open
+                || element_viewport
+                || independent_dialog_viewport
+                || type_dialog_open
+                || target_dialog_open
+            {
+                raw_input
+                    .events
+                    .retain(|event| !matches!(event, egui::Event::Zoom(_)));
+            }
         }
 
         // The active platform backend owns accelerators: native macOS while the
@@ -784,11 +775,13 @@ impl eframe::App for ScriptCraftApp {
             .events
             .iter()
             .any(|event| matches!(event, egui::Event::Ime(_)));
-        if !independent_dialog_viewport && !type_dialog_open && !target_dialog_open
-            && !story_map_context_open && self.menu_policy.in_window_shortcuts_owned()
-            && dialog_menu_shortcuts_allowed(
-                self.ime_active,
-                self.title_view.ime_active,
+        if !independent_dialog_viewport
+            && !type_dialog_open
+            && !target_dialog_open
+            && !story_map_context_open
+            && self.menu_policy.in_window_shortcuts_owned()
+            && shortcuts::shortcut_input_allowed(
+                self.view.ime_active || self.title_view.view.ime_active,
                 ime_event_in_frame,
             )
         {
@@ -826,8 +819,8 @@ impl eframe::App for ScriptCraftApp {
             raw_input.events = retained_events;
         }
         if scale_changed {
-            self.page_geometry.invalidate();
-            self.page_scale = None;
+            self.view.page_geometry.invalidate();
+            self.view.page_scale = None;
         }
     }
 
@@ -856,27 +849,32 @@ fn element_dialog_shortcut_allowed(
     }
 }
 
-fn dialog_menu_shortcuts_allowed(
-    body_ime_active: bool,
-    title_ime_active: bool,
-    ime_event_in_frame: bool,
-) -> bool {
-    shortcuts::shortcut_input_allowed(body_ime_active || title_ime_active, ime_event_in_frame)
-}
-
-fn finite_positive_rect(rect: egui::Rect) -> bool {
-    outline_finite_pos(rect.min)
-        && outline_finite_pos(rect.max)
+pub(crate) fn finite_positive_rect(rect: egui::Rect) -> bool {
+    finite_pos(rect.min)
+        && finite_pos(rect.max)
         && rect.width().is_finite()
         && rect.height().is_finite()
         && rect.is_positive()
 }
 
-fn outline_finite_pos(position: egui::Pos2) -> bool {
+pub(crate) fn ime_event_in_frame(ctx: &egui::Context) -> bool {
+    ctx.input(|input| {
+        input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Ime(_)))
+    })
+}
+
+fn finite_pos(position: egui::Pos2) -> bool {
     position.x.is_finite() && position.y.is_finite()
 }
 
 impl ScriptCraftApp {
+    pub(crate) fn menu_popup_blocks_input(&self, ctx: &egui::Context) -> bool {
+        self.menu_policy.in_window_shortcuts_owned() && menu::in_window_menu_popup_open(ctx)
+    }
+
     fn route_story_map_pinch(
         &mut self,
         ctx: &egui::Context,
@@ -914,7 +912,7 @@ impl ScriptCraftApp {
             match &event {
                 egui::Event::PointerMoved(position)
                 | egui::Event::PointerButton { pos: position, .. } => {
-                    if outline_finite_pos(*position) {
+                    if finite_pos(*position) {
                         publication.pointer = Some(*position);
                     }
                 }
@@ -928,8 +926,7 @@ impl ScriptCraftApp {
             if let egui::Event::Zoom(factor) = &event {
                 let owns_event = !focus_lost
                     && publication.pointer.is_some_and(|pointer| {
-                        outline_finite_pos(pointer)
-                            && publication.interaction_rect.contains(pointer)
+                        finite_pos(pointer) && publication.interaction_rect.contains(pointer)
                     });
                 if owns_event {
                     let candidate = if factor.is_finite() && *factor > 0.0 {
@@ -972,15 +969,27 @@ impl ScriptCraftApp {
 
     /// Process Beat wheel and pinch in raw event order, before egui accumulates
     /// smooth scrolling and before queued Save commands capture view state.
-    fn handle_beat_navigation_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, closing: bool) {
+    fn handle_beat_navigation_input(
+        &mut self,
+        ctx: &egui::Context,
+        raw: &mut egui::RawInput,
+        closing: bool,
+    ) {
         let availability = self.app_command_availability();
-        let focused = raw.viewports.get(&raw.viewport_id).is_none_or(|viewport| viewport.focused != Some(false))
-            && !raw.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false)));
-        let menu_popup_blocked = self.menu_policy.in_window_shortcuts_owned()
-            && menu::in_window_menu_popup_open(ctx);
-        let blocked = closing || self.element_windows.owns_input()
+        let focused = raw
+            .viewports
+            .get(&raw.viewport_id)
+            .is_none_or(|viewport| viewport.focused != Some(false))
+            && !raw
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::WindowFocused(false)));
+        let menu_popup_blocked = self.menu_popup_blocks_input(ctx);
+        let blocked = closing
+            || self.element_windows.owns_input()
             || !focused
-            || availability.replacement_pending || availability.modal_blocked
+            || availability.replacement_pending
+            || availability.modal_blocked
             || availability.native_output_active
             || availability.story_map_target_dialog_open
             || availability.story_map_context_menu_open
@@ -992,9 +1001,9 @@ impl ScriptCraftApp {
             return;
         }
         let document_identity = self.session.project().layout_identity().clone();
-        let geometry_usable = self.beat_viewport.is_some_and(|geometry| {
-            self.beat_auto_scroll.prepare(geometry, &document_identity)
-        });
+        let geometry_usable = self
+            .beat_viewport
+            .is_some_and(|geometry| self.beat_auto_scroll.prepare(geometry, &document_identity));
         if !geometry_usable {
             self.beat_auto_scroll.reset();
         }
@@ -1002,7 +1011,9 @@ impl ScriptCraftApp {
         if !available {
             self.beat_auto_scroll.reset();
         }
-        let mut pointer = self.beat_viewport.and_then(|geometry| geometry.pointer_screen);
+        let mut pointer = self
+            .beat_viewport
+            .and_then(|geometry| geometry.pointer_screen);
         let mut retained = Vec::with_capacity(raw.events.len());
         for event in std::mem::take(&mut raw.events) {
             match &event {
@@ -1018,31 +1029,46 @@ impl ScriptCraftApp {
                 }
                 _ => {}
             }
-            self.beat_viewport = self.beat_viewport.map(|geometry| geometry.with_pointer(pointer));
+            self.beat_viewport = self
+                .beat_viewport
+                .map(|geometry| geometry.with_pointer(pointer));
             let over_sprint_popup = self.sprint_timer.popup_open
                 && pointer.is_some_and(|pos| self.sprint_timer.popup_rect.contains(pos));
-            let inside = self.beat_viewport.is_some_and(|geometry| pointer.is_some_and(|pos|
-                geometry.clip.contains(pos) && !over_sprint_popup));
-            if matches!(&event, egui::Event::MouseWheel { .. } | egui::Event::Zoom(_)) && inside {
+            let inside = self.beat_viewport.is_some_and(|geometry| {
+                pointer.is_some_and(|pos| geometry.clip.contains(pos) && !over_sprint_popup)
+            });
+            if matches!(
+                &event,
+                egui::Event::MouseWheel { .. } | egui::Event::Zoom(_)
+            ) && inside
+            {
                 self.beat_auto_scroll.cancel();
             }
             let owns_pinch = self.beat_viewport.is_some() && (inside || pointer.is_none());
             if let egui::Event::Zoom(factor) = &event {
                 if owns_pinch {
                     self.set_active_editor_surface(EditorSurface::Body);
-                    self.record_native_event("zoom");
                     if let Ok(factor) = ZoomFactor::new(*factor) {
-                        self.dispatch_command(CommandInvocation::new(Command::ViewZoomPinch { factor }, CommandOrigin::InternalFollowUp), ctx);
+                        self.dispatch_command(
+                            CommandInvocation::new(
+                                Command::ViewZoomPinch { factor },
+                                CommandOrigin::InternalFollowUp,
+                            ),
+                            ctx,
+                        );
                     }
                     continue;
                 }
             }
             let active_middle_press = self.beat_auto_scroll.is_active()
-                && matches!(&event, egui::Event::PointerButton {
-                    button: egui::PointerButton::Middle,
-                    pressed: true,
-                    ..
-                });
+                && matches!(
+                    &event,
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Middle,
+                        pressed: true,
+                        ..
+                    }
+                );
             if over_sprint_popup {
                 self.beat_auto_scroll.reset();
                 self.wheel_zoom.reset();
@@ -1054,33 +1080,46 @@ impl ScriptCraftApp {
                 retained.push(event);
                 continue;
             }
-            let viewport_size = self.beat_viewport.map(|geometry| geometry.viewport.size()).unwrap_or(egui::Vec2::ZERO);
+            let viewport_size = self
+                .beat_viewport
+                .map(|geometry| geometry.viewport.size())
+                .unwrap_or(egui::Vec2::ZERO);
             let mut single = vec![event];
-            let factors = self.wheel_zoom.adapt_events_filtered(
-                &mut single,
-                viewport_size.y,
-                |position| {
-                    let active_exit = self.beat_auto_scroll.is_active();
-                    let point = position.or(pointer);
-                    let timer_popup = self.sprint_timer.popup_open
-                        && point.is_some_and(|point| self.sprint_timer.popup_rect.contains(point));
-                    let eligible = !timer_popup && (active_exit
-                        || (available && !menu_popup_blocked
-                            && !self.beat_drag_coordinator.external_engaged()
-                            && self.beat_viewport.zip(point).is_some_and(|(geometry, point)| {
-                                self.beat_interaction.middle_scroll_eligible(geometry, point)
-                            })));
-                    if eligible {
-                        auto_scroll::set_route_owner(ctx, Some(AutoScrollOwner::Beat));
-                        Some(AutoScrollOwner::Beat)
-                    } else {
-                        None
-                    }
-                },
-            );
+            let factors =
+                self.wheel_zoom
+                    .adapt_events_filtered(&mut single, viewport_size.y, |position| {
+                        let active_exit = self.beat_auto_scroll.is_active();
+                        let point = position.or(pointer);
+                        let timer_popup = self.sprint_timer.popup_open
+                            && point
+                                .is_some_and(|point| self.sprint_timer.popup_rect.contains(point));
+                        let eligible = !timer_popup
+                            && (active_exit
+                                || (available
+                                    && !menu_popup_blocked
+                                    && !self.beat_drag_coordinator.external_engaged()
+                                    && self.beat_viewport.zip(point).is_some_and(
+                                        |(geometry, point)| {
+                                            self.beat_interaction
+                                                .middle_scroll_eligible(geometry, point)
+                                        },
+                                    )));
+                        if eligible {
+                            auto_scroll::set_route_owner(ctx, Some(AutoScrollOwner::Beat));
+                            Some(AutoScrollOwner::Beat)
+                        } else {
+                            None
+                        }
+                    });
             self.dispatch_wheel_zoom_factors(EditorSurface::Body, ctx, factors);
             for event in single {
-                if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = &event {
+                if let egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                    ..
+                } = &event
+                {
                     let delta = if *unit == egui::MouseWheelUnit::Line {
                         let Some(scaled) = crate::presentation::wheel_scroll::scale_line_delta(
                             *delta,
@@ -1095,7 +1134,9 @@ impl ScriptCraftApp {
                     };
                     let multiplier = match unit {
                         egui::MouseWheelUnit::Point => egui::Vec2::splat(1.0),
-                        egui::MouseWheelUnit::Line => egui::Vec2::splat(crate::views::beat_board::WHEEL_POINTS_PER_LINE),
+                        egui::MouseWheelUnit::Line => {
+                            egui::Vec2::splat(crate::views::beat_board::WHEEL_POINTS_PER_LINE)
+                        }
                         egui::MouseWheelUnit::Page => viewport_size,
                     };
                     let mut points = egui::vec2(delta.x * multiplier.x, delta.y * multiplier.y);
@@ -1104,15 +1145,21 @@ impl ScriptCraftApp {
                         points.y = 0.0;
                     }
                     if points.x.is_finite() && points.y.is_finite() {
-                        if points.y != 0.0 && !modifiers.shift
-                            && pointer.is_some_and(|pointer| self.scroll_focused_beat_body(pointer, points.y))
+                        if points.y != 0.0
+                            && !modifiers.shift
+                            && pointer.is_some_and(|pointer| {
+                                self.scroll_focused_beat_body(pointer, points.y)
+                            })
                         {
                             ctx.request_repaint();
                             continue;
                         }
                         if let Some(geometry) = self.beat_viewport {
                             let origin = geometry.pan(points);
-                            if let Some(view) = scriptcraft_fdx::BeatBoardViewState::new(origin, self.beat_board_view_state.zoom_milli_percent()) {
+                            if let Some(view) = scriptcraft_fdx::BeatBoardViewState::new(
+                                origin,
+                                self.beat_board_view_state.zoom_milli_percent(),
+                            ) {
                                 self.beat_board_view_state = view;
                                 self.beat_viewport = Some(geometry.with_view(view));
                                 ctx.request_repaint();
@@ -1129,39 +1176,67 @@ impl ScriptCraftApp {
     }
 
     fn scroll_focused_beat_body(&mut self, pointer: egui::Pos2, wheel_delta_y: f32) -> bool {
+        self.try_scroll_focused_beat_body(pointer, wheel_delta_y)
+            .is_some()
+    }
+
+    fn try_scroll_focused_beat_body(
+        &mut self,
+        pointer: egui::Pos2,
+        wheel_delta_y: f32,
+    ) -> Option<()> {
         use crate::views::beat_board::geometry::{pixels, scale};
         use scriptcraft_session::editing::BeatTextField;
-        if !self.beat_text.focused || self.beat_text.field.as_ref().is_none_or(|(_, field)| *field != BeatTextField::Body) {
-            return false;
+        let (card_id, field) = self.beat_text.field.as_ref()?;
+        if !self.beat_text.focused || *field != BeatTextField::Body {
+            return None;
         }
-        let Some(geometry) = self.beat_viewport else { return false };
-        let Some(fonts) = self.prepared_document_fonts.as_ref() else { return false };
-        let Some((card_id, _)) = self.beat_text.field.as_ref() else { return false };
-        let Some(card) = self.session.project().beat_board().cards.iter().find(|card| &card.id == card_id) else { return false };
+        let geometry = self.beat_viewport?;
+        let fonts = self.prepared_document_fonts.as_ref()?;
+        let card = self
+            .session
+            .project()
+            .beat_board()
+            .cards
+            .iter()
+            .find(|card| &card.id == card_id)?;
         let environment = scriptcraft_layout::LayoutEnvironment::new(
-            self.session.layout_inputs().page_only(), fonts.environment.clone(),
+            self.session.layout_inputs().page_only(),
+            fonts.environment.clone(),
         );
-        let Ok(layouts) = self.beat_layout_cache.get_or_build(card, &environment, fonts, scriptcraft_layout::BeatCardMetrics::default()) else { return false };
+        let layouts = self
+            .beat_layout_cache
+            .get_or_build(
+                card,
+                &environment,
+                fonts,
+                scriptcraft_layout::BeatCardMetrics::default(),
+            )
+            .ok()?;
         let zoom = scale(geometry.view) as f32;
         let origin = geometry.board_to_screen(pixels(card.rect.left), pixels(card.rect.top));
         let body = layouts.card.body_rect;
         let rect = egui::Rect::from_min_size(
             origin + egui::vec2(body.x.to_points_f32() * zoom, body.y.to_points_f32() * zoom),
-            egui::vec2(body.width.to_points_f32() * zoom, body.height.to_points_f32() * zoom),
+            egui::vec2(
+                body.width.to_points_f32() * zoom,
+                body.height.to_points_f32() * zoom,
+            ),
         );
-        if !rect.contains(pointer) { return false; }
-        let max = (layouts.card.body_content_height.to_points_f32() - body.height.to_points_f32()).max(0.0);
+        if !rect.contains(pointer) {
+            return None;
+        }
+        let max = (layouts.card.body_content_height.to_points_f32() - body.height.to_points_f32())
+            .max(0.0);
         let next = (self.beat_text.body_offset - wheel_delta_y / zoom).clamp(0.0, max);
-        if (next - self.beat_text.body_offset).abs() < f32::EPSILON { return false; }
+        if (next - self.beat_text.body_offset).abs() < f32::EPSILON {
+            return None;
+        }
         self.beat_text.body_offset = next;
-        true
+        Some(())
     }
 
-    fn forward_story_map_body_activity(
-        &mut self,
-        ctx: &egui::Context,
-        raw_input: &egui::RawInput,
-    ) {
+    fn forward_story_map_body_activity(&mut self, ctx: &egui::Context, raw_input: &egui::RawInput) {
         if raw_input.viewport_id != egui::ViewportId::ROOT
             || self.root_document_view != RootDocumentView::Script
         {
@@ -1199,9 +1274,7 @@ impl ScriptCraftApp {
                         )
                 }
                 egui::Event::Text(text) | egui::Event::Paste(text) => !text.is_empty(),
-                egui::Event::Ime(
-                    egui::ImeEvent::Preedit(_) | egui::ImeEvent::Commit(_),
-                ) => true,
+                egui::Event::Ime(egui::ImeEvent::Preedit(_) | egui::ImeEvent::Commit(_)) => true,
                 _ => false,
             })
         {
@@ -1258,90 +1331,68 @@ impl ScriptCraftApp {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
         }
         let native_pixels_per_point = ctx.input(|input| input.viewport().native_pixels_per_point);
-        self.script_note_workspace.work_bounds = current_root_work_area(frame, native_pixels_per_point);
+        self.script_note_workspace.work_bounds =
+            current_root_work_area(frame, native_pixels_per_point);
         #[cfg(target_os = "macos")]
         {
-            self.native_operation_coordinator.refresh_root_owner(frame, &ctx);
+            self.native_operation_coordinator
+                .refresh_root_owner(frame, &ctx);
             self.poll_native_operation_completion(&ctx);
         }
         self.finalize_initial_document_slot();
         let frame_started = Instant::now();
-        if self.development_mode {
-            self.responsiveness.begin_update();
-        }
-        self.performance.frames = self.performance.frames.saturating_add(1);
-        let root_close_allowed =
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                app.begin_root_close_update(&ctx, frame)
-            });
+        self.frame_index = self.frame_index.saturating_add(1);
+        let root_close_allowed = self.begin_root_close_update(&ctx, frame);
         // Acknowledgements and process exit are settled before availability or
         // input projection. Matching Opened uses the same WO-001 root Close path.
-        let replacement_close_continuation =
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                app.poll_pending_replacement(&ctx, Instant::now())
-            });
-        measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-            app.update_native_window_state(&ctx);
-            if ctx.input(|input| input.viewport().focused) == Some(true) {
-                if app.element_windows.owns_input() {
-                    elements::focus_topmost_element_viewport(app, &ctx);
-                } else {
-                    app.set_active_editor_surface(EditorSurface::Body);
-                }
+        let replacement_close_continuation = self.poll_pending_replacement(&ctx, Instant::now());
+        self.update_native_window_state(&ctx);
+        if ctx.input(|input| input.viewport().focused) == Some(true) {
+            if self.element_windows.owns_input() {
+                elements::focus_topmost_element_viewport(self, &ctx);
+            } else {
+                self.set_active_editor_surface(EditorSurface::Body);
             }
-        });
-        let startup_outcome =
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                let acknowledged_replacement_child = app.acknowledged_replacement_startup();
-                let outcome = app.consume_startup_document_handoff();
-                if let Some(outcome) = outcome {
-                    app.emit_startup_handoff_result(outcome);
-                }
-                #[cfg(target_os = "macos")]
-                app.drain_native_open_documents();
-                if outcome == Some(StagedOpenOutcome::Failed) {
-                    show_startup_open_failure(
-                        StagedOpenOutcome::Failed,
-                        acknowledged_replacement_child,
-                    );
-                }
-                outcome
-            });
+        }
+        let acknowledged_replacement_child = self.acknowledged_replacement_startup();
+        let startup_outcome = self.consume_startup_document_handoff();
+        if let Some(outcome) = startup_outcome {
+            self.emit_startup_handoff_result(outcome);
+        }
+        #[cfg(target_os = "macos")]
+        self.drain_native_open_documents();
+        if startup_outcome == Some(StagedOpenOutcome::Failed) {
+            show_startup_open_failure(StagedOpenOutcome::Failed, acknowledged_replacement_child);
+        }
         self.reconcile_spelling_document();
         #[cfg(target_os = "macos")]
-        measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-            if !replacement_close_continuation && app.menu_policy.installs_native_macos() {
-                if let Some(native_menu) = &app.native_menu {
-                    native_menu.drain_events(&mut app.pending_commands);
+        {
+            if !replacement_close_continuation && self.menu_policy.installs_native_macos() {
+                if let Some(native_menu) = &self.native_menu {
+                    native_menu.drain_events(&mut self.pending_commands);
                 }
             }
             if !replacement_close_continuation
-                    && app
-                        .native_lifecycle
-                        .as_ref()
-                        .is_some_and(
-                            crate::platform::macos::macos_lifecycle::NativeLifecycleController::take_quit_request,
-                        )
-                {
-                    app.pending_commands.enqueue(CommandInvocation::new(
-                        Command::ApplicationQuit,
-                        CommandOrigin::NativeOs,
-                    ));
-                }
-        });
+                && self
+                    .native_lifecycle
+                    .as_ref()
+                    .is_some_and(
+                        crate::platform::macos::macos_lifecycle::NativeLifecycleController::take_quit_request,
+                    )
+            {
+                self.pending_commands.enqueue(CommandInvocation::new(
+                    Command::ApplicationQuit,
+                    CommandOrigin::NativeOs,
+                ));
+            }
+        }
         // Menu activations rendered in the previous pass are dispatched once
         // before ordinary editor input, with command availability rechecked.
         self.reconcile_smart_type_popup_ownership(&ctx);
         if !replacement_close_continuation {
-            measure_root_other_bucket(
-                self,
-                app::responsiveness::RootOtherBucket::InputDispatch,
-                |app| app.dispatch_pending_commands(&ctx),
-            );
+            self.dispatch_pending_commands(&ctx);
         }
-        measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-            app.process_staged_replacement_open(&ctx, frame)
-        });
+        self.process_staged_replacement_open(&ctx, frame);
         self.reconcile_spelling_document();
         self.notification_sink.set_repaint_context(&ctx);
         let replacement_pending = self.replacement_open_pending();
@@ -1353,23 +1404,13 @@ impl ScriptCraftApp {
             if self.root_document_view == RootDocumentView::Script
                 && !self.script_note_workspace.new_type_dialog_open
             {
-                measure_root_other_bucket(
-                    self,
-                    app::responsiveness::RootOtherBucket::InputDispatch,
-                    |app| app.handle_surface_input(&ctx, EditorSurface::Body),
-                );
+                self.handle_surface_input(&ctx, EditorSurface::Body);
             }
             // Scheduled derived work sees every accepted same-frame edit and
             // never delays already-queued editor input on its deadline frame.
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
-                app.refresh_cast_lists_on_schedule(&ctx, Instant::now())
-            });
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
-                app.refresh_smart_type_projection_on_schedule(&ctx, Instant::now())
-            });
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Derived, |app| {
-                app.refresh_speech_relationship_projection_on_schedule(&ctx, Instant::now())
-            });
+            self.refresh_cast_lists_on_schedule(&ctx, Instant::now());
+            self.refresh_smart_type_projection_on_schedule(&ctx, Instant::now());
+            self.refresh_speech_relationship_projection_on_schedule(&ctx, Instant::now());
         }
         let timer_now = self.timer_now();
         self.reconcile_sprint_timer(timer_now);
@@ -1401,76 +1442,42 @@ impl ScriptCraftApp {
             show_fdx_migration_dialog(self, &ctx);
         } else {
             self.consume_pending_element_focus_return(&ctx);
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Chrome, |app| {
-                show_application_panels(app, ui)
-            });
+            show_application_panels(self, ui);
             // Dialogs are root-context surfaces and appear only after ordinary
             // panels, never over migration or replacement ownership.
             if !replacement_pending {
-                measure_root_other_bucket(
-                    self,
-                    app::responsiveness::RootOtherBucket::Host,
-                    |app| elements::show_elements_windows(app, &ctx),
-                );
-            }
-            if !replacement_pending {
-                measure_root_other_bucket(
-                    self,
-                    app::responsiveness::RootOtherBucket::Host,
-                    |app| crate::widgets::smart_type_lists::show_if_open(app, &ctx),
-                );
-            }
-            if !replacement_pending {
-                measure_root_other_bucket(
-                    self,
-                    app::responsiveness::RootOtherBucket::Host,
-                    |app| crate::widgets::spelling_window::show_if_open(app, &ctx),
-                );
-            }
-            if !replacement_pending {
-                measure_root_other_bucket(
-                    self,
-                    app::responsiveness::RootOtherBucket::Host,
-                    |app| crate::widgets::dialogue_continuation_settings::show_if_open(app, &ctx),
-                );
+                elements::show_elements_windows(self, &ctx);
+                crate::widgets::smart_type_lists::show_if_open(self, &ctx);
+                crate::widgets::spelling_window::show_if_open(self, &ctx);
+                crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
             }
         }
         if root_close_allowed {
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                app.spelling.retire_document();
-                app.reset_body_auto_scroll();
-                app.script_note_workspace.reset_document_activation();
-                app.close_title_page_window(&ctx);
-                app.story_map_target_dialog.reset();
-                app.story_map_context_menu.close();
-                if app.timer_popup_surface == EditorSurface::Body {
-                    app.finalize_sprint_timer_popup(&ctx);
-                }
-            });
+            self.spelling.retire_document();
+            self.reset_body_auto_scroll();
+            self.script_note_workspace.reset_document_activation();
+            self.close_title_page_window(&ctx);
+            self.story_map_target_dialog.reset();
+            self.story_map_context_menu.close();
+            if self.timer_popup_surface == EditorSurface::Body {
+                self.finalize_sprint_timer_popup(&ctx);
+            }
         } else if !replacement_close_continuation {
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                title_page::show_if_open(app, &ctx)
-            });
+            title_page::show_if_open(self, &ctx);
         }
         if replacement_pending {
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |_| {
-                show_pending_replacement_indicator(&ctx)
-            });
+            show_pending_replacement_indicator(&ctx);
         }
         if self.script_note_workspace.viewport_close_pending {
             if self.script_note_workspace.open_note.is_none() {
                 crate::widgets::script_note::viewport::close(&ctx);
-                crate::widgets::script_note::type_dialog::close(&ctx);
-            } else {
-                crate::widgets::script_note::type_dialog::close(&ctx);
             }
+            type_dialog::close(&ctx);
             self.script_note_workspace.type_dialog_close_pending = false;
             self.script_note_workspace.viewport_close_pending = false;
         }
         if self.script_note_workspace.open_note.is_some() {
-            measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-                crate::widgets::script_note::viewport::show(app, &ctx)
-            });
+            crate::widgets::script_note::viewport::show(self, &ctx);
         }
         crate::widgets::script_note::properties::flush_pending_closes(
             &ctx,
@@ -1487,7 +1494,10 @@ impl ScriptCraftApp {
                 }
             }
         }
-        let property_action = self.script_note_workspace.open_note.as_ref()
+        let property_action = self
+            .script_note_workspace
+            .open_note
+            .as_ref()
             .and_then(|note_id| self.session.project().script_notes().get(note_id).cloned())
             .map(|note| {
                 let types = crate::widgets::script_note::properties::used_types(
@@ -1508,143 +1518,41 @@ impl ScriptCraftApp {
         if let Some(action) = property_action {
             crate::widgets::script_note::viewport::apply_property_menu_action(self, &ctx, action);
         }
-        let type_dialog_action = crate::widgets::script_note::type_dialog::show(self, &ctx);
+        let type_dialog_action = type_dialog::show(self, &ctx);
         if let Some(action) = type_dialog_action {
-            use crate::widgets::script_note::type_dialog::TypeDialogAction;
-            match action {
-                TypeDialogAction::Cancel => {
-                    let return_focus = self.script_note_workspace.type_return_focus.take();
-                    self.script_note_workspace.new_type_dialog_open = false;
-                    self.script_note_workspace.type_draft.clear();
-                    self.script_note_workspace.type_dialog_error = false;
-                    self.script_note_workspace.type_dialog_focused = false;
-                    crate::widgets::script_note::type_dialog::close(&ctx);
-                    if let Some(field) = return_focus {
-                        self.script_note_workspace.field = Some(field);
-                        self.script_note_workspace.focused = true;
-                        ctx.send_viewport_cmd_to(
-                            crate::widgets::script_note::viewport::viewport_id(),
-                            egui::ViewportCommand::Focus,
-                        );
-                    }
-                }
-                TypeDialogAction::Apply(draft) => {
-                    let requested_type = if draft.is_empty() || draft == "None" { None } else { Some(draft) };
-                    let current_note = self.script_note_workspace.open_note.as_ref()
-                        .and_then(|id| self.session.project().script_notes().get(id))
-                        .map(|note| (
-                            note.id.clone(),
-                            crate::widgets::script_note::properties::resolve_color(
-                                note.color_projection(),
-                                self.theme_palette.script_workspace.page.text,
-                            ).default_color,
-                        ));
-                    if let Some((note_id, color)) = current_note {
-                        let modified = scriptcraft_commands::ScriptNoteTimestampValue::new(
-                            scriptcraft_fdx::current_timestamp(),
-                        ).ok();
-                        let outcome = modified.map(|modified| self.dispatch_command(
-                            CommandInvocation::new(Command::ScriptNotePropertiesSet {
-                                properties: scriptcraft_commands::ScriptNotePropertiesValue {
-                                    note: scriptcraft_commands::ScriptNoteIdValue::from_core(note_id.clone()),
-                                    color: color.and_then(scriptcraft_commands::ScriptNoteColorValue::from_core),
-                                    note_type: requested_type.clone(),
-                                    modified,
-                                },
-                            }, CommandOrigin::Pointer),
-                            &ctx,
-                        ).outcome);
-                        if matches!(outcome,
-                            Some(crate::commands::DesktopCommandOutcome::Editor(
-                                scriptcraft_commands::CommandOutcome::Changed
-                                    | scriptcraft_commands::CommandOutcome::NoOp
-                            )))
-                        {
-                            self.script_note_workspace.new_type_dialog_open = false;
-                            self.script_note_workspace.type_draft.clear();
-                            self.script_note_workspace.type_dialog_error = false;
-                            self.script_note_workspace.type_return_focus = None;
-                            self.script_note_workspace.type_dialog_focused = false;
-                            crate::widgets::script_note::type_dialog::close(&ctx);
-                            self.script_note_workspace.field = Some(scriptcraft_session::editing::ScriptNoteField::Body);
-                            self.script_note_workspace.focused = true;
-                            let body_position = match self.session.script_note_selection() {
-                                scriptcraft_session::editing::ScriptNoteSelection::Text {
-                                    note, field: scriptcraft_session::editing::ScriptNoteField::Body, focus, ..
-                                } if note == &note_id => *focus,
-                                _ => scriptcraft_session::editing::ScriptNoteTextPosition { paragraph: 0, offset: 0 },
-                            };
-                            let selection = scriptcraft_commands::ScriptNoteSelectionValue::Text {
-                                note: scriptcraft_commands::ScriptNoteIdValue::from_core(note_id),
-                                field: scriptcraft_commands::ScriptNoteFieldValue::Body,
-                                anchor: scriptcraft_commands::ScriptNoteTextPositionValue {
-                                    paragraph: body_position.paragraph as u32,
-                                    offset: body_position.offset as u32,
-                                },
-                                focus: scriptcraft_commands::ScriptNoteTextPositionValue {
-                                    paragraph: body_position.paragraph as u32,
-                                    offset: body_position.offset as u32,
-                                },
-                            };
-                            let _ = self.dispatch_command(
-                                CommandInvocation::new(
-                                    Command::ScriptNoteSelectionSet { selection },
-                                    CommandOrigin::InternalFollowUp,
-                                ),
-                                &ctx,
-                            );
-                            ctx.send_viewport_cmd_to(
-                                crate::widgets::script_note::viewport::viewport_id(),
-                                egui::ViewportCommand::Focus,
-                            );
-                        } else {
-                            self.script_note_workspace.type_dialog_error = true;
-                        }
-                    } else {
-                        self.script_note_workspace.type_dialog_error = true;
-                    }
-                }
-            }
+            type_dialog::handle_type_dialog_intent(self, &ctx, action);
         }
-        measure_root_other_bucket(
-            self,
-            app::responsiveness::RootOtherBucket::InputDispatch,
-            |app| app.flush_pending_diagnostic_commands(&ctx),
-        );
+        self.flush_pending_diagnostic_commands(&ctx);
         self.schedule_sprint_timer_repaint(&ctx, self.timer_now());
         self.schedule_focus_mode_repaint(&ctx, self.timer_now());
         #[cfg(target_os = "macos")]
-        measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-            if app.menu_policy.installs_native_macos() {
-                let projection = app.app_command_projection();
-                let dynamic_elements = app.dynamic_element_menu_projection();
-                let formatting = crate::chrome::formatting_menu::project_for_target(
-                    &app.session,
-                    app.active_editor_surface,
-                    app.root_document_view == RootDocumentView::BeatBoard,
-                    app.script_note_body_owns_input(),
+        if self.menu_policy.installs_native_macos() {
+            let projection = self.app_command_projection();
+            let dynamic_elements = self.dynamic_element_menu_projection();
+            let formatting = crate::chrome::formatting_menu::project_for_target(
+                &self.session,
+                self.active_editor_surface,
+                self.root_document_view == RootDocumentView::BeatBoard,
+                self.script_note_body_owns_input(),
+            );
+            let view_menu = crate::chrome::menu_items::ViewMenuProjection {
+                zoom_percent: self.active_zoom(),
+                appearance_mode: self.appearance_mode,
+                beat_board: self.root_document_view == RootDocumentView::BeatBoard,
+                show_story_map: projection.story_map_visible,
+            };
+            if let Some(native_menu) = &mut self.native_menu {
+                native_menu.synchronize(
+                    projection.availability,
+                    self.script_view_mode,
+                    projection.say_undual,
+                    &dynamic_elements,
+                    &formatting,
+                    view_menu,
                 );
-                let view_menu = crate::chrome::menu_items::ViewMenuProjection {
-                    zoom_percent: app.active_zoom(),
-                    appearance_mode: app.appearance_mode,
-                    beat_board: app.root_document_view == RootDocumentView::BeatBoard,
-                    show_story_map: projection.story_map_visible,
-                };
-                if let Some(native_menu) = &mut app.native_menu {
-                    native_menu.synchronize(
-                        projection.availability,
-                        app.script_view_mode,
-                        projection.say_undual,
-                        &dynamic_elements,
-                        &formatting,
-                        view_menu,
-                    );
-                }
             }
-        });
-        measure_root_other_bucket(self, app::responsiveness::RootOtherBucket::Host, |app| {
-            app.sync_native_title(&ctx)
-        });
+        }
+        self.sync_native_title(&ctx);
         if let Some((key, _)) = self.current_spelling_owner_position() {
             self.spelling.note_active_owner(key);
         } else {
@@ -1654,10 +1562,6 @@ impl ScriptCraftApp {
             self.responsiveness
                 .record_update(frame_started, Instant::now());
         }
-        self.performance.frame_nanos = self
-            .performance
-            .frame_nanos
-            .saturating_add(frame_started.elapsed().as_nanos());
     }
 }
 
@@ -1672,7 +1576,10 @@ fn current_root_work_area(
     }
     #[cfg(target_os = "windows")]
     {
-        crate::platform::windows::windows_work_area::current_work_area(frame, native_pixels_per_point)
+        crate::platform::windows::windows_work_area::current_work_area(
+            frame,
+            native_pixels_per_point,
+        )
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {

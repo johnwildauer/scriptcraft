@@ -180,4 +180,3 @@ pub(crate) fn version_status(root: &RawElement) -> Result<FdxVersionStatus, FdxE
 fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
     element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }
-

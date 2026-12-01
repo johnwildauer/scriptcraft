@@ -9,7 +9,10 @@ use scriptcraft_model::{
 };
 
 const DEFAULT_BOOLEAN_FIELDS: [(&str, fn(&DialogueContinuationSettings) -> bool); 3] = [
-    ("AutomaticCharacterContinueds", DialogueContinuationSettings::automatic_character_continueds),
+    (
+        "AutomaticCharacterContinueds",
+        DialogueContinuationSettings::automatic_character_continueds,
+    ),
     ("BottomOfPage", DialogueContinuationSettings::bottom_of_page),
     ("TopOfNext", DialogueContinuationSettings::top_of_next),
 ];
@@ -33,11 +36,15 @@ pub(crate) fn packaged_defaults(
         .ok_or(FdxError::InvalidValue)?;
     let typography = DialogueMarkerTypography::new(
         Some(required_font(font, "Font", MAX_DIALOGUE_MARKER_FONT_BYTES)?),
-        Some(parse_font_size(attribute(font, "Size").ok_or(FdxError::InvalidValue)?)
-            .ok_or(FdxError::InvalidValue)?),
+        Some(
+            parse_font_size(attribute(font, "Size").ok_or(FdxError::InvalidValue)?)
+                .ok_or(FdxError::InvalidValue)?,
+        ),
         Some(required_style(font, "Style")?),
-        Some(parse_u8(attribute(font, "AdornmentStyle").ok_or(FdxError::InvalidValue)?)
-            .ok_or(FdxError::InvalidValue)?),
+        Some(
+            parse_u8(attribute(font, "AdornmentStyle").ok_or(FdxError::InvalidValue)?)
+                .ok_or(FdxError::InvalidValue)?,
+        ),
     )
     .map_err(crate::diagnostics::map_model_error)?;
     DialogueContinuationSettings::new(
@@ -140,12 +147,8 @@ fn import_typography(
         MAX_DIALOGUE_MARKER_STYLE_BYTES,
         true,
     );
-    let adornment_style = imported_u8_field(
-        font,
-        "AdornmentStyle",
-        defaults.adornment_style(),
-        parse_u8,
-    );
+    let adornment_style =
+        imported_u8_field(font, "AdornmentStyle", defaults.adornment_style(), parse_u8);
     DialogueMarkerTypography::new(family, size, style, adornment_style)
         .map_err(crate::diagnostics::map_model_error)
 }

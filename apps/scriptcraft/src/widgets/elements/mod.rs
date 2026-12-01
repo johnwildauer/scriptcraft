@@ -1,8 +1,8 @@
 pub(crate) mod inspector;
+mod presentation;
 pub(crate) mod selector;
 pub(crate) mod state;
 pub(crate) mod summary;
-mod presentation;
 
 use crate::{app::ScriptCraftApp, commands::CommandInvocation};
 use eframe::egui;
@@ -80,10 +80,8 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
                 .get(crate::chrome::theme::AppearanceContext::Elements),
         ) {
             Ok((intent, applied)) => {
-                app.appearance_applications.set(
-                    crate::chrome::theme::AppearanceContext::Elements,
-                    applied,
-                );
+                app.appearance_applications
+                    .set(crate::chrome::theme::AppearanceContext::Elements, applied);
                 if elements_focus_requested && !selector_was_open {
                     focus_topmost_element_viewport(app, ctx);
                 }

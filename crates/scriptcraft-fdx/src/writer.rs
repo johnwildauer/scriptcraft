@@ -12,11 +12,11 @@ use crate::reconcile::reconcile_project_elements;
 use crate::split_state::reconcile_root_display_mode;
 use crate::text_state::{reconcile_root_text_state, reconcile_title_page_invisibles};
 use crate::verification::{
-    first_identity_set_difference, first_source_tree_difference, identity_set, intended_output_graph,
-    normalize_sections, same_generated_source_tree, same_non_paragraph_identities,
-    same_unrelated_board_graph, validate_project_output_budgets, verify_managed_beat_graph,
-    verify_story_map_board_graph, verify_writer_semantic_projection, IdentitySetDifference,
-    SourceTreeDifference,
+    first_identity_set_difference, first_source_tree_difference, identity_set,
+    intended_output_graph, normalize_sections, same_generated_source_tree,
+    same_non_paragraph_identities, same_unrelated_board_graph, validate_project_output_budgets,
+    verify_managed_beat_graph, verify_story_map_board_graph, verify_writer_semantic_projection,
+    IdentitySetDifference, SourceTreeDifference,
 };
 use crate::version::prepare_preserved_root_output;
 use crate::whitespace::{
@@ -25,10 +25,10 @@ use crate::whitespace::{
 };
 use crate::window_state::reconcile_root_window_state;
 use crate::{MAX_SOURCE_BYTES, MAX_SOURCE_DEPTH, MAX_SOURCE_NAME_OR_VALUE_BYTES};
+use scriptcraft_model::formatted_text::{normalize_project_runs, FormattedTextError};
 use scriptcraft_model::preservation::{
     ForeignIdDomain, PreservedElement, PreservedNode, SourceEncoding,
 };
-use scriptcraft_model::formatted_text::{normalize_project_runs, FormattedTextError};
 use scriptcraft_model::{Project, SourceFormat};
 use std::collections::BTreeSet;
 
@@ -295,7 +295,10 @@ pub fn write_v6_for_transactional_save(
     project: &Project,
     context: &mut SaveContext,
 ) -> Result<Vec<u8>, FdxError> {
-    if !matches!(context.operation(), SaveOperation::Save | SaveOperation::SaveAs) {
+    if !matches!(
+        context.operation(),
+        SaveOperation::Save | SaveOperation::SaveAs
+    ) {
         return Err(FdxError::InvalidValue);
     }
     write_v6_with_transactional_context(project, context).map_err(|failure| failure.error)
@@ -363,10 +366,14 @@ fn write_v6_inner(
     // consumes this same candidate rather than mutating the caller's Project.
     let normalized_project =
         normalize_project_runs(project).map_err(map_inline_normalization_error)?;
-    let normalized_project = crate::beat_board_candidate::finalize_beat_board_candidate(&normalized_project)?;
+    let normalized_project =
+        crate::beat_board_candidate::finalize_beat_board_candidate(&normalized_project)?;
     let (normalized_project, note_identity_changes) =
-        crate::script_notes_candidate::finalize_script_notes_candidate_with_changes(&normalized_project)?;
-    let normalized_project = crate::story_map_candidate::finalize_story_map_candidate(&normalized_project)?;
+        crate::script_notes_candidate::finalize_script_notes_candidate_with_changes(
+            &normalized_project,
+        )?;
+    let normalized_project =
+        crate::story_map_candidate::finalize_story_map_candidate(&normalized_project)?;
     let project = &normalized_project;
 
     // Project validation requires every retained definition anchor to resolve
@@ -431,9 +438,13 @@ fn write_v6_inner(
         if !same_non_paragraph_identities(&state.identities, &original_state.identities)
             || state.references != original_state.references
             || !same_unrelated_board_graph(
-                &original_state.board_graph, &state.board_graph,
-                original.project.beat_board(), project.beat_board(),
-                original.project.story_map(), project.story_map(), &BTreeSet::new(),
+                &original_state.board_graph,
+                &state.board_graph,
+                original.project.beat_board(),
+                project.beat_board(),
+                original.project.story_map(),
+                project.story_map(),
+                &BTreeSet::new(),
             )
         {
             return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
@@ -494,11 +505,19 @@ fn write_v6_inner(
             &original.project,
         )?;
         let mut beat_projection = crate::beat_board_output::project_beat_source(
-            &sections, project, context, state, original.project.beat_board(), original_state,
+            &sections,
+            project,
+            context,
+            state,
+            original.project.beat_board(),
+            original_state,
             normalize_duplicates,
         )?;
         crate::story_map_output::project_source_backed(
-            &mut beat_projection.sections, project, context, &original.project,
+            &mut beat_projection.sections,
+            project,
+            context,
+            &original.project,
         )?;
         let mut sections = crate::script_notes_output::project_script_notes_source(
             &beat_projection.sections,
@@ -526,9 +545,18 @@ fn write_v6_inner(
             .into_iter()
             .flat_map(|section| section.children)
             .collect::<Vec<_>>();
-        (nodes, Some((expected_sections, effective_identities, removed_boards,
-            original_state.board_graph.clone(), original.project.beat_board().clone(),
-            original.project.story_map().clone(), state.references.clone())))
+        (
+            nodes,
+            Some((
+                expected_sections,
+                effective_identities,
+                removed_boards,
+                original_state.board_graph.clone(),
+                original.project.beat_board().clone(),
+                original.project.story_map().clone(),
+                state.references.clone(),
+            )),
+        )
     } else {
         *stage = WriterStage::NewDocumentGeneration;
         let mut nodes = crate::new_document::make_new_document_nodes(project, context)?;
@@ -539,11 +567,19 @@ fn write_v6_inner(
     // Derive the complete intended graph from the detached tree, not from the
     // pre-reconciliation preservation registry or the eventual reread alone.
     *stage = WriterStage::IdentityComparison;
-    let (intended_identities, intended_graph) = intended_output_graph(&nodes, normalize_duplicates, project)?;
+    let (intended_identities, intended_graph) =
+        intended_output_graph(&nodes, normalize_duplicates, project)?;
     verify_managed_beat_graph(project.beat_board(), &intended_identities, &intended_graph)?;
     verify_story_map_board_graph(project.story_map(), &intended_graph)?;
-    if let Some((_, expected_identities, removed_boards, original_graph, original_board, original_story_map, _)) =
-        &expected_preserved_sections
+    if let Some((
+        _,
+        expected_identities,
+        removed_boards,
+        original_graph,
+        original_board,
+        original_story_map,
+        _,
+    )) = &expected_preserved_sections
     {
         let expected = identity_set(expected_identities);
         let intended = identity_set(&intended_identities);
@@ -551,9 +587,15 @@ fn write_v6_inner(
             *identity_difference = first_identity_set_difference(&expected, &intended);
             return Err(SaveDiagnosticCode::WriteIdentitySetMismatch.error());
         }
-        if !same_unrelated_board_graph(original_graph, &intended_graph, original_board,
-            project.beat_board(), original_story_map, project.story_map(), removed_boards)
-        {
+        if !same_unrelated_board_graph(
+            original_graph,
+            &intended_graph,
+            original_board,
+            project.beat_board(),
+            original_story_map,
+            project.story_map(),
+            removed_boards,
+        ) {
             return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
         }
     }
@@ -585,7 +627,10 @@ fn write_v6_inner(
     *stage = WriterStage::SemanticComparison;
     verify_writer_semantic_projection(project, &written.project)?;
     *stage = WriterStage::IdentityComparison;
-    let actual_state = written.project.preservation.as_ref()
+    let actual_state = written
+        .project
+        .preservation
+        .as_ref()
         .ok_or_else(|| SaveDiagnosticCode::WriteOutputPreservationMissing.error())?;
     let expected_complete = identity_set(&intended_identities);
     let actual_complete = identity_set(&actual_state.identities);
@@ -596,21 +641,41 @@ fn write_v6_inner(
     if actual_state.board_graph != intended_graph {
         return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
     }
-    verify_managed_beat_graph(project.beat_board(), &actual_state.identities, &actual_state.board_graph)?;
+    verify_managed_beat_graph(
+        project.beat_board(),
+        &actual_state.identities,
+        &actual_state.board_graph,
+    )?;
     verify_story_map_board_graph(project.story_map(), &actual_state.board_graph)?;
-    if let Some((expected_sections, expected_identities, removed_boards, _, _, _, expected_references)) = expected_preserved_sections {
+    if let Some((
+        expected_sections,
+        expected_identities,
+        removed_boards,
+        _,
+        _,
+        _,
+        expected_references,
+    )) = expected_preserved_sections
+    {
         if actual_state.references != expected_references {
             return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
         }
         let actual_identity_set = identity_set(&actual_state.identities);
         let expected_identity_set = identity_set(&expected_identities);
-        if actual_state.board_graph.entities.iter().any(|entity| removed_boards.contains(&entity.identity))
+        if actual_state
+            .board_graph
+            .entities
+            .iter()
+            .any(|entity| removed_boards.contains(&entity.identity))
             || actual_state.board_graph.references.iter().any(|reference| {
-                removed_boards.contains(&reference.source) || removed_boards.contains(&reference.target)
+                removed_boards.contains(&reference.source)
+                    || removed_boards.contains(&reference.target)
             })
             || actual_state.references.iter().any(|reference| {
-                removed_boards.contains(&reference.source) || removed_boards.contains(&reference.target)
-            }) {
+                removed_boards.contains(&reference.source)
+                    || removed_boards.contains(&reference.target)
+            })
+        {
             return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
         }
         if actual_identity_set != expected_identity_set {
@@ -634,8 +699,12 @@ fn write_v6_inner(
         *stage = WriterStage::SourceTreeComparison;
         let mut expected = vec![PreservedNode::Text("\n".into())];
         expected.extend(nodes.iter().cloned());
-        let actual = actual_state.sections.iter().flat_map(|section| &section.children)
-            .cloned().collect::<Vec<_>>();
+        let actual = actual_state
+            .sections
+            .iter()
+            .flat_map(|section| &section.children)
+            .cloned()
+            .collect::<Vec<_>>();
         if !same_generated_source_tree(&expected, &actual) {
             return Err(SaveDiagnosticCode::WriteNormalizedSourceTreeMismatch.error());
         }

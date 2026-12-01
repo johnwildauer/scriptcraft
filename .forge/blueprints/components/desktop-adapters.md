@@ -6,7 +6,7 @@ Every desktop view, widget and feature projection consumes it. Its state is tran
 
 ## Code
 - `apps/scriptcraft/src/main.rs` — process entry, module root.
-- `apps/scriptcraft/src/app/` — `ScriptCraftApp` state, startup, update loop, window, surface/render, diagnostics, responsiveness.
+- `apps/scriptcraft/src/app/` — `ScriptCraftApp` state, startup, update loop, window, surface/render, schedule, errors, responsiveness.
 - `apps/scriptcraft/src/commands/` — availability and command families; `dispatch.rs` is the single dispatcher.
 - `apps/scriptcraft/src/chrome/` — menu, toolbar, status bar, shortcuts, dynamic controls, theme, focus mode.
 - `apps/scriptcraft/src/presentation/` — document fonts, host catalog, renderer registration, span paint, geometry/style, wheel zoom, icons.

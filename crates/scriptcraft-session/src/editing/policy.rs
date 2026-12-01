@@ -420,10 +420,7 @@ fn parenthetical_repair_boundary(text: &str, offset: usize) -> Option<usize> {
 
 fn parenthetical_enter_repair_boundary(text: &str, offset: usize) -> Option<usize> {
     parenthetical_repair_boundary(text, offset).or_else(|| {
-        (text.starts_with('(')
-            && text.ends_with(')')
-            && text.len() > 2
-            && offset == text.len())
-        .then_some(text.len())
+        (text.starts_with('(') && text.ends_with(')') && text.len() > 2 && offset == text.len())
+            .then_some(text.len())
     })
 }

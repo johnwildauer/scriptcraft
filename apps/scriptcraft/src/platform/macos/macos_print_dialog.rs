@@ -6,7 +6,9 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{
+    define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly,
+};
 use objc2_app_kit::{
     NSButton, NSControlStateValueOff, NSControlStateValueOn, NSPrintInfo, NSPrintOperation,
     NSPrintPanel, NSPrintPanelAccessorizing, NSPrintPanelAccessorySummaryItemDescriptionKey,
@@ -134,11 +136,13 @@ pub(crate) fn begin_print_panel(
         };
         let _ = completion_sink.enqueue(outcome);
     });
-    resources.panel.beginSheetUsingPrintInfo_onWindow_completionHandler(
-        &resources.print_info,
-        owner,
-        Some(&*completion),
-    );
+    resources
+        .panel
+        .beginSheetUsingPrintInfo_onWindow_completionHandler(
+            &resources.print_info,
+            owner,
+            Some(&*completion),
+        );
 }
 
 pub(crate) fn complete_print_panel(
@@ -422,9 +426,8 @@ impl PrintOperationCompletionDelegate {
         completion_sink: NativeOperationCompletionSink,
         main_thread: MainThreadMarker,
     ) -> Retained<Self> {
-        let this = Self::alloc(main_thread).set_ivars(PrintOperationCompletionIvars {
-            completion_sink,
-        });
+        let this =
+            Self::alloc(main_thread).set_ivars(PrintOperationCompletionIvars { completion_sink });
         // SAFETY: NSObject's initializer is invoked on a valid allocated
         // main-thread-only delegate instance.
         #[allow(unsafe_code)]

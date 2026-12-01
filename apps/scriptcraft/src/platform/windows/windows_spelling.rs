@@ -21,10 +21,13 @@ use windows::{
     System::UserProfile::GlobalizationPreferences,
     Win32::{
         Globalization::{
-            ISpellChecker, ISpellCheckerChangedEventHandler, ISpellCheckerFactory,
-            ISpellingError, SpellCheckerFactory,
+            ISpellChecker, ISpellCheckerChangedEventHandler, ISpellCheckerFactory, ISpellingError,
+            SpellCheckerFactory,
         },
-        System::{Com::CLSCTX_INPROC_SERVER, WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED}},
+        System::{
+            Com::CLSCTX_INPROC_SERVER,
+            WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
+        },
     },
 };
 
@@ -91,7 +94,10 @@ enum WorkerOutput {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RefreshKind { Discover, Recheck }
+enum RefreshKind {
+    Discover,
+    Recheck,
+}
 
 #[derive(Clone, Copy)]
 struct RecheckTarget {
@@ -125,10 +131,7 @@ pub(crate) struct WindowsSpellingProvider {
 }
 
 impl WindowsSpellingProvider {
-    pub(crate) fn new(
-        repaint_context: eframe::egui::Context,
-        development_mode: bool,
-    ) -> Self {
+    pub(crate) fn new(repaint_context: eframe::egui::Context, development_mode: bool) -> Self {
         let (control_sender, control_receiver) = mpsc::sync_channel(CONTROL_QUEUE_CAPACITY);
         let (check_sender, check_receiver) = mpsc::sync_channel(CHECK_QUEUE_CAPACITY);
         let (output_sender, output_receiver) = mpsc::sync_channel(COMPLETION_QUEUE_CAPACITY);
@@ -367,21 +370,29 @@ impl SpellingProvider for WindowsSpellingProvider {
             return;
         };
         {
-            let mut mailbox = self.refresh_mailbox.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut mailbox = self
+                .refresh_mailbox
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if is_recheck {
-                mailbox.recheck = Some(RecheckTarget { generation, can_restore, fallback });
+                mailbox.recheck = Some(RecheckTarget {
+                    generation,
+                    can_restore,
+                    fallback,
+                });
             } else {
                 mailbox.discovery = Some(generation);
-                if mailbox.recheck.is_some_and(|target| target.generation <= generation) {
+                if mailbox
+                    .recheck
+                    .is_some_and(|target| target.generation <= generation)
+                {
                     mailbox.recheck = None;
                 }
             }
         }
         match control.try_send(WorkerControl::Refresh) {
             Ok(()) | Err(TrySendError::Full(_)) => {}
-            Err(TrySendError::Disconnected(_)) => {
-                self.mark_worker_disconnected()
-            }
+            Err(TrySendError::Disconnected(_)) => self.mark_worker_disconnected(),
         }
     }
 
@@ -535,16 +546,24 @@ fn run_worker(
         match controls.try_recv() {
             Ok(WorkerControl::Refresh) => {
                 let (discovery, recheck) = {
-                    let mut mailbox = refresh_mailbox.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let mut mailbox = refresh_mailbox
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     (mailbox.discovery.take(), mailbox.recheck.take())
                 };
                 let mut discovery_generation = None;
                 if let Some(generation) = discovery {
                     discovery_generation = Some(generation);
                     let (languages, unavailable) = native.discover(generation);
-                    if outputs.send(WorkerOutput::Refreshed {
-                        kind: RefreshKind::Discover, generation, languages, unavailable,
-                    }).is_err() {
+                    if outputs
+                        .send(WorkerOutput::Refreshed {
+                            kind: RefreshKind::Discover,
+                            generation,
+                            languages,
+                            unavailable,
+                        })
+                        .is_err()
+                    {
                         return;
                     }
                     native.repaint_context.request_repaint();
@@ -556,17 +575,20 @@ fn run_worker(
                         .discovery
                         .is_some_and(|generation| generation > target.generation);
                     if !superseded_by_new_discovery
-                        && discovery_generation.map_or(true, |generation| target.generation > generation)
+                        && discovery_generation
+                            .map_or(true, |generation| target.generation > generation)
                     {
-                        let (languages, unavailable) = native.recheck(
-                            target.generation, target.can_restore, target.fallback,
-                        );
-                        if outputs.send(WorkerOutput::Refreshed {
-                            kind: RefreshKind::Recheck,
-                            generation: target.generation,
-                            languages,
-                            unavailable,
-                        }).is_err() {
+                        let (languages, unavailable) =
+                            native.recheck(target.generation, target.can_restore, target.fallback);
+                        if outputs
+                            .send(WorkerOutput::Refreshed {
+                                kind: RefreshKind::Recheck,
+                                generation: target.generation,
+                                languages,
+                                unavailable,
+                            })
+                            .is_err()
+                        {
                             return;
                         }
                         native.repaint_context.request_repaint();
@@ -581,17 +603,25 @@ fn run_worker(
         }
 
         match checks.recv_timeout(WORKER_POLL_INTERVAL) {
-            Ok(WorkerCommand::Check { request, valid, notification_revision }) => {
+            Ok(WorkerCommand::Check {
+                request,
+                valid,
+                notification_revision,
+            }) => {
                 let id = request.id;
                 let result = if valid.load(Ordering::Acquire)
                     && native.notification_revision.load(Ordering::Acquire) == notification_revision
                 {
                     let checked = native.check(&request, &valid);
-                    Some(if native.notification_revision.load(Ordering::Acquire) == notification_revision {
-                        checked
-                    } else {
-                        LanguageCheckResult::Unknown
-                    })
+                    Some(
+                        if native.notification_revision.load(Ordering::Acquire)
+                            == notification_revision
+                        {
+                            checked
+                        } else {
+                            LanguageCheckResult::Unknown
+                        },
+                    )
                 } else {
                     None
                 };
@@ -626,7 +656,11 @@ struct NotificationSignal {
 
 impl NotificationSignal {
     fn new(global_revision: Arc<AtomicU64>, repaint_context: eframe::egui::Context) -> Self {
-        Self { gate_revision: AtomicU64::new(0), global_revision, repaint_context }
+        Self {
+            gate_revision: AtomicU64::new(0),
+            global_revision,
+            repaint_context,
+        }
     }
 
     fn accept(&self) {
@@ -634,15 +668,18 @@ impl NotificationSignal {
         // before retirement is accepted, while one ordered after sees the gate.
         let prior = self.gate_revision.fetch_add(1, Ordering::AcqRel);
         if prior & SIGNAL_RETIRED == 0 {
-            let _ = self.global_revision.fetch_update(Ordering::AcqRel, Ordering::Acquire, |revision| {
-                revision.checked_add(1)
-            });
+            let _ = self.global_revision.fetch_update(
+                Ordering::AcqRel,
+                Ordering::Acquire,
+                |revision| revision.checked_add(1),
+            );
             self.repaint_context.request_repaint();
         }
     }
 
     fn retire(&self) {
-        self.gate_revision.fetch_or(SIGNAL_RETIRED, Ordering::AcqRel);
+        self.gate_revision
+            .fetch_or(SIGNAL_RETIRED, Ordering::AcqRel);
     }
 }
 
@@ -654,10 +691,7 @@ impl Drop for RegisteredChecker {
         // fenced by that signal's atomic retirement gate.
         // SAFETY: This checker and event cookie were created on the same worker,
         // and Drop runs there before the handler and checker are released.
-        let _ = unsafe {
-            self.checker
-                .remove_SpellCheckerChanged(self.event_cookie)
-        };
+        let _ = unsafe { self.checker.remove_SpellCheckerChanged(self.event_cookie) };
     }
 }
 
@@ -673,10 +707,7 @@ struct WorkerNativeState {
 }
 
 impl WorkerNativeState {
-    fn new(
-        notification_revision: Arc<AtomicU64>,
-        repaint_context: eframe::egui::Context,
-    ) -> Self {
+    fn new(notification_revision: Arc<AtomicU64>, repaint_context: eframe::egui::Context) -> Self {
         Self {
             runtime: None,
             factory: None,
@@ -690,10 +721,7 @@ impl WorkerNativeState {
     }
 
     #[allow(unsafe_code)]
-    fn discover(
-        &mut self,
-        generation: u64,
-    ) -> (Vec<String>, Option<ProviderUnavailableReason>) {
+    fn discover(&mut self, generation: u64) -> (Vec<String>, Option<ProviderUnavailableReason>) {
         self.generation = generation;
         if let Some(signal) = self.signal.take() {
             // This closes the callback epoch before Remove is invoked. Events
@@ -769,10 +797,7 @@ impl WorkerNativeState {
             // the initialized MTA worker; the language string is valid for the call.
             match unsafe { factory.CreateSpellChecker(&HSTRING::from(language.as_str())) } {
                 Ok(checker) => {
-                    if let Some(registered) = register_checker(
-                        checker,
-                        Arc::clone(&signal),
-                    ) {
+                    if let Some(registered) = register_checker(checker, Arc::clone(&signal)) {
                         effective_languages.push(language.clone());
                         self.checkers.insert(language, registered);
                     } else {
@@ -792,10 +817,7 @@ impl WorkerNativeState {
             self.checkers.clear();
             self.languages.clear();
             self.signal = None;
-            return (
-                Vec::new(),
-                Some(ProviderUnavailableReason::ProviderFailure),
-            );
+            return (Vec::new(), Some(ProviderUnavailableReason::ProviderFailure));
         }
         if self.checkers.is_empty() {
             self.languages.clear();
@@ -824,9 +846,7 @@ impl WorkerNativeState {
     }
 
     fn check(&mut self, request: &ProviderRequest, valid: &AtomicBool) -> LanguageCheckResult {
-        if !valid.load(Ordering::Acquire)
-            || request.provider_generation != self.generation
-        {
+        if !valid.load(Ordering::Acquire) || request.provider_generation != self.generation {
             return LanguageCheckResult::Unknown;
         }
         let Some(checker) = self.checkers.get(request.language.as_str()) else {
@@ -858,8 +878,7 @@ impl WinRtMta {
     fn initialize() -> Result<Self, u32> {
         // SAFETY: This runs only on the newly created dedicated worker thread.
         // The matching guard drops on that same thread after all COM objects.
-        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
-            .map_err(|error| error.code().0 as u32)?;
+        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|error| error.code().0 as u32)?;
         Ok(Self {
             owner_thread: thread::current().id(),
         })
@@ -927,19 +946,12 @@ mod native_callback {
     pub(super) fn checker_changed_handler(
         signal: Arc<NotificationSignal>,
     ) -> ISpellCheckerChangedEventHandler {
-        CheckerChangedHandler {
-            signal,
-        }
-        .into()
+        CheckerChangedHandler { signal }.into()
     }
 }
 
 #[allow(unsafe_code)]
-fn check_token(
-    checker: &ISpellChecker,
-    token: &str,
-    valid: &AtomicBool,
-) -> LanguageCheckResult {
+fn check_token(checker: &ISpellChecker, token: &str, valid: &AtomicBool) -> LanguageCheckResult {
     if token.is_empty() || token.len() > MAX_TOKEN_BYTES || !valid.load(Ordering::Acquire) {
         return LanguageCheckResult::Unknown;
     }
@@ -1052,7 +1064,8 @@ fn canonical_language_id(language: &str) -> Option<String> {
     }
     let mut subtags = language.split('-');
     let primary = subtags.next()?;
-    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
         return None;
     }
     let mut canonical = primary.to_ascii_lowercase();

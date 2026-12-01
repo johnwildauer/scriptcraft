@@ -311,8 +311,6 @@ impl ScriptCraftApp {
         match decision {
             replacement_open::PendingReplacementDecision::Inactive => false,
             replacement_open::PendingReplacementDecision::Pending { repaint_after } => {
-                self.performance.repaint_requests =
-                    self.performance.repaint_requests.saturating_add(1);
                 ctx.request_repaint_after(repaint_after);
                 false
             }

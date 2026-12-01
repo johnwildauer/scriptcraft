@@ -8,7 +8,6 @@ pub mod persistence;
 pub mod storage;
 
 pub use editing::{
-    ApplyTemplateError, ApplyTemplateOutcome, DerivedWorkSummary, EditError,
-    EditMutationDiagnostics, EditPolicy, ParagraphKeyTarget, ParagraphKeyTargets, Position,
-    Selection,
+    ApplyTemplateError, ApplyTemplateOutcome, DerivedWorkSummary, EditError, EditPolicy,
+    ParagraphKeyTarget, ParagraphKeyTargets, Position, Selection,
 };

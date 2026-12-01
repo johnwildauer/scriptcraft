@@ -15,7 +15,7 @@
 - `crates/scriptcraft-layout/src/generated.rs` — `prepare_generated_text`: measured MORE/CONT'D rows and suffixes
 - `crates/scriptcraft-layout/src/title_page.rs`, `crates/scriptcraft-layout/src/dual_dialogue.rs` — Title Page and active dual-column composition
 - `crates/scriptcraft-layout/src/interaction.rs` — source-mapped queries: hit test, caret, Up/Down, `first_line_for_element`
-- `crates/scriptcraft-layout/src/cache/` — `LayoutCache`, `LayoutBuildDiagnostics`; wrap and prepared-Body entries
+- `crates/scriptcraft-layout/src/cache/` — `LayoutCache`; wrap and prepared-Body entries
 - Feature projections hosted here, rules in the feature blueprints: `crates/scriptcraft-layout/src/beat_board.rs`, `crates/scriptcraft-layout/src/script_note.rs`, `crates/scriptcraft-layout/src/story_map.rs`, `crates/scriptcraft-layout/src/generated.rs`
 - Inputs come from `crates/scriptcraft-model/src/typography.rs` (`DocumentFontEnvironment`, `EffectiveTextStyle`) and `crates/scriptcraft-model/src/layout_inputs.rs` ([document-model](document-model.md))
 
@@ -44,7 +44,7 @@
   - Complete layouts reuse by session revision plus effective inputs and presentation; generic Project lookups compare the semantic signature on every lookup. Prepared Body and wrap entries are keyed by shared owner pointer, revision, and environment; both are bounded by entries and bytes.
   - Replacing definitions invalidates through revision and definition identity; no template-specific cache path (REQ-LAYOUT-011).
 - **Interfaces:**
-  - `LayoutCache::get_or_build_*` lookups for Body, Title Page, and generic builds, with optional value-free `LayoutBuildDiagnostics`.
+  - `LayoutCache::get_or_build_*` lookups for Body, Title Page, and generic builds.
   - Positioned spans always carry a resolved style and scalar boundary offsets; PDF, plain text, and Windows print consume Print layout without rewrapping.
   - Per-element line index serves the ruler (`ScreenplayLayout::first_line_for_element`); the ruler is a display projection, not a second geometry resolver.
   - Source/display remapping in `wrap.rs` is monotonic and linear.

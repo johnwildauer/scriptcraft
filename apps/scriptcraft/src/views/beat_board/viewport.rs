@@ -1,16 +1,23 @@
-use super::{cache::BeatLayoutCache, constants, geometry::{rect_visible, ViewportGeometry}, paint, pointer::BeatInteraction, text_state::BeatTextState};
+use super::{
+    cache::BeatLayoutCache,
+    constants,
+    geometry::{rect_visible, ViewportGeometry},
+    paint,
+    pointer::BeatInteraction,
+    text_state::BeatTextState,
+};
+use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource};
 use crate::{
     app::spelling::{AuxiliarySpellingContextTarget, SpellingRuntime},
     chrome::theme::ScriptWorkspacePalette,
     presentation::document_font::PreparedDocumentFonts,
 };
 use eframe::egui::{self, Pos2, Rect};
+use scriptcraft_commands::Command;
 use scriptcraft_fdx::BeatBoardViewState;
 use scriptcraft_layout::{BeatCardMetrics, LayoutEnvironment};
 use scriptcraft_model::BeatBoard;
 use scriptcraft_session::editing::BeatSelection;
-use scriptcraft_commands::Command;
-use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource};
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -53,7 +60,11 @@ impl BeatAutoScrollState {
         self.gesture.is_active()
     }
 
-    pub(crate) fn prepare(&mut self, geometry: ViewportGeometry, document_identity: &Arc<()>) -> bool {
+    pub(crate) fn prepare(
+        &mut self,
+        geometry: ViewportGeometry,
+        document_identity: &Arc<()>,
+    ) -> bool {
         if !usable_geometry(geometry) {
             self.reset();
             return false;
@@ -66,7 +77,11 @@ impl BeatAutoScrollState {
             zoom_milli_percent: geometry.view.zoom_milli_percent(),
             document_identity: Arc::clone(document_identity),
         };
-        if self.signature.as_ref().is_some_and(|current| !current.matches(&next)) {
+        if self
+            .signature
+            .as_ref()
+            .is_some_and(|current| !current.matches(&next))
+        {
             self.reset();
         }
         self.signature = Some(next);
@@ -93,19 +108,53 @@ fn usable_geometry(geometry: ViewportGeometry) -> bool {
         && geometry.view.zoom_milli_percent() > 0
 }
 
-pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardViewState, published: &mut Option<ViewportGeometry>, palette: ScriptWorkspacePalette, cache: &mut BeatLayoutCache, prepared: Option<(&LayoutEnvironment, &PreparedDocumentFonts)>, selection: &BeatSelection, token: u64, document_identity: Arc<()>, spelling: &SpellingRuntime, interaction: &mut BeatInteraction, auto_scroll: &mut BeatAutoScrollState, text_state: &mut BeatTextState, coordinator: &mut BeatDragCoordinator, enabled: bool, card_delete_keyboard_enabled: bool) -> (bool, Vec<Command>, bool, Option<AuxiliarySpellingContextTarget>) {
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    board: &BeatBoard,
+    view: &mut BeatBoardViewState,
+    published: &mut Option<ViewportGeometry>,
+    palette: ScriptWorkspacePalette,
+    cache: &mut BeatLayoutCache,
+    prepared: Option<(&LayoutEnvironment, &PreparedDocumentFonts)>,
+    selection: &BeatSelection,
+    token: u64,
+    document_identity: Arc<()>,
+    spelling: &SpellingRuntime,
+    interaction: &mut BeatInteraction,
+    auto_scroll: &mut BeatAutoScrollState,
+    text_state: &mut BeatTextState,
+    coordinator: &mut BeatDragCoordinator,
+    enabled: bool,
+    card_delete_keyboard_enabled: bool,
+) -> (
+    bool,
+    Vec<Command>,
+    bool,
+    Option<AuxiliarySpellingContextTarget>,
+) {
     let mut success = true;
     let spelling_popup_was_open = text_state.spelling_popup_open;
     cache.retain_board(board);
-    let (rect, _) = ui.allocate_exact_size(ui.available_size().max(egui::Vec2::ZERO), egui::Sense::hover());
-    let response = ui.interact(rect, ui.id().with(constants::VIEWPORT_ID), egui::Sense::click_and_drag());
+    let (rect, _) = ui.allocate_exact_size(
+        ui.available_size().max(egui::Vec2::ZERO),
+        egui::Sense::hover(),
+    );
+    let response = ui.interact(
+        rect,
+        ui.id().with(constants::VIEWPORT_ID),
+        egui::Sense::click_and_drag(),
+    );
     text_state.viewport_id = Some(response.id);
     let pointer = ui.ctx().input(|input| input.pointer.hover_pos());
     interaction.observe_view(ui.ctx(), *view);
     let mut geometry = ViewportGeometry::new(rect, ui.clip_rect(), board, *view, pointer);
-    let scrollbar_consumed = interaction.handle_scrollbars(ui, geometry, view, token, enabled, coordinator);
+    let scrollbar_consumed =
+        interaction.handle_scrollbars(ui, geometry, view, token, enabled, coordinator);
     geometry = geometry.with_view(*view);
-    if !enabled || coordinator.external_engaged() || !auto_scroll.prepare(geometry, &document_identity) {
+    if !enabled
+        || coordinator.external_engaged()
+        || !auto_scroll.prepare(geometry, &document_identity)
+    {
         auto_scroll.reset();
     } else if scrollbar_consumed {
         auto_scroll.cancel();
@@ -121,27 +170,66 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
     let gesture_owns_input = gesture_frame.active || gesture_frame.owned_input;
     if gesture_frame.active && (gesture_frame.delta.x != 0.0 || gesture_frame.delta.y != 0.0) {
         let origin = geometry.pan(-gesture_frame.delta);
-        if let Some(next_view) = BeatBoardViewState::new(origin, geometry.view.zoom_milli_percent()) {
+        if let Some(next_view) = BeatBoardViewState::new(origin, geometry.view.zoom_milli_percent())
+        {
             *view = next_view;
             geometry = geometry.with_view(next_view);
             interaction.observe_view(ui.ctx(), next_view);
         }
     }
-    let spatial_command = if scrollbar_consumed || gesture_owns_input { None } else { interaction.input(ui, &response, geometry, board, selection, token, Arc::clone(&document_identity), enabled, coordinator) };
-    let preview = if gesture_owns_input { None } else { interaction.preview_card(board, geometry, ui.ctx().input(|i| i.pointer.interact_pos())) };
+    let spatial_command = if scrollbar_consumed || gesture_owns_input {
+        None
+    } else {
+        interaction.input(
+            ui,
+            &response,
+            geometry,
+            board,
+            selection,
+            token,
+            Arc::clone(&document_identity),
+            enabled,
+            coordinator,
+        )
+    };
+    let preview = if gesture_owns_input {
+        None
+    } else {
+        interaction.preview_card(
+            board,
+            geometry,
+            ui.ctx().input(|i| i.pointer.interact_pos()),
+        )
+    };
     *view = geometry.view;
     let mut commands = spatial_command.into_iter().collect::<Vec<_>>();
     let mut spelling_action = None;
-    if commands.iter().any(|command| matches!(command, Command::BeatBoardCardActivate { .. } | Command::BeatBoardCardGeometrySet { .. }
-        | Command::BeatBoardSelectionSet { selection: scriptcraft_commands::BeatSelectionValue::Card { .. } | scriptcraft_commands::BeatSelectionValue::None })) {
-        if let Some(id) = text_state.viewport_id { ui.ctx().memory_mut(|memory| memory.surrender_focus(id)); }
+    if commands.iter().any(|command| {
+        matches!(
+            command,
+            Command::BeatBoardCardActivate { .. }
+                | Command::BeatBoardCardGeometrySet { .. }
+                | Command::BeatBoardSelectionSet {
+                    selection: scriptcraft_commands::BeatSelectionValue::Card { .. }
+                        | scriptcraft_commands::BeatSelectionValue::None
+                }
+        )
+    }) {
+        if let Some(id) = text_state.viewport_id {
+            ui.ctx().memory_mut(|memory| memory.surrender_focus(id));
+        }
         text_state.blur();
     }
     if coordinator.external_engaged() && text_state.focused {
-        if let Some(id) = text_state.viewport_id { ui.ctx().memory_mut(|memory| memory.surrender_focus(id)); }
+        if let Some(id) = text_state.viewport_id {
+            ui.ctx().memory_mut(|memory| memory.surrender_focus(id));
+        }
         text_state.blur();
     }
-    if !gesture_owns_input && text_state.focused && !ui.ctx().memory(|memory| memory.has_focus(response.id)) {
+    if !gesture_owns_input
+        && text_state.focused
+        && !ui.ctx().memory(|memory| memory.has_focus(response.id))
+    {
         text_state.blur();
     }
     let (outside, backdrop, grid_color) = constants::colors(palette);
@@ -152,38 +240,119 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
         painter.rect_filled(board_clip, 0.0, backdrop);
         if let Some(visible) = geometry.visible {
             let pixels_per_point = ui.ctx().pixels_per_point();
-            let pixels_per_point = if pixels_per_point.is_finite() && pixels_per_point > 0.0 { pixels_per_point } else { 1.0 };
+            let pixels_per_point = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+                pixels_per_point
+            } else {
+                1.0
+            };
             let snap = |v: f32| ((v * pixels_per_point - 0.5).round() + 0.5) / pixels_per_point;
-            let grid = egui::Stroke::new(constants::GRID_STROKE_PIXELS / pixels_per_point, grid_color);
+            let grid =
+                egui::Stroke::new(constants::GRID_STROKE_PIXELS / pixels_per_point, grid_color);
             let ordinals = |min: f64, max: f64| -> Option<(i64, i64)> {
-                let first = ((min - constants::GRID_FIRST_LINE) / constants::GRID_CELL).ceil().max(0.0);
+                let first = ((min - constants::GRID_FIRST_LINE) / constants::GRID_CELL)
+                    .ceil()
+                    .max(0.0);
                 let last = ((max - constants::GRID_FIRST_LINE) / constants::GRID_CELL).floor();
-                (first.is_finite() && last.is_finite() && first <= last && last <= i64::MAX as f64).then_some((first as i64, last as i64))
+                (first.is_finite() && last.is_finite() && first <= last && last <= i64::MAX as f64)
+                    .then_some((first as i64, last as i64))
             };
             if let Some((first, last)) = ordinals(visible.left, visible.right) {
                 for n in first..=last {
-                    let x = snap(geometry.board_to_screen(constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64, 0.0).x);
-                    painter.line_segment([Pos2::new(x, board_clip.top()), Pos2::new(x, board_clip.bottom())], grid);
+                    let x = snap(
+                        geometry
+                            .board_to_screen(
+                                constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64,
+                                0.0,
+                            )
+                            .x,
+                    );
+                    painter.line_segment(
+                        [
+                            Pos2::new(x, board_clip.top()),
+                            Pos2::new(x, board_clip.bottom()),
+                        ],
+                        grid,
+                    );
                 }
             }
             if let Some((first, last)) = ordinals(visible.top, visible.bottom) {
                 for n in first..=last {
-                    let y = snap(geometry.board_to_screen(0.0, constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64).y);
-                    painter.line_segment([Pos2::new(board_clip.left(), y), Pos2::new(board_clip.right(), y)], grid);
+                    let y = snap(
+                        geometry
+                            .board_to_screen(
+                                0.0,
+                                constants::GRID_FIRST_LINE + constants::GRID_CELL * n as f64,
+                            )
+                            .y,
+                    );
+                    painter.line_segment(
+                        [
+                            Pos2::new(board_clip.left(), y),
+                            Pos2::new(board_clip.right(), y),
+                        ],
+                        grid,
+                    );
                 }
             }
-            for card in board.cards.iter().filter(|card| preview.as_ref().is_none_or(|(id, _)| id != &card.id)).filter(|card| rect_visible(card.rect, visible)) {
+            for card in board
+                .cards
+                .iter()
+                .filter(|card| preview.as_ref().is_none_or(|(id, _)| id != &card.id))
+                .filter(|card| rect_visible(card.rect, visible))
+            {
                 let selected = matches!(selection, BeatSelection::Card { card: id } | BeatSelection::Text { card: id, .. } if id == &card.id);
-                paint::paint_card_frame(&painter, geometry, card, palette.page, palette.beat.unselected_card_border, selected);
+                paint::paint_card_frame(
+                    &painter,
+                    geometry,
+                    card,
+                    palette.page,
+                    palette.beat.unselected_card_border,
+                    selected,
+                );
                 if let Some((environment, fonts)) = prepared {
                     match cache.get_or_build(card, environment, fonts, BeatCardMetrics::default()) {
                         Ok(layouts) => {
                             super::text_viewport::reveal(&layouts.card, selection, text_state);
-                            super::text_paint::paint(&painter, geometry, card, &layouts.card, selection, text_state, palette.page, true);
-                            super::text_paint::paint_spelling(&painter, geometry, card, &layouts.card, text_state, spelling);
-                            success &= paint::paint_card(&painter, geometry, card, layouts, palette.page, fonts, text_state);
-                            super::text_paint::paint(&painter.with_clip_rect(painter.clip_rect().intersect(geometry.board_screen_rect())), geometry, card, &layouts.card, selection, text_state, palette.page, false);
-                        },
+                            super::text_paint::paint(
+                                &painter,
+                                geometry,
+                                card,
+                                &layouts.card,
+                                selection,
+                                text_state,
+                                palette.page,
+                                true,
+                            );
+                            super::text_paint::paint_spelling(
+                                &painter,
+                                geometry,
+                                card,
+                                &layouts.card,
+                                text_state,
+                                spelling,
+                            );
+                            success &= paint::paint_card(
+                                &painter,
+                                geometry,
+                                card,
+                                layouts,
+                                palette.page,
+                                fonts,
+                                text_state,
+                            );
+                            super::text_paint::paint(
+                                &painter.with_clip_rect(
+                                    painter.clip_rect().intersect(geometry.board_screen_rect()),
+                                ),
+                                geometry,
+                                card,
+                                &layouts.card,
+                                selection,
+                                text_state,
+                                palette.page,
+                                false,
+                            );
+                        }
                         Err(_) => success = false,
                     }
                 }
@@ -193,10 +362,32 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
                     let mut card = card.clone();
                     card.rect = *rect;
                     if rect_visible(card.rect, visible) {
-                        paint::paint_card_frame(&painter, geometry, &card, palette.page, palette.beat.unselected_card_border, true);
+                        paint::paint_card_frame(
+                            &painter,
+                            geometry,
+                            &card,
+                            palette.page,
+                            palette.beat.unselected_card_border,
+                            true,
+                        );
                         if let Some((environment, fonts)) = prepared {
-                            match cache.get_or_build(&card, environment, fonts, BeatCardMetrics::default()) {
-                                Ok(layouts) => success &= paint::paint_card(&painter, geometry, &card, layouts, palette.page, fonts, text_state),
+                            match cache.get_or_build(
+                                &card,
+                                environment,
+                                fonts,
+                                BeatCardMetrics::default(),
+                            ) {
+                                Ok(layouts) => {
+                                    success &= paint::paint_card(
+                                        &painter,
+                                        geometry,
+                                        &card,
+                                        layouts,
+                                        palette.page,
+                                        fonts,
+                                        text_state,
+                                    )
+                                }
                                 Err(_) => success = false,
                             }
                         }
@@ -205,29 +396,61 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
             }
         }
     }
-    if !gesture_owns_input && commands.is_empty() && enabled && !scrollbar_consumed && !coordinator.external_engaged() {
-        let selected_id = match selection { BeatSelection::Card { card } | BeatSelection::Text { card, .. } => Some(card), _ => None };
-        if let (Some(card), Some((environment, fonts))) = (selected_id.and_then(|id| board.cards.iter().find(|card| &card.id == id)), prepared) {
-            if let Ok(layouts) = cache.get_or_build(card, environment, fonts, BeatCardMetrics::default()) {
+    if !gesture_owns_input
+        && commands.is_empty()
+        && enabled
+        && !scrollbar_consumed
+        && !coordinator.external_engaged()
+    {
+        let selected_id = match selection {
+            BeatSelection::Card { card } | BeatSelection::Text { card, .. } => Some(card),
+            _ => None,
+        };
+        if let (Some(card), Some((environment, fonts))) = (
+            selected_id.and_then(|id| board.cards.iter().find(|card| &card.id == id)),
+            prepared,
+        ) {
+            if let Ok(layouts) =
+                cache.get_or_build(card, environment, fonts, BeatCardMetrics::default())
+            {
                 if response.secondary_clicked() {
-                    text_state.spelling_context_target = ui.ctx().input(|input| input.pointer.interact_pos()).and_then(|pointer| {
-                        super::text_pointer::spelling_target_at_secondary(
-                            geometry, board, selection, &layouts.card, text_state, pointer,
-                            spelling, Arc::clone(&document_identity),
-                        )
-                    });
+                    text_state.spelling_context_target = ui
+                        .ctx()
+                        .input(|input| input.pointer.interact_pos())
+                        .and_then(|pointer| {
+                            super::text_pointer::spelling_target_at_secondary(
+                                geometry,
+                                board,
+                                selection,
+                                &layouts.card,
+                                text_state,
+                                pointer,
+                                spelling,
+                                Arc::clone(&document_identity),
+                            )
+                        });
                 }
-                if let Some(command) = super::text_pointer::handle(ui, &response, geometry, board, selection, Some(&layouts.card), text_state) {
+                if let Some(command) = super::text_pointer::handle(
+                    ui,
+                    &response,
+                    geometry,
+                    board,
+                    selection,
+                    Some(&layouts.card),
+                    text_state,
+                ) {
                     commands.push(command);
                 }
                 if text_state.spelling_context_target.is_some() {
                     let mut ignore_all = false;
-                    let popup_open = response.context_menu(|menu| {
-                        if menu.button("Ignore All").clicked() {
-                            ignore_all = true;
-                            menu.close();
-                        }
-                    }).is_some();
+                    let popup_open = response
+                        .context_menu(|menu| {
+                            if menu.button("Ignore All").clicked() {
+                                ignore_all = true;
+                                menu.close();
+                            }
+                        })
+                        .is_some();
                     text_state.spelling_popup_open = popup_open;
                     if ignore_all {
                         spelling_action = text_state.spelling_context_target.take();
@@ -236,23 +459,39 @@ pub(crate) fn show(ui: &mut egui::Ui, board: &BeatBoard, view: &mut BeatBoardVie
                         text_state.spelling_context_target = None;
                     }
                 }
-                if !commands.iter().any(|command| matches!(command, Command::BeatBoardSelectionSet { .. }))
-                    && !spelling_popup_was_open && !text_state.spelling_popup_open
+                if !commands
+                    .iter()
+                    .any(|command| matches!(command, Command::BeatBoardSelectionSet { .. }))
+                    && !spelling_popup_was_open
+                    && !text_state.spelling_popup_open
                 {
-                    commands.extend(super::text_input::handle(ui.ctx(), selection, board, Some(&layouts.card), text_state));
+                    commands.extend(super::text_input::handle(
+                        ui.ctx(),
+                        selection,
+                        board,
+                        Some(&layouts.card),
+                        text_state,
+                    ));
                 }
             }
         } else if !ui.ctx().input(|input| input.pointer.primary_down()) {
             text_state.blur();
         }
     }
-    if commands.is_empty() && card_delete_keyboard_enabled && !text_state.focused
+    if commands.is_empty()
+        && card_delete_keyboard_enabled
+        && !text_state.focused
         && matches!(selection, BeatSelection::Card { .. })
         && !scrollbar_consumed
-        && ui.ctx().input(|input| input.events.iter().any(|event| matches!(event,
+        && ui.ctx().input(|input| {
+            input.events.iter().any(|event| {
+                matches!(event,
             egui::Event::Key { key: egui::Key::Backspace | egui::Key::Delete, pressed: true,
                 repeat: false, modifiers, .. }
-                if crate::chrome::shortcuts::modifiers_are_none(*modifiers)))) {
+                if crate::chrome::shortcuts::modifiers_are_none(*modifiers))
+            })
+        })
+    {
         commands.push(Command::EditDelete);
     }
     if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && !text_state.focused {

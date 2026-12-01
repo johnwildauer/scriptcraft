@@ -99,7 +99,10 @@ fn validate_heading_input(text: &str) -> Result<(), SmartTypeComponentError> {
     if text.len() > MAX_PARSER_INPUT_BYTES {
         return Err(parser_error(ParserLimit::InputTooLong));
     }
-    if text.chars().any(|character| matches!(character, '\n' | '\r')) {
+    if text
+        .chars()
+        .any(|character| matches!(character, '\n' | '\r'))
+    {
         return Err(SmartTypeComponentError::MultilineInput);
     }
     Ok(())
@@ -115,7 +118,9 @@ fn lists_available(settings: &SmartTypeSettings) -> bool {
     )
 }
 
-fn settings_within_parser_bounds(settings: &SmartTypeSettings) -> Result<(), SmartTypeComponentError> {
+fn settings_within_parser_bounds(
+    settings: &SmartTypeSettings,
+) -> Result<(), SmartTypeComponentError> {
     let intros = settings.list(SmartTypeCategory::SceneIntros).entries();
     let times = settings.list(SmartTypeCategory::Times).entries();
     if intros.len() > MAX_PARSER_LIST_ENTRIES || times.len() > MAX_PARSER_LIST_ENTRIES {
@@ -130,10 +135,7 @@ fn settings_within_parser_bounds(settings: &SmartTypeSettings) -> Result<(), Sma
     Ok(())
 }
 
-fn trim_range(
-    text: &str,
-    range: Range<usize>,
-) -> Result<Range<usize>, SmartTypeComponentError> {
+fn trim_range(text: &str, range: Range<usize>) -> Result<Range<usize>, SmartTypeComponentError> {
     let value = text
         .get(range.clone())
         .ok_or(SmartTypeComponentError::InvalidCaret)?;
@@ -155,12 +157,14 @@ fn trim_range(
     Ok(start..end)
 }
 
-fn lower_eq(text: &str, candidate: &str, budget: &mut WorkBudget) -> Result<bool, SmartTypeComponentError> {
-    budget.charge(
-        text.len()
-            .checked_add(candidate.len())
-            .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded))?,
-    )?;
+fn lower_eq(
+    text: &str,
+    candidate: &str,
+    budget: &mut WorkBudget,
+) -> Result<bool, SmartTypeComponentError> {
+    budget.charge(text.len().checked_add(candidate.len()).ok_or(
+        SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded),
+    )?)?;
     Ok(text.len() == candidate.len() && text.to_lowercase() == candidate.to_lowercase())
 }
 
@@ -169,11 +173,9 @@ fn proper_casefold_prefix(
     candidate: &str,
     budget: &mut WorkBudget,
 ) -> Result<bool, SmartTypeComponentError> {
-    budget.charge(
-        text.len()
-            .checked_add(candidate.len())
-            .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded))?,
-    )?;
+    budget.charge(text.len().checked_add(candidate.len()).ok_or(
+        SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded),
+    )?)?;
     if text.is_empty() || text.len() >= candidate.len() {
         return Ok(false);
     }
@@ -192,10 +194,14 @@ fn separator_progress(
     let shortest_start = end.saturating_sub(separator.len().saturating_sub(1));
     let mut start = shortest_start;
     while start < end && !text.is_char_boundary(start) {
-        start = start.checked_add(1).ok_or(SmartTypeComponentError::InvalidCaret)?;
+        start = start
+            .checked_add(1)
+            .ok_or(SmartTypeComponentError::InvalidCaret)?;
     }
     let mut best = None;
-    let tail = text.get(start..end).ok_or(SmartTypeComponentError::InvalidCaret)?;
+    let tail = text
+        .get(start..end)
+        .ok_or(SmartTypeComponentError::InvalidCaret)?;
     for (relative_start, _) in tail.char_indices() {
         let suffix_start = start
             .checked_add(relative_start)
@@ -212,7 +218,11 @@ fn separator_progress(
         )?;
         if separator.starts_with(suffix) {
             let matched_bytes = suffix.len();
-            if matched_bytes > best.as_ref().map_or(0, |value: &SmartTypeSeparatorProgress| value.matched_bytes) {
+            if matched_bytes
+                > best
+                    .as_ref()
+                    .map_or(0, |value: &SmartTypeSeparatorProgress| value.matched_bytes)
+            {
                 best = Some(SmartTypeSeparatorProgress {
                     range: suffix_start..end,
                     matched_bytes,
@@ -223,7 +233,10 @@ fn separator_progress(
     Ok(best)
 }
 
-fn progress_would_remove_meaningful_text(text: &str, progress: &SmartTypeSeparatorProgress) -> bool {
+fn progress_would_remove_meaningful_text(
+    text: &str,
+    progress: &SmartTypeSeparatorProgress,
+) -> bool {
     text.get(progress.range.clone())
         .is_some_and(|suffix| suffix.chars().any(char::is_alphanumeric))
 }
@@ -268,7 +281,9 @@ fn classify_heading_with_budget(
         .and_then(|bytes| bytes.checked_add(settings.scene_intro_separator().len()))
         .and_then(|bytes| bytes.checked_add(settings.time_separator().len()))
         .and_then(|bytes| bytes.checked_add(text.len()))
-        .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded))?;
+        .ok_or(SmartTypeComponentError::ParserLimit(
+            ParserLimit::WorkLimitExceeded,
+        ))?;
     budget.charge(grammar_bytes)?;
 
     let parsed = parse_scene_heading(text, settings).map_err(parser_error)?;
@@ -300,10 +315,7 @@ fn classify_heading_with_budget(
                     }
                     let location_start = components.location.start;
                     let location = trim_range(text, location_start..separator_start)?;
-                    if is_time_prefix
-                        && components.intro.is_some()
-                        && !location.is_empty()
-                    {
+                    if is_time_prefix && components.intro.is_some() && !location.is_empty() {
                         let mut result = context(SmartTypeHeadingKind::TimePrefix);
                         result.intro = components.intro;
                         result.intro_separator = components.intro_separator;
@@ -325,11 +337,9 @@ fn classify_heading_with_budget(
             result.time = components.time;
             result.time_separator = components.time_separator;
             if result.time.is_none() {
-                if let Some(separator_range) = trailing_complete_separator(
-                    text,
-                    settings.time_separator(),
-                    &mut budget,
-                )? {
+                if let Some(separator_range) =
+                    trailing_complete_separator(text, settings.time_separator(), &mut budget)?
+                {
                     let location = result.location.clone().unwrap_or(trimmed.clone());
                     let candidate = trim_range(text, location.start..separator_range.start)?;
                     if !candidate.is_empty() {
@@ -340,12 +350,9 @@ fn classify_heading_with_budget(
                         return Ok(result);
                     }
                 }
-                if let Some(progress) = separator_progress(
-                    text,
-                    trimmed.end,
-                    settings.time_separator(),
-                    &mut budget,
-                )? {
+                if let Some(progress) =
+                    separator_progress(text, trimmed.end, settings.time_separator(), &mut budget)?
+                {
                     if progress_would_remove_meaningful_text(text, &progress) {
                         return Ok(context(SmartTypeHeadingKind::Ambiguous));
                     }
@@ -371,14 +378,26 @@ fn classify_heading_with_budget(
                     continue;
                 }
                 let intro_end = trimmed.start.checked_add(intro.len());
-                if let Some(end) = intro_end.filter(|end| *end <= text.len() && text.is_char_boundary(*end)) {
-                    if lower_eq(text.get(trimmed.start..end).unwrap_or_default(), intro, &mut budget)? {
+                if let Some(end) =
+                    intro_end.filter(|end| *end <= text.len() && text.is_char_boundary(*end))
+                {
+                    if lower_eq(
+                        text.get(trimmed.start..end).unwrap_or_default(),
+                        intro,
+                        &mut budget,
+                    )? {
                         let separator = settings.scene_intro_separator();
                         budget.charge(separator.len())?;
-                        if text.get(end..).is_some_and(|tail| tail.starts_with(separator)) {
-                            let sep_end = end.checked_add(separator.len()).ok_or(SmartTypeComponentError::InvalidCaret)?;
+                        if text
+                            .get(end..)
+                            .is_some_and(|tail| tail.starts_with(separator))
+                        {
+                            let sep_end = end
+                                .checked_add(separator.len())
+                                .ok_or(SmartTypeComponentError::InvalidCaret)?;
                             if sep_end <= text.len() && text[sep_end..].trim().is_empty() {
-                                let mut result = context(SmartTypeHeadingKind::DanglingIntroSeparator);
+                                let mut result =
+                                    context(SmartTypeHeadingKind::DanglingIntroSeparator);
                                 result.intro = Some(trimmed.start..end);
                                 result.intro_separator = Some(end..sep_end);
                                 result.location = Some(sep_end..sep_end);
@@ -390,13 +409,19 @@ fn classify_heading_with_budget(
                                 end..end
                             };
                             let proposed = (trimmed.start..end, separator_range);
-                            if intro_exact.as_ref().is_some_and(|existing| existing != &proposed) {
+                            if intro_exact
+                                .as_ref()
+                                .is_some_and(|existing| existing != &proposed)
+                            {
                                 return Ok(context(SmartTypeHeadingKind::Ambiguous));
                             }
                             intro_exact = Some(proposed);
                         } else {
                             let proposed = (trimmed.start..end, end..end);
-                            if intro_exact.as_ref().is_some_and(|existing| existing != &proposed) {
+                            if intro_exact
+                                .as_ref()
+                                .is_some_and(|existing| existing != &proposed)
+                            {
                                 return Ok(context(SmartTypeHeadingKind::Ambiguous));
                             }
                             intro_exact = Some(proposed);
@@ -426,7 +451,13 @@ fn classify_heading_with_budget(
                 result.intro = Some(intro);
                 if !separator.is_empty() {
                     result.intro_separator = Some(separator);
-                    result.location = Some(result.intro_separator.as_ref().map_or(trimmed.end, |range| range.end)..trimmed.end);
+                    result.location = Some(
+                        result
+                            .intro_separator
+                            .as_ref()
+                            .map_or(trimmed.end, |range| range.end)
+                            ..trimmed.end,
+                    );
                 }
                 result.intro_separator_progress = progress;
                 return Ok(result);
@@ -438,25 +469,23 @@ fn classify_heading_with_budget(
             }
 
             let mut candidate_range = range;
-            if let Some(separator_range) = trailing_complete_separator(
-                text,
-                settings.time_separator(),
-                &mut budget,
-            )? {
+            if let Some(separator_range) =
+                trailing_complete_separator(text, settings.time_separator(), &mut budget)?
+            {
                 if separator_range.start > candidate_range.start {
                     let mut result = context(SmartTypeHeadingKind::DanglingTimeSeparator);
-                    result.location = Some(trim_range(text, candidate_range.start..separator_range.start)?);
+                    result.location = Some(trim_range(
+                        text,
+                        candidate_range.start..separator_range.start,
+                    )?);
                     result.time_separator = Some(separator_range.clone());
                     result.time = Some(separator_range.end..separator_range.end);
                     return Ok(result);
                 }
             }
-            if let Some(progress) = separator_progress(
-                text,
-                trimmed.end,
-                settings.time_separator(),
-                &mut budget,
-            )? {
+            if let Some(progress) =
+                separator_progress(text, trimmed.end, settings.time_separator(), &mut budget)?
+            {
                 if progress.range.start > candidate_range.start {
                     if progress_would_remove_meaningful_text(text, &progress) {
                         return Ok(context(SmartTypeHeadingKind::Ambiguous));
@@ -520,22 +549,25 @@ pub fn smart_type_completion_component(
         let extension_bytes = extensions
             .iter()
             .try_fold(0usize, |total, value| total.checked_add(value.len()))
-            .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::ListTooLong))?;
+            .ok_or(SmartTypeComponentError::ParserLimit(
+                ParserLimit::ListTooLong,
+            ))?;
         if let Some(open) = text.get(..caret).and_then(|prefix| prefix.rfind('(')) {
             let closes_before = text[..caret].rfind(')').is_some_and(|close| close > open);
-            let inner_start = open.checked_add(1).ok_or(SmartTypeComponentError::InvalidCaret)?;
+            let inner_start = open
+                .checked_add(1)
+                .ok_or(SmartTypeComponentError::InvalidCaret)?;
             let inner = text.get(inner_start..caret).unwrap_or_default();
             let suffix = text.get(caret..).unwrap_or_default();
             if !closes_before
-                && !inner.chars().any(|character| matches!(character, '(' | ')'))
+                && !inner
+                    .chars()
+                    .any(|character| matches!(character, '(' | ')'))
                 && (suffix.is_empty() || suffix.starts_with(')'))
                 && {
-                    budget.charge(
-                        text[..open]
-                            .len()
-                            .checked_add(extension_bytes)
-                            .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded))?,
-                    )?;
+                    budget.charge(text[..open].len().checked_add(extension_bytes).ok_or(
+                        SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded),
+                    )?)?;
                     true
                 }
                 && parse_cue_identity(text[..open].trim_end(), extensions)
@@ -548,17 +580,18 @@ pub fn smart_type_completion_component(
                 });
             }
         }
-        let has_unclosed = match (text.get(..caret).and_then(|v| v.rfind('(')), text.get(..caret).and_then(|v| v.rfind(')'))) {
+        let has_unclosed = match (
+            text.get(..caret).and_then(|v| v.rfind('(')),
+            text.get(..caret).and_then(|v| v.rfind(')')),
+        ) {
             (Some(open), Some(close)) => open > close,
             (Some(_), None) => true,
             _ => false,
         };
         if !has_unclosed {
-            budget.charge(
-                text.len()
-                    .checked_add(extension_bytes)
-                    .ok_or(SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded))?,
-            )?;
+            budget.charge(text.len().checked_add(extension_bytes).ok_or(
+                SmartTypeComponentError::ParserLimit(ParserLimit::WorkLimitExceeded),
+            )?)?;
             if let Some(identity) = parse_cue_identity(text, extensions).map_err(parser_error)? {
                 if caret == identity.authored_name.end {
                     candidates.push(SmartTypeComponent {
@@ -577,8 +610,13 @@ pub fn smart_type_completion_component(
 
     if capabilities.scene_boundary {
         let heading = classify_heading_with_budget(text, settings, &mut budget)?;
-        let trailing_is_empty = text.get(caret..).is_some_and(|suffix| suffix.trim().is_empty());
-        if !matches!(heading.kind, SmartTypeHeadingKind::Ambiguous | SmartTypeHeadingKind::Unsupported) {
+        let trailing_is_empty = text
+            .get(caret..)
+            .is_some_and(|suffix| suffix.trim().is_empty());
+        if !matches!(
+            heading.kind,
+            SmartTypeHeadingKind::Ambiguous | SmartTypeHeadingKind::Unsupported
+        ) {
             if let Some(intro) = heading.intro.clone() {
                 let suffix = text.get(caret..).unwrap_or_default();
                 budget.charge(suffix.len())?;
@@ -603,10 +641,20 @@ pub fn smart_type_completion_component(
             }
         }
         if heading.intro.is_some()
-            && heading.location.as_ref().is_some_and(|location| !location.is_empty())
-            && matches!(heading.kind, SmartTypeHeadingKind::DanglingTimeSeparator | SmartTypeHeadingKind::TimePrefix | SmartTypeHeadingKind::RecognizedTime)
+            && heading
+                .location
+                .as_ref()
+                .is_some_and(|location| !location.is_empty())
+            && matches!(
+                heading.kind,
+                SmartTypeHeadingKind::DanglingTimeSeparator
+                    | SmartTypeHeadingKind::TimePrefix
+                    | SmartTypeHeadingKind::RecognizedTime
+            )
         {
-            if let (Some(separator), Some(time)) = (heading.time_separator.clone(), heading.time.clone()) {
+            if let (Some(separator), Some(time)) =
+                (heading.time_separator.clone(), heading.time.clone())
+            {
                 let suffix_ok = trailing_is_empty && caret == time.end;
                 let valid_empty_time = heading.kind == SmartTypeHeadingKind::DanglingTimeSeparator
                     && time.is_empty()
@@ -663,7 +711,15 @@ pub fn smart_type_location_candidate<'a>(
     settings: &SmartTypeSettings,
 ) -> Result<Option<SmartTypeLocationCandidate<'a>>, SmartTypeComponentError> {
     let heading = classify_smart_type_heading(text, settings)?;
-    if matches!(heading.kind, SmartTypeHeadingKind::Empty | SmartTypeHeadingKind::IntroPrefix | SmartTypeHeadingKind::IntroOnly | SmartTypeHeadingKind::DanglingIntroSeparator | SmartTypeHeadingKind::Ambiguous | SmartTypeHeadingKind::Unsupported) {
+    if matches!(
+        heading.kind,
+        SmartTypeHeadingKind::Empty
+            | SmartTypeHeadingKind::IntroPrefix
+            | SmartTypeHeadingKind::IntroOnly
+            | SmartTypeHeadingKind::DanglingIntroSeparator
+            | SmartTypeHeadingKind::Ambiguous
+            | SmartTypeHeadingKind::Unsupported
+    ) {
         return Ok(None);
     }
     let Some(range) = heading.location else {

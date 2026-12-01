@@ -1,7 +1,6 @@
 use crate::{
     dialogue_alts::DialogueAlternatives, element_type::ElementTypeKey, identity::StableId,
-    validation::validate_element, ModelError,
-    MAX_TEXT_BYTES,
+    validation::validate_element, ModelError, MAX_TEXT_BYTES,
 };
 use std::collections::BTreeSet;
 use std::ops::Deref;

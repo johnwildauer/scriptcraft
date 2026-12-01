@@ -15,10 +15,10 @@ pub(crate) fn font_for_active_family(ui: &Ui, font: &FontId) -> FontId {
     let family = font.family.clone();
     let is_bound = ui.fonts(|fonts| {
         let definitions = fonts.definitions();
-        definitions
-            .families
-            .get(&family)
-            .is_some_and(|keys| keys.iter().any(|key| definitions.font_data.contains_key(key)))
+        definitions.families.get(&family).is_some_and(|keys| {
+            keys.iter()
+                .any(|key| definitions.font_data.contains_key(key))
+        })
     });
     if is_bound {
         font.clone()
@@ -52,16 +52,28 @@ pub(crate) fn resolve_span_paint(
     );
     let (color, unsupported_color) = match style.color {
         EffectiveTextColor::ThemeDefault => (
-            if style.hidden_text { palette.subdued_text } else { palette.text },
+            if style.hidden_text {
+                palette.subdued_text
+            } else {
+                palette.text
+            },
             false,
         ),
         EffectiveTextColor::ExplicitRgb8 { red, green, blue } => {
             (Color32::from_rgb(red, green, blue), false)
         }
         EffectiveTextColor::UnsupportedExplicit => (
-            if style.hidden_text { palette.subdued_text } else { palette.text },
+            if style.hidden_text {
+                palette.subdued_text
+            } else {
+                palette.text
+            },
             true,
         ),
     };
-    Some(ResolvedSpanPaint { font, color, unsupported_color })
+    Some(ResolvedSpanPaint {
+        font,
+        color,
+        unsupported_color,
+    })
 }

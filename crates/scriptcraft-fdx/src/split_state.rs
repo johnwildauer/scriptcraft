@@ -96,7 +96,12 @@ pub(crate) fn reconcile_root_display_mode(
             reconcile_display_mode_attribute(script_panel, mode);
         } else {
             let panel = script_panel_element(&split_state.name, mode);
-            insert_generated_child(&mut split_state.children, PreservedNode::Element(panel), "    ", "  ");
+            insert_generated_child(
+                &mut split_state.children,
+                PreservedNode::Element(panel),
+                "    ",
+                "  ",
+            );
         }
         return Ok(());
     }
@@ -104,7 +109,10 @@ pub(crate) fn reconcile_root_display_mode(
     let mut split_state = new_lineage_element(&root.name, "SplitState", Vec::new());
     split_state
         .children
-        .push(PreservedNode::Element(script_panel_element(&split_state.name, mode)));
+        .push(PreservedNode::Element(script_panel_element(
+            &split_state.name,
+            mode,
+        )));
     let window_state = root.children.iter().rposition(|node| {
         matches!(node,
             PreservedNode::Element(element)
@@ -157,7 +165,8 @@ fn reconcile_display_mode_attribute(element: &mut PreservedElement, mode: Script
         element.attributes[first_index].value = mode.as_fdx_str().to_owned();
         let mut seen_first = false;
         element.attributes.retain(|attribute| {
-            if attribute.name.namespace_uri.is_none() && attribute.name.local_name == "DisplayMode" {
+            if attribute.name.namespace_uri.is_none() && attribute.name.local_name == "DisplayMode"
+            {
                 if !seen_first {
                     seen_first = true;
                     true
@@ -193,9 +202,17 @@ fn insert_generated_child(
         insertion -= 1;
     }
     let needs_leading_space = insertion == 0
-        || matches!(insertion.checked_sub(1).and_then(|index| children.get(index)), Some(PreservedNode::Element(_)));
+        || matches!(
+            insertion
+                .checked_sub(1)
+                .and_then(|index| children.get(index)),
+            Some(PreservedNode::Element(_))
+        );
     if needs_leading_space {
-        children.insert(insertion, PreservedNode::Text(format!("\n{child_indent}").into()));
+        children.insert(
+            insertion,
+            PreservedNode::Text(format!("\n{child_indent}").into()),
+        );
         insertion += 1;
     }
     children.insert(insertion, child);
@@ -204,9 +221,18 @@ fn insert_generated_child(
     }
 }
 
-fn insert_root_child(children: &mut Vec<PreservedNode>, mut insertion: usize, child: PreservedNode) {
+fn insert_root_child(
+    children: &mut Vec<PreservedNode>,
+    mut insertion: usize,
+    child: PreservedNode,
+) {
     let needs_leading_space = insertion == 0
-        || matches!(insertion.checked_sub(1).and_then(|index| children.get(index)), Some(PreservedNode::Element(_)));
+        || matches!(
+            insertion
+                .checked_sub(1)
+                .and_then(|index| children.get(index)),
+            Some(PreservedNode::Element(_))
+        );
     if needs_leading_space {
         children.insert(insertion, PreservedNode::Text("\n\n  ".into()));
         insertion += 1;

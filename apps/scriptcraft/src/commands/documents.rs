@@ -47,9 +47,7 @@ impl ScriptCraftApp {
                 DesktopCommandOutcome::EffectDispatched
             }
             Command::FileSave => save_command_outcome(self.save_native(ctx)),
-            Command::FileSaveAsRequest => {
-                save_command_outcome(self.save_as_native(ctx))
-            }
+            Command::FileSaveAsRequest => save_command_outcome(self.save_as_native(ctx)),
             Command::FileSaveAs { path, overwrite } => {
                 DesktopCommandOutcome::SaveCompleted(self.save_fdx_as_at(path.as_path(), overwrite))
             }

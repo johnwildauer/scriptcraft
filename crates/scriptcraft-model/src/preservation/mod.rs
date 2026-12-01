@@ -3,12 +3,12 @@ pub mod identity;
 pub mod shared;
 pub mod tree;
 
+mod dialogue_alts;
 mod dual_dialogue;
 mod indexes;
 mod navigation;
 mod reconciliation;
 mod state;
-mod dialogue_alts;
 mod text;
 mod title;
 mod validation;

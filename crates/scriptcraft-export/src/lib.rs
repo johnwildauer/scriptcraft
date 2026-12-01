@@ -7,13 +7,13 @@
 //! Both adapters consume shared Print layout and only borrow project/layout
 //! state, so exporting cannot change the editing session or its clean state.
 
+mod fountain;
 mod pdf;
 mod pdf_document;
 mod pdf_font;
-mod pdf_font_policy;
 mod pdf_font_payload;
+mod pdf_font_policy;
 mod text;
-mod fountain;
 
 use scriptcraft_layout::LayoutError;
 
@@ -41,12 +41,12 @@ impl From<LayoutError> for ExportError {
     }
 }
 
+pub use fountain::export_fountain;
 pub use pdf::{
     export_pdf, export_pdf_with_layout_inputs, export_pdf_with_layout_inputs_and_options,
     export_pdf_with_options, PdfBase14Family, PdfExport, PdfExportOptions, PdfFallbackEntry,
     PdfFallbackKind, PdfTypographyReport,
 };
-pub use pdf_font_policy::PdfFontEmbeddingFallbackReason;
 pub use pdf_font_payload::{PdfFontPayload, PdfResolvedFaceBytes};
+pub use pdf_font_policy::PdfFontEmbeddingFallbackReason;
 pub use text::{export_text, export_text_with_layout_inputs, LossReport, TextExport};
-pub use fountain::export_fountain;

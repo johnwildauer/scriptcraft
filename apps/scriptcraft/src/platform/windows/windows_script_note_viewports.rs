@@ -2,13 +2,11 @@
 
 use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED,
-};
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowLongW, GetWindowThreadProcessId, IsWindow, SetWindowLongW,
-    SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SIZEBOX, WS_SYSMENU,
+    FindWindowW, GetWindowLongW, GetWindowThreadProcessId, IsWindow, SetWindowLongW, SetWindowPos,
+    GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SIZEBOX, WS_SYSMENU,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,9 +37,7 @@ pub(crate) enum TransitionControlOutcome {
 /// Applies the DWM transition attribute only to the exact-title HWND after
 /// confirming that it is a valid window owned by this process.
 #[allow(unsafe_code)]
-pub(crate) fn disable_transitions(
-    viewport: ScriptNoteViewportKind,
-) -> TransitionControlOutcome {
+pub(crate) fn disable_transitions(viewport: ScriptNoteViewportKind) -> TransitionControlOutcome {
     let title: Vec<u16> = viewport
         .exact_title()
         .encode_utf16()

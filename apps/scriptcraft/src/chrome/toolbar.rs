@@ -327,9 +327,9 @@ fn views_popup_metrics(ui: &egui::Ui) -> ViewsPopupMetrics {
         + VIEWS_ROW_COLUMN_GAP * 2.0
         + VIEWS_ICON_TILE_SIZE;
     let content_width = add_finite_dimensions(widest_label, fixed_width);
-    let row_heights = VIEWS_CHOICES
-        .iter()
-        .fold(0.0, |height, _| add_finite_dimensions(height, VIEWS_ROW_HEIGHT));
+    let row_heights = VIEWS_CHOICES.iter().fold(0.0, |height, _| {
+        add_finite_dimensions(height, VIEWS_ROW_HEIGHT)
+    });
     let row_gaps = (VIEWS_CHOICES.len().saturating_sub(1) as f32) * VIEWS_ROW_GAP;
     let desired_content_height = add_finite_dimensions(row_heights, row_gaps);
     let popup_margin = egui::Frame::popup(ui.style()).total_margin();
@@ -338,8 +338,7 @@ fn views_popup_metrics(ui: &egui::Ui) -> ViewsPopupMetrics {
         nonnegative_finite_dimension(popup_margin.bottom),
     );
     let available_outer_height = nonnegative_finite_dimension(ui.ctx().content_rect().height());
-    let available_content_height =
-        (available_outer_height - vertical_popup_margin).max(0.0);
+    let available_content_height = (available_outer_height - vertical_popup_margin).max(0.0);
 
     ViewsPopupMetrics {
         desired_content_height,
@@ -375,10 +374,8 @@ fn apply_toolbar_enablement(items: &mut [ToolbarItemSpec], availability: AppComm
                 }
             }
             ToolbarBehavior::ScriptView(mode) => {
-                if ScriptCraftApp::views_action_enabled(
-                    ViewsAction::ScriptMode(mode),
-                    availability,
-                ) {
+                if ScriptCraftApp::views_action_enabled(ViewsAction::ScriptMode(mode), availability)
+                {
                     EnablementPolicy::Enabled
                 } else {
                     EnablementPolicy::Disabled
@@ -394,7 +391,8 @@ fn apply_toolbar_enablement(items: &mut [ToolbarItemSpec], availability: AppComm
             ToolbarBehavior::ShowHideDropdown => {
                 if availability.is_enabled(scriptcraft_commands::CommandId::ViewInvisiblesToggle)
                     && availability.is_enabled(scriptcraft_commands::CommandId::ViewRulerToggle)
-                    && availability.is_enabled(scriptcraft_commands::CommandId::ViewOutlineEditorToggle)
+                    && availability
+                        .is_enabled(scriptcraft_commands::CommandId::ViewOutlineEditorToggle)
                 {
                     EnablementPolicy::Enabled
                 } else {
@@ -402,9 +400,11 @@ fn apply_toolbar_enablement(items: &mut [ToolbarItemSpec], availability: AppComm
                 }
             }
             ToolbarBehavior::ViewsDropdown => {
-                if VIEWS_CHOICES.iter().filter_map(|choice| choice.action).any(|action| {
-                    availability.is_enabled(action.command().id())
-                }) {
+                if VIEWS_CHOICES
+                    .iter()
+                    .filter_map(|choice| choice.action)
+                    .any(|action| availability.is_enabled(action.command().id()))
+                {
                     EnablementPolicy::Enabled
                 } else {
                     EnablementPolicy::Disabled
@@ -1036,10 +1036,7 @@ impl ScriptCraftApp {
             .map_or("Script - Normal View", |choice| choice.label)
     }
 
-    fn views_action_enabled(
-        action: ViewsAction,
-        availability: AppCommandAvailability,
-    ) -> bool {
+    fn views_action_enabled(action: ViewsAction, availability: AppCommandAvailability) -> bool {
         availability.is_enabled(action.command().id())
     }
 
@@ -1059,7 +1056,11 @@ impl ScriptCraftApp {
             .interact(
                 rect,
                 id.with(("views-choice", choice.id)),
-                if enabled { Sense::click() } else { Sense::empty() },
+                if enabled {
+                    Sense::click()
+                } else {
+                    Sense::empty()
+                },
             )
             .on_hover_cursor(if enabled {
                 toolbar_cursor_icon()
@@ -1091,10 +1092,7 @@ impl ScriptCraftApp {
         let palette = self.theme_palette.toolbar;
         let check_slot_left = rect.left() + VIEWS_ROW_HORIZONTAL_PADDING;
         let icon_tile_left = check_slot_left + VIEWS_CHECK_SLOT_WIDTH + VIEWS_ROW_COLUMN_GAP;
-        let icon_center = egui::pos2(
-            icon_tile_left + VIEWS_ICON_TILE_SIZE * 0.5,
-            rect.center().y,
-        );
+        let icon_center = egui::pos2(icon_tile_left + VIEWS_ICON_TILE_SIZE * 0.5, rect.center().y);
         if selected {
             paint_toolbar_icon_with_enablement(
                 ui,
@@ -1108,14 +1106,7 @@ impl ScriptCraftApp {
                 enabled,
             );
         }
-        paint_toolbar_icon_with_enablement(
-            ui,
-            icon_center,
-            choice.icon,
-            item,
-            palette,
-            enabled,
-        );
+        paint_toolbar_icon_with_enablement(ui, icon_center, choice.icon, item, palette, enabled);
         let label_color = if enabled {
             toolbar_presentation::enabled_foreground(ui, item, None)
         } else {
@@ -1185,12 +1176,7 @@ impl ScriptCraftApp {
                 .show(ui, |ui| {
                     ui.set_min_width(metrics.content_width);
                     ui.set_max_width(metrics.content_width);
-                    chosen = self.views_popup_rows(
-                        ui,
-                        item,
-                        availability,
-                        metrics.content_width,
-                    );
+                    chosen = self.views_popup_rows(ui, item, availability, metrics.content_width);
                 });
             chosen
         }
@@ -1222,13 +1208,13 @@ impl ScriptCraftApp {
             } else {
                 egui::CursorIcon::Default
             });
-        let accessible_name = format!("{}: {}", item.accessibility_name, self.views_current_label());
+        let accessible_name = format!(
+            "{}: {}",
+            item.accessibility_name,
+            self.views_current_label()
+        );
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                enabled,
-                accessible_name.clone(),
-            )
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, accessible_name.clone())
         });
         let fill = if enabled {
             toolbar_action_fill(ui.style(), enabled, response.hovered())
@@ -1290,28 +1276,66 @@ impl ScriptCraftApp {
         &self,
         surface: EditorSurface,
     ) -> (RunStyleFlags, Option<ParagraphAlignment>) {
-        if self.root_document_view == crate::app::RootDocumentView::BeatBoard && surface == EditorSurface::Body {
+        if self.root_document_view == crate::app::RootDocumentView::BeatBoard
+            && surface == EditorSurface::Body
+        {
             use scriptcraft_session::editing::{BeatSelection, BeatTextField};
             let typing = self.session.beat_typing_style();
-            let BeatSelection::Text { card, field: BeatTextField::Body, anchor, focus } = self.session.beat_selection() else {
+            let BeatSelection::Text {
+                card,
+                field: BeatTextField::Body,
+                anchor,
+                focus,
+            } = self.session.beat_selection()
+            else {
                 return (RunStyleFlags::default(), None);
             };
-            let Some(card) = self.session.project().beat_board().cards.iter().find(|item| &item.id == card) else {
+            let Some(card) = self
+                .session
+                .project()
+                .beat_board()
+                .cards
+                .iter()
+                .find(|item| &item.id == card)
+            else {
                 return (RunStyleFlags::default(), None);
             };
-            let (start, end) = if anchor <= focus { (*anchor, *focus) } else { (*focus, *anchor) };
+            let (start, end) = if anchor <= focus {
+                (*anchor, *focus)
+            } else {
+                (*focus, *anchor)
+            };
             if start == end {
-                let Some(paragraph) = card.paragraphs.get(start.paragraph) else { return (typing, None) };
-                let styles = project_style_at_caret(&paragraph.text, &paragraph.runs, start.offset,
-                    RunBoundaryAffinity::Right, typing).unwrap_or(typing);
+                let Some(paragraph) = card.paragraphs.get(start.paragraph) else {
+                    return (typing, None);
+                };
+                let styles = project_style_at_caret(
+                    &paragraph.text,
+                    &paragraph.runs,
+                    start.offset,
+                    RunBoundaryAffinity::Right,
+                    typing,
+                )
+                .unwrap_or(typing);
                 return (styles, None);
             }
             let mut styles = RunStyleFlags::default();
             for index in start.paragraph..=end.paragraph {
-                let Some(paragraph) = card.paragraphs.get(index) else { continue };
-                let range = (if index == start.paragraph { start.offset } else { 0 })..
-                    (if index == end.paragraph { end.offset } else { paragraph.text.len() });
-                if let Ok(projected) = project_lit_styles(&paragraph.text, &paragraph.runs, range, typing) {
+                let Some(paragraph) = card.paragraphs.get(index) else {
+                    continue;
+                };
+                let range = (if index == start.paragraph {
+                    start.offset
+                } else {
+                    0
+                })..(if index == end.paragraph {
+                    end.offset
+                } else {
+                    paragraph.text.len()
+                });
+                if let Ok(projected) =
+                    project_lit_styles(&paragraph.text, &paragraph.runs, range, typing)
+                {
                     styles = style_union(styles, projected);
                 }
             }
@@ -1502,11 +1526,14 @@ impl ScriptCraftApp {
         presentation: ToolbarPresentationMetrics,
         surface: EditorSurface,
     ) {
-        let beat_target = self.root_document_view == crate::app::RootDocumentView::BeatBoard && surface == EditorSurface::Body;
+        let beat_target = self.root_document_view == crate::app::RootDocumentView::BeatBoard
+            && surface == EditorSurface::Body;
         let enabled = if beat_target {
             matches!(item.behavior, ToolbarBehavior::StylesInlineGroup)
                 && self.app_command_availability().beat_formatting
-        } else { item.enablement == EnablementPolicy::Enabled };
+        } else {
+            item.enablement == EnablementPolicy::Enabled
+        };
         let (styles, alignment) = self.selected_editor_state(surface);
         let style_choices = matches!(item.behavior, ToolbarBehavior::StylesInlineGroup);
         let choices = if style_choices {
@@ -1599,15 +1626,17 @@ impl ScriptCraftApp {
         item: ToolbarItemSpec,
         surface: EditorSurface,
     ) {
-        let beat_target = self.root_document_view == crate::app::RootDocumentView::BeatBoard && surface == EditorSurface::Body;
+        let beat_target = self.root_document_view == crate::app::RootDocumentView::BeatBoard
+            && surface == EditorSurface::Body;
         let (styles, alignment) = self.selected_editor_state(surface);
         let choices = if matches!(item.behavior, ToolbarBehavior::StylesInlineGroup) {
             &STYLE_CHOICES[..]
         } else {
             &ALIGNMENT_CHOICES[..]
         };
-        let beat_style_enabled = !beat_target || (matches!(item.behavior, ToolbarBehavior::StylesInlineGroup)
-            && self.app_command_availability().beat_formatting);
+        let beat_style_enabled = !beat_target
+            || (matches!(item.behavior, ToolbarBehavior::StylesInlineGroup)
+                && self.app_command_availability().beat_formatting);
         let mut chosen = None;
         ui.menu_button(item.label, |ui| {
             for choice in choices.iter().copied() {
@@ -2132,22 +2161,16 @@ impl ScriptCraftApp {
                                 presentation,
                                 &element_choices,
                             ),
-                            ToolbarBehavior::ShowHideDropdown => {
-                                self.show_hide_toolbar_item(
-                                    ui,
-                                    item,
-                                    width,
-                                    presentation,
-                                    availability.story_map_visible,
-                                )
-                            }
-                            ToolbarBehavior::ViewsDropdown => self.views_toolbar_item(
+                            ToolbarBehavior::ShowHideDropdown => self.show_hide_toolbar_item(
                                 ui,
                                 item,
                                 width,
                                 presentation,
-                                availability,
+                                availability.story_map_visible,
                             ),
+                            ToolbarBehavior::ViewsDropdown => {
+                                self.views_toolbar_item(ui, item, width, presentation, availability)
+                            }
                             ToolbarBehavior::StylesInlineGroup
                             | ToolbarBehavior::AlignmentInlineGroup => self
                                 .formatting_inline_group_button(
@@ -2170,9 +2193,7 @@ impl ScriptCraftApp {
                             }
                         });
                     }
-                    if !allocation.overflow.is_empty()
-                        && allocation.overflow_indicator.is_some()
-                    {
+                    if !allocation.overflow.is_empty() && allocation.overflow_indicator.is_some() {
                         if !first {
                             ui.add_space(TOOLBAR_ITEM_GAP);
                         }
@@ -2561,18 +2582,13 @@ fn toolbar_action_fill(style: &egui::Style, enabled: bool, hovered: bool) -> Col
     toolbar_group_fill(style, enabled && hovered)
 }
 
-fn toolbar_action_activation(
-    item: ToolbarItemSpec,
-    activated: bool,
-) -> Option<Command> {
+fn toolbar_action_activation(item: ToolbarItemSpec, activated: bool) -> Option<Command> {
     if !activated || !toolbar_action_enabled(item) {
         return None;
     }
     match item.behavior {
         ToolbarBehavior::Action(action) => command_for_id(action),
-        ToolbarBehavior::ScriptView(mode) => {
-            Some(ViewsAction::ScriptMode(mode).command())
-        }
+        ToolbarBehavior::ScriptView(mode) => Some(ViewsAction::ScriptMode(mode).command()),
         _ => None,
     }
 }

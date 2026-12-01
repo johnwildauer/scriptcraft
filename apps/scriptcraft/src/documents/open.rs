@@ -380,15 +380,15 @@ impl ScriptCraftApp {
             use crate::platform::macos::macos_native_dialogs::{
                 NativeFilePanelContinuation, NativeFilePanelRequest,
             };
-            let result = self.native_operation_coordinator.present_file_panel(
-                NativeFilePanelRequest {
-                    continuation: NativeFilePanelContinuation::Open,
-                    title: "Open Final Draft Document",
-                    default_filename: "",
-                    allowed_extensions: FINAL_DRAFT_OPEN_EXTENSIONS,
-                    include_title_page: false,
-                },
-            );
+            let result =
+                self.native_operation_coordinator
+                    .present_file_panel(NativeFilePanelRequest {
+                        continuation: NativeFilePanelContinuation::Open,
+                        title: "Open Final Draft Document",
+                        default_filename: "",
+                        allowed_extensions: FINAL_DRAFT_OPEN_EXTENSIONS,
+                        include_title_page: false,
+                    });
             if result.is_err() {
                 self.show_error("OPEN_PICKER_UNAVAILABLE: document picker could not be presented; active document unchanged");
             }
@@ -397,13 +397,13 @@ impl ScriptCraftApp {
         }
         #[cfg(not(target_os = "macos"))]
         {
-        let dialog = rfd::FileDialog::new().add_filter(
-            "Final Draft documents and templates",
-            FINAL_DRAFT_OPEN_EXTENSIONS,
-        );
-        dispatch_open_selection(dialog.pick_file(), |path| {
-            self.dispatch_document_path_command(path, ctx);
-        });
+            let dialog = rfd::FileDialog::new().add_filter(
+                "Final Draft documents and templates",
+                FINAL_DRAFT_OPEN_EXTENSIONS,
+            );
+            dispatch_open_selection(dialog.pick_file(), |path| {
+                self.dispatch_document_path_command(path, ctx);
+            });
         }
     }
 
@@ -485,7 +485,7 @@ impl ScriptCraftApp {
                     disposition,
                     declared_version: declared,
                 });
-                self.surface_focused = false;
+                self.view.surface_focused = false;
                 self.reconcile_body_active_group();
                 self.clear_error();
                 StagedOpenOutcome::AwaitingMigration
@@ -608,9 +608,11 @@ impl ScriptCraftApp {
                 return Err(StagedOpenOutcome::Failed);
             }
         };
-        replacement.set_smart_type_runtime_policy(super::super::app::diagnostics::smart_type_runtime_policy(
-            self.settings_store.smart_type_preferences(),
-        ));
+        replacement.set_smart_type_runtime_policy(
+            super::super::app::schedule::smart_type_runtime_policy(
+                self.settings_store.smart_type_preferences(),
+            ),
+        );
         let restored_selection = scriptcraft_commands::Selection::from_core(text_state.selection)
             .ok()
             .map(|selection| Command::EditorSelectionSet {
@@ -625,24 +627,23 @@ impl ScriptCraftApp {
                 )
             });
         if !restored_selection {
-            let fallback_restored = scriptcraft_commands::Selection::from_core(Selection::caret(
-                Position {
+            let fallback_restored =
+                scriptcraft_commands::Selection::from_core(Selection::caret(Position {
                     element: 0,
                     offset: 0,
-                },
-            ))
-            .ok()
-            .map(|selection| Command::EditorSelectionSet {
-                selection,
-                surface: EditorSurface::Body,
-            })
-            .is_some_and(|command| {
-                matches!(
-                    scriptcraft_commands::execute_editor_command(&mut replacement, &command),
-                    scriptcraft_commands::CommandOutcome::Changed
-                        | scriptcraft_commands::CommandOutcome::NoOp
-                )
-            });
+                }))
+                .ok()
+                .map(|selection| Command::EditorSelectionSet {
+                    selection,
+                    surface: EditorSurface::Body,
+                })
+                .is_some_and(|command| {
+                    matches!(
+                        scriptcraft_commands::execute_editor_command(&mut replacement, &command),
+                        scriptcraft_commands::CommandOutcome::Changed
+                            | scriptcraft_commands::CommandOutcome::NoOp
+                    )
+                });
             if !fallback_restored {
                 self.show_error("FDX_SESSION_SELECTION_RESTORE_FAILED: active document unchanged");
                 return Err(StagedOpenOutcome::Failed);
@@ -650,7 +651,7 @@ impl ScriptCraftApp {
         }
         let script_view_mode = Self::script_view_mode_from_fdx(display_mode);
         self.active_body_dual_dialogue_group = None;
-        self.surface_focused = false;
+        self.view.surface_focused = false;
         self.discard_smart_type_jobs_and_pause();
         self.session = replacement;
         self.smart_type_lists_native_close_pending = self.smart_type_lists_open;
@@ -690,7 +691,8 @@ impl ScriptCraftApp {
         self.story_map_preview.close();
         self.story_map_target_dialog.reset();
         self.story_map_context_menu.close();
-        self.beat_pinch_zoom_percent = f64::from(beat_board_view_state.zoom_milli_percent()) / 1000.0;
+        self.beat_pinch_zoom_percent =
+            f64::from(beat_board_view_state.zoom_milli_percent()) / 1000.0;
         self.beat_viewport = None;
         self.beat_interaction.cancel();
         self.beat_text.blur();
@@ -702,12 +704,12 @@ impl ScriptCraftApp {
         self.element_windows.schedule_native_close();
         self.command_projection_cache = None;
         self.invalidate_dynamic_controls();
-        self.zoom_percent = text_state.scaling.clamp(
+        self.view.zoom_percent = text_state.scaling.clamp(
             scriptcraft_fdx::MIN_TEXT_SCALING,
             scriptcraft_fdx::MAX_TEXT_SCALING,
         );
         self.sync_pinch_zoom_from_controls();
-        self.pending_zoom_anchor = None;
+        self.view.pending_zoom_anchor = None;
         // Publish a native path and conflict baseline only as one persistence
         // disposition. In particular, a template activation clears both.
         self.native_path = native_path;
@@ -720,30 +722,30 @@ impl ScriptCraftApp {
         self.synchronize_cast_list_scheduler(Instant::now());
         self.synchronize_smart_type_scheduler(Instant::now());
         self.synchronize_speech_relationship_scheduler(Instant::now());
-        self.page_geometry.reset_for_document_replacement();
+        self.view.page_geometry.reset_for_document_replacement();
         self.title_view
+            .view
             .page_geometry
             .reset_for_document_replacement();
         self.responsiveness.clear_pending_edit();
         self.layout_cache = LayoutCache::default();
         self.title_layout_cache = LayoutCache::default();
-        self.last_layout_identity = None;
-        self.page_scale = None;
-        self.effective_pixels_per_point = None;
-        self.rendered_revision = None;
-        self.title_view.rendered_revision = None;
-        self.title_view.pending_zoom_anchor = None;
-        self.title_view.page_scale = None;
-        self.title_view.effective_pixels_per_point = None;
-        self.title_view.preferred_vertical_x = None;
-        self.title_view.reveal_intent = RevealIntent::None;
-        self.title_view.drag_anchor = None;
-        self.title_view.ime_preedit.clear();
-        self.title_view.ime_active = false;
-        self.preferred_vertical_x = None;
-        self.drag_anchor = None;
-        self.ime_preedit.clear();
-        self.ime_active = false;
+        self.view.page_scale = None;
+        self.view.effective_pixels_per_point = None;
+        self.view.rendered_revision = None;
+        self.title_view.view.rendered_revision = None;
+        self.title_view.view.pending_zoom_anchor = None;
+        self.title_view.view.page_scale = None;
+        self.title_view.view.effective_pixels_per_point = None;
+        self.title_view.view.preferred_vertical_x = None;
+        self.title_view.view.reveal_intent = RevealIntent::None;
+        self.title_view.view.drag_anchor = None;
+        self.title_view.view.ime_preedit.clear();
+        self.title_view.view.ime_active = false;
+        self.view.preferred_vertical_x = None;
+        self.view.drag_anchor = None;
+        self.view.ime_preedit.clear();
+        self.view.ime_active = false;
         if let Some(warning) = migration_status {
             self.show_error(warning);
         } else {

@@ -129,10 +129,7 @@ fn read_preview_description(input: &[u8]) -> Option<String> {
                 }
                 let target = std::str::from_utf8(instruction.target()).ok()?;
                 let data = reader.decoder().decode(instruction.content()).ok()?;
-                account_text(
-                    &mut text_bytes,
-                    target.len().checked_add(data.len())?,
-                )?;
+                account_text(&mut text_bytes, target.len().checked_add(data.len())?)?;
                 crate::reader::validate_xml_chars(&data).ok()?;
             }
             Event::Decl(declaration) => {
@@ -234,7 +231,10 @@ fn resolved_name(
         ResolveResult::Unbound => None,
         ResolveResult::Unknown(_) => return None,
     };
-    Some((namespace_uri, std::str::from_utf8(local_name).ok()?.to_owned()))
+    Some((
+        namespace_uri,
+        std::str::from_utf8(local_name).ok()?.to_owned(),
+    ))
 }
 
 fn is_preview_in_root_namespace(

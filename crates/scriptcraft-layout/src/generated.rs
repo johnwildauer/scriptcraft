@@ -48,7 +48,9 @@ pub fn prepare_generated_text(
         } else {
             source_character.to_string()
         };
-        let face = environment.fonts.require_face(&base_style.resolved_font_id)?;
+        let face = environment
+            .fonts
+            .require_face(&base_style.resolved_font_id)?;
         let underline_geometry = if base_style.underline {
             Some(face.metrics.scale_underline(base_style.size)?)
         } else {
@@ -76,7 +78,10 @@ pub fn prepare_generated_text(
             environment,
             paragraph,
         )?;
-        let display_text = selected.iter().map(|scalar| scalar.character).collect::<String>();
+        let display_text = selected
+            .iter()
+            .map(|scalar| scalar.character)
+            .collect::<String>();
         let text_width = selected
             .iter()
             .map(|scalar| scalar.advance.raw().max(0))
@@ -133,7 +138,10 @@ pub fn aligned_text_origin(
     complete_rendered_width: i64,
 ) -> i64 {
     let width = complete_rendered_width.max(0);
-    let spare = paragraph_right.saturating_sub(paragraph_left).saturating_sub(width).max(0);
+    let spare = paragraph_right
+        .saturating_sub(paragraph_left)
+        .saturating_sub(width)
+        .max(0);
     match alignment {
         ParagraphAlignment::Left | ParagraphAlignment::Justified => paragraph_left,
         ParagraphAlignment::Right => paragraph_right.saturating_sub(width),
@@ -149,9 +157,18 @@ fn wrap_generated_scalars(
     let first_width = paragraph
         .right
         .raw()
-        .saturating_sub(paragraph.left.raw().saturating_add(paragraph.first_indent.raw()))
+        .saturating_sub(
+            paragraph
+                .left
+                .raw()
+                .saturating_add(paragraph.first_indent.raw()),
+        )
         .max(1);
-    let rest_width = paragraph.right.raw().saturating_sub(paragraph.left.raw()).max(1);
+    let rest_width = paragraph
+        .right
+        .raw()
+        .saturating_sub(paragraph.left.raw())
+        .max(1);
     let mut start = 0usize;
     while start < scalars.len() {
         if ranges.len() >= MAX_GENERATED_VISUAL_LINES {
@@ -159,7 +176,11 @@ fn wrap_generated_scalars(
                 kind: LayoutErrorKind::GeneratedLineLimitExceeded,
             });
         }
-        let limit = if ranges.is_empty() { first_width } else { rest_width };
+        let limit = if ranges.is_empty() {
+            first_width
+        } else {
+            rest_width
+        };
         let mut end = start;
         let mut width = 0_i64;
         let mut whitespace_end = None;
@@ -223,12 +244,14 @@ fn measured_spans(scalars: &[GeneratedScalar], line: FixedRect) -> Vec<MeasuredS
                 span.display_text = Arc::from(text);
                 let mut offsets = span.display_boundary_offsets.to_vec();
                 offsets.push(FixedPoint::from_raw(
-                    offsets.last().map_or(0, |offset| offset.raw()).saturating_add(advance),
+                    offsets
+                        .last()
+                        .map_or(0, |offset| offset.raw())
+                        .saturating_add(advance),
                 ));
                 span.display_boundary_offsets = offsets.into();
-                span.geometry.width = FixedPoint::from_raw(
-                    span.geometry.width.raw().saturating_add(advance),
-                );
+                span.geometry.width =
+                    FixedPoint::from_raw(span.geometry.width.raw().saturating_add(advance));
             }
         } else {
             spans.push(MeasuredStyledSpan {

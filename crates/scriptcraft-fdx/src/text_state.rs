@@ -420,10 +420,12 @@ pub(crate) fn reconcile_title_page_invisibles(
     let mut insertion = page
         .children
         .iter()
-        .position(|node| matches!(node,
+        .position(|node| {
+            matches!(node,
             PreservedNode::Element(element)
                 if element.name.local_name == "Content"
-                    && element.name.namespace_uri == root_namespace))
+                    && element.name.namespace_uri == root_namespace)
+        })
         .map_or(page.children.len(), |index| index + 1);
     while insertion < page.children.len()
         && matches!(page.children.get(insertion), Some(PreservedNode::Text(text)) if text.trim().is_empty())
@@ -432,7 +434,9 @@ pub(crate) fn reconcile_title_page_invisibles(
     }
     let needs_leading_space = insertion == 0
         || matches!(
-            insertion.checked_sub(1).and_then(|index| page.children.get(index)),
+            insertion
+                .checked_sub(1)
+                .and_then(|index| page.children.get(index)),
             Some(PreservedNode::Element(_))
         );
     if needs_leading_space {

@@ -1,8 +1,7 @@
 use crate::{
     diagnostics::{FdxError, SaveDiagnosticCode},
     document::{
-        BeatBoardViewState, InvisiblesState, ScriptPanelDisplayMode, StoryMapViewState,
-        WindowState,
+        BeatBoardViewState, InvisiblesState, ScriptPanelDisplayMode, StoryMapViewState, WindowState,
     },
     text_state::TextState,
 };

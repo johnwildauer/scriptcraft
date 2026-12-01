@@ -7,8 +7,7 @@ use std::collections::BTreeSet;
 use super::navigation::element_at_path_mut;
 use super::reconciliation::{
     clear_stale_anchor_bindings, managed_child_index, paragraph_foreign_id,
-    paragraph_id_attribute_count, paragraph_template, plain_source_name,
-    ManagedParagraphTemplate,
+    paragraph_id_attribute_count, paragraph_template, plain_source_name, ManagedParagraphTemplate,
 };
 use super::text::{semantic_text_runs, source_name_from_qname};
 
@@ -472,11 +471,7 @@ impl PreservationState {
         }
         self.identities.extend(new_member_identities);
         for section in &mut self.sections {
-            clear_stale_anchor_bindings(
-                &mut section.children,
-                &stale_anchors,
-                &BTreeSet::new(),
-            );
+            clear_stale_anchor_bindings(&mut section.children, &stale_anchors, &BTreeSet::new());
         }
         self.anchors
             .retain(|anchor| !stale_anchors.contains(&anchor.id));
@@ -492,10 +487,7 @@ impl PreservationState {
     }
 }
 
-fn collect_subtree_anchor_ids(
-    element: &PreservedElement,
-    anchors: &mut BTreeSet<SourceAnchorId>,
-) {
+fn collect_subtree_anchor_ids(element: &PreservedElement, anchors: &mut BTreeSet<SourceAnchorId>) {
     if matches!(&element.ownership, SourceOwnership::Managed(_)) {
         return;
     }
@@ -578,7 +570,6 @@ fn fixed_inches_string(value: FixedPoint) -> String {
     }
     format!("{}{whole}.{fraction}", if raw < 0 { "-" } else { "" })
 }
-
 
 impl PreservationState {
     pub(super) fn insert_nested_managed_paragraph(

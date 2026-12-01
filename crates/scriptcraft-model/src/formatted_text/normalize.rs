@@ -4,13 +4,12 @@ use super::runs::{parse_style_attribute, FormattedTextError, RunStyle};
 use crate::{
     dialogue_alts::DialogueAlternative,
     element::{
-        BodyOwner, RunAttribute, TextRun, MAX_RUN_ATTRIBUTES, MAX_RUN_ATTRIBUTE_BYTES,
-        MAX_RUNS_PER_ELEMENT,
+        BodyOwner, RunAttribute, TextRun, MAX_RUNS_PER_ELEMENT, MAX_RUN_ATTRIBUTES,
+        MAX_RUN_ATTRIBUTE_BYTES,
     },
     element_definition::ElementDefinition,
     formatting::FixedPoint,
-    Project,
-    MAX_TEXT_BYTES,
+    Project, MAX_TEXT_BYTES,
 };
 
 const MIN_INLINE_SIZE_RAW: i64 = FixedPoint::SCALE;
@@ -34,7 +33,9 @@ pub enum InlineSizeProjection {
 
 impl InlineSizeProjection {
     pub fn parse(attributes: &[RunAttribute]) -> Result<Self, FormattedTextError> {
-        let mut sizes = attributes.iter().filter(|attribute| attribute.name == "Size");
+        let mut sizes = attributes
+            .iter()
+            .filter(|attribute| attribute.name == "Size");
         let Some(size) = sizes.next() else {
             return Ok(Self::Inherited);
         };
@@ -80,9 +81,7 @@ pub fn canonical_inline_size_spelling(points: FixedPoint) -> Option<String> {
 
 /// Canonical Style value, with known flags in the approved order and unknown
 /// tokens alphabetized while retaining duplicates and exact spellings.
-pub fn canonical_style_value(
-    projection: &super::runs::RunStyleProjection,
-) -> Option<String> {
+pub fn canonical_style_value(projection: &super::runs::RunStyleProjection) -> Option<String> {
     let mut tokens = Vec::new();
     for style in [
         RunStyle::Bold,
@@ -133,7 +132,10 @@ pub fn insert_run_attribute(
     attributes: &mut Vec<RunAttribute>,
     attribute: RunAttribute,
 ) -> Result<(), FormattedTextError> {
-    if attributes.iter().any(|existing| existing.name == attribute.name) {
+    if attributes
+        .iter()
+        .any(|existing| existing.name == attribute.name)
+    {
         return Err(if attribute.name == "Style" {
             FormattedTextError::AmbiguousStyleAttribute
         } else {
@@ -214,10 +216,9 @@ pub fn normalize_runs(
     if normalized_text != canonical_text {
         return Err(FormattedTextError::InvalidRunProjection);
     }
-    if normalized
-        .iter()
-        .fold(0usize, |count, run| count.saturating_add(run.attributes.len()))
-        > MAX_RUN_ATTRIBUTES
+    if normalized.iter().fold(0usize, |count, run| {
+        count.saturating_add(run.attributes.len())
+    }) > MAX_RUN_ATTRIBUTES
     {
         return Err(FormattedTextError::TooManyRunAttributes);
     }
@@ -240,14 +241,32 @@ pub fn dialogue_default_run_attributes(definition: &ElementDefinition) -> Vec<Ru
     .collect::<Vec<_>>()
     .join("+");
     let mut attributes = vec![
-        RunAttribute { name: "AdornmentStyle".into(), value: font.adornment_style.to_string() },
-        RunAttribute { name: "Font".into(), value: font.family.clone() },
-        RunAttribute { name: "RevisionID".into(), value: font.revision_id.to_string() },
-        RunAttribute { name: "Size".into(), value: font.size.to_string() },
-        RunAttribute { name: "Style".into(), value: style },
+        RunAttribute {
+            name: "AdornmentStyle".into(),
+            value: font.adornment_style.to_string(),
+        },
+        RunAttribute {
+            name: "Font".into(),
+            value: font.family.clone(),
+        },
+        RunAttribute {
+            name: "RevisionID".into(),
+            value: font.revision_id.to_string(),
+        },
+        RunAttribute {
+            name: "Size".into(),
+            value: font.size.to_string(),
+        },
+        RunAttribute {
+            name: "Style".into(),
+            value: style,
+        },
     ];
     if let Some(color) = &font.color {
-        attributes.push(RunAttribute { name: "Color".into(), value: color.clone() });
+        attributes.push(RunAttribute {
+            name: "Color".into(),
+            value: color.clone(),
+        });
     }
     attributes
 }
@@ -304,7 +323,10 @@ pub fn complete_alt_run_projection(
             }
         }
         attributes.extend(trailing);
-        complete.push(TextRun { text: run.text, attributes });
+        complete.push(TextRun {
+            text: run.text,
+            attributes,
+        });
     }
     normalize_runs(canonical_text, &complete)
 }
@@ -329,7 +351,11 @@ pub fn normalize_project_runs(project: &Project) -> Result<Project, FormattedTex
                     .iter()
                     .map(|alternative| {
                         let runs = if let Some(definition) = &dialogue_definition {
-                            sparse_alt_run_projection(definition, &alternative.text, &alternative.runs)?
+                            sparse_alt_run_projection(
+                                definition,
+                                &alternative.text,
+                                &alternative.runs,
+                            )?
                         } else {
                             normalize_runs(&alternative.text, &alternative.runs)?
                         };
@@ -401,22 +427,27 @@ pub fn run_attributes_preserve_unknown_data(
 ) -> Result<bool, FormattedTextError> {
     let source_style = parse_style_attribute(source)?;
     let output_style = parse_style_attribute(output)?;
-    if sorted_unknowns(source_style.unknown_tokens)
-        != sorted_unknowns(output_style.unknown_tokens)
+    if sorted_unknowns(source_style.unknown_tokens) != sorted_unknowns(output_style.unknown_tokens)
     {
         return Ok(false);
     }
     let source_retained = source
         .iter()
         .filter(|attribute| {
-            !matches!(attribute.name.as_str(), "Style" | "Size" | "Font" | "Color" | "Background")
+            !matches!(
+                attribute.name.as_str(),
+                "Style" | "Size" | "Font" | "Color" | "Background"
+            )
         })
         .map(|attribute| (attribute.name.as_str(), attribute.value.as_str()))
         .collect::<Vec<_>>();
     let output_retained = output
         .iter()
         .filter(|attribute| {
-            !matches!(attribute.name.as_str(), "Style" | "Size" | "Font" | "Color" | "Background")
+            !matches!(
+                attribute.name.as_str(),
+                "Style" | "Size" | "Font" | "Color" | "Background"
+            )
         })
         .map(|attribute| (attribute.name.as_str(), attribute.value.as_str()))
         .collect::<Vec<_>>();

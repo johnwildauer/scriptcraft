@@ -2,9 +2,9 @@
 
 use super::{pdf, print};
 use crate::app::ScriptCraftApp;
+use crate::presentation::document_font::PreparedDocumentFonts;
 use eframe::egui;
 use scriptcraft_export as exports;
-use crate::presentation::document_font::PreparedDocumentFonts;
 use scriptcraft_layout::LayoutEnvironment;
 use scriptcraft_model::typography::ResolvedFontSourceKind;
 use scriptcraft_session::persistence::{FileSystem, StdFileSystem};
@@ -126,22 +126,22 @@ impl ScriptCraftApp {
         }
         #[cfg(not(target_os = "macos"))]
         {
-        let Some(destination) = rfd::FileDialog::new()
-            .add_filter("Fountain screenplay", &["fountain"])
-            .set_file_name(&default_filename)
-            .save_file()
-        else {
-            return;
-        };
+            let Some(destination) = rfd::FileDialog::new()
+                .add_filter("Fountain screenplay", &["fountain"])
+                .set_file_name(&default_filename)
+                .save_file()
+            else {
+                return;
+            };
 
-        let result = exports::export_fountain(self.session.project())
-            .map_err(FountainExportFailure::Export)
-            .and_then(|text| {
-                StdFileSystem
-                    .write(&destination, text.as_bytes())
-                    .map_err(|_| FountainExportFailure::Write)
-        });
-        self.finish_fountain_export(result);
+            let result = exports::export_fountain(self.session.project())
+                .map_err(FountainExportFailure::Export)
+                .and_then(|text| {
+                    StdFileSystem
+                        .write(&destination, text.as_bytes())
+                        .map_err(|_| FountainExportFailure::Write)
+                });
+            self.finish_fountain_export(result);
         }
     }
 
@@ -283,19 +283,19 @@ impl ScriptCraftApp {
         }
         #[cfg(not(target_os = "macos"))]
         {
-        let default_filename = pdf_export_filename(self.native_path.as_deref());
-        let picker_result = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(&default_filename)
-            .save_file()
-            .map_or(pdf::PdfExportPickerResult::Cancel, |destination| {
-                pdf::PdfExportPickerResult::Accept {
-                    destination,
-                    options,
-                }
-            });
+            let default_filename = pdf_export_filename(self.native_path.as_deref());
+            let picker_result = rfd::FileDialog::new()
+                .add_filter("PDF document", &["pdf"])
+                .set_file_name(&default_filename)
+                .save_file()
+                .map_or(pdf::PdfExportPickerResult::Cancel, |destination| {
+                    pdf::PdfExportPickerResult::Accept {
+                        destination,
+                        options,
+                    }
+                });
 
-        self.finish_pdf_export(picker_result);
+            self.finish_pdf_export(picker_result);
         }
     }
 
@@ -353,7 +353,7 @@ impl ScriptCraftApp {
             Err(PdfExportAdapterError::Export(exports::ExportError::Layout(error))) => {
                 self.show_error(format!(
                     "PDF_EXPORT_LAYOUT_FAILED: {}; screenplay unchanged; no complete export produced",
-                    crate::app::diagnostics::safe_layout_error_category(&error)
+                    crate::app::errors::safe_layout_error_category(&error)
                 ));
             }
             Err(PdfExportAdapterError::Export(

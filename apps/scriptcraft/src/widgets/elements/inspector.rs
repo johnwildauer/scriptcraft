@@ -54,9 +54,7 @@ pub(crate) fn show_elements_window(
         }
 
         let child_ctx = viewport_ui.ctx().clone();
-        if selector_is_topmost
-            && child_ctx.input(|input| input.viewport().focused) == Some(true)
-        {
+        if selector_is_topmost && child_ctx.input(|input| input.viewport().focused) == Some(true) {
             super::focus_topmost_element_viewport_for_state(&child_ctx, true, true);
         }
         if child_ctx.input(|input| input.viewport().close_requested()) {
@@ -65,21 +63,24 @@ pub(crate) fn show_elements_window(
                 super::focus_topmost_element_viewport_for_state(&child_ctx, true, true);
                 return;
             }
-            outcome = Some(Ok((Some(ElementsWindowIntent::CloseElements), applied_appearance)));
+            outcome = Some(Ok((
+                Some(ElementsWindowIntent::CloseElements),
+                applied_appearance,
+            )));
             return;
         }
         if !selector_is_topmost && child_ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-            outcome = Some(Ok((Some(ElementsWindowIntent::CloseElements), applied_appearance)));
+            outcome = Some(Ok((
+                Some(ElementsWindowIntent::CloseElements),
+                applied_appearance,
+            )));
             return;
         }
 
         let native_scale = child_ctx.input(|input| input.viewport().native_pixels_per_point);
         child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
-        let (_, applied, _) = theme::configure_appearance(
-            &child_ctx,
-            appearance_mode,
-            applied_appearance,
-        );
+        let (_, applied, _) =
+            theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
         egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
             let mut intent = None;
             let mut close_clicked = false;
@@ -97,13 +98,16 @@ pub(crate) fn show_elements_window(
                     &mut close_clicked,
                 );
             });
-            outcome = Some(Ok((if close_clicked {
-                Some(ElementsWindowIntent::CloseElements)
-            } else if action_clicked {
-                Some(ElementsWindowIntent::OpenTemplateSelector)
-            } else {
-                intent
-            }, applied)));
+            outcome = Some(Ok((
+                if close_clicked {
+                    Some(ElementsWindowIntent::CloseElements)
+                } else if action_clicked {
+                    Some(ElementsWindowIntent::OpenTemplateSelector)
+                } else {
+                    intent
+                },
+                applied,
+            )));
         });
     });
     outcome.unwrap_or(Ok((None, applied_appearance)))
@@ -142,10 +146,12 @@ fn show_elements_content(
                             .max_height(pane_height)
                             .auto_shrink([false, false])
                             .show(pane, |rows| {
-                                rows.spacing_mut().item_spacing.y = presentation::SELECTABLE_ROW_GAP;
+                                rows.spacing_mut().item_spacing.y =
+                                    presentation::SELECTABLE_ROW_GAP;
                                 rows.set_min_width(pane_width);
                                 for summary in summaries {
-                                    let is_selected = selected_key.is_some_and(|key| key == &summary.key);
+                                    let is_selected =
+                                        selected_key.is_some_and(|key| key == &summary.key);
                                     let response = rows.push_id(&summary.key, |row_ui| {
                                         presentation::selectable_row(
                                             row_ui,
@@ -155,9 +161,10 @@ fn show_elements_content(
                                         )
                                     });
                                     if response.inner.clicked() {
-                                        *presentation_intent = Some(
-                                            ElementsWindowIntent::SelectElement(summary.key.clone()),
-                                        );
+                                        *presentation_intent =
+                                            Some(ElementsWindowIntent::SelectElement(
+                                                summary.key.clone(),
+                                            ));
                                     }
                                 }
                             });
@@ -272,11 +279,7 @@ fn show_basic(ui: &mut egui::Ui, summary: &ElementDefinitionSummary) {
         "Next Element Enter/Return",
         &summary.behavior.return_target,
     );
-    presentation::label_value_row(
-        ui,
-        "Next Element Tab",
-        &summary.behavior.tab_target,
-    );
+    presentation::label_value_row(ui, "Next Element Tab", &summary.behavior.tab_target);
 
     if let Some(outline) = &summary.outline {
         ui.add_space(8.0);
@@ -320,11 +323,7 @@ fn show_paragraph(ui: &mut egui::Ui, summary: &ElementDefinitionSummary) {
         "First",
         &format!("{} in", summary.paragraph.first_indent),
     );
-    presentation::label_value_row(
-        ui,
-        "Left",
-        &format!("{} in", summary.paragraph.left_indent),
-    );
+    presentation::label_value_row(ui, "Left", &format!("{} in", summary.paragraph.left_indent));
     presentation::label_value_row(
         ui,
         "Right",
@@ -333,5 +332,9 @@ fn show_paragraph(ui: &mut egui::Ui, summary: &ElementDefinitionSummary) {
 }
 
 fn yes_no(value: bool) -> &'static str {
-    if value { "Yes" } else { "No" }
+    if value {
+        "Yes"
+    } else {
+        "No"
+    }
 }

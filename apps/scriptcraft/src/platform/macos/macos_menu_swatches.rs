@@ -1,8 +1,9 @@
 //! Main-thread-only static Color and Highlight swatches for native menus.
 
-use crate::chrome::menu_items::{MenuEntrySpec, MenuItemSpec, MenuSwatch, MENU_CATALOG};
 use super::request_visible_menu_item_image;
+use crate::chrome::menu_items::{MenuEntrySpec, MenuItemSpec, MenuSwatch, MENU_CATALOG};
 use block2::RcBlock;
+use muda::{ContextMenu, Menu};
 use objc2::rc::Retained;
 use objc2::{runtime::Bool, MainThreadMarker};
 use objc2_app_kit::{NSBezierPath, NSColor, NSImage, NSMenu, NSMenuItem};
@@ -10,7 +11,6 @@ use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::{collections::HashMap, eprintln};
-use muda::{ContextMenu, Menu};
 
 /// Retains the installed menu tree, each adorned item, and its image for the
 /// controller lifetime. The marker confines AppKit handles to the main thread.
@@ -32,8 +32,8 @@ impl MenuSwatchesAdapter {
             warn_unavailable("format.color-highlight");
             return Self::empty();
         };
-        let Some(format_menu) = find_unique_item_by_title(&root_menu, "Format")
-            .and_then(|item| item.submenu())
+        let Some(format_menu) =
+            find_unique_item_by_title(&root_menu, "Format").and_then(|item| item.submenu())
         else {
             warn_unavailable("format.color-highlight");
             return Self::empty();
@@ -49,7 +49,9 @@ impl MenuSwatchesAdapter {
             let resolved = find_unique_item_by_title(&format_menu, submenu_label)
                 .and_then(|menu_item| menu_item.submenu())
                 .and_then(|submenu| find_unique_item_by_title(&submenu, item.label));
-            let image = if let Some((_, image)) = cached_images.iter().find(|(cached, _)| *cached == swatch) {
+            let image = if let Some((_, image)) =
+                cached_images.iter().find(|(cached, _)| *cached == swatch)
+            {
                 image.clone()
             } else {
                 let image = make_swatch_image(swatch);
@@ -92,7 +94,9 @@ fn swatch_requests() -> Vec<(&'static str, &'static MenuItemSpec)> {
         .into_iter()
         .flat_map(|menu| menu.entries.iter())
         .filter_map(|entry| match entry {
-            MenuEntrySpec::Submenu(submenu) if matches!(submenu.id, "format.color" | "format.highlight") => {
+            MenuEntrySpec::Submenu(submenu)
+                if matches!(submenu.id, "format.color" | "format.highlight") =>
+            {
                 Some((submenu.label, submenu.entries))
             }
             _ => None,
@@ -165,7 +169,5 @@ fn make_swatch_image(swatch: MenuSwatch) -> Option<Retained<NSImage>> {
 }
 
 fn warn_unavailable(catalog_item: &str) {
-    eprintln!(
-        "ScriptCraft: optional native menu swatch unavailable (catalog={catalog_item})"
-    );
+    eprintln!("ScriptCraft: optional native menu swatch unavailable (catalog={catalog_item})");
 }

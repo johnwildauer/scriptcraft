@@ -1,11 +1,11 @@
 //! Body Script View context popup, composed on the editor's single response.
 
 use super::ScriptCraftApp;
+use crate::chrome::element_choices::DynamicElementMenuProjection;
 use crate::chrome::menu::{
     available_popup_inner_viewport_height, menu_check_atom, menu_popup_row_height,
     popup_rows_content_height, render_popup_content,
 };
-use crate::chrome::element_choices::DynamicElementMenuProjection;
 use crate::commands::{command_for_id, CommandInvocation};
 use eframe::egui;
 use scriptcraft_commands::{
@@ -52,10 +52,9 @@ impl ScriptCraftApp {
                 &mut selected_command,
             );
             ui.separator();
-            for (label, command_id) in [
-                ("Undo", CommandId::EditUndo),
-                ("Redo", CommandId::EditRedo),
-            ] {
+            for (label, command_id) in
+                [("Undo", CommandId::EditUndo), ("Redo", CommandId::EditRedo)]
+            {
                 context_command_row(ui, label, command_id, availability, &mut selected_command);
             }
             ui.separator();
@@ -82,10 +81,7 @@ impl ScriptCraftApp {
             self.dispatch_script_spelling_ignore_all(EditorSurface::Body, ctx);
         } else if let Some(command) = selected_command {
             self.spelling_context_target = None;
-            self.dispatch_command(
-                CommandInvocation::new(command, CommandOrigin::Pointer),
-                ctx,
-            );
+            self.dispatch_command(CommandInvocation::new(command, CommandOrigin::Pointer), ctx);
         }
     }
 
@@ -119,11 +115,7 @@ impl ScriptCraftApp {
         }
     }
 
-    fn dispatch_script_spelling_ignore_all(
-        &mut self,
-        surface: EditorSurface,
-        ctx: &egui::Context,
-    ) {
+    fn dispatch_script_spelling_ignore_all(&mut self, surface: EditorSurface, ctx: &egui::Context) {
         let Some(target) = self.spelling_context_target.take() else {
             return;
         };
@@ -141,9 +133,12 @@ impl ScriptCraftApp {
             ),
             ctx,
         );
-        if matches!(result.outcome, crate::commands::DesktopCommandOutcome::Editor(
-            scriptcraft_commands::CommandOutcome::Changed
-        )) {
+        if matches!(
+            result.outcome,
+            crate::commands::DesktopCommandOutcome::Editor(
+                scriptcraft_commands::CommandOutcome::Changed
+            )
+        ) {
             self.spelling.update_ignored_words(self.session.project());
         }
         ctx.request_repaint();
@@ -174,8 +169,8 @@ fn render_element_submenu(
     availability: crate::commands::AppCommandAvailability,
     selected_command: &mut Option<Command>,
 ) {
-    let enabled = availability.is_enabled(CommandId::EditorElementChange)
-        && !projection.choices().is_empty();
+    let enabled =
+        availability.is_enabled(CommandId::EditorElementChange) && !projection.choices().is_empty();
     ui.add_enabled_ui(enabled, |ui| {
         ui.menu_button("Change Element To", |ui| {
             let choices = projection.choices();
@@ -183,35 +178,34 @@ fn render_element_submenu(
             let row_gap = ui.spacing().item_spacing.y;
             let content_height = popup_rows_content_height(choices.len(), row_height, row_gap);
             let margin = ui.spacing().menu_margin;
-            let vertical_margin =
-                f32::from(margin.top) + f32::from(margin.bottom);
+            let vertical_margin = f32::from(margin.top) + f32::from(margin.bottom);
             let available_height = available_popup_inner_viewport_height(ui, vertical_margin);
             render_popup_content(ui, content_height, available_height, |ui| {
-                    for choice in choices {
-                        let checked = projection.focused_type_key.as_ref() == Some(&choice.key);
-                        let mut label_atom = egui::Atom::from(choice.label());
-                        label_atom.grow = true;
-                        label_atom.align = egui::Align2::LEFT_CENTER;
-                        let response = ui.add(
-                            egui::Button::new((menu_check_atom(checked), label_atom))
-                                .min_size(egui::vec2(0.0, row_height)),
-                        );
-                        response.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::WidgetType::Button,
-                                true,
-                                choice.label().to_owned(),
-                            )
+                for choice in choices {
+                    let checked = projection.focused_type_key.as_ref() == Some(&choice.key);
+                    let mut label_atom = egui::Atom::from(choice.label());
+                    label_atom.grow = true;
+                    label_atom.align = egui::Align2::LEFT_CENTER;
+                    let response = ui.add(
+                        egui::Button::new((menu_check_atom(checked), label_atom))
+                            .min_size(egui::vec2(0.0, row_height)),
+                    );
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            true,
+                            choice.label().to_owned(),
+                        )
+                    });
+                    if response.clicked() {
+                        *selected_command = Some(Command::EditorElementChange {
+                            element_type: ElementTypeValue::from_key(choice.key.clone()),
+                            surface: EditorSurface::Body,
                         });
-                        if response.clicked() {
-                            *selected_command = Some(Command::EditorElementChange {
-                                element_type: ElementTypeValue::from_key(choice.key.clone()),
-                                surface: EditorSurface::Body,
-                            });
-                            ui.close();
-                        }
+                        ui.close();
                     }
-                });
+                }
+            });
         });
     });
 }

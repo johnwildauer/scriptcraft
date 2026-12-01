@@ -85,11 +85,7 @@ impl BodyTextReplacement {
         )
     }
 
-    pub const fn deletion(
-        start: usize,
-        end: usize,
-        pre_edit_document_len: usize,
-    ) -> Option<Self> {
+    pub const fn deletion(start: usize, end: usize, pre_edit_document_len: usize) -> Option<Self> {
         Self::new(start, end, 0, pre_edit_document_len)
     }
 
@@ -275,7 +271,10 @@ impl ScriptNotes {
                 }
             }
         }
-        applied.iter().all(|was_applied| *was_applied).then_some(notes)
+        applied
+            .iter()
+            .all(|was_applied| *was_applied)
+            .then_some(notes)
     }
 
     /// Rebase all note ranges through one flattened Body replacement.

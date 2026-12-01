@@ -3,18 +3,14 @@ use std::{fmt, str::FromStr};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Appearance, BuiltinTemplateValue, DiagnosticMessage, DocumentPath, EditorSurface,
-    ElementTypeValue, HorizontalDirection, ImportResolution, LineEdge, ParagraphAlignmentValue,
-    PdfExportOptions, PointerPhase, Position, ScriptViewMode, Selection, SprintTimerMode,
-    TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent, RunFormattingPatchValue,
-    ParagraphFormattingPatchValue,
-    BeatCardIdValue, BeatPointValue, BeatRectValue, BeatSelectionValue,
-    BeatTextEditValue, BeatNavigationValue,
-    ScriptNoteTimestampValue,
-    StoryMapLaneIdValue, StoryMapStartEighthsValue, StoryMapLengthEighthsValue,
-    StoryMapTargetPagesValue,
-    DialogueContinuationSettingsSetValue,
-    IgnoredWordValue,
+    Appearance, BeatCardIdValue, BeatNavigationValue, BeatPointValue, BeatRectValue,
+    BeatSelectionValue, BeatTextEditValue, BuiltinTemplateValue, DiagnosticMessage,
+    DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface, ElementTypeValue,
+    HorizontalDirection, IgnoredWordValue, ImportResolution, LineEdge, ParagraphAlignmentValue,
+    ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase, Position,
+    RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection, SprintTimerMode,
+    StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+    StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent,
 };
 
 /// Stable identifier for a command. Identifiers are intentionally independent
@@ -518,9 +514,15 @@ pub enum Command {
         alignment: ParagraphAlignmentValue,
     },
     #[serde(rename = "editor.run-formatting.set")]
-    EditorRunFormattingSet { surface: EditorSurface, patch: RunFormattingPatchValue },
+    EditorRunFormattingSet {
+        surface: EditorSurface,
+        patch: RunFormattingPatchValue,
+    },
     #[serde(rename = "editor.paragraph-formatting.set")]
-    EditorParagraphFormattingSet { surface: EditorSurface, patch: ParagraphFormattingPatchValue },
+    EditorParagraphFormattingSet {
+        surface: EditorSurface,
+        patch: ParagraphFormattingPatchValue,
+    },
     #[serde(rename = "pdf.include-title-page.resolve")]
     PdfIncludeTitlePageResolve { options: PdfExportOptions },
     #[serde(rename = "view.zoom.set")]
@@ -584,13 +586,22 @@ pub enum Command {
     #[serde(rename = "beat-board.card.activate")]
     BeatBoardCardActivate { card: BeatCardIdValue },
     #[serde(rename = "beat-board.card.geometry.set")]
-    BeatBoardCardGeometrySet { card: BeatCardIdValue, rect: BeatRectValue, #[serde(default)] activate: bool },
+    BeatBoardCardGeometrySet {
+        card: BeatCardIdValue,
+        rect: BeatRectValue,
+        #[serde(default)]
+        activate: bool,
+    },
     #[serde(rename = "beat-board.selection.set")]
     BeatBoardSelectionSet { selection: BeatSelectionValue },
     #[serde(rename = "beat-board.text.edit")]
     BeatBoardTextEdit { operation: BeatTextEditValue },
     #[serde(rename = "beat-board.navigation")]
-    BeatBoardNavigation { target: BeatNavigationValue, #[serde(default)] extend: bool },
+    BeatBoardNavigation {
+        target: BeatNavigationValue,
+        #[serde(default)]
+        extend: bool,
+    },
     #[serde(rename = "beat-board.style.toggle")]
     BeatBoardStyleToggle { style: TitleTextStyle },
     #[serde(rename = "beat-board.style.clear")]
@@ -604,23 +615,41 @@ pub enum Command {
     #[serde(rename = "script-note.delete")]
     ScriptNoteDelete { note: super::ScriptNoteIdValue },
     #[serde(rename = "script-note.properties.set")]
-    ScriptNotePropertiesSet { properties: super::ScriptNotePropertiesValue },
+    ScriptNotePropertiesSet {
+        properties: super::ScriptNotePropertiesValue,
+    },
     #[serde(rename = "script-note.selection.set")]
-    ScriptNoteSelectionSet { selection: super::ScriptNoteSelectionValue },
+    ScriptNoteSelectionSet {
+        selection: super::ScriptNoteSelectionValue,
+    },
     #[serde(rename = "script-note.text.edit")]
-    ScriptNoteTextEdit { edit: super::ScriptNoteTextEditValue },
+    ScriptNoteTextEdit {
+        edit: super::ScriptNoteTextEditValue,
+    },
     #[serde(rename = "script-note.text.navigate")]
-    ScriptNoteTextNavigate { target: super::ScriptNoteNavigationValue, #[serde(default)] extend: bool },
+    ScriptNoteTextNavigate {
+        target: super::ScriptNoteNavigationValue,
+        #[serde(default)]
+        extend: bool,
+    },
     #[serde(rename = "script-note.present")]
-    ScriptNotePresent { presentation: super::ScriptNotePresentValue },
+    ScriptNotePresent {
+        presentation: super::ScriptNotePresentValue,
+    },
     #[serde(rename = "script-note.dismiss")]
     ScriptNoteDismiss,
     #[serde(rename = "script-note.style.toggle")]
-    ScriptNoteStyleToggle { style: TitleTextStyle, modified: ScriptNoteTimestampValue },
+    ScriptNoteStyleToggle {
+        style: TitleTextStyle,
+        modified: ScriptNoteTimestampValue,
+    },
     #[serde(rename = "script-note.style.clear")]
     ScriptNoteStyleClear { modified: ScriptNoteTimestampValue },
     #[serde(rename = "script-note.run-formatting.set")]
-    ScriptNoteRunFormattingSet { patch: RunFormattingPatchValue, modified: ScriptNoteTimestampValue },
+    ScriptNoteRunFormattingSet {
+        patch: RunFormattingPatchValue,
+        modified: ScriptNoteTimestampValue,
+    },
     #[serde(rename = "editor.dialogue-alt.add")]
     EditorDialogueAltAdd,
     #[serde(rename = "editor.dialogue-alt.delete")]
@@ -637,19 +666,25 @@ pub enum Command {
         length_eighths: StoryMapLengthEighthsValue,
     },
     #[serde(rename = "story-map.target.set")]
-    StoryMapTargetSet { target_pages: StoryMapTargetPagesValue },
+    StoryMapTargetSet {
+        target_pages: StoryMapTargetPagesValue,
+    },
     #[serde(rename = "document.smarttype.open")]
     DocumentSmartTypeOpen,
     #[serde(rename = "document.smarttype.close")]
     DocumentSmartTypeClose,
     #[serde(rename = "editor.smarttype.accept")]
-    EditorSmartTypeAccept { request: super::SmartTypeAcceptanceValue },
+    EditorSmartTypeAccept {
+        request: super::SmartTypeAcceptanceValue,
+    },
     #[serde(rename = "document.mores-continueds.open")]
     DocumentMoresContinuedsOpen,
     #[serde(rename = "document.mores-continueds.close")]
     DocumentMoresContinuedsClose,
     #[serde(rename = "document.dialogue-breaks.set")]
-    DocumentDialogueBreaksSet { request: DialogueContinuationSettingsSetValue },
+    DocumentDialogueBreaksSet {
+        request: DialogueContinuationSettingsSetValue,
+    },
     #[serde(rename = "document.spelling.open")]
     DocumentSpellingOpen,
     #[serde(rename = "document.spelling.ignored-word.add")]

@@ -1,6 +1,9 @@
 //! Disposable cache for measured ScriptNote text geometry.
 
-use scriptcraft_layout::{LayoutEnvironment, ScriptNoteLayout, ScriptNoteMetrics, SCRIPT_NOTE_BODY_PLACEHOLDER, SCRIPT_NOTE_TITLE_PLACEHOLDER};
+use scriptcraft_layout::{
+    LayoutEnvironment, ScriptNoteLayout, ScriptNoteMetrics, SCRIPT_NOTE_BODY_PLACEHOLDER,
+    SCRIPT_NOTE_TITLE_PLACEHOLDER,
+};
 use scriptcraft_model::{ScriptNote, ScriptNoteParagraph, StableId, TextRun};
 use std::collections::HashMap;
 
@@ -58,11 +61,13 @@ impl ScriptNoteLayoutCache {
     ) -> Result<ScriptNoteCardLayouts, scriptcraft_layout::LayoutError> {
         let prepared_faces = prepared
             .resolved_ids()
-            .filter_map(|id| Some(PreparedFaceKey {
-                id: id.as_str().to_owned(),
-                bytes: prepared.face_bytes(id)?.as_ref().to_vec(),
-                index: prepared.face_index(id)?,
-            }))
+            .filter_map(|id| {
+                Some(PreparedFaceKey {
+                    id: id.as_str().to_owned(),
+                    bytes: prepared.face_bytes(id)?.as_ref().to_vec(),
+                    index: prepared.face_index(id)?,
+                })
+            })
             .collect();
         let key = NoteLayoutKey {
             title: note.title.clone(),
@@ -88,9 +93,8 @@ impl ScriptNoteLayoutCache {
                     first.runs.clear();
                     sample.paragraphs.truncate(1);
                 } else {
-                    let mut paragraph = ScriptNoteParagraph::empty(
-                        note.id.clone(), None, None, Default::default(),
-                    );
+                    let mut paragraph =
+                        ScriptNoteParagraph::empty(note.id.clone(), None, None, Default::default());
                     paragraph.text = SCRIPT_NOTE_BODY_PLACEHOLDER.to_owned();
                     sample.paragraphs.push(paragraph);
                 }
@@ -99,7 +103,10 @@ impl ScriptNoteLayoutCache {
         } else {
             None
         };
-        let layouts = ScriptNoteCardLayouts { actual, placeholder };
+        let layouts = ScriptNoteCardLayouts {
+            actual,
+            placeholder,
+        };
         if self.entries.len() >= 64 {
             self.entries.clear();
         }

@@ -3,8 +3,8 @@
 //! File-panel presentation, Print-panel presentation, and Print delivery share
 //! one identity, completion slot, owner, and operation lifetime gate.
 
-use eframe::egui;
 use block2::RcBlock;
+use eframe::egui;
 use objc2::rc::Retained;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
@@ -13,14 +13,14 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSString, NSURL};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use scriptcraft_commands::PdfExportOptions;
+use std::ffi::{CStr, OsStr};
 use std::marker::PhantomData;
 use std::num::NonZeroU64;
-use std::ffi::{CStr, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard};
-use scriptcraft_commands::PdfExportOptions;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct NativeOperationId(NonZeroU64);
@@ -180,11 +180,7 @@ impl NativeOperationCoordinator {
     /// Refresh only the cached owner and repaint context; an active operation
     /// retains the owner it started with and is never disturbed by acquisition
     /// failure.
-    pub(crate) fn refresh_root_owner(
-        &mut self,
-        frame: &eframe::Frame,
-        context: &egui::Context,
-    ) {
+    pub(crate) fn refresh_root_owner(&mut self, frame: &eframe::Frame, context: &egui::Context) {
         self.repaint_context = Some(context.clone());
         self.owner = acquire_root_owner(frame);
     }
@@ -255,9 +251,8 @@ impl NativeOperationCoordinator {
         }
 
         let accessory = request.include_title_page.then(|| {
-            let accessory = crate::platform::macos::macos_pdf_dialog::include_title_page_checkbox(
-                main_thread,
-            );
+            let accessory =
+                crate::platform::macos::macos_pdf_dialog::include_title_page_checkbox(main_thread);
             panel.setAccessoryView(Some(&accessory));
             accessory
         });
@@ -279,16 +274,17 @@ impl NativeOperationCoordinator {
                 pdf_snapshot,
             },
         )?;
-        let completion: RcBlock<dyn Fn(NSModalResponse)> = RcBlock::new(move |response: NSModalResponse| {
-            let outcome = if response == NSModalResponseOK {
-                NativeOperationOutcome::Panel(NativePanelResponse::Accepted)
-            } else if response == NSModalResponseCancel {
-                NativeOperationOutcome::Panel(NativePanelResponse::Cancelled)
-            } else {
-                NativeOperationOutcome::Panel(NativePanelResponse::Failed)
-            };
-            let _ = sink.enqueue(outcome);
-        });
+        let completion: RcBlock<dyn Fn(NSModalResponse)> =
+            RcBlock::new(move |response: NSModalResponse| {
+                let outcome = if response == NSModalResponseOK {
+                    NativeOperationOutcome::Panel(NativePanelResponse::Accepted)
+                } else if response == NSModalResponseCancel {
+                    NativeOperationOutcome::Panel(NativePanelResponse::Cancelled)
+                } else {
+                    NativeOperationOutcome::Panel(NativePanelResponse::Failed)
+                };
+                let _ = sink.enqueue(outcome);
+            });
         panel.beginSheetModalForWindow_completionHandler(&owner, &*completion);
         Ok(())
     }
@@ -303,10 +299,8 @@ impl NativeOperationCoordinator {
         let Some(main_thread) = MainThreadMarker::new() else {
             return Err(NativeOperationStartError::OwnerUnavailable);
         };
-        let panel = crate::platform::macos::macos_print_dialog::prepare_print_panel(
-            snapshot,
-            main_thread,
-        );
+        let panel =
+            crate::platform::macos::macos_print_dialog::prepare_print_panel(snapshot, main_thread);
         let (_, completion_sink) = self.begin(
             NativeOperationKind::PrintPanel,
             NativeOperationResources::PrintPanel(Some(panel)),
@@ -351,8 +345,9 @@ impl NativeOperationCoordinator {
                 fallback_summary: None,
             });
         };
-        let delivery = prepare_print_delivery(settings, main_thread)
-            .map_err(crate::platform::macos::macos_print_dialog::PrintDeliveryResources::failure_outcome)?;
+        let delivery = prepare_print_delivery(settings, main_thread).map_err(
+            crate::platform::macos::macos_print_dialog::PrintDeliveryResources::failure_outcome,
+        )?;
         let fallback_summary = delivery.fallback_summary();
         let start = self.begin(
             NativeOperationKind::PrintDelivery,
@@ -377,9 +372,10 @@ impl NativeOperationCoordinator {
             });
         };
         if let Some(ActiveNativeOperation {
-            resources: NativeOperationResources::PrintDelivery {
-                delivery: Some(delivery),
-            },
+            resources:
+                NativeOperationResources::PrintDelivery {
+                    delivery: Some(delivery),
+                },
             ..
         }) = self.active.as_mut()
         {
@@ -531,9 +527,7 @@ impl CompletedNativeOperation {
             NativeOperationOutcome::Panel(response) => response,
             NativeOperationOutcome::PrintDelivered(_) => NativePanelResponse::Failed,
         };
-        Some(crate::platform::macos::macos_print_dialog::complete_print_panel(
-            panel, response,
-        ))
+        Some(crate::platform::macos::macos_print_dialog::complete_print_panel(panel, response))
     }
 
     pub(crate) fn take_print_delivery_outcome(
@@ -548,10 +542,12 @@ impl CompletedNativeOperation {
             NativeOperationOutcome::PrintDelivered(success) => success,
             NativeOperationOutcome::Panel(_) => false,
         };
-        Some(crate::platform::macos::macos_print_dialog::complete_print_delivery(
-            delivery,
-            reported_success,
-        ))
+        Some(
+            crate::platform::macos::macos_print_dialog::complete_print_delivery(
+                delivery,
+                reported_success,
+            ),
+        )
     }
 }
 
@@ -588,5 +584,7 @@ fn acquire_root_owner(frame: &eframe::Frame) -> Option<Retained<NSWindow>> {
 }
 
 fn lock_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

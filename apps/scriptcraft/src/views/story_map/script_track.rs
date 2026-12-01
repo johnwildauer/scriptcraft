@@ -84,7 +84,10 @@ fn paint_scene(
         .and_then(|x| snap_to_device_pixel_boundary(x, pixels_per_point))
     {
         painter.line_segment(
-            [Pos2::new(start_x, block.top()), Pos2::new(start_x, block.bottom())],
+            [
+                Pos2::new(start_x, block.top()),
+                Pos2::new(start_x, block.bottom()),
+            ],
             Stroke::new(SCENE_BLOCK_LEFT_EDGE_WIDTH, palette.scene_border),
         );
     }
@@ -96,7 +99,10 @@ fn paint_scene(
     if owner.id != scene.owner_id {
         return;
     }
-    let heading_palette = PagePalette { text: palette.scene_heading, ..page_palette };
+    let heading_palette = PagePalette {
+        text: palette.scene_heading,
+        ..page_palette
+    };
     let definition = project.element_definitions().get(&owner.element_type);
     let all_caps = definition.is_some_and(|definition| definition.font.all_caps);
     let resolved = definition
@@ -131,7 +137,11 @@ fn paint_scene(
         return;
     }
     let display_heading = if all_caps {
-        scene.heading.chars().flat_map(char::to_uppercase).collect::<String>()
+        scene
+            .heading
+            .chars()
+            .flat_map(char::to_uppercase)
+            .collect::<String>()
     } else {
         scene.heading.clone()
     };
@@ -216,12 +226,8 @@ pub(crate) fn visible_scene_anchor(
     scene: &SceneProjection,
     clip: Rect,
 ) -> Option<Rect> {
-    let (left, right) = visible_interval_screen_bounds(
-        timeline,
-        scene.start_page,
-        scene.end_page,
-        clip,
-    )?;
+    let (left, right) =
+        visible_interval_screen_bounds(timeline, scene.start_page, scene.end_page, clip)?;
     let row = strip.script_row.intersect(strip.rect);
     if !row.is_positive() {
         return None;
@@ -232,8 +238,7 @@ pub(crate) fn visible_scene_anchor(
     if !top.is_finite() || !bottom.is_finite() || bottom <= top {
         return None;
     }
-    let block = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom))
-        .intersect(clip);
+    let block = Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, bottom)).intersect(clip);
     block.is_positive().then_some(block)
 }
 
@@ -275,7 +280,8 @@ pub(crate) fn paint_caret(
     let Some((visible_start, visible_end)) = timeline.visible_page_range() else {
         return;
     };
-    if caret_page < visible_start || caret_page > visible_end || caret_page > timeline.domain_pages {
+    if caret_page < visible_start || caret_page > visible_end || caret_page > timeline.domain_pages
+    {
         return;
     }
     let content_top = strip

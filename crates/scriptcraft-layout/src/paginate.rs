@@ -1,20 +1,20 @@
 use super::*;
 use super::{
     cache::{
-        add_elapsed_nanos, prepare_body_for_layout, ElementWrapCache, PreparedBodyCache,
-        PreparedBodyEnvironment, PreparedBodyParagraph,
+        prepare_body_for_layout, ElementWrapCache, PreparedBodyCache, PreparedBodyEnvironment,
+        PreparedBodyParagraph,
     },
     inputs::{
-        validate_page_profile, ContinuationLayoutInput, EffectiveGeometryMode,
-        EffectiveParagraph, LayoutEnvironment,
+        validate_page_profile, ContinuationLayoutInput, EffectiveGeometryMode, EffectiveParagraph,
+        LayoutEnvironment,
     },
     wrap::WrappedLine,
 };
 use scriptcraft_model::{
-    formatting::{FixedPoint, ParagraphAlignment, SourceLayoutSettings}, LayoutInputs, Project,
-    StableId,
+    formatting::{FixedPoint, ParagraphAlignment, SourceLayoutSettings},
+    LayoutInputs, Project, StableId,
 };
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
 #[derive(Debug)]
 struct StructuralSpeechRange {
@@ -88,10 +88,7 @@ fn structural_speech_ranges(
 
 fn finish_structural_speech(
     current: &mut Option<StructuralSpeechRange>,
-    speeches: &mut std::collections::BTreeMap<
-        usize,
-        (usize, StableId, Vec<StableId>),
-    >,
+    speeches: &mut std::collections::BTreeMap<usize, (usize, StableId, Vec<StableId>)>,
 ) {
     let Some(speech) = current.take().filter(|speech| speech.has_spoken_dialogue) else {
         return;
@@ -146,7 +143,6 @@ impl ScreenplayLayout {
             composition,
             None,
             None,
-            None,
             false,
             &BodyEditorPresentation::default(),
             Arc::new(environment.clone()),
@@ -164,7 +160,6 @@ impl ScreenplayLayout {
         source_settings: &SourceLayoutSettings,
         purpose: LayoutPurpose,
         composition: LayoutComposition,
-        mut diagnostics: Option<&mut LayoutBuildDiagnostics>,
         mut wrap_cache: Option<&mut ElementWrapCache>,
         mut prepared_body_cache: Option<&mut PreparedBodyCache>,
         validated_session: bool,
@@ -180,9 +175,6 @@ impl ScreenplayLayout {
             return Err(LayoutError {
                 kind: LayoutErrorKind::InvalidProfile,
             });
-        }
-        if let Some(diagnostics) = diagnostics.as_deref_mut() {
-            diagnostics.layout_builds = diagnostics.layout_builds.saturating_add(1);
         }
         let active_group_id = if composition == LayoutComposition::BodyEditor {
             body_presentation
@@ -231,7 +223,6 @@ impl ScreenplayLayout {
             include_title_page,
             include_body,
             &mut wrap_cache,
-            &mut diagnostics,
         )?;
 
         let mut index = 0;
@@ -302,10 +293,8 @@ impl ScreenplayLayout {
                             .filter_map(|member| source_indices.get(member).copied())
                             .max();
                         if let Some(end) = end {
-                            speech_by_start.insert(
-                                cue_index,
-                                (end, side.character.clone(), dialogue_members),
-                            );
+                            speech_by_start
+                                .insert(cue_index, (end, side.character.clone(), dialogue_members));
                         }
                     }
                 }
@@ -321,7 +310,6 @@ impl ScreenplayLayout {
                 composition,
                 &mut prepared_body_cache,
                 &mut wrap_cache,
-                &mut diagnostics,
             )? {
                 index = next_index;
                 continue;
@@ -370,15 +358,11 @@ impl ScreenplayLayout {
                         })
                         .flatten(),
                     };
-                    let prepared_lookup_started = diagnostics.as_ref().map(|_| Instant::now());
                     let prepared = prepare_body_for_layout(
                         prepared_body_cache.as_deref_mut(),
                         wrap_cache.as_deref_mut(),
-                        diagnostics.as_deref_mut(),
-                        &output,
                         speech_element,
                         environment,
-                        prepared_lookup_started,
                     )?;
                     prepared_speech.push(speech_pagination::PreparedSpeechParagraph {
                         element: speech_index,
@@ -386,23 +370,17 @@ impl ScreenplayLayout {
                         prepared,
                     });
                 }
-                let placement_started = diagnostics.as_ref().map(|_| Instant::now());
                 speech_pagination::place_speech(
                     &mut output,
                     project,
                     cue_owner,
                     dialogue_members,
                     prepared_speech,
-                    &mut diagnostics,
                 )?;
-                if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                    add_elapsed_nanos(&mut diagnostics.placement_nanos, placement_started);
-                }
                 index = last_speech_index.saturating_add(1);
                 continue;
             }
 
-            let prepared_lookup_started = diagnostics.as_ref().map(|_| Instant::now());
             let element_key = element.element_type();
             let resolved_text_style = super::inputs::resolve_effective_text_style(
                 project,
@@ -435,24 +413,18 @@ impl ScreenplayLayout {
                     && automatic_continued_cues.contains(&element.id))
                 .then(|| {
                     let component = project.dialogue_continuation().dialogue_top();
-                    (!component.trim().is_empty()).then(|| Arc::<str>::from(format!(" {component}")))
+                    (!component.trim().is_empty())
+                        .then(|| Arc::<str>::from(format!(" {component}")))
                 })
                 .flatten(),
             };
             let prepared = prepare_body_for_layout(
                 prepared_body_cache.as_deref_mut(),
                 wrap_cache.as_deref_mut(),
-                diagnostics.as_deref_mut(),
-                &output,
                 element,
                 environment,
-                prepared_lookup_started,
             )?;
-            let placement_started = diagnostics.as_ref().map(|_| Instant::now());
-            output.place_element(prepared, index, paragraph, &mut diagnostics)?;
-            if let Some(diagnostics) = diagnostics.as_deref_mut() {
-                add_elapsed_nanos(&mut diagnostics.placement_nanos, placement_started);
-            }
+            output.place_element(prepared, index, paragraph)?;
             index = index.saturating_add(1);
         }
         if output.pages.is_empty() {
@@ -470,7 +442,7 @@ impl ScreenplayLayout {
                     dual_dialogue::active_group_boundaries(&output, project, group);
             }
         }
-        output.rebuild_interaction_indexes(diagnostics.as_deref_mut());
+        output.rebuild_interaction_indexes();
         Ok(output)
     }
 
@@ -520,25 +492,22 @@ impl ScreenplayLayout {
             width: FixedPoint::default(),
             height: line.vertical_metrics.leading,
         };
-        let mut spans = spans::resolved_positioned_spans(
-            &line.resolved_scalars,
-            line.element,
-            line_geometry,
-        )
-        .into_iter()
-        .map(|span| PositionedStyledSpan {
-            display_text: span.display_text,
-            source: span.source,
-            display_source_map: span.display_source_map,
-            resolved_text_style: span.text_style,
-            geometry: span.geometry,
-            display_boundary_offsets: span.display_boundary_offsets,
-            underline: span.underline,
-            strikethrough: span.strikethrough,
-            underline_geometry: span.underline_geometry,
-            strikethrough_geometry: span.strikethrough_geometry,
-        })
-        .collect::<Vec<_>>();
+        let mut spans =
+            spans::resolved_positioned_spans(&line.resolved_scalars, line.element, line_geometry)
+                .into_iter()
+                .map(|span| PositionedStyledSpan {
+                    display_text: span.display_text,
+                    source: span.source,
+                    display_source_map: span.display_source_map,
+                    resolved_text_style: span.text_style,
+                    geometry: span.geometry,
+                    display_boundary_offsets: span.display_boundary_offsets,
+                    underline: span.underline,
+                    strikethrough: span.strikethrough,
+                    underline_geometry: span.underline_geometry,
+                    strikethrough_geometry: span.strikethrough_geometry,
+                })
+                .collect::<Vec<_>>();
         let text_width = FixedPoint::from_raw(
             spans
                 .iter()
@@ -665,7 +634,6 @@ impl ScreenplayLayout {
         prepared: Arc<PreparedBodyParagraph>,
         element: usize,
         paragraph: EffectiveParagraph,
-        diagnostics: &mut Option<&mut LayoutBuildDiagnostics>,
     ) -> Result<(), LayoutError> {
         let lines = &prepared.lines;
         let keep = paragraph.pagination == super::inputs::PaginationPolicy::KeepWithNext;
@@ -673,18 +641,16 @@ impl ScreenplayLayout {
             self.pages.push(self.new_page(false));
         }
         if paragraph.starts_new_page
-            && self
-                .pages
-                .last()
-                .is_some_and(|page| {
-                    !page.title_page && (!page.lines.is_empty() || !page.generated_rows.is_empty())
-                })
+            && self.pages.last().is_some_and(|page| {
+                !page.title_page && (!page.lines.is_empty() || !page.generated_rows.is_empty())
+            })
         {
             self.pages.push(self.new_page(false));
         }
-        let has_boundary = self.pages.last().is_some_and(|page| {
-            !page.lines.is_empty() || !page.generated_rows.is_empty()
-        });
+        let has_boundary = self
+            .pages
+            .last()
+            .is_some_and(|page| !page.lines.is_empty() || !page.generated_rows.is_empty());
         let follows_generated_suffix = self.pages.last().is_some_and(|page| {
             page.generated_rows.last().is_some_and(|row| {
                 row.kind == super::geometry::GeneratedContentKind::AutomaticCharacterContinuation
@@ -729,26 +695,28 @@ impl ScreenplayLayout {
         {
             self.pages.push(self.new_page(false));
         }
-        let applied_gap =
-            if has_boundary
-                && self.pages.last().is_some_and(|page| {
-                    !page.lines.is_empty() || !page.generated_rows.is_empty()
-                })
-            {
-                if let Some(page) = self.pages.last_mut() {
-                    page.next_line_top = FixedPoint::from_raw(
-                        page.next_line_top.raw().saturating_add(extra_gap),
-                    );
-                }
-                extra_gap
-            } else {
-                0
-            };
-        let line_height = lines.iter().try_fold(0_i64, |sum, line| {
-            sum.checked_add(line.vertical_metrics.leading.raw())
-        }).ok_or(LayoutError {
-            kind: LayoutErrorKind::InvalidEffectiveLeading,
-        })?;
+        let applied_gap = if has_boundary
+            && self
+                .pages
+                .last()
+                .is_some_and(|page| !page.lines.is_empty() || !page.generated_rows.is_empty())
+        {
+            if let Some(page) = self.pages.last_mut() {
+                page.next_line_top =
+                    FixedPoint::from_raw(page.next_line_top.raw().saturating_add(extra_gap));
+            }
+            extra_gap
+        } else {
+            0
+        };
+        let line_height = lines
+            .iter()
+            .try_fold(0_i64, |sum, line| {
+                sum.checked_add(line.vertical_metrics.leading.raw())
+            })
+            .ok_or(LayoutError {
+                kind: LayoutErrorKind::InvalidEffectiveLeading,
+            })?;
         let _total_height = line_height.checked_add(applied_gap).ok_or(LayoutError {
             kind: LayoutErrorKind::InvalidEffectiveLeading,
         })?;
@@ -757,15 +725,16 @@ impl ScreenplayLayout {
                 .raw()
                 .saturating_add(applied_gap),
         );
-        let final_line_top = lines
-            .iter()
-            .take(lines.len().saturating_sub(1))
-            .fold(fresh_page_top, |top, line| {
-                FixedPoint::from_raw(
-                    top.raw()
-                        .saturating_add(line.vertical_metrics.leading.raw()),
-                )
-            });
+        let final_line_top =
+            lines
+                .iter()
+                .take(lines.len().saturating_sub(1))
+                .fold(fresh_page_top, |top, line| {
+                    FixedPoint::from_raw(
+                        top.raw()
+                            .saturating_add(line.vertical_metrics.leading.raw()),
+                    )
+                });
         let oversized_element = lines.last().is_some_and(|line| {
             super::geometry::natural_bottom(final_line_top, line.vertical_metrics).raw()
                 > content_bottom.raw()
@@ -774,11 +743,8 @@ impl ScreenplayLayout {
             let line_leading = wrapped.vertical_metrics.leading.raw();
             let current_fits = self.pages.last().is_some_and(|page| {
                 page.lines.is_empty() && page.generated_rows.is_empty()
-                    || super::geometry::natural_bottom(
-                        page.next_line_top,
-                        wrapped.vertical_metrics,
-                    )
-                    .raw()
+                    || super::geometry::natural_bottom(page.next_line_top, wrapped.vertical_metrics)
+                        .raw()
                         <= content_bottom.raw()
             });
             if !current_fits {
@@ -792,13 +758,7 @@ impl ScreenplayLayout {
             }
             let page_number = self.pages[page_index].number;
             let next_line_top = self.pages[page_index].next_line_top;
-            let mut line = rebase_prepared_line(
-                wrapped,
-                element,
-                page_number,
-                next_line_top,
-                diagnostics.as_deref_mut(),
-            );
+            let mut line = rebase_prepared_line(wrapped, element, page_number, next_line_top);
             line.oversized |= oversized_element;
             self.pages[page_index].lines.push(line);
             self.pages[page_index].occupied_lines =
@@ -831,25 +791,29 @@ impl ScreenplayLayout {
                 let page_index = self.pages.len().saturating_sub(1);
                 let page_top = self.pages[page_index].next_line_top;
                 let rebased_line = measured_line.translated_y(FixedPoint::from_raw(
-                    page_top.raw().saturating_sub(measured_line.geometry.y.raw()),
+                    page_top
+                        .raw()
+                        .saturating_sub(measured_line.geometry.y.raw()),
                 ));
                 let line_height = rebased_line.vertical_metrics.leading.raw();
                 let row_top = page_top;
-                self.pages[page_index].generated_rows.push(super::geometry::GeneratedRow {
-                    kind: row.kind,
-                    source_owner: row.source_owner.clone(),
-                    visual_order: row.visual_order,
-                    measured: super::geometry::MeasuredGeneratedText {
-                        text: Arc::clone(&row.measured.text),
-                        lines: Arc::from([rebased_line.clone()]),
-                        bounds: FixedRect {
-                            x: row.measured.bounds.x,
-                            y: row_top,
-                            width: row.measured.bounds.width,
-                            height: FixedPoint::from_raw(line_height),
+                self.pages[page_index]
+                    .generated_rows
+                    .push(super::geometry::GeneratedRow {
+                        kind: row.kind,
+                        source_owner: row.source_owner.clone(),
+                        visual_order: row.visual_order,
+                        measured: super::geometry::MeasuredGeneratedText {
+                            text: Arc::clone(&row.measured.text),
+                            lines: Arc::from([rebased_line.clone()]),
+                            bounds: FixedRect {
+                                x: row.measured.bounds.x,
+                                y: row_top,
+                                width: row.measured.bounds.width,
+                                height: FixedPoint::from_raw(line_height),
+                            },
                         },
-                    },
-                });
+                    });
                 self.pages[page_index].occupied_lines =
                     self.pages[page_index].occupied_lines.saturating_add(1);
                 self.pages[page_index].next_line_top =
@@ -865,11 +829,7 @@ pub(super) fn rebase_prepared_line(
     element: usize,
     page: usize,
     y: FixedPoint,
-    diagnostics: Option<&mut LayoutBuildDiagnostics>,
 ) -> LayoutLine {
-    // Per-line timing is intentionally limited to an active optional carrier.
-    // Development readings include this measurement overhead.
-    let started = diagnostics.as_ref().map(|_| Instant::now());
     let mut line = prepared.clone();
     let vertical_delta = y.raw().saturating_sub(prepared.paragraph_bounds.y.raw());
     line.page = page;
@@ -885,10 +845,8 @@ pub(super) fn rebase_prepared_line(
             FixedPoint::from_raw(span.geometry.y.raw().saturating_add(vertical_delta));
     }
     for fragment in Arc::make_mut(&mut line.generated_inline_fragments) {
-        *fragment = fragment.translated(FixedPoint::default(), FixedPoint::from_raw(vertical_delta));
-    }
-    if let Some(diagnostics) = diagnostics {
-        add_elapsed_nanos(&mut diagnostics.rebase_nanos, started);
+        *fragment =
+            fragment.translated(FixedPoint::default(), FixedPoint::from_raw(vertical_delta));
     }
     line
 }

@@ -1,16 +1,14 @@
-use crate::app::ScriptCraftApp;
 use super::DesktopUnavailableReason;
+use crate::app::ScriptCraftApp;
 use crate::documents::lifecycle::SaveOutcome;
 use eframe::egui;
 use scriptcraft_commands::{
-    Command, CommandId, CommandOrigin, CommandOutcome, CommandRejection, DiagnosticMessage,
-    EditorSurface, HostEffectDescription, MAX_DIAGNOSTIC_MESSAGE_BYTES,
-    ScriptNoteColorValue, ScriptNoteCreateValue, ScriptNoteIdValue,
-    ScriptNoteNavigationValue, ScriptNotePresentValue, ScriptNotePropertiesValue,
-    ScriptNoteSelectionValue, ScriptNoteTextEditValue, ScriptNoteTextOperationValue,
-    ScriptNoteTimestampValue, BeatPointValue,
+    BeatPointValue, Command, CommandId, CommandOrigin, CommandOutcome, CommandRejection,
+    DiagnosticMessage, EditorSurface, HostEffectDescription, ScriptNoteColorValue,
+    ScriptNoteCreateValue, ScriptNoteIdValue, ScriptNoteNavigationValue, ScriptNotePresentValue,
+    ScriptNotePropertiesValue, ScriptNoteSelectionValue, ScriptNoteTextEditValue,
+    ScriptNoteTextOperationValue, ScriptNoteTimestampValue, MAX_DIAGNOSTIC_MESSAGE_BYTES,
 };
-use std::collections::VecDeque;
 
 /// An activation plus its diagnostic source. Origins never change execution
 /// semantics; adapters assign the origin as they create the invocation.
@@ -103,7 +101,9 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
             },
         },
         CommandId::ScriptNoteTextNavigate => Command::ScriptNoteTextNavigate {
-            target: ScriptNoteNavigationValue::Horizontal { direction: scriptcraft_commands::HorizontalDirection::Left },
+            target: ScriptNoteNavigationValue::Horizontal {
+                direction: scriptcraft_commands::HorizontalDirection::Left,
+            },
             extend: false,
         },
         CommandId::ScriptNotePresent => Command::ScriptNotePresent {
@@ -131,7 +131,10 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
             direction: scriptcraft_commands::HorizontalDirection::Left,
         },
         CommandId::BeatBoardCardCreate => Command::BeatBoardCardCreate {
-            position: BeatPointValue { x: 20_000, y: 20_000 },
+            position: BeatPointValue {
+                x: 20_000,
+                y: 20_000,
+            },
         },
         _ => return None,
     })
@@ -183,7 +186,9 @@ impl ScriptCraftApp {
                 | Command::ScriptNoteTextEdit { .. }
                 | Command::EditorSmartTypeAccept { .. }
         );
-        let before = observes_text.then(|| self.current_spelling_edit_snapshot()).flatten();
+        let before = observes_text
+            .then(|| self.current_spelling_edit_snapshot())
+            .flatten();
         let observes_navigation = matches!(
             &command,
             Command::EditorSelectionPointer { .. }
@@ -198,7 +203,9 @@ impl ScriptCraftApp {
                 | Command::ScriptNoteSelectionSet { .. }
                 | Command::ScriptNoteTextNavigate { .. }
         );
-        let before_position = observes_navigation.then(|| self.current_spelling_owner_position()).flatten();
+        let before_position = observes_navigation
+            .then(|| self.current_spelling_owner_position())
+            .flatten();
         if let Some(snapshot) = before.as_ref() {
             self.spelling.note_active_owner(snapshot.key);
         } else if let Some((key, _)) = before_position {
@@ -211,15 +218,21 @@ impl ScriptCraftApp {
             |app, options| app.export_pdf_with_options(options),
             |app| app.open_print_panel(),
         );
-        if !std::sync::Arc::ptr_eq(&before_document_identity, self.session.project().layout_identity()) {
+        if !std::sync::Arc::ptr_eq(
+            &before_document_identity,
+            self.session.project().layout_identity(),
+        ) {
             self.reconcile_spelling_document();
         }
         self.observe_spelling_command(&command, before, &result.outcome);
         self.observe_spelling_navigation(before_position, &result.outcome);
-        let source_rebase_changed = matches!(&result.outcome, DesktopCommandOutcome::SaveCompleted(_))
-            && self.session.mutation_token() != before_mutation_token;
-        if (matches!(&result.outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed))
-            || source_rebase_changed)
+        let source_rebase_changed =
+            matches!(&result.outcome, DesktopCommandOutcome::SaveCompleted(_))
+                && self.session.mutation_token() != before_mutation_token;
+        if (matches!(
+            &result.outcome,
+            DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+        ) || source_rebase_changed)
             && matches!(
                 &command,
                 Command::EditUndo
@@ -235,7 +248,8 @@ impl ScriptCraftApp {
                     | Command::FileSaveAs { .. }
             )
         {
-            self.spelling.register_project_owners(self.session.project());
+            self.spelling
+                .register_project_owners(self.session.project());
             self.spelling.update_ignored_words(self.session.project());
             self.spelling.note_revision(self.session.revision());
         } else if matches!(
@@ -265,9 +279,12 @@ impl ScriptCraftApp {
         let mut command = invocation.command.clone();
         let mut note_ids_before_create = None;
         if matches!(&command, Command::EditorSmartTypeAccept { .. })
-            && !self.smart_type_popup_document_identity.as_ref().is_some_and(|identity| {
-                std::sync::Arc::ptr_eq(identity, self.session.project().layout_identity())
-            })
+            && !self
+                .smart_type_popup_document_identity
+                .as_ref()
+                .is_some_and(|identity| {
+                    std::sync::Arc::ptr_eq(identity, self.session.project().layout_identity())
+                })
         {
             self.dismiss_smart_type_popup();
             ctx.request_repaint();
@@ -284,19 +301,32 @@ impl ScriptCraftApp {
             && activation_availability.is_enabled(CommandId::ScriptNoteCreate)
         {
             let Some(timestamp) = current_local_timestamp_value() else {
-                self.post_diagnostic("ScriptNote timestamp could not be represented; note unchanged");
+                self.post_diagnostic(
+                    "ScriptNote timestamp could not be represented; note unchanged",
+                );
                 self.flush_pending_diagnostic_commands(ctx);
                 return DesktopCommandResult {
                     command: command_id,
                     origin,
-                    outcome: DesktopCommandOutcome::Rejected(CommandRejection::InvalidScriptNoteValue),
+                    outcome: DesktopCommandOutcome::Rejected(
+                        CommandRejection::InvalidScriptNoteValue,
+                    ),
                 };
             };
-            note_ids_before_create = Some(self.session.project().script_notes().iter()
-                .map(|note| note.id.clone()).collect::<Vec<_>>());
+            note_ids_before_create = Some(
+                self.session
+                    .project()
+                    .script_notes()
+                    .iter()
+                    .map(|note| note.id.clone())
+                    .collect::<Vec<_>>(),
+            );
             self.script_note_workspace.dismiss();
             self.script_note_workspace.viewport_close_pending = true;
-            let color = self.script_note_workspace.last_color.and_then(ScriptNoteColorValue::from_core);
+            let color = self
+                .script_note_workspace
+                .last_color
+                .and_then(ScriptNoteColorValue::from_core);
             command = Command::ScriptNoteCreate {
                 input: ScriptNoteCreateValue {
                     color,
@@ -312,33 +342,64 @@ impl ScriptCraftApp {
             self.dismiss_script_note(ctx);
         }
         let dispatched_command = command.clone();
-        let shared_body_formatting_intent = matches!(&invocation.command,
-            Command::EditorStyleToggle { surface: EditorSurface::Body, .. }
-            | Command::EditorStyleClear { surface: EditorSurface::Body }
-            | Command::EditorRunFormattingSet { surface: EditorSurface::Body, .. });
+        let shared_body_formatting_intent = matches!(
+            &invocation.command,
+            Command::EditorStyleToggle {
+                surface: EditorSurface::Body,
+                ..
+            } | Command::EditorStyleClear {
+                surface: EditorSurface::Body
+            } | Command::EditorRunFormattingSet {
+                surface: EditorSurface::Body,
+                ..
+            }
+        );
         if self.root_document_view == crate::app::RootDocumentView::BeatBoard
             && shared_body_formatting_intent
-            && !matches!(origin, CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu)
+            && !matches!(
+                origin,
+                CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu
+            )
         {
-            return DesktopCommandResult { command: command_id, origin,
-                outcome: DesktopCommandOutcome::Unavailable(DesktopUnavailableReason::Selection) };
+            return DesktopCommandResult {
+                command: command_id,
+                origin,
+                outcome: DesktopCommandOutcome::Unavailable(DesktopUnavailableReason::Selection),
+            };
         }
         let restore_focus = super::navigation::command_restores_editor_focus(command_id);
         let command = route_to_focused_surface(command, origin, self.active_editor_surface());
         let command = route_to_beat_formatting(command, self.root_document_view, origin);
         let command = if self.script_note_body_owns_input()
-            && matches!(command, Command::EditorStyleToggle { surface: EditorSurface::Body, .. }
-                | Command::EditorStyleClear { surface: EditorSurface::Body }
-                | Command::EditorRunFormattingSet { surface: EditorSurface::Body, .. })
-        {
+            && matches!(
+                command,
+                Command::EditorStyleToggle {
+                    surface: EditorSurface::Body,
+                    ..
+                } | Command::EditorStyleClear {
+                    surface: EditorSurface::Body
+                } | Command::EditorRunFormattingSet {
+                    surface: EditorSurface::Body,
+                    ..
+                }
+            ) {
             let Some(modified) = current_local_timestamp_value() else {
-                self.post_diagnostic("ScriptNote timestamp could not be represented; note unchanged");
+                self.post_diagnostic(
+                    "ScriptNote timestamp could not be represented; note unchanged",
+                );
                 self.flush_pending_diagnostic_commands(ctx);
-                return DesktopCommandResult { command: command_id, origin,
-                    outcome: DesktopCommandOutcome::Rejected(CommandRejection::InvalidScriptNoteValue) };
+                return DesktopCommandResult {
+                    command: command_id,
+                    origin,
+                    outcome: DesktopCommandOutcome::Rejected(
+                        CommandRejection::InvalidScriptNoteValue,
+                    ),
+                };
             };
             route_to_script_note_formatting(command, modified)
-        } else { command };
+        } else {
+            command
+        };
         let outcome = self.dispatch_command_inner_with_pdf_handlers(
             command,
             ctx,
@@ -347,7 +408,10 @@ impl ScriptCraftApp {
             open_print_panel,
         );
         self.finish_script_note_follow_up(
-            &dispatched_command, &outcome, note_ids_before_create, ctx,
+            &dispatched_command,
+            &outcome,
+            note_ids_before_create,
+            ctx,
         );
         self.flush_pending_diagnostic_commands(ctx);
         if restore_focus && !self.replacement_open_pending() {
@@ -369,43 +433,67 @@ impl ScriptCraftApp {
     ) {
         match command {
             Command::ScriptNoteCreate { .. }
-                if matches!(outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed)) =>
+                if matches!(
+                    outcome,
+                    DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+                ) =>
             {
                 let before = note_ids_before_create.unwrap_or_default();
-                let added = self.session.project().script_notes().iter()
-                    .filter(|note| !before.contains(&note.id)).map(|note| note.id.clone())
+                let added = self
+                    .session
+                    .project()
+                    .script_notes()
+                    .iter()
+                    .filter(|note| !before.contains(&note.id))
+                    .map(|note| note.id.clone())
                     .collect::<Vec<_>>();
                 if let [note] = added.as_slice() {
-                    let present = Command::ScriptNotePresent { presentation: ScriptNotePresentValue {
-                        note: ScriptNoteIdValue::from_core(note.clone()),
-                        move_caret: false,
-                        focus_body: true,
-                    }};
-                    if !matches!(self.dispatch_internal_command(present, ctx),
-                        DesktopCommandOutcome::EffectDispatched)
-                    {
-                        self.post_diagnostic("ScriptNote was created but could not be presented safely");
+                    let present = Command::ScriptNotePresent {
+                        presentation: ScriptNotePresentValue {
+                            note: ScriptNoteIdValue::from_core(note.clone()),
+                            move_caret: false,
+                            focus_body: true,
+                        },
+                    };
+                    if !matches!(
+                        self.dispatch_internal_command(present, ctx),
+                        DesktopCommandOutcome::EffectDispatched
+                    ) {
+                        self.post_diagnostic(
+                            "ScriptNote was created but could not be presented safely",
+                        );
                     }
                 } else {
                     self.post_diagnostic("ScriptNote was created but its new identity could not be established safely");
                 }
             }
             Command::ScriptNotePropertiesSet { properties }
-                if matches!(outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed | CommandOutcome::NoOp)) =>
+                if matches!(
+                    outcome,
+                    DesktopCommandOutcome::Editor(CommandOutcome::Changed | CommandOutcome::NoOp)
+                ) =>
             {
-                if let Some(note) = self.session.project().script_notes().get(properties.note.as_core()) {
+                if let Some(note) = self
+                    .session
+                    .project()
+                    .script_notes()
+                    .get(properties.note.as_core())
+                {
                     self.script_note_workspace.update_defaults(
                         crate::widgets::script_note::properties::resolve_color(
                             note.color_projection(),
                             self.theme_palette.script_workspace.page.text,
-                        ).default_color,
+                        )
+                        .default_color,
                         note.note_type.clone(),
                     );
                 }
             }
             Command::ScriptNoteDelete { note }
-                if matches!(outcome, DesktopCommandOutcome::Editor(CommandOutcome::Changed))
-                    && self.script_note_workspace.open_note.as_ref() == Some(note.as_core()) =>
+                if matches!(
+                    outcome,
+                    DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+                ) && self.script_note_workspace.open_note.as_ref() == Some(note.as_core()) =>
             {
                 self.script_note_workspace.dismiss();
                 ctx.request_repaint();
@@ -438,9 +526,6 @@ impl ScriptCraftApp {
     ) -> DesktopCommandOutcome {
         let availability = self.command_dispatch_availability(&command);
         if !availability.is_enabled(command.id()) {
-            if self.development_mode && is_alt_command(command.id()) {
-                self.responsiveness.record_alt_availability_rejection();
-            }
             if let Some(outcome) = self.unavailable_save_outcome(
                 command.id(),
                 availability.unavailable_reason(command.id()),
@@ -501,14 +586,14 @@ impl ScriptCraftApp {
             | Command::EditUndo
             | Command::EditRedo
             | Command::EditDelete
-                | Command::EditorTextInsert { .. }
-                | Command::EditorTextPaste { .. }
-                | Command::EditorDeleteBackward
-                | Command::EditDelete
-                | Command::EditorParagraphEnter
-                | Command::EditorParagraphTab
-                | Command::BeatBoardTextEdit { .. }
-                | Command::ScriptNoteTextEdit { .. }
+            | Command::EditorTextInsert { .. }
+            | Command::EditorTextPaste { .. }
+            | Command::EditorDeleteBackward
+            | Command::EditDelete
+            | Command::EditorParagraphEnter
+            | Command::EditorParagraphTab
+            | Command::BeatBoardTextEdit { .. }
+            | Command::ScriptNoteTextEdit { .. }
             | Command::EditSelectAll
             | Command::EditorElementChange { .. }
             | Command::EditorSelectionSet { .. }
@@ -523,7 +608,9 @@ impl ScriptCraftApp {
             | Command::BeatBoardNavigation { .. }
             | Command::BeatBoardStyleToggle { .. }
             | Command::BeatBoardStyleClear
-            | Command::BeatBoardRunFormattingSet { .. }) => self.dispatch_editing_command(command, ctx),
+            | Command::BeatBoardRunFormattingSet { .. }) => {
+                self.dispatch_editing_command(command, ctx)
+            }
             command @ (Command::ScriptNoteCreate { .. }
             | Command::ScriptNoteDelete { .. }
             | Command::ScriptNotePropertiesSet { .. }
@@ -532,7 +619,9 @@ impl ScriptCraftApp {
             | Command::ScriptNoteTextNavigate { .. }
             | Command::ScriptNoteStyleToggle { .. }
             | Command::ScriptNoteStyleClear { .. }
-            | Command::ScriptNoteRunFormattingSet { .. }) => self.dispatch_editing_command(command, ctx),
+            | Command::ScriptNoteRunFormattingSet { .. }) => {
+                self.dispatch_editing_command(command, ctx)
+            }
             command @ (Command::ScriptNotePresent { .. } | Command::ScriptNoteDismiss) => {
                 self.dispatch_script_note_host_command(command, ctx)
             }
@@ -547,7 +636,9 @@ impl ScriptCraftApp {
                 self.dispatch_dialogue_continuation_command(command, ctx)
             }
             command @ (Command::DocumentIgnoredWordAdd { .. }
-            | Command::DocumentIgnoredWordDelete { .. }) => self.dispatch_editing_command(command, ctx),
+            | Command::DocumentIgnoredWordDelete { .. }) => {
+                self.dispatch_editing_command(command, ctx)
+            }
             Command::SpellCheckingEnabledSet { enabled } => {
                 if self.settings_store.set_spell_checking_enabled(enabled) {
                     self.spelling.set_enabled(enabled);
@@ -641,26 +732,22 @@ impl ScriptCraftApp {
     }
 }
 
-fn is_alt_command(command: CommandId) -> bool {
-    matches!(
-        command,
-        CommandId::EditorDialogueAltAdd
-            | CommandId::EditorDialogueAltDelete
-            | CommandId::EditorDialogueAltNavigate
-    )
-}
-
 fn route_to_script_note_formatting(
     command: Command,
     modified: ScriptNoteTimestampValue,
 ) -> Command {
     match command {
-        Command::EditorStyleToggle { surface: EditorSurface::Body, style } =>
-            Command::ScriptNoteStyleToggle { style, modified },
-        Command::EditorStyleClear { surface: EditorSurface::Body } =>
-            Command::ScriptNoteStyleClear { modified },
-        Command::EditorRunFormattingSet { surface: EditorSurface::Body, patch } =>
-            Command::ScriptNoteRunFormattingSet { patch, modified },
+        Command::EditorStyleToggle {
+            surface: EditorSurface::Body,
+            style,
+        } => Command::ScriptNoteStyleToggle { style, modified },
+        Command::EditorStyleClear {
+            surface: EditorSurface::Body,
+        } => Command::ScriptNoteStyleClear { modified },
+        Command::EditorRunFormattingSet {
+            surface: EditorSurface::Body,
+            patch,
+        } => Command::ScriptNoteRunFormattingSet { patch, modified },
         other => other,
     }
 }
@@ -741,30 +828,48 @@ fn route_to_beat_formatting(
     origin: CommandOrigin,
 ) -> Command {
     if root != crate::app::RootDocumentView::BeatBoard
-        || !matches!(origin, CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu)
+        || !matches!(
+            origin,
+            CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu
+        )
     {
         return command;
     }
     match command {
-        Command::EditorStyleToggle { surface: EditorSurface::Body, style } =>
-            Command::BeatBoardStyleToggle { style },
-        Command::EditorStyleClear { surface: EditorSurface::Body } =>
-            Command::BeatBoardStyleClear,
-        Command::EditorRunFormattingSet { surface: EditorSurface::Body, patch } =>
-            Command::BeatBoardRunFormattingSet { patch },
+        Command::EditorStyleToggle {
+            surface: EditorSurface::Body,
+            style,
+        } => Command::BeatBoardStyleToggle { style },
+        Command::EditorStyleClear {
+            surface: EditorSurface::Body,
+        } => Command::BeatBoardStyleClear,
+        Command::EditorRunFormattingSet {
+            surface: EditorSurface::Body,
+            patch,
+        } => Command::BeatBoardRunFormattingSet { patch },
         other => other,
     }
 }
 
 fn should_dismiss_script_note_for(command: CommandId) -> bool {
-    matches!(command,
-        CommandId::FileNew | CommandId::FileOpenRequest | CommandId::FileOpen
-        | CommandId::FileClose | CommandId::FileSave | CommandId::FileSaveAsRequest
-        | CommandId::FileSaveAs | CommandId::FileNewFromTemplateOpen
-        | CommandId::WindowTitlePageOpen | CommandId::ViewBeatBoardShow
-        | CommandId::FormatElementsOpen | CommandId::FormatTemplateSelectorOpen
-        | CommandId::FileSaveAsPdf | CommandId::FileExportFountain | CommandId::FilePrint
-        | CommandId::PdfIncludeTitlePageResolve
+    matches!(
+        command,
+        CommandId::FileNew
+            | CommandId::FileOpenRequest
+            | CommandId::FileOpen
+            | CommandId::FileClose
+            | CommandId::FileSave
+            | CommandId::FileSaveAsRequest
+            | CommandId::FileSaveAs
+            | CommandId::FileNewFromTemplateOpen
+            | CommandId::WindowTitlePageOpen
+            | CommandId::ViewBeatBoardShow
+            | CommandId::FormatElementsOpen
+            | CommandId::FormatTemplateSelectorOpen
+            | CommandId::FileSaveAsPdf
+            | CommandId::FileExportFountain
+            | CommandId::FilePrint
+            | CommandId::PdfIncludeTitlePageResolve
     )
 }
 

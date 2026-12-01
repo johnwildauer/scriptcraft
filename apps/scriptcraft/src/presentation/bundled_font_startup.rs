@@ -1,7 +1,4 @@
-use eframe::egui::{
-    self,
-    FontData, FontDefinitions, FontFamily,
-};
+use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 
 pub(crate) const COURIER_PRIME_FAMILY: &str = "Courier Prime";
 const REGULAR_KEY: &str = "scriptcraft-courier-prime-regular";
@@ -24,10 +21,9 @@ pub(super) fn install(context: &egui::Context) {
             key.to_owned(),
             std::sync::Arc::new(FontData::from_static(bytes)),
         );
-        definitions.families.insert(
-            FontFamily::Name(family.into()),
-            vec![key.to_owned()],
-        );
+        definitions
+            .families
+            .insert(FontFamily::Name(family.into()), vec![key.to_owned()]);
     }
     context.set_fonts(definitions);
 }

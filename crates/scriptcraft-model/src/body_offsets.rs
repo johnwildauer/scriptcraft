@@ -1,6 +1,9 @@
 //! Shared flattened UTF-16 coordinates for semantic Body paragraphs.
 
-use crate::{position::{Position, Selection}, Project};
+use crate::{
+    position::{Position, Selection},
+    Project,
+};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -10,9 +13,8 @@ pub fn position_to_flat_offset(project: &Project, position: Position) -> Option<
     if position.offset > paragraph.text.len() || !paragraph.text.is_char_boundary(position.offset) {
         return None;
     }
-    paragraph_flat_start(project, position.element)?.checked_add(
-        paragraph.text[..position.offset].encode_utf16().count(),
-    )
+    paragraph_flat_start(project, position.element)?
+        .checked_add(paragraph.text[..position.offset].encode_utf16().count())
 }
 
 /// Convert a selection to ordered flattened UTF-16 bounds.

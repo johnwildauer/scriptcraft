@@ -10,12 +10,10 @@ use scriptcraft_model::{
         DocumentFontEnvironment, EffectiveTextStyle as ResolvedTextStyle, FaceStyle,
         LeadingResolverKind,
     },
-    ElementDefinition, ElementTypeKey, ModelError, Project, SpeechRelationshipProjection,
-    StableId, TextRun, TitlePageParagraph,
+    ElementDefinition, ElementTypeKey, ModelError, Project, SpeechRelationshipProjection, StableId,
+    TextRun, TitlePageParagraph,
 };
-use scriptcraft_session::editing::{
-    SpeechRelationshipSnapshot, SpeechRelationshipSnapshotState,
-};
+use scriptcraft_session::editing::{SpeechRelationshipSnapshot, SpeechRelationshipSnapshotState};
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,
@@ -253,11 +251,10 @@ impl ContinuationLayoutInput {
     }
 
     pub fn fresh(project: &Project) -> Result<Self, LayoutError> {
-        let projection = scriptcraft_model::derive_speech_relationships(project).map_err(|_| {
-            LayoutError {
+        let projection =
+            scriptcraft_model::derive_speech_relationships(project).map_err(|_| LayoutError {
                 kind: LayoutErrorKind::NoGeometry,
-            }
-        })?;
+            })?;
         Ok(Self {
             projection: Some(projection),
             state: ContinuationProjectionState::Fresh,
@@ -265,10 +262,7 @@ impl ContinuationLayoutInput {
         })
     }
 
-    pub fn from_snapshot(
-        project: &Project,
-        snapshot: &SpeechRelationshipSnapshot,
-    ) -> Self {
+    pub fn from_snapshot(project: &Project, snapshot: &SpeechRelationshipSnapshot) -> Self {
         let belongs = snapshot.belongs_to(project);
         let state = if !belongs {
             ContinuationProjectionState::Failed
@@ -427,7 +421,13 @@ pub fn resolve_effective_marker_text_style(
         .unwrap_or(base.declared_family.as_str())
         .to_owned();
     let (bold, italic, underline, all_caps, hidden_text) = match typography.style() {
-        None => (base.bold, base.italic, base.underline, base.all_caps, base.hidden_text),
+        None => (
+            base.bold,
+            base.italic,
+            base.underline,
+            base.all_caps,
+            base.hidden_text,
+        ),
         Some(style) => {
             let mut bold = false;
             let mut italic = false;
@@ -764,14 +764,18 @@ fn resolve_style_ordinary_leading(
         LeadingResolverKind::Courier => 100_i64,
         LeadingResolverKind::Proportional => 120_i64,
     };
-    let raw = style.size.raw()
+    let raw = style
+        .size
+        .raw()
         .checked_mul(ratio)
         .and_then(|value| value.checked_add(50))
         .and_then(|value| value.checked_div(100))
-        .ok_or(LayoutError { kind: LayoutErrorKind::InvalidEffectiveLeading })?;
-    let raw = (raw > 0)
-        .then_some(raw)
-        .ok_or(LayoutError { kind: LayoutErrorKind::InvalidEffectiveLeading })?;
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::InvalidEffectiveLeading,
+        })?;
+    let raw = (raw > 0).then_some(raw).ok_or(LayoutError {
+        kind: LayoutErrorKind::InvalidEffectiveLeading,
+    })?;
     Ok(FixedPoint::from_raw(raw))
 }
 
@@ -790,7 +794,9 @@ fn resolve_effective_leading(
         .and_then(|value| value.checked_add(document_adjustment.raw()))
         .and_then(|value| value.checked_add(paragraph_leading.adjustment_hundredths()))
         .filter(|value| *value > 0)
-        .ok_or(LayoutError { kind: LayoutErrorKind::InvalidEffectiveLeading })?;
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::InvalidEffectiveLeading,
+        })?;
     Ok(FixedPoint::from_raw(raw))
 }
 
@@ -803,7 +809,9 @@ fn resolve_document_leading_adjustment(
         DocumentLeading::Tight => -FixedPoint::SCALE,
         DocumentLeading::VeryTight => -2 * FixedPoint::SCALE,
         DocumentLeading::Unsupported => {
-            return Err(LayoutError { kind: LayoutErrorKind::UnsupportedDocumentLeading })
+            return Err(LayoutError {
+                kind: LayoutErrorKind::UnsupportedDocumentLeading,
+            })
         }
     };
     Ok(FixedPoint::from_raw(raw))
@@ -816,17 +824,24 @@ fn derive_space_before(
 ) -> Result<(u32, FixedPoint), LayoutError> {
     let size_raw = base_size.raw();
     if size_raw <= 0 {
-        return Err(LayoutError { kind: LayoutErrorKind::InvalidSpaceBefore });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::InvalidSpaceBefore,
+        });
     }
     let source_raw = value.raw();
     if !(0..=79_200).contains(&source_raw) || source_raw % size_raw != 0 {
-        return Err(LayoutError { kind: LayoutErrorKind::InvalidSpaceBefore });
+        return Err(LayoutError {
+            kind: LayoutErrorKind::InvalidSpaceBefore,
+        });
     }
-    let units = u32::try_from(source_raw / size_raw)
-        .map_err(|_| LayoutError { kind: LayoutErrorKind::InvalidSpaceBefore })?;
+    let units = u32::try_from(source_raw / size_raw).map_err(|_| LayoutError {
+        kind: LayoutErrorKind::InvalidSpaceBefore,
+    })?;
     let gap_raw = i64::from(units)
         .checked_mul(base_leading.raw())
-        .ok_or(LayoutError { kind: LayoutErrorKind::InvalidSpaceBefore })?;
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::InvalidSpaceBefore,
+        })?;
     Ok((units, FixedPoint::from_raw(gap_raw)))
 }
 
@@ -866,7 +881,8 @@ pub(super) fn resolve_line_vertical_metrics_for_styles<'a>(
         }
     }
     for style in participants {
-        ordinary_leading = ordinary_leading.max(resolve_style_ordinary_leading(style, environment)?);
+        ordinary_leading =
+            ordinary_leading.max(resolve_style_ordinary_leading(style, environment)?);
         let face = environment.fonts.require_face(&style.resolved_font_id)?;
         natural_ascent = natural_ascent.max(face.metrics.scale_ascent(style.size)?);
         natural_descent = natural_descent.min(face.metrics.scale_descent(style.size)?);
@@ -882,6 +898,13 @@ pub(super) fn resolve_line_vertical_metrics_for_styles<'a>(
         .checked_add(document_leading_adjustment.raw())
         .and_then(|value| value.checked_add(paragraph.leading.adjustment_hundredths()))
         .map(FixedPoint::from_raw)
-        .ok_or(LayoutError { kind: LayoutErrorKind::InvalidEffectiveLeading })?;
-    Ok(LineVerticalMetrics { leading, natural_ascent, natural_descent, baseline_offset })
+        .ok_or(LayoutError {
+            kind: LayoutErrorKind::InvalidEffectiveLeading,
+        })?;
+    Ok(LineVerticalMetrics {
+        leading,
+        natural_ascent,
+        natural_descent,
+        baseline_offset,
+    })
 }

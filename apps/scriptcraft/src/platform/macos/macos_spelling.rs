@@ -7,9 +7,7 @@
 
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::AnyObject, MainThreadMarker};
-use objc2_app_kit::{
-    NSSpellChecker, NSTextCheckingOptionKey, NSTextCheckingOrthographyKey,
-};
+use objc2_app_kit::{NSSpellChecker, NSTextCheckingOptionKey, NSTextCheckingOrthographyKey};
 use objc2_foundation::{
     NSArray, NSDictionary, NSOrthography, NSRange, NSString, NSTextCheckingResult,
     NSTextCheckingType,
@@ -26,9 +24,9 @@ use std::{
 };
 
 use crate::app::spelling::{
-    LanguageCheckResult, LanguageId, NativeUtf16Range, ProviderCapability, ProviderCompletion,
-    ProviderRefreshReason, ProviderRequest, ProviderStatus, ProviderSubmitError,
-    ProviderUnavailableReason, RequestId, SpellingProvider, DocumentTenure,
+    DocumentTenure, LanguageCheckResult, LanguageId, NativeUtf16Range, ProviderCapability,
+    ProviderCompletion, ProviderRefreshReason, ProviderRequest, ProviderStatus,
+    ProviderSubmitError, ProviderUnavailableReason, RequestId, SpellingProvider,
     MAX_COMPLETION_RANGE_BYTES, MAX_EFFECTIVE_LANGUAGES, MAX_LANGUAGE_ID_BYTES,
     MAX_NATIVE_REQUESTS_IN_FLIGHT, MAX_RANGES_PER_COMPLETION, MAX_TOKEN_BYTES,
 };
@@ -67,7 +65,8 @@ impl MacOsSpellingProvider {
         repaint_context: eframe::egui::Context,
     ) -> Self {
         let checker = NSSpellChecker::sharedSpellChecker();
-        let (completion_sender, completion_receiver) = mpsc::sync_channel(COMPLETION_QUEUE_CAPACITY);
+        let (completion_sender, completion_receiver) =
+            mpsc::sync_channel(COMPLETION_QUEUE_CAPACITY);
         Self {
             checker,
             repaint_context,
@@ -94,7 +93,9 @@ impl MacOsSpellingProvider {
         let available_count = available.count().min(MAX_AVAILABLE_LANGUAGE_IDS);
         let mut supported = HashSet::with_capacity(available_count);
         for index in 0..available_count {
-            if let Some(language) = canonical_language_id(&available.objectAtIndex(index).to_string()) {
+            if let Some(language) =
+                canonical_language_id(&available.objectAtIndex(index).to_string())
+            {
                 supported.insert(language);
             }
         }
@@ -105,7 +106,8 @@ impl MacOsSpellingProvider {
             if effective.len() >= MAX_EFFECTIVE_LANGUAGES {
                 break;
             }
-            let Some(language) = canonical_language_id(&preferred.objectAtIndex(index).to_string()) else {
+            let Some(language) = canonical_language_id(&preferred.objectAtIndex(index).to_string())
+            else {
                 continue;
             };
             if supported.contains(&language) && seen.insert(language.clone()) {
@@ -284,7 +286,12 @@ impl SpellingProvider for MacOsSpellingProvider {
         // logically and its bounded native ownership remains until completion.
     }
 
-    fn cancel_request(&mut self, request: RequestId, document: DocumentTenure, provider_generation: u64) {
+    fn cancel_request(
+        &mut self,
+        request: RequestId,
+        document: DocumentTenure,
+        provider_generation: u64,
+    ) {
         let Some(state) = self.requests.get(&request) else {
             return;
         };
@@ -293,10 +300,8 @@ impl SpellingProvider for MacOsSpellingProvider {
         }
         state.valid.store(false, Ordering::Release);
         let generation = self.next_generation();
-        self.status = ProviderStatus::unavailable(
-            generation,
-            ProviderUnavailableReason::WatchdogExpired,
-        );
+        self.status =
+            ProviderStatus::unavailable(generation, ProviderUnavailableReason::WatchdogExpired);
     }
 
     fn retire_document(&mut self, document: DocumentTenure) {
@@ -330,7 +335,8 @@ fn canonical_language_id(language: &str) -> Option<String> {
     }
     let mut subtags = language.split('-');
     let primary = subtags.next()?;
-    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
         return None;
     }
     let mut canonical = primary.to_ascii_lowercase();

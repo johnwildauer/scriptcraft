@@ -162,21 +162,37 @@ pub(crate) fn format_script_note_insertions(
     sections: &mut [PreservedSection],
     project: &scriptcraft_model::Project,
 ) {
-    let generated = project.script_notes().iter()
+    let generated = project
+        .script_notes()
+        .iter()
         .filter(|note| note.source_note_ordinal.is_none())
         .filter_map(|note| note.numeric_id.as_deref())
         .collect::<BTreeSet<_>>();
-    if generated.is_empty() { return; }
-    let Some(root) = sections.iter_mut().flat_map(|section| &mut section.children).find_map(|node| match node {
-        PreservedNode::Element(root) if root.name.local_name == FDX_ROOT => Some(root),
-        _ => None,
-    }) else { return; };
+    if generated.is_empty() {
+        return;
+    }
+    let Some(root) = sections
+        .iter_mut()
+        .flat_map(|section| &mut section.children)
+        .find_map(|node| match node {
+            PreservedNode::Element(root) if root.name.local_name == FDX_ROOT => Some(root),
+            _ => None,
+        })
+    else {
+        return;
+    };
     let namespace = root.name.namespace_uri.clone();
     let Some(container) = root.children.iter_mut().find_map(|node| match node {
-        PreservedNode::Element(container) if container.name.local_name == "ScriptNotes"
-            && container.name.namespace_uri == namespace => Some(container),
+        PreservedNode::Element(container)
+            if container.name.local_name == "ScriptNotes"
+                && container.name.namespace_uri == namespace =>
+        {
+            Some(container)
+        }
         _ => None,
-    }) else { return; };
+    }) else {
+        return;
+    };
     let mut formatted = Vec::new();
     let mut inserted = false;
     for node in std::mem::take(&mut container.children) {
@@ -188,9 +204,13 @@ pub(crate) fn format_script_note_insertions(
             formatted.push(PreservedNode::Text("\n    ".into()));
             formatted.push(node);
             inserted = true;
-        } else { formatted.push(node); }
+        } else {
+            formatted.push(node);
+        }
     }
-    if inserted { formatted.push(PreservedNode::Text("\n  ".into())); }
+    if inserted {
+        formatted.push(PreservedNode::Text("\n  ".into()));
+    }
     container.children = formatted.into();
 }
 

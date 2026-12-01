@@ -3,7 +3,9 @@
 use crate::widgets::script_note::state::WorkAreaBounds;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
 
 /// Observe rcWork for the monitor nearest eframe's actual root HWND and convert
 /// its physical-pixel edges using that root viewport's native scale.

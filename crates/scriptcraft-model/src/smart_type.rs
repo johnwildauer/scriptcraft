@@ -149,9 +149,7 @@ impl SmartTypeList {
             || self
                 .entries
                 .iter()
-                .any(|entry| {
-                    entry.len() > MAX_SMARTTYPE_ENTRY_BYTES || !is_xml_safe(entry)
-                })
+                .any(|entry| entry.len() > MAX_SMARTTYPE_ENTRY_BYTES || !is_xml_safe(entry))
         {
             return Err(ModelError::InvalidSmartTypeValue);
         }
@@ -374,9 +372,9 @@ impl PartialEq for SmartTypeSettings {
             .all(|(left, right)| left.entries == right.entries)
             && self.scene_intro_separator == other.scene_intro_separator
             && self.time_separator == other.time_separator
-            && SmartTypeCategory::ALL
-                .iter()
-                .all(|category| self.suppression.identities(*category) == other.suppression.identities(*category))
+            && SmartTypeCategory::ALL.iter().all(|category| {
+                self.suppression.identities(*category) == other.suppression.identities(*category)
+            })
     }
 }
 

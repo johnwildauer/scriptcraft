@@ -257,10 +257,7 @@ impl ScriptCraftApp {
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn finish_pending_lifecycle_save(
-        &mut self,
-        outcome: SaveOutcome,
-    ) {
+    pub(crate) fn finish_pending_lifecycle_save(&mut self, outcome: SaveOutcome) {
         if !self.lifecycle_save_pending {
             return;
         }

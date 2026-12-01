@@ -7,8 +7,8 @@ mod pointer;
 mod preview;
 pub(crate) mod projection;
 mod ruler;
-mod scrollbar;
 mod script_track;
+mod scrollbar;
 mod style;
 pub(crate) mod target_dialog;
 pub(crate) mod viewport;
@@ -18,7 +18,7 @@ use scriptcraft_commands::EditorSurface;
 use scriptcraft_layout::{project_story_map, StoryMapProjectionError};
 use std::{sync::Arc, time::Instant};
 
-use crate::app::ScriptCraftApp;
+use crate::app::{update::finite_positive_rect, ScriptCraftApp};
 use crate::chrome::theme::ApplicationPalette;
 use crate::presentation::auto_scroll::{self, AutoScrollGesture};
 use crate::views::story_map::constants::{MIN_STRIP_HEIGHT, STORY_MAP_SCROLLBAR_ROW_HEIGHT};
@@ -109,8 +109,8 @@ struct OutlineAutoScrollPublication {
 
 pub(crate) use interaction::StoryMapBeatInteractionState;
 
-pub(crate) use projection::StoryMapProjectionState;
 pub(crate) use preview::StoryMapPreviewState;
+pub(crate) use projection::StoryMapProjectionState;
 
 impl StoryMapNavigationState {
     pub(crate) fn reset(&mut self) {
@@ -127,10 +127,15 @@ impl ScriptCraftApp {
         self.story_map_navigation.pinch_publication = None;
         self.story_map_navigation.auto_scroll_publication = None;
         if self.root_document_view != crate::app::RootDocumentView::BeatBoard {
-            if self.beat_drag_coordinator.active_for(crate::views::beat_drag::BeatDragSource::BeatBoard).is_some() {
+            if self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
+                .is_some()
+            {
                 self.beat_interaction.cancel();
             }
-            self.beat_drag_coordinator.source_removed(crate::views::beat_drag::BeatDragSource::BeatBoard);
+            self.beat_drag_coordinator
+                .source_removed(crate::views::beat_drag::BeatDragSource::BeatBoard);
         }
         let visible = self.app_command_projection().story_map_visible;
         let font_environment = self
@@ -155,7 +160,8 @@ impl ScriptCraftApp {
             self.story_map_resize.reset();
             self.story_map_navigation.reset();
             let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction.cancel_local_capture(primary_down, &mut self.beat_drag_coordinator);
+            self.story_map_beat_interaction
+                .cancel_local_capture(primary_down, &mut self.beat_drag_coordinator);
             self.story_map_preview.close();
             return StoryMapInteraction::default();
         }
@@ -170,7 +176,8 @@ impl ScriptCraftApp {
             self.story_map_resize.reset();
             self.story_map_navigation.reset();
             let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction.cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+            self.story_map_beat_interaction
+                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
             self.schedule_story_map_projection_repaint(ui);
             self.story_map_preview.close();
             return StoryMapInteraction::default();
@@ -200,24 +207,22 @@ impl ScriptCraftApp {
             self.story_map_navigation.reset();
             self.story_map_preview.close();
             let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction.cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+            self.story_map_beat_interaction
+                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
             return StoryMapInteraction::default();
         }
-        let (strip_rect, _) = ui.allocate_exact_size(
-            Vec2::new(available.x, strip_height),
-            Sense::hover(),
-        );
+        let (strip_rect, _) =
+            ui.allocate_exact_size(Vec2::new(available.x, strip_height), Sense::hover());
         let lane_count = self.session.project().story_map().lanes.len();
-        let Some(geometry) = geometry::allocate_strip(
-            strip_rect,
-            lane_count,
-            STORY_MAP_SCROLLBAR_ROW_HEIGHT,
-        ) else {
+        let Some(geometry) =
+            geometry::allocate_strip(strip_rect, lane_count, STORY_MAP_SCROLLBAR_ROW_HEIGHT)
+        else {
             self.story_map_context_menu.close();
             self.story_map_resize.reset();
             self.story_map_navigation.reset();
             let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction.cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+            self.story_map_beat_interaction
+                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
             self.schedule_story_map_projection_repaint(ui);
             self.story_map_preview.close();
             return StoryMapInteraction::default();
@@ -225,7 +230,9 @@ impl ScriptCraftApp {
 
         let (secondary_released, pointer_position) = ui.ctx().input(|input| {
             (
-                input.pointer.button_released(egui::PointerButton::Secondary),
+                input
+                    .pointer
+                    .button_released(egui::PointerButton::Secondary),
                 input.pointer.interact_pos(),
             )
         });
@@ -250,8 +257,7 @@ impl ScriptCraftApp {
             self.story_map_navigation.reset();
         }
 
-        let scrollbar_consumption_active =
-            self.story_map_navigation.scrollbars.consumes_pointer();
+        let scrollbar_consumption_active = self.story_map_navigation.scrollbars.consumes_pointer();
         if scrollbar_consumption_active {
             self.story_map_resize.reset();
         }
@@ -313,9 +319,7 @@ impl ScriptCraftApp {
                 } else {
                     self.story_map_resize.reset();
                 }
-                if self.story_map_resize.active
-                    && (response.drag_stopped() || !pointer_down)
-                {
+                if self.story_map_resize.active && (response.drag_stopped() || !pointer_down) {
                     self.story_map_resize.reset();
                 }
             }
@@ -331,11 +335,8 @@ impl ScriptCraftApp {
             self.prepared_document_fonts.as_ref(),
             palette,
         );
-        if let Some(response) = paint::paint_target_length_button(
-            ui,
-            &geometry,
-            palette.story_map,
-        ) {
+        if let Some(response) = paint::paint_target_length_button(ui, &geometry, palette.story_map)
+        {
             if response.clicked() && !self.story_map_preview_input_blocked(ui.ctx()) {
                 let _ = target_dialog::open(self, ui.ctx(), response.rect.center());
             }
@@ -360,11 +361,15 @@ impl ScriptCraftApp {
                 palette,
                 self.settings_store.scroll_sensitivity(),
             );
-            if let Some((mut timeline, _, navigation_consumed, manual_navigation)) = shared_timeline {
+            if let Some((mut timeline, _, navigation_consumed, manual_navigation)) = shared_timeline
+            {
                 let interaction_rect = geometry.rect.intersect(ui.clip_rect());
                 let clip = ui.clip_rect();
                 let focus_lost_event = ui.ctx().input(|input| {
-                    input.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false)))
+                    input
+                        .events
+                        .iter()
+                        .any(|event| matches!(event, egui::Event::WindowFocused(false)))
                 });
                 let document_identity = self.session.project().layout_identity().clone();
                 let signature = AutoScrollGeometrySignature {
@@ -380,7 +385,9 @@ impl ScriptCraftApp {
                     document_identity: document_identity.clone(),
                     root_view: self.root_document_view,
                 };
-                let incompatible_geometry = self.story_map_navigation.auto_scroll_signature
+                let incompatible_geometry = self
+                    .story_map_navigation
+                    .auto_scroll_signature
                     .as_ref()
                     .is_some_and(|previous| !previous.compatible(&signature));
                 if incompatible_geometry {
@@ -400,8 +407,14 @@ impl ScriptCraftApp {
                     || scrollbar_consumption_active
                     || navigation_consumed
                     || self.story_map_beat_interaction.blocks_auto_scroll()
-                    || self.beat_drag_coordinator.active_for(crate::views::beat_drag::BeatDragSource::StoryMap).is_some()
-                    || self.beat_drag_coordinator.active_for(crate::views::beat_drag::BeatDragSource::BeatBoard).is_some();
+                    || self
+                        .beat_drag_coordinator
+                        .active_for(crate::views::beat_drag::BeatDragSource::StoryMap)
+                        .is_some()
+                    || self
+                        .beat_drag_coordinator
+                        .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
+                        .is_some();
                 if higher_priority_owner {
                     if self.story_map_navigation.auto_scroll.is_active() {
                         self.story_map_navigation.auto_scroll.cancel();
@@ -420,20 +433,20 @@ impl ScriptCraftApp {
                 if !allow_auto_scroll && self.story_map_navigation.auto_scroll.is_active() {
                     self.story_map_navigation.auto_scroll.cancel();
                 }
-                let auto_frame = self.story_map_navigation.auto_scroll.process_frame(
-                    ui.ctx(),
-                    |point| {
-                        allow_auto_scroll
-                            && pointer::middle_auto_scroll_eligible(
-                                &geometry,
-                                &timeline,
-                                self.session.project(),
-                                self.story_map_projection.snapshot(),
-                                clip,
-                                point,
-                            )
-                    },
-                );
+                let auto_frame =
+                    self.story_map_navigation
+                        .auto_scroll
+                        .process_frame(ui.ctx(), |point| {
+                            allow_auto_scroll
+                                && pointer::middle_auto_scroll_eligible(
+                                    &geometry,
+                                    &timeline,
+                                    self.session.project(),
+                                    self.story_map_projection.snapshot(),
+                                    clip,
+                                    point,
+                                )
+                        });
                 let gesture_suppresses_navigation = auto_frame.active
                     || auto_frame.owned_input
                     || (auto_scroll_was_active
@@ -453,13 +466,14 @@ impl ScriptCraftApp {
                     }
                 }
                 if !higher_priority_owner {
-                    self.story_map_navigation.auto_scroll_publication = Some(OutlineAutoScrollPublication {
-                        strip: geometry.clone(),
-                        clip,
-                        timeline,
-                        document_identity,
-                        root_view: self.root_document_view,
-                    });
+                    self.story_map_navigation.auto_scroll_publication =
+                        Some(OutlineAutoScrollPublication {
+                            strip: geometry.clone(),
+                            clip,
+                            timeline,
+                            document_identity,
+                            root_view: self.root_document_view,
+                        });
                 }
                 if interaction_area_usable
                     && !self.story_map_resize.active
@@ -553,19 +567,16 @@ impl ScriptCraftApp {
                 let snapshot = self.story_map_projection.snapshot();
                 if let Some(snapshot) = snapshot {
                     let (primary_pressed, pointer_position) = ui.ctx().input(|input| {
-                        (input.pointer.primary_pressed(), input.pointer.interact_pos())
+                        (
+                            input.pointer.primary_pressed(),
+                            input.pointer.interact_pos(),
+                        )
                     });
                     pointer_on_scene_press = !navigation_consumed
                         && !gesture_suppresses_navigation
                         && primary_pressed
                         && pointer_position.is_some_and(|point| {
-                            pointer::pointer_over_scene(
-                                ui,
-                                &geometry,
-                                &timeline,
-                                snapshot,
-                                point,
-                            )
+                            pointer::pointer_over_scene(ui, &geometry, &timeline, snapshot, point)
                         });
                     if let Some(click) = (!navigation_consumed && !gesture_suppresses_navigation)
                         .then(|| {
@@ -596,12 +607,14 @@ impl ScriptCraftApp {
             } else {
                 self.story_map_navigation.reset();
                 let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-                self.story_map_beat_interaction.cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+                self.story_map_beat_interaction
+                    .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
                 self.story_map_preview.close();
             }
         } else {
             let primary_down = ui.ctx().input(|input| input.pointer.primary_down());
-            self.story_map_beat_interaction.cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
+            self.story_map_beat_interaction
+                .cancel_for_unavailable_geometry(primary_down, &mut self.beat_drag_coordinator);
             self.story_map_preview.close();
         }
         paint::paint_lane_foreground_and_divider(
@@ -629,7 +642,10 @@ impl ScriptCraftApp {
             );
             auto_scroll::set_active_cursor(ui.ctx(), true);
         }
-        StoryMapInteraction { scene_clicked, pointer_on_scene_press }
+        StoryMapInteraction {
+            scene_clicked,
+            pointer_on_scene_press,
+        }
     }
 
     pub(crate) fn story_map_preview_input_blocked(&self, ctx: &egui::Context) -> bool {
@@ -640,7 +656,7 @@ impl ScriptCraftApp {
             || self.pending_fdx_open.is_some()
             || self.replacement_open_pending()
             || self.native_output_modal_active
-            || self.title_view.surface_focused
+            || self.title_view.view.surface_focused
             || self.title_page_window_open
             || self.script_note_workspace.open_note.is_some()
             || self.script_note_workspace.new_type_dialog_open
@@ -667,15 +683,24 @@ impl ScriptCraftApp {
             || self.story_map_resize.active
             || self.story_map_navigation.scrollbars.consumes_pointer()
             || self.story_map_beat_interaction.blocks_auto_scroll()
-            || self.beat_drag_coordinator.active_for(crate::views::beat_drag::BeatDragSource::StoryMap).is_some()
-            || self.beat_drag_coordinator.active_for(crate::views::beat_drag::BeatDragSource::BeatBoard).is_some()
+            || self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::StoryMap)
+                .is_some()
+            || self
+                .beat_drag_coordinator
+                .active_for(crate::views::beat_drag::BeatDragSource::BeatBoard)
+                .is_some()
         {
             return false;
         }
         let Some(publication) = self.story_map_navigation.auto_scroll_publication.as_ref() else {
             return false;
         };
-        if !Arc::ptr_eq(&publication.document_identity, self.session.project().layout_identity()) {
+        if !Arc::ptr_eq(
+            &publication.document_identity,
+            self.session.project().layout_identity(),
+        ) {
             return false;
         }
         if publication.root_view != self.root_document_view {
@@ -685,9 +710,9 @@ impl ScriptCraftApp {
         let current_origin = self.story_map_view_state.scroll_origin().raw() as f64
             / scriptcraft_model::BoardFixed::SCALE as f64;
         let current_zoom = f64::from(self.story_map_view_state.zoom_milli_percent()) / 1_000.0;
-        let current_domain = self.story_map_projection.displayed_domain_pages(
-            project.story_map().target_pages,
-        );
+        let current_domain = self
+            .story_map_projection
+            .displayed_domain_pages(project.story_map().target_pages);
         if publication.timeline.target_pages != f64::from(project.story_map().target_pages)
             || publication.timeline.domain_pages != current_domain
             || publication.timeline.origin != current_origin
@@ -765,21 +790,10 @@ impl ScriptCraftApp {
     }
 
     fn schedule_story_map_projection_repaint(&self, ui: &egui::Ui) {
-        if let Some(delay) = self
-            .story_map_projection
-            .remaining_delay(Instant::now())
-        {
+        if let Some(delay) = self.story_map_projection.remaining_delay(Instant::now()) {
             ui.ctx().request_repaint_after(delay);
         }
     }
-}
-
-fn finite_positive_rect(rect: egui::Rect) -> bool {
-    finite_pos(rect.min)
-        && finite_pos(rect.max)
-        && rect.width().is_finite()
-        && rect.height().is_finite()
-        && rect.is_positive()
 }
 
 fn finite_pos(pos: Pos2) -> bool {

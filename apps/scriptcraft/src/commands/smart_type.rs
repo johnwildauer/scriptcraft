@@ -1,12 +1,17 @@
+use crate::app::state::{
+    SmartTypeListsDraft, SmartTypeListsError, SmartTypeListsFocus, SmartTypeListsTab,
+};
 use crate::app::ScriptCraftApp;
-use crate::app::state::{SmartTypeListsDraft, SmartTypeListsError, SmartTypeListsFocus, SmartTypeListsTab};
 use crate::chrome::theme;
 use crate::settings::SmartTypePreferences;
-use crate::widgets::smart_type_lists::{ListsWindowAction, TaggedListsWindowIntent};
 use crate::views::script::RevealIntent;
+use crate::widgets::smart_type_lists::{ListsWindowAction, TaggedListsWindowIntent};
 use eframe::egui;
 use scriptcraft_commands::{Command, CommandId, CommandOutcome};
-use scriptcraft_model::{SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings, SmartTypeSuppressionAvailability};
+use scriptcraft_model::{
+    SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
+    SmartTypeSuppressionAvailability,
+};
 use scriptcraft_session::editing::{
     alphabetize_smart_type_category, delete_smart_type_entry, new_smart_type_entry,
     SmartTypeListActionError, SmartTypeSettingsRequest,
@@ -56,13 +61,13 @@ impl ScriptCraftApp {
                 self.smart_type_lists_focus_requested = true;
                 self.smart_type_popup_state.reset();
                 self.dismiss_smart_type_popup();
-                self.surface_focused = false;
-                self.title_view.surface_focused = false;
+                self.view.surface_focused = false;
+                self.title_view.view.surface_focused = false;
                 self.set_active_body_group(None);
-                self.drag_anchor = None;
-                self.title_view.drag_anchor = None;
-                self.reveal_intent = RevealIntent::None;
-                self.title_view.reveal_intent = RevealIntent::None;
+                self.view.drag_anchor = None;
+                self.title_view.view.drag_anchor = None;
+                self.view.reveal_intent = RevealIntent::None;
+                self.title_view.view.reveal_intent = RevealIntent::None;
                 ctx.memory_mut(|memory| {
                     if let Some(editor_id) = self.editor_surface_id {
                         memory.surrender_focus(editor_id);
@@ -81,11 +86,19 @@ impl ScriptCraftApp {
             command @ Command::EditorSmartTypeAccept { .. } => {
                 let category = match &command {
                     Command::EditorSmartTypeAccept { request } => request.category().as_core(),
-                    _ => return DesktopCommandOutcome::Rejected(
-                        scriptcraft_commands::CommandRejection::UnsupportedCommand(command.id()),
-                    ),
+                    _ => {
+                        return DesktopCommandOutcome::Rejected(
+                            scriptcraft_commands::CommandRejection::UnsupportedCommand(
+                                command.id(),
+                            ),
+                        )
+                    }
                 };
-                if !self.session.smart_type_runtime_policy().allows_matching(category) {
+                if !self
+                    .session
+                    .smart_type_runtime_policy()
+                    .allows_matching(category)
+                {
                     self.dismiss_smart_type_popup();
                     ctx.request_repaint();
                     return DesktopCommandOutcome::Unavailable(DesktopUnavailableReason::Selection);
@@ -100,21 +113,19 @@ impl ScriptCraftApp {
                     .smart_type_popup_document_identity
                     .as_ref()
                     .is_some_and(|identity| {
-                        std::sync::Arc::ptr_eq(
-                            identity,
-                            self.session.project().layout_identity(),
-                        )
+                        std::sync::Arc::ptr_eq(identity, self.session.project().layout_identity())
                     });
-                let context_available = self.root_document_view == crate::app::RootDocumentView::Script
+                let context_available = self.root_document_view
+                    == crate::app::RootDocumentView::Script
                     && self.active_editor_surface() == scriptcraft_commands::EditorSurface::Body
-                    && self.surface_focused
+                    && self.view.surface_focused
                     && !self.title_view_state_swapped
-                    && !self.title_view.surface_focused
+                    && !self.title_view.view.surface_focused
                     && !self.element_windows.owns_input()
                     && !self.script_note_workspace.focused
                     && !self.beat_text.focused
-                    && !self.ime_active
-                    && self.ime_preedit.is_empty()
+                    && !self.view.ime_active
+                    && self.view.ime_preedit.is_empty()
                     && !self.smart_type_lists_open
                     && !self.dialogue_continuation_window_open
                     && !self.native_output_modal_active
@@ -140,7 +151,9 @@ impl ScriptCraftApp {
                     other => other,
                 }
             }
-            other => DesktopCommandOutcome::Rejected(scriptcraft_commands::CommandRejection::UnsupportedCommand(other.id())),
+            other => DesktopCommandOutcome::Rejected(
+                scriptcraft_commands::CommandRejection::UnsupportedCommand(other.id()),
+            ),
         }
     }
 
@@ -208,8 +221,14 @@ impl ScriptCraftApp {
             ListsWindowAction::SelectEntry(identity) => {
                 if draft.updated_settings.list(draft.category).availability()
                     == &SmartTypeAvailability::Available
-                    && draft.updated_settings.list(draft.category).entries().iter()
-                        .any(|value| SmartTypeIdentity::from_entry(value).ok().as_ref() == Some(&identity))
+                    && draft
+                        .updated_settings
+                        .list(draft.category)
+                        .entries()
+                        .iter()
+                        .any(|value| {
+                            SmartTypeIdentity::from_entry(value).ok().as_ref() == Some(&identity)
+                        })
                 {
                     draft.selected_identity = Some(identity);
                     draft.focus = SmartTypeListsFocus::List;
@@ -289,14 +308,23 @@ impl ScriptCraftApp {
                     draft.error = Some(SmartTypeListsError::Unavailable);
                     return;
                 }
-                if !rebuild_is_enabled(&draft.updated_settings, draft.category, draft.selected_identity.as_ref()) {
+                if !rebuild_is_enabled(
+                    &draft.updated_settings,
+                    draft.category,
+                    draft.selected_identity.as_ref(),
+                ) {
                     return;
                 }
-                match self.session.rebuild_smart_type_category(&draft.updated_settings, draft.category) {
+                match self
+                    .session
+                    .rebuild_smart_type_category(&draft.updated_settings, draft.category)
+                {
                     Ok(change) => {
                         draft.updated_settings = change.settings().clone();
                         let report = change.report().clone();
-                        draft.error = report.incomplete.then_some(SmartTypeListsError::RebuildIncomplete);
+                        draft.error = report
+                            .incomplete
+                            .then_some(SmartTypeListsError::RebuildIncomplete);
                         draft.report = Some(report);
                         if draft.selected_identity.as_ref().is_some_and(|identity| {
                             !identity_is_stored(&draft.updated_settings, draft.category, identity)
@@ -330,21 +358,30 @@ impl ScriptCraftApp {
         window_instance: &Arc<()>,
         ctx: &egui::Context,
     ) {
-        let Some(draft) = self.smart_type_lists_draft.as_ref() else { return; };
+        let Some(draft) = self.smart_type_lists_draft.as_ref() else {
+            return;
+        };
         if !self.smart_type_lists_open
             || !Arc::ptr_eq(document_identity, &draft.document_identity)
             || !Arc::ptr_eq(window_instance, &draft.window_instance)
-        { return; }
+        {
+            return;
+        }
         if !self.current_lists_draft_matches_document(document_identity) {
             self.discard_stale_smart_type_lists_owner(document_identity, window_instance, ctx);
             return;
         }
-        if !self.app_command_availability().is_enabled(CommandId::DocumentSmartTypeOpen) {
+        if !self
+            .app_command_availability()
+            .is_enabled(CommandId::DocumentSmartTypeOpen)
+        {
             self.set_lists_error(SmartTypeListsError::Unavailable);
             return;
         }
         let (entry_empty, expected_options, baseline, updated_options) = {
-            let Some(draft) = self.smart_type_lists_draft.as_ref() else { return; };
+            let Some(draft) = self.smart_type_lists_draft.as_ref() else {
+                return;
+            };
             (
                 draft.entry.trim().is_empty(),
                 draft.expected_options,
@@ -361,7 +398,9 @@ impl ScriptCraftApp {
             return;
         }
 
-        let updated_result = self.smart_type_lists_draft.as_ref()
+        let updated_result = self
+            .smart_type_lists_draft
+            .as_ref()
             .map(validated_draft_settings)
             .unwrap_or(Err(SmartTypeListsError::StaleDocument));
         let updated = match updated_result {
@@ -384,7 +423,7 @@ impl ScriptCraftApp {
         let changed_document = self.session.mutation_token() != before_mutation;
         self.command_projection_cache = None;
         if changed_document {
-            self.rendered_revision = None;
+            self.view.rendered_revision = None;
         }
         self.close_smart_type_lists(ctx);
     }
@@ -413,7 +452,8 @@ impl ScriptCraftApp {
         self.smart_type_lists_draft = None;
         self.smart_type_lists_focus_requested = false;
         crate::widgets::smart_type_lists::send_close(ctx);
-        self.appearance_applications.clear(theme::AppearanceContext::SmartTypeLists);
+        self.appearance_applications
+            .clear(theme::AppearanceContext::SmartTypeLists);
         self.command_projection_cache = None;
         self.set_smart_type_learning_pause(false, std::time::Instant::now());
         self.element_windows
@@ -427,9 +467,9 @@ impl ScriptCraftApp {
     }
 
     fn smart_type_draft_owns_document(&self, identity: &Arc<()>) -> bool {
-        self.smart_type_lists_draft.as_ref().is_some_and(|draft| {
-            Arc::ptr_eq(identity, &draft.document_identity)
-        })
+        self.smart_type_lists_draft
+            .as_ref()
+            .is_some_and(|draft| Arc::ptr_eq(identity, &draft.document_identity))
     }
 
     pub(crate) fn discard_stale_smart_type_lists_owner(
@@ -449,7 +489,8 @@ impl ScriptCraftApp {
         self.smart_type_lists_open = false;
         self.smart_type_lists_focus_requested = false;
         crate::widgets::smart_type_lists::send_close(ctx);
-        self.appearance_applications.clear(theme::AppearanceContext::SmartTypeLists);
+        self.appearance_applications
+            .clear(theme::AppearanceContext::SmartTypeLists);
         self.command_projection_cache = None;
         ctx.request_repaint();
     }
@@ -467,7 +508,10 @@ fn identity_is_stored(
     identity: &SmartTypeIdentity,
 ) -> bool {
     settings.list(category).availability() == &SmartTypeAvailability::Available
-        && settings.list(category).entries().iter()
+        && settings
+            .list(category)
+            .entries()
+            .iter()
             .any(|entry| SmartTypeIdentity::from_entry(entry).ok().as_ref() == Some(identity))
 }
 
@@ -487,22 +531,30 @@ fn map_list_action_error(error: SmartTypeListActionError) -> SmartTypeListsError
         SmartTypeListActionError::InvalidEntry => SmartTypeListsError::InvalidEntry,
         SmartTypeListActionError::Unavailable => SmartTypeListsError::Unavailable,
         SmartTypeListActionError::Limit => SmartTypeListsError::Limit,
-        SmartTypeListActionError::RecognitionUnavailable => SmartTypeListsError::RecognitionUnavailable,
+        SmartTypeListActionError::RecognitionUnavailable => {
+            SmartTypeListsError::RecognitionUnavailable
+        }
         SmartTypeListActionError::StaleDocument => SmartTypeListsError::StaleDocument,
     }
 }
 
-fn validated_draft_settings(draft: &SmartTypeListsDraft) -> Result<SmartTypeSettings, SmartTypeListsError> {
+fn validated_draft_settings(
+    draft: &SmartTypeListsDraft,
+) -> Result<SmartTypeSettings, SmartTypeListsError> {
     let baseline = draft.baseline.settings();
     let lists = std::array::from_fn(|index| {
-        draft.updated_settings.list(SmartTypeCategory::ALL[index]).clone()
+        draft
+            .updated_settings
+            .list(SmartTypeCategory::ALL[index])
+            .clone()
     });
     let updated = SmartTypeSettings::new_with_suppression(
         lists,
         draft.updated_settings.scene_intro_separator().to_owned(),
         draft.updated_settings.time_separator().to_owned(),
         draft.updated_settings.suppression().clone(),
-    ).map_err(|_| SmartTypeListsError::Limit)?;
+    )
+    .map_err(|_| SmartTypeListsError::Limit)?;
     if !updated.same_projection_as(&draft.updated_settings)
         || baseline.scene_intro_separator() != updated.scene_intro_separator()
         || baseline.time_separator() != updated.time_separator()
@@ -525,8 +577,10 @@ fn validated_draft_settings(draft: &SmartTypeListsDraft) -> Result<SmartTypeSett
         if baseline.list(category).entries() != updated.list(category).entries()
             && (baseline.list(category).availability() != &SmartTypeAvailability::Available
                 || updated.list(category).availability() != &SmartTypeAvailability::Available
-                || baseline.suppression().availability() != SmartTypeSuppressionAvailability::Available
-                || updated.suppression().availability() != SmartTypeSuppressionAvailability::Available)
+                || baseline.suppression().availability()
+                    != SmartTypeSuppressionAvailability::Available
+                || updated.suppression().availability()
+                    != SmartTypeSuppressionAvailability::Available)
         {
             return Err(SmartTypeListsError::Unavailable);
         }

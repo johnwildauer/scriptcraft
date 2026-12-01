@@ -70,10 +70,7 @@ impl PdfDocumentWriter {
         body: Vec<u8>,
         references: Vec<PdfObjectId>,
     ) -> Result<(), ExportError> {
-        self.store(
-            id,
-            PdfObject::Bytes { body, references },
-        )
+        self.store(id, PdfObject::Bytes { body, references })
     }
 
     pub(crate) fn write_stream(
@@ -94,11 +91,15 @@ impl PdfDocumentWriter {
     }
 
     fn store(&mut self, id: PdfObjectId, object: PdfObject) -> Result<(), ExportError> {
-        let index = id
-            .0
-            .checked_sub(1)
-            .ok_or(ExportError::OutputResourceLimitExceeded)?;
-        if self.objects.get(index).ok_or(ExportError::OutputResourceLimitExceeded)?.is_some() {
+        let index =
+            id.0.checked_sub(1)
+                .ok_or(ExportError::OutputResourceLimitExceeded)?;
+        if self
+            .objects
+            .get(index)
+            .ok_or(ExportError::OutputResourceLimitExceeded)?
+            .is_some()
+        {
             return Err(ExportError::OutputResourceLimitExceeded);
         }
         let retained = match &object {
@@ -137,8 +138,9 @@ impl PdfDocumentWriter {
                 .as_ref()
                 .ok_or(ExportError::OutputResourceLimitExceeded)?;
             let references = match object {
-                PdfObject::Bytes { references, .. }
-                | PdfObject::Stream { references, .. } => references,
+                PdfObject::Bytes { references, .. } | PdfObject::Stream { references, .. } => {
+                    references
+                }
             };
             if references
                 .iter()
@@ -157,7 +159,10 @@ impl PdfDocumentWriter {
                 .ok_or(ExportError::OutputResourceLimitExceeded)?;
             offsets.push(output.len());
             append(&mut output, format!("{id} 0 obj\n").as_bytes())?;
-            match object.as_ref().ok_or(ExportError::OutputResourceLimitExceeded)? {
+            match object
+                .as_ref()
+                .ok_or(ExportError::OutputResourceLimitExceeded)?
+            {
                 PdfObject::Bytes { body, .. } => append(&mut output, body)?,
                 PdfObject::Stream {
                     dictionary_entries,
@@ -166,10 +171,7 @@ impl PdfDocumentWriter {
                 } => {
                     let length = u64::try_from(data.len())
                         .map_err(|_| ExportError::OutputResourceLimitExceeded)?;
-                    append(
-                        &mut output,
-                        format!("<< /Length {length} ").as_bytes(),
-                    )?;
+                    append(&mut output, format!("<< /Length {length} ").as_bytes())?;
                     append(&mut output, dictionary_entries)?;
                     append(&mut output, b" >>\nstream\n")?;
                     append(&mut output, data)?;
@@ -203,8 +205,7 @@ impl PdfDocumentWriter {
             &mut output,
             format!(
                 "trailer\n<< /Size {} /Root {} 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
-                trailer_size,
-                root.0,
+                trailer_size, root.0,
             )
             .as_bytes(),
         )?;

@@ -1,9 +1,6 @@
 //! Process startup parsing, presentation, and native launch orchestration.
 
-use crate::documents::{
-    replacement_protocol,
-    save::fresh_document_title_for_builtin_template,
-};
+use crate::documents::{replacement_protocol, save::fresh_document_title_for_builtin_template};
 use crate::{
     app::ScriptCraftApp,
     chrome::{menu, theme, toolbar_items},
@@ -55,12 +52,7 @@ struct StartupConfig {
 }
 
 fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<StartupConfig, String> {
-    let mut seen_development = false;
-    let mut seen_reset_settings = false;
-    let mut seen_menu_platform = false;
-    let mut seen_document_path = false;
-    let mut seen_open_handoff = false;
-    let mut seen_new_template = false;
+    let mut seen: Vec<String> = Vec::new();
     let mut development = false;
     let mut menu_platform = menu::MenuPlatformChoice::Auto;
     let mut document_input: Option<(PathBuf, StartupDocumentSource)> = None;
@@ -70,152 +62,78 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
 
     for argument in args {
         let Some(argument) = argument.to_str() else {
-            return Err(format!("arguments must be valid UTF-8\n{STARTUP_USAGE}"));
+            return fail("arguments must be valid UTF-8");
         };
         if argument == "--dev" {
-            if seen_development {
-                return Err(format!("duplicate --dev option\n{STARTUP_USAGE}"));
-            }
-            seen_development = true;
+            once(&mut seen, "--dev")?;
             development = true;
         } else if argument.starts_with("--dev=") {
-            return Err(format!("--dev does not accept a value\n{STARTUP_USAGE}"));
+            return fail("--dev does not accept a value");
         } else if argument == "--reset-settings" {
-            if seen_reset_settings {
-                return Err(format!("duplicate --reset-settings option\n{STARTUP_USAGE}"));
-            }
-            seen_reset_settings = true;
+            once(&mut seen, "--reset-settings")?;
             reset_settings = true;
         } else if argument.starts_with("--reset-settings=") {
-            return Err(format!("--reset-settings does not accept a value\n{STARTUP_USAGE}"));
-        } else if argument == "--menu-platform" {
-            if seen_menu_platform {
-                return Err(format!("duplicate --menu-platform option\n{STARTUP_USAGE}"));
+            return fail("--reset-settings does not accept a value");
+        } else if matches!(
+            argument,
+            "--menu-platform" | "--new-template" | "--document-path" | "--open-handoff"
+        ) {
+            if argument != "--new-template" {
+                once(&mut seen, argument)?;
             }
-            seen_menu_platform = true;
-            return Err(format!(
-                "--menu-platform requires an equals-form value\n{STARTUP_USAGE}"
-            ));
+            if argument == "--document-path" {
+                reject_document_conflict(&document_input, startup_template)?;
+            }
+            return fail(&format!("{argument} requires an equals-form value"));
         } else if let Some(value) = argument.strip_prefix("--menu-platform=") {
-            if seen_menu_platform {
-                return Err(format!("duplicate --menu-platform option\n{STARTUP_USAGE}"));
-            }
-            seen_menu_platform = true;
-            menu_platform = match value {
-                "auto" => menu::MenuPlatformChoice::Auto,
-                "macos" => menu::MenuPlatformChoice::MacOS,
-                "windows" => menu::MenuPlatformChoice::Windows,
-                _ => {
-                    return Err(format!(
-                        "invalid --menu-platform value; expected auto, macos, or windows\n{STARTUP_USAGE}"
-                    ));
-                }
+            once(&mut seen, "--menu-platform")?;
+            let Ok(choice) = value.parse() else {
+                return fail("invalid --menu-platform value; expected auto, macos, or windows");
             };
-        } else if argument == "--new-template" {
-            return Err(format!(
-                "--new-template requires an equals-form value\n{STARTUP_USAGE}"
-            ));
+            menu_platform = choice;
         } else if let Some(value) = argument.strip_prefix("--new-template=") {
-            if seen_new_template {
-                return Err(format!("duplicate --new-template option\n{STARTUP_USAGE}"));
-            }
-            seen_new_template = true;
+            once(&mut seen, "--new-template")?;
             startup_template = BuiltinTemplateId::from_stable_id(value);
             if startup_template.is_none() {
-                return Err(format!("invalid --new-template value\n{STARTUP_USAGE}"));
+                return fail("invalid --new-template value");
             }
-        } else if argument == "--document-path" {
-            if seen_document_path {
-                return Err(format!("duplicate --document-path option\n{STARTUP_USAGE}"));
-            }
-            seen_document_path = true;
-            if document_input
-                .as_ref()
-                .is_some_and(|(_, source)| *source == StartupDocumentSource::PositionalArgument)
-            {
-                return Err(format!(
-                    "ambiguous document sources: use one positional path or --document-path, not both\n{STARTUP_USAGE}"
-                ));
-            }
-            if startup_template.is_some() {
-                return Err(format!(
-                    "--new-template cannot be combined with a document path\n{STARTUP_USAGE}"
-                ));
-            }
-            return Err(format!(
-                "--document-path requires an equals-form value\n{STARTUP_USAGE}"
-            ));
         } else if let Some(value) = argument.strip_prefix("--document-path=") {
-            if seen_document_path {
-                return Err(format!("duplicate --document-path option\n{STARTUP_USAGE}"));
-            }
-            seen_document_path = true;
-            if document_input
-                .as_ref()
-                .is_some_and(|(_, source)| *source == StartupDocumentSource::PositionalArgument)
-            {
-                return Err(format!(
-                    "ambiguous document sources: use one positional path or --document-path, not both\n{STARTUP_USAGE}"
-                ));
-            }
-            if startup_template.is_some() {
-                return Err(format!(
-                    "--new-template cannot be combined with a document path\n{STARTUP_USAGE}"
-                ));
-            }
-            let path = DocumentPath::new(value.to_owned()).map_err(|_| {
-                let reason = if value.is_empty() {
+            once(&mut seen, "--document-path")?;
+            reject_document_conflict(&document_input, startup_template)?;
+            let Ok(path) = DocumentPath::new(value.to_owned()) else {
+                return fail(if value.is_empty() {
                     "--document-path value must not be empty"
                 } else {
                     "invalid --document-path value"
-                };
-                format!("{reason}\n{STARTUP_USAGE}")
-            })?;
+                });
+            };
             document_input = Some((
                 path.as_path().to_path_buf(),
                 StartupDocumentSource::CustomOption,
             ));
-        } else if argument == "--open-handoff" {
-            if seen_open_handoff {
-                return Err(format!("duplicate --open-handoff option\n{STARTUP_USAGE}"));
-            }
-            seen_open_handoff = true;
-            return Err(format!(
-                "--open-handoff requires an equals-form value\n{STARTUP_USAGE}"
-            ));
         } else if let Some(value) = argument.strip_prefix("--open-handoff=") {
-            if seen_open_handoff {
-                return Err(format!("duplicate --open-handoff option\n{STARTUP_USAGE}"));
-            }
-            seen_open_handoff = true;
-            handoff_id = Some(
-                replacement_protocol::HandoffId::parse_decimal(value)
-                    .map_err(|_| format!("invalid --open-handoff identity\n{STARTUP_USAGE}"))?,
-            );
+            once(&mut seen, "--open-handoff")?;
+            let Ok(id) = replacement_protocol::HandoffId::parse_decimal(value) else {
+                return fail("invalid --open-handoff identity");
+            };
+            handoff_id = Some(id);
         } else {
             if argument.starts_with('-') {
-                return Err(format!("unknown option\n{STARTUP_USAGE}"));
+                return fail("unknown option");
             }
             if startup_template.is_some() {
-                return Err(format!(
-                    "--new-template cannot be combined with a document path\n{STARTUP_USAGE}"
-                ));
+                return fail("--new-template cannot be combined with a document path");
             }
             match document_input.as_ref().map(|(_, source)| source) {
-                Some(StartupDocumentSource::CustomOption) => {
-                    return Err(format!(
-                        "ambiguous document sources: use one positional path or --document-path, not both\n{STARTUP_USAGE}"
-                    ));
-                }
+                Some(StartupDocumentSource::CustomOption) => return fail(AMBIGUOUS_SOURCES),
                 Some(StartupDocumentSource::PositionalArgument) => {
-                    return Err(format!(
-                        "multiple positional document paths are not supported\n{STARTUP_USAGE}"
-                    ));
+                    return fail("multiple positional document paths are not supported");
                 }
                 Some(StartupDocumentSource::NativeOpenDocuments) | None => {}
             }
-            let path = DocumentPath::new(argument.to_owned())
-                .map_err(|_| format!("invalid positional document path\n{STARTUP_USAGE}"))?;
+            let Ok(path) = DocumentPath::new(argument.to_owned()) else {
+                return fail("invalid positional document path");
+            };
             document_input = Some((
                 path.as_path().to_path_buf(),
                 StartupDocumentSource::PositionalArgument,
@@ -228,14 +146,10 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
             .as_ref()
             .is_some_and(|(_, source)| *source == StartupDocumentSource::CustomOption)
     {
-        return Err(format!(
-            "--open-handoff requires --document-path\n{STARTUP_USAGE}"
-        ));
+        return fail("--open-handoff requires --document-path");
     }
     if startup_template.is_some() && document_input.is_some() {
-        return Err(format!(
-            "--new-template cannot be combined with a document path\n{STARTUP_USAGE}"
-        ));
+        return fail("--new-template cannot be combined with a document path");
     }
 
     Ok(StartupConfig {
@@ -244,33 +158,78 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
         startup_document: document_input.map(|(path, source)| StartupDocumentInput {
             path,
             source,
-            handoff_id: if source == StartupDocumentSource::CustomOption {
-                handoff_id
-            } else {
-                None
-            },
+            handoff_id,
         }),
         startup_template,
         reset_settings,
     })
 }
 
-pub(super) fn appearance_mode_for_theme(choice: ThemeChoice) -> theme::AppearanceMode {
-    match choice {
-        ThemeChoice::System => theme::AppearanceMode::System,
-        ThemeChoice::Day => theme::AppearanceMode::Day,
-        ThemeChoice::Night => theme::AppearanceMode::Night,
-        ThemeChoice::Midnight => theme::AppearanceMode::Midnight,
+const AMBIGUOUS_SOURCES: &str =
+    "ambiguous document sources: use one positional path or --document-path, not both";
+
+fn fail<T>(message: &str) -> Result<T, String> {
+    Err(format!("{message}\n{STARTUP_USAGE}"))
+}
+
+fn once(seen: &mut Vec<String>, name: &str) -> Result<(), String> {
+    if seen.iter().any(|seen| seen == name) {
+        return fail(&format!("duplicate {name} option"));
+    }
+    seen.push(name.to_owned());
+    Ok(())
+}
+
+fn reject_document_conflict(
+    document_input: &Option<(PathBuf, StartupDocumentSource)>,
+    startup_template: Option<BuiltinTemplateId>,
+) -> Result<(), String> {
+    if document_input
+        .as_ref()
+        .is_some_and(|(_, source)| *source == StartupDocumentSource::PositionalArgument)
+    {
+        return fail(AMBIGUOUS_SOURCES);
+    }
+    if startup_template.is_some() {
+        return fail("--new-template cannot be combined with a document path");
+    }
+    Ok(())
+}
+
+impl From<ThemeChoice> for theme::AppearanceMode {
+    fn from(choice: ThemeChoice) -> Self {
+        match choice {
+            ThemeChoice::System => Self::System,
+            ThemeChoice::Day => Self::Day,
+            ThemeChoice::Night => Self::Night,
+            ThemeChoice::Midnight => Self::Midnight,
+        }
+    }
+}
+
+impl menu::MenuPlatformChoice {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::MacOS => "macos",
+            Self::Windows => "windows",
+        }
+    }
+}
+
+impl std::str::FromStr for menu::MenuPlatformChoice {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, ()> {
+        [Self::Auto, Self::MacOS, Self::Windows]
+            .into_iter()
+            .find(|choice| choice.as_str() == value)
+            .ok_or(())
     }
 }
 
 pub(crate) fn menu_platform_argument(choice: menu::MenuPlatformChoice) -> OsString {
-    let value = match choice {
-        menu::MenuPlatformChoice::Auto => "auto",
-        menu::MenuPlatformChoice::MacOS => "macos",
-        menu::MenuPlatformChoice::Windows => "windows",
-    };
-    OsString::from(format!("--menu-platform={value}"))
+    OsString::from(format!("--menu-platform={}", choice.as_str()))
 }
 
 fn native_options(initial_title: &str) -> Result<eframe::NativeOptions, String> {
@@ -303,8 +262,11 @@ fn native_options(initial_title: &str) -> Result<eframe::NativeOptions, String> 
     #[cfg(target_os = "windows")]
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
         // Use an alpha-capable visual for off-root children; the root builder remains opaque.
-        setup.instance_descriptor.backend_options.dx12.presentation_system =
-            eframe::wgpu::Dx12SwapchainKind::DxgiFromVisual;
+        setup
+            .instance_descriptor
+            .backend_options
+            .dx12
+            .presentation_system = eframe::wgpu::Dx12SwapchainKind::DxgiFromVisual;
     }
 
     Ok(options)
@@ -330,11 +292,7 @@ fn resolve_startup_menu_policy(
     requested: menu::MenuPlatformChoice,
 ) -> Result<menu::RuntimeMenuPolicy, String> {
     menu::RuntimeMenuPolicy::resolve(host, requested).map_err(|unsupported| {
-        let requested = match unsupported.requested {
-            menu::MenuPlatformChoice::Auto => "auto",
-            menu::MenuPlatformChoice::MacOS => "macos",
-            menu::MenuPlatformChoice::Windows => "windows",
-        };
+        let requested = unsupported.requested.as_str();
         let host = match unsupported.host {
             menu::MenuHostPlatform::MacOS => "macOS",
             menu::MenuHostPlatform::Windows => "Windows",
@@ -368,7 +326,7 @@ pub(crate) fn run() -> eframe::Result {
     if startup.reset_settings {
         settings_store.reset_to_defaults();
     }
-    let appearance_mode = appearance_mode_for_theme(settings_store.theme());
+    let appearance_mode = settings_store.theme().into();
     let effective_template = startup.startup_template.unwrap_or_else(|| {
         if startup.startup_document.is_some() {
             scriptcraft_fdx::DEFAULT_BUILTIN_TEMPLATE_ID
@@ -376,9 +334,7 @@ pub(crate) fn run() -> eframe::Result {
             settings_store.effective_template()
         }
     });
-    let initial_native_title = fresh_document_title_for_builtin_template(
-        effective_template,
-    );
+    let initial_native_title = fresh_document_title_for_builtin_template(effective_template);
     let StartupPresentation {
         options,
         menu_policy,

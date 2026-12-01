@@ -3,13 +3,13 @@
 use super::element_choices::DynamicElementMenuProjection;
 use super::element_shortcuts::ReservedElementChords;
 use super::formatting_menu::FormattingMenuProjection;
+pub(crate) use super::menu_items::MenuActivation;
 use super::menu_items::{
     activation_for_action, menu_item_can_display_check, menu_item_label, DynamicSubmenuKind,
-    LogicalShortcut, MenuAction, MenuEntrySpec, MenuItemBehavior, MenuItemSpec,
-    MenuSwatch, PlaceholderKind, SemanticIcon, ShortcutKey, ViewMenuProjection, ZoomStepDirection,
-    ZOOM_STEP_ITEMS, MENU_CATALOG,
+    LogicalShortcut, MenuAction, MenuEntrySpec, MenuItemBehavior, MenuItemSpec, MenuSwatch,
+    PlaceholderKind, SemanticIcon, ShortcutKey, ViewMenuProjection, ZoomStepDirection,
+    MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
-pub(crate) use super::menu_items::MenuActivation;
 use super::shortcuts::{shortcut_matches, ShortcutPlatform};
 use crate::commands::{command_for_id, AppCommandAvailability, CommandInvocation};
 use eframe::egui;
@@ -316,8 +316,9 @@ fn command_for_shortcut_event_on_platform(
             return None;
         }
         match item.behavior {
-            MenuItemBehavior::Command(command) => crate::commands::command_for_id(command)
-                .map(MenuActivation::Command),
+            MenuItemBehavior::Command(command) => {
+                crate::commands::command_for_id(command).map(MenuActivation::Command)
+            }
             MenuItemBehavior::MenuCommand(action) => {
                 Some(activation_for_action(action, EditorSurface::Body))
             }
@@ -399,11 +400,7 @@ impl PendingDesktopCommands {
             .push_back(PendingDesktopAction::Invocation(invocation));
     }
 
-    pub(crate) fn enqueue_activation(
-        &mut self,
-        activation: MenuActivation,
-        origin: CommandOrigin,
-    ) {
+    pub(crate) fn enqueue_activation(&mut self, activation: MenuActivation, origin: CommandOrigin) {
         match activation {
             MenuActivation::Command(command) => {
                 self.enqueue(CommandInvocation::new(command, origin));
@@ -466,11 +463,7 @@ fn popup_content_height(entry_heights: impl IntoIterator<Item = f32>, row_gap: f
     add_finite_dimensions(height, gaps)
 }
 
-pub(crate) fn popup_rows_content_height(
-    row_count: usize,
-    row_height: f32,
-    row_gap: f32,
-) -> f32 {
+pub(crate) fn popup_rows_content_height(row_count: usize, row_height: f32, row_gap: f32) -> f32 {
     let row_height = nonnegative_finite_dimension(row_height);
     popup_content_height((0..row_count).map(|_| row_height), row_gap)
 }
@@ -592,7 +585,8 @@ fn menu_content_metrics(
                     );
                 }
                 width = add_finite_dimensions(width, row_gap_x);
-                width = add_finite_dimensions(width, nonnegative_finite_dimension(metrics.icon_size));
+                width =
+                    add_finite_dimensions(width, nonnegative_finite_dimension(metrics.icon_size));
                 add_finite_dimensions(
                     width,
                     add_finite_dimensions(button_padding_x, button_padding_x),
@@ -603,9 +597,9 @@ fn menu_content_metrics(
         required_content_width = required_content_width.max(row_width);
 
         let row_height = match entry {
-            MenuEntrySpec::Item(_) | MenuEntrySpec::Submenu(_) | MenuEntrySpec::DynamicSubmenu(_) => {
-                nonnegative_finite_dimension(metrics.row_height)
-            }
+            MenuEntrySpec::Item(_)
+            | MenuEntrySpec::Submenu(_)
+            | MenuEntrySpec::DynamicSubmenu(_) => nonnegative_finite_dimension(metrics.row_height),
             MenuEntrySpec::Separator => nonnegative_finite_dimension(metrics.separator_spacing),
         };
         desired_content_height = add_finite_dimensions(desired_content_height, row_height);
@@ -624,12 +618,10 @@ fn menu_content_metrics(
 
 fn menu_entries_require_leading_slot(entries: &[MenuEntrySpec]) -> bool {
     entries.iter().any(|entry| match entry {
-        MenuEntrySpec::Item(item) => {
-            item.icon.is_some() || menu_item_can_display_check(item)
+        MenuEntrySpec::Item(item) => item.icon.is_some() || menu_item_can_display_check(item),
+        MenuEntrySpec::Separator | MenuEntrySpec::Submenu(_) | MenuEntrySpec::DynamicSubmenu(_) => {
+            false
         }
-        MenuEntrySpec::Separator
-        | MenuEntrySpec::Submenu(_)
-        | MenuEntrySpec::DynamicSubmenu(_) => false,
     })
 }
 
@@ -669,10 +661,7 @@ fn popup_vertical_padding(ui: &egui::Ui, metrics: MenuPresentationMetrics) -> f3
     nonnegative_finite_dimension(metrics.popup_padding_y).min((viewport_height / 2.0).max(0.0))
 }
 
-pub(crate) fn available_popup_inner_viewport_height(
-    ui: &egui::Ui,
-    vertical_margin: f32,
-) -> f32 {
+pub(crate) fn available_popup_inner_viewport_height(ui: &egui::Ui, vertical_margin: f32) -> f32 {
     let viewport_height = nonnegative_finite_dimension(ui.ctx().content_rect().height());
     nonnegative_finite_dimension(
         viewport_height - nonnegative_finite_dimension(vertical_margin) - 2.0,
@@ -985,13 +974,15 @@ fn render_menu_entries(
                 let activation = menu_item_activation(item);
                 let enabled = match item.behavior {
                     MenuItemBehavior::Command(command) => command_enabled(command, availability),
-                    MenuItemBehavior::MenuCommand(_) => activation.as_ref().is_some_and(|activation| {
-                        let command_id = match activation {
-                            MenuActivation::Command(command) => command.id(),
-                            MenuActivation::ZoomStep(_) => CommandId::ViewZoomSet,
-                        };
-                        command_enabled(command_id, availability)
-                    }),
+                    MenuItemBehavior::MenuCommand(_) => {
+                        activation.as_ref().is_some_and(|activation| {
+                            let command_id = match activation {
+                                MenuActivation::Command(command) => command.id(),
+                                MenuActivation::ZoomStep(_) => CommandId::ViewZoomSet,
+                            };
+                            command_enabled(command_id, availability)
+                        })
+                    }
                     MenuItemBehavior::DisabledPlaceholder(_) => false,
                 };
                 let label = menu_item_label(
@@ -1097,7 +1088,10 @@ fn paint_menu_swatch(
             let color = ui.visuals().weak_text_color();
             painter.circle_stroke(center, 5.0, egui::Stroke::new(1.2, color));
             painter.line_segment(
-                [center + egui::vec2(-4.0, 4.0), center + egui::vec2(4.0, -4.0)],
+                [
+                    center + egui::vec2(-4.0, 4.0),
+                    center + egui::vec2(4.0, -4.0),
+                ],
                 egui::Stroke::new(1.2, color),
             );
         }
@@ -1118,7 +1112,11 @@ fn zoom_menu_metrics(ui: &egui::Ui, metrics: MenuPresentationMetrics) -> MenuCon
         if let Some(shortcut) = shortcut {
             row_width = add_finite_dimensions(
                 add_finite_dimensions(row_width, gap_x),
-                measured_menu_text_width(ui, shortcut, menu_font_id(ui, metrics.shortcut_text_size)),
+                measured_menu_text_width(
+                    ui,
+                    shortcut,
+                    menu_font_id(ui, metrics.shortcut_text_size),
+                ),
             );
         }
         width.max(add_finite_dimensions(row_width, padding_x + padding_x))
@@ -1221,9 +1219,7 @@ fn render_menu_action_row(
     };
     let enabled = availability.is_enabled(command_id);
     let check_atom = menu_check_atom(checked);
-    let mut label_atom = egui::Atom::from(
-        egui::RichText::new(label).size(metrics.item_text_size),
-    );
+    let mut label_atom = egui::Atom::from(egui::RichText::new(label).size(metrics.item_text_size));
     label_atom.grow = true;
     label_atom.align = egui::Align2::LEFT_CENTER;
     let response = ui.add_enabled(
@@ -1234,7 +1230,11 @@ fn render_menu_action_row(
             .corner_radius(egui::CornerRadius::same(metrics.row_corner_radius)),
     );
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, accessibility_name.to_owned())
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            enabled,
+            accessibility_name.to_owned(),
+        )
     });
     if response.clicked() {
         pending.enqueue_activation(activation, CommandOrigin::Menu);
@@ -1329,9 +1329,12 @@ fn render_dynamic_element_menu_popup(
 
 fn menu_item_activation(item: &MenuItemSpec) -> Option<MenuActivation> {
     match item.behavior {
-        MenuItemBehavior::Command(id) => crate::commands::command_for_id(id)
-            .map(MenuActivation::Command),
-        MenuItemBehavior::MenuCommand(action) => Some(activation_for_action(action, EditorSurface::Body)),
+        MenuItemBehavior::Command(id) => {
+            crate::commands::command_for_id(id).map(MenuActivation::Command)
+        }
+        MenuItemBehavior::MenuCommand(action) => {
+            Some(activation_for_action(action, EditorSurface::Body))
+        }
         MenuItemBehavior::DisabledPlaceholder(_) => None,
     }
 }
@@ -1548,7 +1551,11 @@ impl crate::app::ScriptCraftApp {
     }
 }
 
-fn zoom_step_target(current: u16, direction: ZoomStepDirection, policy: crate::chrome::status_bar::ZoomPolicy) -> u16 {
+fn zoom_step_target(
+    current: u16,
+    direction: ZoomStepDirection,
+    policy: crate::chrome::status_bar::ZoomPolicy,
+) -> u16 {
     let presets = crate::chrome::status_bar::ZOOM_PRESETS;
     match direction {
         ZoomStepDirection::In => presets

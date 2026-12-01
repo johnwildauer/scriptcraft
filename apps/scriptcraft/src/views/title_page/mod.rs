@@ -99,12 +99,12 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
             let native_scale =
                 child_ctx.input(|input| input.viewport().native_pixels_per_point);
             let effective_scale = status_bar::resolved_ui_pixels_per_point(native_scale);
-            let scale_changed = app.effective_pixels_per_point != Some(effective_scale);
-            app.effective_pixels_per_point = Some(effective_scale);
+            let scale_changed = app.view.effective_pixels_per_point != Some(effective_scale);
+            app.view.effective_pixels_per_point = Some(effective_scale);
             child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
             if scale_changed {
-                app.page_geometry.invalidate();
-                app.page_scale = None;
+                app.view.page_geometry.invalidate();
+                app.view.page_scale = None;
             }
             let (_, applied, palette) = theme::configure_appearance(
                 &child_ctx,
@@ -171,15 +171,15 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
             }
         });
 
-    let page = app.page_geometry.visible_page(
-        app.performance.frames,
+    let page = app.view.page_geometry.visible_page(
+        app.frame_index,
         app.session.revision(),
         ctx.content_rect(),
-        app.page_scale.unwrap_or(f32::NAN),
-        app.reveal_intent == crate::views::script::RevealIntent::Conditional
+        app.view.page_scale.unwrap_or(f32::NAN),
+        app.view.reveal_intent == crate::views::script::RevealIntent::Conditional
             || crate::views::script::zoom_scroll::page_geometry_input_invalidated(
                 ctx,
-                app.page_geometry.clip(),
+                app.view.page_geometry.clip(),
             ),
     );
     let mut timer_button_rect = None;
@@ -192,7 +192,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
                 ui,
                 palette.status,
                 page,
-                app.zoom_percent,
+                app.view.zoom_percent,
                 app.appearance_mode,
             );
             timer_button_rect = intents.timer_button_rect;
@@ -222,9 +222,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
             crate::views::script::with_editor_surface_scrollbar_presentation(
                 ui,
                 editor_scrollbar,
-                |ui| {
-                    app.live_document_surface(ui, EditorSurface::TitlePage)
-                },
+                |ui| app.live_document_surface(ui, EditorSurface::TitlePage),
             )
         });
     if app.pending_fdx_open.is_none()
@@ -234,11 +232,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
         && app.spelling_window.is_none()
         && !app.dialogue_continuation_window_open
     {
-        app.open_pending_sprint_timer_completion(
-            EditorSurface::TitlePage,
-            timer_button_rect,
-            ctx,
-        );
+        app.open_pending_sprint_timer_completion(EditorSurface::TitlePage, timer_button_rect, ctx);
     }
     if app.timer_popup_surface == EditorSurface::TitlePage
         && !app.element_windows.owns_input()

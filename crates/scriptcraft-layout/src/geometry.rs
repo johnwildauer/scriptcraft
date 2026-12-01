@@ -53,10 +53,7 @@ pub struct LineVerticalMetrics {
 /// Return the metric-based bottom extent for a candidate line at `line_box_top`.
 /// Signed descent is subtracted from the canonical baseline; for the usual
 /// negative descent this extends the fit boundary below the baseline.
-pub(super) fn natural_bottom(
-    line_box_top: FixedPoint,
-    metrics: LineVerticalMetrics,
-) -> FixedPoint {
+pub(super) fn natural_bottom(line_box_top: FixedPoint, metrics: LineVerticalMetrics) -> FixedPoint {
     FixedPoint::from_raw(
         line_box_top
             .raw()
@@ -112,7 +109,10 @@ impl LayoutLine {
     /// its line-box top; subsequent line tops still advance by full leading.
     pub fn baseline_y(&self) -> FixedPoint {
         FixedPoint::from_raw(
-            self.geometry.y.raw().saturating_add(self.vertical_metrics.baseline_offset.raw()),
+            self.geometry
+                .y
+                .raw()
+                .saturating_add(self.vertical_metrics.baseline_offset.raw()),
         )
     }
 }
@@ -182,7 +182,10 @@ pub struct MeasuredTextLine {
 impl MeasuredTextLine {
     pub fn baseline_y(&self) -> FixedPoint {
         FixedPoint::from_raw(
-            self.geometry.y.raw().saturating_add(self.vertical_metrics.baseline_offset.raw()),
+            self.geometry
+                .y
+                .raw()
+                .saturating_add(self.vertical_metrics.baseline_offset.raw()),
         )
     }
 
@@ -194,7 +197,8 @@ impl MeasuredTextLine {
             FixedPoint::from_raw(line.paragraph_bounds.y.raw().saturating_add(delta.raw()));
         let mut spans = line.spans.to_vec();
         for span in &mut spans {
-            span.geometry.y = FixedPoint::from_raw(span.geometry.y.raw().saturating_add(delta.raw()));
+            span.geometry.y =
+                FixedPoint::from_raw(span.geometry.y.raw().saturating_add(delta.raw()));
         }
         line.spans = spans.into();
         line
@@ -228,7 +232,8 @@ impl GeneratedInlineFragment {
             FixedPoint::from_raw(fragment.line.geometry.x.raw().saturating_add(delta_x.raw()));
         let mut spans = fragment.line.spans.to_vec();
         for span in &mut spans {
-            span.geometry.x = FixedPoint::from_raw(span.geometry.x.raw().saturating_add(delta_x.raw()));
+            span.geometry.x =
+                FixedPoint::from_raw(span.geometry.x.raw().saturating_add(delta_x.raw()));
         }
         fragment.line.spans = spans.into();
         fragment
@@ -315,7 +320,11 @@ impl LayoutPage {
         let mut items = self
             .lines
             .iter()
-            .flat_map(|line| line.generated_inline_fragments.iter().map(GeneratedVisualItemRef::Inline))
+            .flat_map(|line| {
+                line.generated_inline_fragments
+                    .iter()
+                    .map(GeneratedVisualItemRef::Inline)
+            })
             .chain(self.generated_rows.iter().map(GeneratedVisualItemRef::Row))
             .collect::<Vec<_>>();
         items.sort_by_key(|item| item.key());

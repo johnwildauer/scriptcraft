@@ -161,9 +161,7 @@ fn grab_fraction(position: Pos2, bar: ThumbGeometry) -> Option<f32> {
         return None;
     }
     let fraction = (position.x - bar.thumb.left()) / width;
-    fraction
-        .is_finite()
-        .then_some(fraction.clamp(0.0, 1.0))
+    fraction.is_finite().then_some(fraction.clamp(0.0, 1.0))
 }
 
 fn mapped_origin(bar: ThumbGeometry, pointer_x: f32, grab_fraction: f32) -> Option<f64> {
@@ -225,10 +223,7 @@ fn hit_rect(base: Rect, navigation_track: Rect, strip: Rect) -> Option<Rect> {
         return None;
     }
     let clipped = Rect::from_min_max(
-        Pos2::new(
-            clipped.left().max(navigation_track.left()),
-            clipped.top(),
-        ),
+        Pos2::new(clipped.left().max(navigation_track.left()), clipped.top()),
         Pos2::new(
             clipped.right().min(navigation_track.right()),
             clipped.bottom().min(resize_top),
@@ -279,7 +274,18 @@ pub(crate) fn handle(
     palette: EditorScrollbarPalette,
 ) -> bool {
     let ctx = ui.ctx();
-    let (hover_pointer, interact_pointer, latest_pointer, pressed, released, down, escape, focused, gone, moved_inside) = ctx.input(|input| {
+    let (
+        hover_pointer,
+        interact_pointer,
+        latest_pointer,
+        pressed,
+        released,
+        down,
+        escape,
+        focused,
+        gone,
+        moved_inside,
+    ) = ctx.input(|input| {
         (
             input.pointer.hover_pos(),
             input.pointer.interact_pos(),
@@ -296,9 +302,8 @@ pub(crate) fn handle(
         )
     });
     let now = Instant::now();
-    let finite = |point: Option<Pos2>| {
-        point.filter(|point| point.x.is_finite() && point.y.is_finite())
-    };
+    let finite =
+        |point: Option<Pos2>| point.filter(|point| point.x.is_finite() && point.y.is_finite());
     let hover_pointer = finite(hover_pointer);
     let interact_pointer = finite(interact_pointer);
     let moved = !gone
@@ -311,12 +316,11 @@ pub(crate) fn handle(
     let track_hit_rect = hit_rect(track, track, strip);
     let thumb_hit_rect = thumb.and_then(|bar| hit_rect(bar.thumb, bar.track, strip));
     let pointer_on_bar = !gone
-        && hover_pointer.is_some_and(|position| {
-            track_hit_rect.is_some_and(|rect| rect.contains(position))
-        });
+        && hover_pointer
+            .is_some_and(|position| track_hit_rect.is_some_and(|rect| rect.contains(position)));
     let deadline_active = state.hide_at.is_some_and(|deadline| now < deadline);
-    state.visible = thumb.is_some()
-        && (state.capture.is_some() || deadline_active || pointer_on_bar);
+    state.visible =
+        thumb.is_some() && (state.capture.is_some() || deadline_active || pointer_on_bar);
     if !state.visible {
         state.hovered = false;
     }
@@ -441,9 +445,9 @@ pub(crate) fn handle(
         } else {
             egui::CursorIcon::Grab
         });
-    } else if hover_pointer.is_some_and(|position| {
-        track_hit_rect.is_some_and(|rect| rect.contains(position))
-    }) {
+    } else if hover_pointer
+        .is_some_and(|position| track_hit_rect.is_some_and(|rect| rect.contains(position)))
+    {
         ctx.set_cursor_icon(egui::CursorIcon::Default);
     }
     if pressed && down {
@@ -514,7 +518,10 @@ pub(crate) fn paint(
     } else {
         palette.resting_handle
     };
-    let thumb = bar.thumb.shrink2(egui::vec2(0.0, ((bar.thumb.height() - STORY_MAP_SCROLLBAR_THICKNESS) / 2.0).max(0.0)));
+    let thumb = bar.thumb.shrink2(egui::vec2(
+        0.0,
+        ((bar.thumb.height() - STORY_MAP_SCROLLBAR_THICKNESS) / 2.0).max(0.0),
+    ));
     let painter = ui.painter().with_clip_rect(track);
     let radius = STORY_MAP_SCROLLBAR_THUMB_CORNER_RADIUS
         .min((thumb.width().min(thumb.height()) / 2.0).max(0.0));

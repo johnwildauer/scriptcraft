@@ -1,7 +1,7 @@
 //! Disposable bounded authored-Dialogue counts and Character order overlay.
 
-use super::smart_type_learning::build_smart_type_recognition;
 use super::smart_type::{CurrentSmartTypeList, SmartTypeProjectionWorkSummary};
+use super::smart_type_learning::build_smart_type_recognition;
 use super::EditingSession;
 use scriptcraft_model::{
     parse_cue_identity, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings, MAX_ELEMENTS,
@@ -52,20 +52,33 @@ impl SmartTypeRankingState {
             return;
         }
         let settings_changed = !before.smart_type().same_projection_as(after.smart_type());
-        if settings_changed && before.elements.len() == after.elements.len()
+        if settings_changed
+            && before.elements.len() == after.elements.len()
             && before.element_definitions() == after.element_definitions()
         {
             let before_settings = before.smart_type();
             let after_settings = after.smart_type();
-            let recognition_changed = [SmartTypeCategory::Extensions, SmartTypeCategory::SceneIntros, SmartTypeCategory::Times]
-                .iter().any(|category| before_settings.list(*category) != after_settings.list(*category)
-                    || before_settings.suppression().identities(*category) != after_settings.suppression().identities(*category))
-                || before_settings.scene_intro_separator() != after_settings.scene_intro_separator()
+            let recognition_changed = [
+                SmartTypeCategory::Extensions,
+                SmartTypeCategory::SceneIntros,
+                SmartTypeCategory::Times,
+            ]
+            .iter()
+            .any(|category| {
+                before_settings.list(*category) != after_settings.list(*category)
+                    || before_settings.suppression().identities(*category)
+                        != after_settings.suppression().identities(*category)
+            }) || before_settings.scene_intro_separator()
+                != after_settings.scene_intro_separator()
                 || before_settings.time_separator() != after_settings.time_separator();
             let character_changed = before_settings.list(SmartTypeCategory::Characters)
                 != after_settings.list(SmartTypeCategory::Characters)
-                || before_settings.suppression().identities(SmartTypeCategory::Characters)
-                    != after_settings.suppression().identities(SmartTypeCategory::Characters);
+                || before_settings
+                    .suppression()
+                    .identities(SmartTypeCategory::Characters)
+                    != after_settings
+                        .suppression()
+                        .identities(SmartTypeCategory::Characters);
             if recognition_changed {
                 self.counts_dirty = true;
                 self.order_dirty = true;
@@ -118,7 +131,9 @@ impl SmartTypeRankingState {
     }
 
     pub(super) fn order(&self) -> Option<&[usize]> {
-        (!self.counts_dirty && !self.order_dirty).then_some(self.order.as_deref()).flatten()
+        (!self.counts_dirty && !self.order_dirty)
+            .then_some(self.order.as_deref())
+            .flatten()
     }
 
     pub(super) fn clear_overlay(&mut self) -> bool {
@@ -137,39 +152,65 @@ impl SmartTypeRankingState {
             self.failed_generation = None;
         }
     }
-
 }
 
-fn count_dialogue(project: &scriptcraft_model::Project, grammar: &SmartTypeSettings) -> Result<BTreeMap<String, u32>, ()> {
+fn count_dialogue(
+    project: &scriptcraft_model::Project,
+    grammar: &SmartTypeSettings,
+) -> Result<BTreeMap<String, u32>, ()> {
     let mut counts = BTreeMap::<String, u32>::new();
     let mut owner_ids = BTreeSet::new();
     let mut speaker: Option<String> = None;
     let mut scanned = 0usize;
     let mut identity_bytes = 0usize;
-    if project.elements.len() > MAX_ELEMENTS { return Err(()); }
+    if project.elements.len() > MAX_ELEMENTS {
+        return Err(());
+    }
     for owner in &project.elements {
-        if !owner_ids.insert(owner.id.as_str().to_owned()) { return Err(()); }
+        if !owner_ids.insert(owner.id.as_str().to_owned()) {
+            return Err(());
+        }
         let semantics = project.element_semantics(&owner.element_type());
-        let capabilities = semantics.map(|value| value.capabilities()).unwrap_or_default();
-        let relevant = capabilities.character_cue || capabilities.dialogue || capabilities.parenthetical
-            || capabilities.scene_boundary || capabilities.transition;
+        let capabilities = semantics
+            .map(|value| value.capabilities())
+            .unwrap_or_default();
+        let relevant = capabilities.character_cue
+            || capabilities.dialogue
+            || capabilities.parenthetical
+            || capabilities.scene_boundary
+            || capabilities.transition;
         if relevant {
-            scanned = scanned.checked_add(owner.text.len()).filter(|bytes| *bytes <= MAX_SMARTTYPE_TEXT_BYTES).ok_or(())?;
+            scanned = scanned
+                .checked_add(owner.text.len())
+                .filter(|bytes| *bytes <= MAX_SMARTTYPE_TEXT_BYTES)
+                .ok_or(())?;
         }
         if capabilities.character_cue {
-            let cue = parse_cue_identity(&owner.text, grammar.list(SmartTypeCategory::Extensions).entries()).map_err(|_| ())?;
-            speaker = cue.and_then(|cue| owner.text.get(cue.authored_name)
-                .and_then(|name| SmartTypeIdentity::from_entry(name).ok())
-                .map(|identity| identity.as_str().to_owned()));
+            let cue = parse_cue_identity(
+                &owner.text,
+                grammar.list(SmartTypeCategory::Extensions).entries(),
+            )
+            .map_err(|_| ())?;
+            speaker = cue.and_then(|cue| {
+                owner
+                    .text
+                    .get(cue.authored_name)
+                    .and_then(|name| SmartTypeIdentity::from_entry(name).ok())
+                    .map(|identity| identity.as_str().to_owned())
+            });
         } else if capabilities.parenthetical {
             // Parentheticals preserve the current speaker and add zero.
-        } else if capabilities.dialogue && !capabilities.scene_boundary && !capabilities.transition {
+        } else if capabilities.dialogue && !capabilities.scene_boundary && !capabilities.transition
+        {
             if !owner.text.trim().is_empty() {
                 if let Some(identity) = speaker.as_ref() {
-                    if identity.len() > MAX_SMARTTYPE_IDENTITY_BYTES { return Err(()); }
+                    if identity.len() > MAX_SMARTTYPE_IDENTITY_BYTES {
+                        return Err(());
+                    }
                     if !counts.contains_key(identity) {
                         if counts.len() >= MAX_SMARTTYPE_ENTRIES_PER_CATEGORY
-                            || identity_bytes.checked_add(identity.len())
+                            || identity_bytes
+                                .checked_add(identity.len())
                                 .is_none_or(|bytes| bytes > MAX_SMARTTYPE_TEXT_BYTES)
                         {
                             return Err(());
@@ -191,11 +232,18 @@ fn build_order(
     list: &CurrentSmartTypeList,
     counts: &BTreeMap<String, u32>,
 ) -> Result<Vec<usize>, ()> {
-    if !list.is_available() || list.entries().len() > MAX_SMARTTYPE_ENTRIES_PER_CATEGORY { return Err(()); }
-    let mut rows = list.entries().iter().enumerate().map(|(index, entry)| {
-        let identity = SmartTypeIdentity::from_entry(entry).map_err(|_| ())?;
-        Ok((index, counts.get(identity.as_str()).copied().unwrap_or(0)))
-    }).collect::<Result<Vec<_>, ()>>()?;
+    if !list.is_available() || list.entries().len() > MAX_SMARTTYPE_ENTRIES_PER_CATEGORY {
+        return Err(());
+    }
+    let mut rows = list
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let identity = SmartTypeIdentity::from_entry(entry).map_err(|_| ())?;
+            Ok((index, counts.get(identity.as_str()).copied().unwrap_or(0)))
+        })
+        .collect::<Result<Vec<_>, ()>>()?;
     rows.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
     Ok(rows.into_iter().map(|(index, _)| index).collect())
 }
@@ -204,9 +252,14 @@ impl EditingSession {
     pub fn smart_type_ranking_work_summary(&self) -> SmartTypeProjectionWorkSummary {
         let summary = self.smart_type_projection.ranking.summary();
         if !self.smart_type_runtime_policy().enabled
-            || !self.smart_type_runtime_policy().sort_characters_by_dialogue_count
+            || !self
+                .smart_type_runtime_policy()
+                .sort_characters_by_dialogue_count
         {
-            SmartTypeProjectionWorkSummary { retryable: false, ..summary }
+            SmartTypeProjectionWorkSummary {
+                retryable: false,
+                ..summary
+            }
         } else {
             summary
         }
@@ -220,27 +273,40 @@ impl EditingSession {
             return super::SmartTypeRefreshOutcome::default();
         }
         let state = &self.smart_type_projection.ranking;
-        if (!state.counts_dirty && !state.order_dirty) || state.failed_generation == Some(state.generation) {
-            return super::SmartTypeRefreshOutcome { changed: false, failed: state.failed_generation == Some(state.generation) };
+        if (!state.counts_dirty && !state.order_dirty)
+            || state.failed_generation == Some(state.generation)
+        {
+            return super::SmartTypeRefreshOutcome {
+                changed: false,
+                failed: state.failed_generation == Some(state.generation),
+            };
         }
         let generation = state.generation;
         let document_identity = Arc::clone(self.project.layout_identity());
         let result = (|| {
             let defaults = scriptcraft_fdx::builtin_smart_type_defaults().map_err(|_| ())?;
-            let grammar = build_smart_type_recognition(self.project.smart_type(), &defaults).map_err(|_| ())?;
+            let grammar = build_smart_type_recognition(self.project.smart_type(), &defaults)
+                .map_err(|_| ())?;
             let counts = if self.smart_type_projection.ranking.counts_dirty {
                 count_dialogue(&self.project, &grammar)?
             } else {
                 self.smart_type_projection.ranking.counts.clone()
             };
-            let list = self.smart_type_projection.snapshot.list(SmartTypeCategory::Characters).ok_or(())?;
+            let list = self
+                .smart_type_projection
+                .snapshot
+                .list(SmartTypeCategory::Characters)
+                .ok_or(())?;
             let order = build_order(list, &counts)?;
             Ok::<_, ()>((counts, order))
         })();
         if self.smart_type_projection.ranking.generation != generation
             || !Arc::ptr_eq(&document_identity, self.project.layout_identity())
         {
-            return super::SmartTypeRefreshOutcome { changed: false, failed: true };
+            return super::SmartTypeRefreshOutcome {
+                changed: false,
+                failed: true,
+            };
         }
         let (outcome, bump_generation) = match result {
             Ok((counts, order)) => {
@@ -251,7 +317,13 @@ impl EditingSession {
                 state.counts_dirty = false;
                 state.order_dirty = false;
                 state.failed_generation = None;
-                (super::SmartTypeRefreshOutcome { changed, failed: false }, changed)
+                (
+                    super::SmartTypeRefreshOutcome {
+                        changed,
+                        failed: false,
+                    },
+                    changed,
+                )
             }
             Err(()) => {
                 let state = &mut self.smart_type_projection.ranking;
@@ -259,7 +331,13 @@ impl EditingSession {
                 state.counts_dirty = false;
                 state.order_dirty = false;
                 state.failed_generation = Some(generation);
-                (super::SmartTypeRefreshOutcome { changed: true, failed: true }, true)
+                (
+                    super::SmartTypeRefreshOutcome {
+                        changed: true,
+                        failed: true,
+                    },
+                    true,
+                )
             }
         };
         if bump_generation {
@@ -271,6 +349,8 @@ impl EditingSession {
     /// Clears presentation ordering while retaining a valid disposable count map.
     pub fn clear_smart_type_ranking_overlay(&mut self) {
         let had_overlay = self.smart_type_projection.ranking.clear_overlay();
-        if had_overlay { self.smart_type_projection.bump_generation(); }
+        if had_overlay {
+            self.smart_type_projection.bump_generation();
+        }
     }
 }

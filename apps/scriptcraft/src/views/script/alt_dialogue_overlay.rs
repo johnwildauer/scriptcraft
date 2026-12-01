@@ -32,7 +32,10 @@ pub(super) enum AltOverlayAction {
     Delete,
     Previous,
     Next,
-    FocusAtTextEnd { element_index: usize, text_end: usize },
+    FocusAtTextEnd {
+        element_index: usize,
+        text_end: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -190,10 +193,8 @@ pub(super) fn project_visible_controls(
                 scale,
             ));
             if total > 1 {
-                let delete_center = Pos2::new(
-                    add_center.x + (ICON_SIZE + INDENT_GAP) * scale,
-                    center_y,
-                );
+                let delete_center =
+                    Pos2::new(add_center.x + (ICON_SIZE + INDENT_GAP) * scale, center_y);
                 geometry.icons.push(project_icon(
                     AltOverlayAction::Delete,
                     AltGlyph::Delete,
@@ -214,12 +215,18 @@ pub(super) fn project_visible_controls(
                 let group_width = icon_width * 2.0 + ordinal_width + group_gap * 2.0;
                 let group_right = first_indent_left - ARROW_GAP * scale;
                 let group_left = group_right - group_width;
-                let previous_center = Pos2::new(group_left + icon_width * 0.5, center_y + ARROW_HEIGHT_OFFSET);
+                let previous_center = Pos2::new(
+                    group_left + icon_width * 0.5,
+                    center_y + ARROW_HEIGHT_OFFSET,
+                );
                 let ordinal_center = Pos2::new(
                     group_left + icon_width + group_gap + ordinal_width * 0.5,
                     center_y,
                 );
-                let next_center = Pos2::new(group_right - icon_width * 0.5, center_y + ARROW_HEIGHT_OFFSET);
+                let next_center = Pos2::new(
+                    group_right - icon_width * 0.5,
+                    center_y + ARROW_HEIGHT_OFFSET,
+                );
                 geometry.icons.push(project_icon(
                     AltOverlayAction::Previous,
                     AltGlyph::Previous,
@@ -279,7 +286,8 @@ pub(super) fn hovered_control(
             .map(|control| control.action)
             .or_else(|| {
                 geometry.count.as_ref().and_then(|count| {
-                    (count.rect.is_positive() && count.rect.contains(pointer)).then_some(count.action)
+                    (count.rect.is_positive() && count.rect.contains(pointer))
+                        .then_some(count.action)
                 })
             })
     })

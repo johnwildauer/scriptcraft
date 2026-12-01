@@ -68,11 +68,9 @@ pub(crate) fn paint_source_ranges(
     {
         return;
     }
-    for range in display_ranges_for_source_ranges(
-        source_ranges,
-        display_source_map,
-        display_char_count,
-    ) {
+    for range in
+        display_ranges_for_source_ranges(source_ranges, display_source_map, display_char_count)
+    {
         let (Some(start), Some(end)) = (
             display_boundary_offsets.get(range.start),
             display_boundary_offsets.get(range.end),
@@ -102,7 +100,10 @@ pub(crate) fn paint_wave(
     let segments = ((width / WAVE_PERIOD).ceil() as usize)
         .saturating_mul(2)
         .clamp(2, MAX_WAVE_SEGMENTS);
-    let stroke = Stroke::new(1.0 / painter.ctx().pixels_per_point().max(f32::MIN_POSITIVE), color);
+    let stroke = Stroke::new(
+        1.0 / painter.ctx().pixels_per_point().max(f32::MIN_POSITIVE),
+        color,
+    );
     let mut previous = egui::pos2(start_x, center_y);
     for index in 1..=segments {
         let fraction = index as f32 / segments as f32;
