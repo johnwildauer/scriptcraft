@@ -337,6 +337,12 @@ impl SettingsStore {
         self.update(visible, |s| &mut s.show_story_map)
     }
 
+    pub(crate) fn set_scroll_sensitivity(&mut self, sensitivity: f32) -> bool {
+        self.update(ScrollSensitivity(sensitivity), |s| {
+            &mut s.scroll_sensitivity
+        })
+    }
+
     /// Restores version-1 defaults and forces a write even when already equal.
     pub(crate) fn reset_to_defaults(&mut self) {
         if self.writer.is_none() {

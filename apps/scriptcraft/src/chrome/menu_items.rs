@@ -1518,6 +1518,15 @@ const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
         None,
         CommandId::ViewCommandPaletteToggle,
     ),
+    command_item(
+        "tools.preferences",
+        "Preferences...",
+        "Preferences",
+        None,
+        None,
+        None,
+        CommandId::ApplicationPreferencesToggle,
+    ),
     SEP,
     command_item(
         "tools.spelling",

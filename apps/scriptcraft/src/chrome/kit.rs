@@ -486,6 +486,243 @@ pub(crate) fn segmented(
     response
 }
 
+pub(crate) fn checkbox(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    checked: &mut bool,
+) -> egui::Response {
+    let c = &t.colors;
+    let label_galley = text_galley(ui, label, t.font(t.text.body), c.text);
+    let size = egui::vec2(
+        t.size.icon + t.space.md + label_galley.size().x,
+        t.size.control,
+    );
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *checked = !*checked;
+        response.mark_changed();
+    }
+    let look = resolve_look(ui, &response);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, look.enabled, *checked, label)
+    });
+    let box_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.left(), rect.center().y - t.size.icon / 2.0),
+        egui::vec2(t.size.icon, t.size.icon),
+    );
+    let radius = egui::CornerRadius::same(t.radius.sm);
+    let dim = |color: egui::Color32| {
+        if look.enabled {
+            color
+        } else {
+            color.gamma_multiply(0.5)
+        }
+    };
+    if *checked {
+        let fill = hover_mix(
+            ui,
+            t,
+            &response,
+            look,
+            c.accent,
+            c.accent_hover,
+            c.accent_pressed,
+        );
+        ui.painter().rect_filled(box_rect, radius, dim(fill));
+        let check = icon_galley(
+            ui,
+            t,
+            material_font::icons::ICON_CHECK,
+            t.size.icon_sm,
+            c.text_on_accent,
+        );
+        let left_center = egui::pos2(
+            box_rect.center().x - check.size().x / 2.0,
+            box_rect.center().y,
+        );
+        paint_galley(ui, left_center, check);
+    } else {
+        ui.painter().rect_filled(box_rect, radius, dim(c.field));
+        let border = if look.hovered {
+            c.border_hover
+        } else {
+            c.border
+        };
+        ui.painter().rect_stroke(
+            box_rect,
+            radius,
+            egui::Stroke::new(t.stroke.thin, dim(border)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let label_galley = if look.enabled {
+        label_galley
+    } else {
+        text_galley(ui, label, t.font(t.text.body), c.text_disabled)
+    };
+    paint_galley(
+        ui,
+        egui::pos2(box_rect.right() + t.space.md, rect.center().y),
+        label_galley,
+    );
+    if look.focused {
+        focus_ring(ui, t, box_rect, t.radius.sm);
+    }
+    response
+}
+
+const SLIDER_THUMB_RADIUS: f32 = 7.0;
+const SLIDER_TRACK_HEIGHT: f32 = 4.0;
+
+pub(crate) fn slider(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    step: f32,
+    width: f32,
+) -> egui::Response {
+    let c = &t.colors;
+    let (rect, mut response) = ui.allocate_exact_size(
+        egui::vec2(width, t.size.control),
+        egui::Sense::click_and_drag(),
+    );
+    let track = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + SLIDER_THUMB_RADIUS, rect.center().y),
+        egui::pos2(rect.right() - SLIDER_THUMB_RADIUS, rect.center().y),
+    );
+    let (start, end) = (*range.start(), *range.end());
+    let snap = |v: f32| ((v / step).round() * step).clamp(start, end);
+    let mut candidate = *value;
+    if let (true, Some(pos)) = (
+        response.is_pointer_button_down_on(),
+        response.interact_pointer_pos(),
+    ) {
+        let fraction = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        candidate = snap(start + fraction * (end - start));
+    }
+    if response.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                response.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft)) {
+            candidate = snap(candidate - step);
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)) {
+            candidate = snap(candidate + step);
+        }
+    }
+    if candidate != *value {
+        *value = candidate;
+        response.mark_changed();
+    }
+    let look = resolve_look(ui, &response);
+    response.widget_info(|| egui::WidgetInfo::slider(look.enabled, f64::from(*value), name));
+    let dim = |color: egui::Color32| {
+        if look.enabled {
+            color
+        } else {
+            color.gamma_multiply(0.5)
+        }
+    };
+    let shown = value.clamp(start, end);
+    let fraction = if end > start {
+        (shown - start) / (end - start)
+    } else {
+        0.0
+    };
+    let centre = egui::pos2(track.left() + fraction * track.width(), rect.center().y);
+    let half = SLIDER_TRACK_HEIGHT / 2.0;
+    let pill = egui::CornerRadius::same(t.radius.pill);
+    ui.painter().rect_filled(
+        egui::Rect::from_min_max(
+            egui::pos2(track.left(), centre.y - half),
+            egui::pos2(track.right(), centre.y + half),
+        ),
+        pill,
+        c.separator,
+    );
+    ui.painter().rect_filled(
+        egui::Rect::from_min_max(
+            egui::pos2(track.left(), centre.y - half),
+            egui::pos2(centre.x, centre.y + half),
+        ),
+        pill,
+        dim(c.accent),
+    );
+    let thumb_rect =
+        egui::Rect::from_center_size(centre, egui::Vec2::splat(SLIDER_THUMB_RADIUS * 2.0));
+    ui.painter().add(t.shadow.low.as_shape(
+        thumb_rect,
+        egui::CornerRadius::same(SLIDER_THUMB_RADIUS as u8),
+    ));
+    ui.painter()
+        .circle_filled(centre, SLIDER_THUMB_RADIUS, dim(c.thumb));
+    let border = if look.hovered || look.pressed {
+        c.border_hover
+    } else {
+        c.border
+    };
+    ui.painter().circle_stroke(
+        centre,
+        SLIDER_THUMB_RADIUS,
+        egui::Stroke::new(t.stroke.thin, border),
+    );
+    if look.focused {
+        focus_ring(ui, t, thumb_rect, SLIDER_THUMB_RADIUS as u8);
+    }
+    response
+}
+
+pub(crate) fn section_header(ui: &mut egui::Ui, t: &Tokens, title: &str) {
+    ui.add_space(t.space.lg);
+    let galley = text_galley(
+        ui,
+        title,
+        t.font_strong(t.text.small),
+        t.colors.text_secondary,
+    );
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), galley.size().y),
+        egui::Sense::hover(),
+    );
+    paint_galley(ui, rect.left_center(), galley);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, title));
+    ui.add_space(t.space.xs);
+}
+
+const FORM_LABEL_WIDTH: f32 = 140.0;
+
+pub(crate) fn form_row<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    add_control: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let result = ui
+        .horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(FORM_LABEL_WIDTH, t.size.control),
+                egui::Sense::hover(),
+            );
+            let galley = text_galley(ui, label, t.font(t.text.body), t.colors.text_secondary);
+            paint_galley(ui, rect.left_center(), galley);
+            ui.add_space(t.space.md);
+            add_control(ui)
+        })
+        .inner;
+    ui.add_space(t.space.sm);
+    result
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MenuRow<'a> {
     pub(crate) icon: Option<MaterialIcon>,

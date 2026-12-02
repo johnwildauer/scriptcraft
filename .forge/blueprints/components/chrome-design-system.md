@@ -6,7 +6,7 @@ Owns every colour, scale and typeface the application chrome uses, and the kit o
 ## Code
 - `apps/scriptcraft/src/chrome/tokens.rs` — `Tokens` per appearance: 12-step neutral ramp, semantic `Colors`, spacing, radius, type, size, stroke, shadow and motion scales; chrome typeface.
 - `apps/scriptcraft/src/chrome/theme.rs` — appearance resolution, surface palettes, the one writer of `egui::Visuals`.
-- `apps/scriptcraft/src/chrome/kit.rs` — token-styled controls: button, icon button, list row, text field, segmented control, menu (with context menu, rows, separator, submenu), popover, modal.
+- `apps/scriptcraft/src/chrome/kit.rs` — token-styled controls: button, icon button, list row, text field, segmented control, menu (with context menu, rows, separator, submenu), popover, modal, checkbox, slider, form row, section header.
 - `apps/scriptcraft/src/chrome/gallery.rs` — `--gallery` window: token sheet and every kit control in every state.
 - Entry points: `Tokens::new`, `Typeface::register`, `Typeface::chrome`, `theme::configure_appearance`, `theme::resolved_appearance`, `ApplicationPalette::for_appearance`.
 

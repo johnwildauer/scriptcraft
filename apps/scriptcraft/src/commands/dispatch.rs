@@ -137,6 +137,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
             },
         },
         CommandId::ViewCommandPaletteToggle => Command::ViewCommandPaletteToggle,
+        CommandId::ApplicationPreferencesToggle => Command::ApplicationPreferencesToggle,
         _ => return None,
     })
 }
@@ -658,7 +659,8 @@ impl ScriptCraftApp {
             | Command::ViewScriptViewSet { .. }
             | Command::ViewAppearanceSet { .. }
             | Command::ViewFocusModeToggle
-            | Command::ViewCommandPaletteToggle) => self.dispatch_view_command(command, ctx),
+            | Command::ViewCommandPaletteToggle
+            | Command::ApplicationPreferencesToggle) => self.dispatch_view_command(command, ctx),
             command @ (Command::ToolsSprintTimerTogglePopup
             | Command::ToolsSprintTimerClosePopup
             | Command::ToolsSprintTimerSetMode { .. }

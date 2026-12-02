@@ -9,6 +9,7 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) story_map_target_dialog_open: bool,
     pub(crate) story_map_context_menu_open: bool,
     pub(crate) command_palette_open: bool,
+    pub(crate) preferences_open: bool,
     pub(crate) invisibles_visible: bool,
     pub(crate) ruler_visible: bool,
     pub(crate) story_map_visible: bool,
@@ -98,6 +99,7 @@ struct AppCommandProjectionKey {
     story_map_target_dialog_open: bool,
     story_map_context_menu_open: bool,
     command_palette_open: bool,
+    preferences_open: bool,
     script_note_open: bool,
     element_inspector_open: bool,
     template_selector_open: bool,
@@ -189,6 +191,7 @@ impl ScriptCraftApp {
             story_map_target_dialog_open: self.story_map_target_dialog.owns_input(),
             story_map_context_menu_open: self.story_map_context_menu.open,
             command_palette_open: self.command_palette.open,
+            preferences_open: self.preferences.open,
             script_note_open: self.script_note_workspace.open_note.is_some(),
             element_inspector_open: self.element_windows.elements_open(),
             template_selector_open: self.element_windows.selector_open(),
@@ -570,6 +573,7 @@ impl ScriptCraftApp {
             story_map_target_dialog_open: self.story_map_target_dialog.owns_input(),
             story_map_context_menu_open: self.story_map_context_menu.open,
             command_palette_open: self.command_palette.open,
+            preferences_open: self.preferences.open,
             invisibles_visible: self.active_surface_invisibles_visible(),
             ruler_visible: self.settings_store.ruler_visible(),
             story_map_visible: self.settings_store.story_map_visible(),
@@ -797,6 +801,18 @@ impl AppCommandAvailability {
             return matches!(
                 command,
                 CommandId::ViewCommandPaletteToggle
+                    | CommandId::FileClose
+                    | CommandId::ApplicationQuit
+            );
+        }
+        if self.preferences_open {
+            return matches!(
+                command,
+                CommandId::ApplicationPreferencesToggle
+                    | CommandId::ViewAppearanceSet
+                    | CommandId::ViewRulerToggle
+                    | CommandId::ViewOutlineEditorToggle
+                    | CommandId::SpellCheckingEnabledSet
                     | CommandId::FileClose
                     | CommandId::ApplicationQuit
             );

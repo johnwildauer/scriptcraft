@@ -29,7 +29,8 @@ Owns durable app-wide preferences: location, load, recovery, schema, and debounc
   - Defaults live in `Settings::default`; wrong field types or non-string toolbar members trigger whole-file recovery.
   - Template validation and loading belong to `crates/scriptcraft-fdx/src/builtin_templates.rs::BuiltinTemplateId`; the effective template is `SettingsStore::effective_template`.
   - Toolbar ID resolution belongs to the toolbar item catalog in `apps/scriptcraft/src/chrome/toolbar_items.rs`; settings carry no labels, commands, or widget state.
-  - A supplied document path or explicit New from Template ID outranks the saved template; the saved template changes only after a successful New from Template spawn.
+  - A supplied document path or explicit New from Template ID outranks the saved template; the saved template changes after a successful New from Template spawn or a Preferences choice.
+  - `SettingsStore::set_scroll_sensitivity` stores the raw multiplier; `SettingsStore::scroll_sensitivity` still falls back to the default for a non-finite or non-positive value.
   - `--reset-settings` at startup calls `SettingsStore::reset_to_defaults`; Lists/Options SmartType Reset only stages values until OK.
 - **Must not:** Own egui policy, item definitions, or template content; use an async runtime, locks, file watchers, or live broadcast; block the UI thread on writes.
 

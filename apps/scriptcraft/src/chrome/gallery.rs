@@ -21,6 +21,9 @@ pub(crate) struct GalleryState {
     modal_open: bool,
     modal_query: String,
     modal_selected: usize,
+    check_a: bool,
+    check_b: bool,
+    slider_value: f32,
 }
 
 impl GalleryState {
@@ -46,6 +49,9 @@ impl GalleryState {
             modal_open: false,
             modal_query: String::new(),
             modal_selected: 0,
+            check_a: true,
+            check_b: false,
+            slider_value: 2.0,
         }
     }
 }
@@ -488,6 +494,64 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
                 });
             });
         });
+    section(ui, t, "Checkbox");
+    states_row(ui, t, |ui, t| {
+        let mut on = true;
+        kit::checkbox(ui, t, "Match Characters", &mut on);
+    });
+    states_row(ui, t, |ui, t| {
+        let mut off = false;
+        kit::checkbox(ui, t, "Match Characters", &mut off);
+    });
+    kit::checkbox(ui, t, "Show ruler", &mut state.check_a);
+    kit::checkbox(ui, t, "Show Outline Editor", &mut state.check_b);
+    section(ui, t, "Form");
+    kit::section_header(ui, t, "General");
+    kit::form_row(ui, t, "Appearance", |ui| {
+        kit::segmented(
+            ui,
+            t,
+            "Gallery form appearance",
+            &["System", "Day", "Night"],
+            &mut state.view_index,
+        )
+    });
+    kit::form_row(ui, t, "Search", |ui| {
+        kit::text_field(
+            ui,
+            t,
+            "Gallery form field",
+            &mut state.field_empty,
+            "Type here",
+            200.0,
+        )
+    });
+    section(ui, t, "Slider");
+    states_row(ui, t, |ui, t| {
+        let mut v = 2.0;
+        kit::slider(ui, t, "Preview slider", &mut v, 0.5..=5.0, 0.5, 160.0);
+    });
+    ui.horizontal(|ui| {
+        kit::slider(
+            ui,
+            t,
+            "Gallery slider",
+            &mut state.slider_value,
+            0.5..=5.0,
+            0.5,
+            160.0,
+        );
+        ui.label(
+            egui::RichText::new(format!("{:.1}×", state.slider_value))
+                .font(t.font(t.text.body))
+                .color(t.colors.text),
+        );
+    });
+    caption(
+        ui,
+        t,
+        "Drag, click the track, or focus it and use Left / Right.",
+    );
 }
 
 fn compositions(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {

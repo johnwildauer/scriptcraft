@@ -1465,6 +1465,7 @@ impl ScriptCraftApp {
                 crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
                 crate::chrome::gallery::show_if_open(&mut self.gallery, &ctx);
                 crate::chrome::command_palette::show_if_open(self, &ctx);
+                crate::chrome::preferences::show_if_open(self, &ctx);
             }
         }
         if root_close_allowed {
