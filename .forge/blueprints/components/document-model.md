@@ -7,12 +7,11 @@
 ## Code
 - `crates/scriptcraft-model/src/project.rs` — `Project`, `Project::element_semantics`, `Project::resolve_paragraph_behavior_target`, `Project::session_layout_inputs`
 - `crates/scriptcraft-model/src/element.rs`, `title_page.rs` — Body elements and Title Page paragraphs holding exact `ElementTypeKey` (title key optional)
-- `crates/scriptcraft-model/src/element_type.rs`, `element_definition.rs`, `element_definitions.rs` — `ElementTypeKey`, complete definitions, `SemanticCapabilities`, `DocumentElementDefinitions`
-- `crates/scriptcraft-model/src/element_semantics.rs` — `ElementSemantics`, `ParagraphBehaviorKey`, `BehaviorTargetResolution`
+- `crates/scriptcraft-model/src/element_type.rs`, `element_definition.rs`, `element_definitions.rs` — `ElementTypeKey`, complete definitions, `SemanticCapabilities`, `DocumentElementDefinitions`, `ElementSemantics`, `ParagraphBehaviorKey`, `BehaviorTargetResolution`
 - `crates/scriptcraft-model/src/formatting.rs`, `formatted_text/` — `TextRun`, `ParagraphLeading`, `ParagraphSpacing`, run normalization (`formatted_text/normalize.rs::normalize_runs`)
 - `crates/scriptcraft-model/src/layout_inputs.rs` — `DocumentPageLayout`, `DocumentLeading`, `PageLayoutInputs`
 - `crates/scriptcraft-model/src/typography.rs` — transient resolved-font values, `EffectiveTextStyle`, `LeadingResolverKind`
-- `crates/scriptcraft-model/src/position.rs`, `identity.rs`, `paragraph_id.rs` — `Position`, `Selection`, model/source identities
+- `crates/scriptcraft-model/src/position.rs`, `identity.rs`, `paragraph_id.rs` — `Position`, `Selection` (`Selection::ordered`), model/source identities
 - `crates/scriptcraft-model/src/dual_dialogue.rs`, `scene_metadata.rs`, `cast_list.rs` — dual groups, scene and cast derivations
 - `crates/scriptcraft-model/src/validation.rs` — project, definition-order, typed-reference, layout-input validation
 - `crates/scriptcraft-model/src/preservation/` — `PreservationState`, retained source values, validation, model-side reconciliation
