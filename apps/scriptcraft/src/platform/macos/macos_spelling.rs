@@ -230,7 +230,7 @@ impl SpellingProvider for MacOsSpellingProvider {
             },
         );
 
-        let utf16_length = text.len();
+        let utf16_length = text.length();
         // SAFETY: The request uses a valid NSString-local range, spelling-only
         // checking type, immutable options containing a valid orthography, and
         // an owning live document tag. The callback captures no native or app
