@@ -14,7 +14,10 @@ Writers create review copies without confusing them with the editable native scr
 
 ### PDF
 - **REQ-EXPORT-006:** PDF places each line at its canonical baseline and each character at its canonical position.
-- **REQ-EXPORT-007:** PDF embeds the used packaged Courier Prime faces unmodified. Eligible host faces embed only within licensing, format, and size bounds.
+- **REQ-EXPORT-007:** PDF embeds the used packaged Courier Prime faces unmodified. Eligible host faces embed whole, within licensing, format, and size bounds: TrueType or OpenType-CFF outlines, standalone or one face of a collection.
+  - A collection face embeds as a single-face program built from that face's unchanged tables.
+  - Variable, WOFF, and licence-restricted faces do not embed.
+  - A host face that does not embed is drawn with a built-in Courier, Times, or Helvetica chosen from the face's pitch and serif class; characters outside Windows-1252 become `?`.
   - Missing glyphs are reported. Host-only fallbacks are reported separately.
   - Packaged-font failures are errors, not silent fallback.
 - **REQ-EXPORT-008:** Underline and strikethrough are drawn from the resolved font's metrics. A mismatch is an output error, not a substituted ratio.

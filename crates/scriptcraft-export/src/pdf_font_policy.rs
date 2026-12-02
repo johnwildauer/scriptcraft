@@ -1,8 +1,10 @@
 //! Export-local host/synthetic font embedding eligibility and original-byte
 //! budgets. This module never constructs PDF font objects or changes layout.
 
+use crate::pdf_font::{extract_collection_face, sfnt_version, FontProgramKind};
 use crate::{ExportError, PdfResolvedFaceBytes};
 use scriptcraft_model::typography::{ResolvedFaceMetrics, ResolvedFontSourceKind};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use ttf_parser::{Face, GlyphId, Permissions, Tag};
 
@@ -29,6 +31,8 @@ pub(crate) enum HostFaceDecision<'a> {
     Embed {
         face: Face<'a>,
         postscript_name: String,
+        program: Cow<'a, [u8]>,
+        kind: FontProgramKind,
     },
     Fallback(PdfFontEmbeddingFallbackReason),
 }
@@ -84,9 +88,7 @@ pub(crate) fn assess_host_face<'a>(
     let face = match Face::parse(&entry.bytes, entry.face_index) {
         Ok(face) => face,
         Err(_) => {
-            let reason = if entry.face_index != 0 || entry.bytes.starts_with(b"ttcf") {
-                PdfFontEmbeddingFallbackReason::UnsupportedContainer
-            } else if entry.bytes.get(..4) == Some(b"OTTO") {
+            let reason = if sfnt_version(&entry.bytes, entry.face_index) == Some(*b"OTTO") {
                 PdfFontEmbeddingFallbackReason::UnsupportedOutline
             } else if entry.bytes.get(..4) == Some(b"wOFF") || entry.bytes.get(..4) == Some(b"wOF2")
             {
@@ -109,22 +111,20 @@ pub(crate) fn assess_host_face<'a>(
         ));
     }
 
-    let signature = entry.bytes.get(..4);
-    if entry.face_index != 0 || entry.bytes.starts_with(b"ttcf") {
+    let Some(version) = sfnt_version(&entry.bytes, entry.face_index) else {
         return Ok(HostFaceDecision::Fallback(
             PdfFontEmbeddingFallbackReason::UnsupportedContainer,
         ));
-    }
-    if signature == Some(b"OTTO") {
-        return Ok(HostFaceDecision::Fallback(
-            PdfFontEmbeddingFallbackReason::UnsupportedOutline,
-        ));
-    }
-    if signature != Some(&[0, 1, 0, 0]) {
+    };
+    let kind = if version == *b"OTTO" {
+        FontProgramKind::Cff
+    } else if version == [0, 1, 0, 0] || version == *b"true" {
+        FontProgramKind::TrueType
+    } else {
         return Ok(HostFaceDecision::Fallback(
             PdfFontEmbeddingFallbackReason::UnsupportedContainer,
         ));
-    }
+    };
     if face.is_variable() {
         return Ok(HostFaceDecision::Fallback(
             PdfFontEmbeddingFallbackReason::UnsupportedVariableFont,
@@ -140,17 +140,26 @@ pub(crate) fn assess_host_face<'a>(
     validate_scalar_metrics(&face, &entry.face.metrics, visible_scalars)?;
 
     let has_glyf = tables.glyf.is_some();
-    let has_loca = face.table_data(Tag::from_bytes(b"loca")).is_some();
-    let has_cff = face.table_data(Tag::from_bytes(b"CFF ")).is_some()
-        || face.table_data(Tag::from_bytes(b"CFF2")).is_some();
-    if !has_glyf || !has_loca || has_cff {
+    let raw = face.raw_face();
+    let has_cff2 = raw.table(Tag::from_bytes(b"CFF2")).is_some();
+    let outline_ok = match kind {
+        FontProgramKind::TrueType => {
+            has_glyf
+                && raw.table(Tag::from_bytes(b"loca")).is_some()
+                && tables.cff.is_none()
+                && raw.table(Tag::from_bytes(b"CFF ")).is_none()
+                && !has_cff2
+        }
+        FontProgramKind::Cff => tables.cff.is_some() && !has_glyf && !has_cff2,
+    };
+    if !outline_ok {
         return Ok(HostFaceDecision::Fallback(
             PdfFontEmbeddingFallbackReason::UnsupportedOutline,
         ));
     }
     if tables.post.is_none()
         || tables.os2.is_none()
-        || face.table_data(Tag::from_bytes(b"name")).is_none()
+        || raw.table(Tag::from_bytes(b"name")).is_none()
     {
         return Ok(HostFaceDecision::Fallback(
             PdfFontEmbeddingFallbackReason::InvalidFont,
@@ -197,9 +206,33 @@ pub(crate) fn assess_host_face<'a>(
         ));
     }
 
+    let program = match kind {
+        FontProgramKind::TrueType if entry.bytes.starts_with(b"ttcf") => {
+            match extract_collection_face(&entry.bytes, entry.face_index) {
+                Some(bytes) => Cow::Owned(bytes),
+                None => {
+                    return Ok(HostFaceDecision::Fallback(
+                        PdfFontEmbeddingFallbackReason::InvalidFont,
+                    ));
+                }
+            }
+        }
+        FontProgramKind::TrueType => Cow::Borrowed(entry.bytes.as_ref()),
+        FontProgramKind::Cff => match face.raw_face().table(Tag::from_bytes(b"CFF ")) {
+            Some(data) => Cow::Borrowed(data),
+            None => {
+                return Ok(HostFaceDecision::Fallback(
+                    PdfFontEmbeddingFallbackReason::UnsupportedOutline,
+                ));
+            }
+        },
+    };
+
     Ok(HostFaceDecision::Embed {
         face,
         postscript_name,
+        program,
+        kind,
     })
 }
 

@@ -39,7 +39,9 @@ Requirements: [features/exports-and-print.md](../../requirements/features/export
 - Plain text follows authored source-line order and excludes generated geometry.
 - Fountain and FDX serialize semantic values, so authored continuation text stays and generated text does not.
 - Underline and strikethrough geometry is shared by PDF, macOS Print and Windows drawing; metric mismatch with the parsed payload face is an error (REQ-EXPORT-008, REQ-EXPORT-019).
-- Packaged Courier Prime embeds complete and unmodified; packaged payload failures are errors; Base-14 and `?` substitution are host-only fallbacks.
+- Packaged Courier Prime embeds complete and unmodified; packaged payload failures are errors.
+- Host faces embed whole: glyf outlines as `CIDFontType2`, CFF outlines as `CIDFontType0` whose CIDs are the font's own (`pdf_font.rs::encode_complete_face`). A collection face is rebuilt as a single-face program (`pdf_font.rs::extract_collection_face`). Eligibility is `pdf_font_policy.rs::assess_host_face`.
+- Base-14 and `?` substitution are host-only fallbacks; the Base-14 family follows the face (`pdf.rs::base14_family`).
 - Missing embedded glyphs use GID 0 and are reported by category and count (REQ-EXPORT-009).
 - Editor invisibles, Beat cards and alternate dialogue payloads never enter output (REQ-EXPORT-004, REQ-EXPORT-021, REQ-EXPORT-023).
 - Print never goes through viewport painting, a temporary export file, or a second settings panel.

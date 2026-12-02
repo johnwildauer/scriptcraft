@@ -7,7 +7,7 @@ use crate::{
     pdf_font_policy::{
         assess_host_face, HostFaceDecision, PdfFontByteBudget, PdfFontEmbeddingFallbackReason,
     },
-    ExportError, PdfFontPayload,
+    ExportError, PdfFontPayload, PdfResolvedFaceBytes,
 };
 use scriptcraft_layout::{
     FixedRect, GeneratedVisualItemRef, LayoutComposition, LayoutEnvironment, LayoutLine,
@@ -23,6 +23,7 @@ use scriptcraft_model::{
     },
 };
 use std::collections::BTreeMap;
+use ttf_parser::{Face, Tag};
 
 const MAX_PDF_REPORT_ENTRIES: usize = 16;
 
@@ -155,7 +156,7 @@ impl PdfTypographyReport {
                     }
                 }
                 PdfFallbackKind::UnsupportedScalarSubstitution => {
-                    "non-ASCII scalar substitution".to_owned()
+                    "character outside Windows-1252 substituted".to_owned()
                 }
                 PdfFallbackKind::MissingGlyph => "embedded missing glyph".to_owned(),
                 PdfFallbackKind::UnsupportedExplicitColor => {
@@ -316,7 +317,7 @@ pub fn export_pdf_with_layout_inputs_and_options(
             .face(id)
             .ok_or(ExportError::InvalidPdfFontPayload)?;
         let decision = assess_host_face(entry, scalars)?;
-        let (face, postscript_name) = match decision {
+        let (face, postscript_name, program, kind) = match decision {
             HostFaceDecision::Fallback(reason) => {
                 report.record(PdfFallbackKind::HostFontEmbeddingFallback { reason });
                 host_fallback_ids.insert(id.clone());
@@ -325,9 +326,11 @@ pub fn export_pdf_with_layout_inputs_and_options(
             HostFaceDecision::Embed {
                 face,
                 postscript_name,
-            } => (face, postscript_name),
+                program,
+                kind,
+            } => (face, postscript_name, program, kind),
         };
-        if let Some(reason) = byte_budget.reserve_host(entry.bytes.len())? {
+        if let Some(reason) = byte_budget.reserve_host(program.len())? {
             report.record(PdfFallbackKind::HostFontEmbeddingFallback { reason });
             host_fallback_ids.insert(id.clone());
             continue;
@@ -336,7 +339,8 @@ pub fn export_pdf_with_layout_inputs_and_options(
             &face,
             &postscript_name,
             &entry.face.metrics,
-            &entry.bytes,
+            &program,
+            kind,
             scalars,
         )?;
         plans.insert(id.clone(), plan);
@@ -471,6 +475,41 @@ pub fn export_pdf_with_layout_inputs_and_options(
     })
 }
 
+fn base14_family(kind: FontResolutionKind, entry: &PdfResolvedFaceBytes) -> PdfBase14Family {
+    match kind {
+        FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
+            PdfBase14Family::Courier
+        }
+        FontResolutionKind::NearestSans => PdfBase14Family::Helvetica,
+        FontResolutionKind::NearestSerif => PdfBase14Family::Times,
+        FontResolutionKind::ExactHost => {
+            let Ok(face) = Face::parse(&entry.bytes, entry.face_index) else {
+                return PdfBase14Family::Helvetica;
+            };
+            if face.is_monospaced() {
+                return PdfBase14Family::Courier;
+            }
+            let os2 = face
+                .raw_face()
+                .table(Tag::from_bytes(b"OS/2"))
+                .unwrap_or(&[]);
+            let byte = |index: usize| os2.get(index).copied().unwrap_or(0);
+            let family_class = byte(30);
+            let panose_family_type = byte(32);
+            let panose_serif_style = byte(33);
+            if matches!(family_class, 1..=5 | 7) {
+                PdfBase14Family::Times
+            } else if family_class == 8 {
+                PdfBase14Family::Helvetica
+            } else if panose_family_type == 2 && matches!(panose_serif_style, 2..=10) {
+                PdfBase14Family::Times
+            } else {
+                PdfBase14Family::Helvetica
+            }
+        }
+    }
+}
+
 fn collect_pdf_span_faces(
     text: &str,
     style: &EffectiveTextStyle,
@@ -488,7 +527,7 @@ fn collect_pdf_span_faces(
         .fonts
         .require_face(&style.resolved_font_id)
         .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
-    font_payload.require_coherent_face(&style.resolved_font_id, face)?;
+    let entry = font_payload.require_coherent_face(&style.resolved_font_id, face)?;
     if face.source_kind == ResolvedFontSourceKind::Bundled {
         packaged_scalars
             .entry(style.resolved_font_id.clone())
@@ -499,15 +538,7 @@ fn collect_pdf_span_faces(
             .fonts
             .resolution_for(&style.declared_family)
             .ok_or(ExportError::InvalidTypographyEnvironment)?;
-        let resource_family = match requested.kind {
-            FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
-                PdfBase14Family::Courier
-            }
-            FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
-                PdfBase14Family::Helvetica
-            }
-            FontResolutionKind::NearestSerif => PdfBase14Family::Times,
-        };
+        let resource_family = base14_family(requested.kind, entry);
         host_scalars
             .entry(style.resolved_font_id.clone())
             .or_default()
@@ -662,7 +693,7 @@ fn append_pdf_span_content(
         .fonts
         .require_face(&style.resolved_font_id)
         .map_err(|_| ExportError::InvalidTypographyEnvironment)?;
-    font_payload.require_coherent_face(&style.resolved_font_id, face)?;
+    let entry = font_payload.require_coherent_face(&style.resolved_font_id, face)?;
     let font_key = if plans.contains_key(&style.resolved_font_id) {
         PdfFontKey::Embedded(style.resolved_font_id.clone())
     } else {
@@ -670,15 +701,7 @@ fn append_pdf_span_content(
             .fonts
             .resolution_for(&style.declared_family)
             .ok_or(ExportError::InvalidTypographyEnvironment)?;
-        let resource_family = match resolution.kind {
-            FontResolutionKind::CourierAlias | FontResolutionKind::UnknownFallback => {
-                PdfBase14Family::Courier
-            }
-            FontResolutionKind::NearestSans | FontResolutionKind::ExactHost => {
-                PdfBase14Family::Helvetica
-            }
-            FontResolutionKind::NearestSerif => PdfBase14Family::Times,
-        };
+        let resource_family = base14_family(resolution.kind, entry);
         report.record(PdfFallbackKind::Base14FontSubstitution {
             requested: resolution.kind,
             resource: resource_family,
@@ -719,17 +742,15 @@ fn append_pdf_span_content(
                 baseline.decimal_string(),
             ))?;
         } else {
-            let pdf_character = if character.is_ascii() && !character.is_ascii_control() {
-                character
-            } else {
+            let byte = win_ansi_byte(character).unwrap_or_else(|| {
                 report.record(PdfFallbackKind::UnsupportedScalarSubstitution);
-                '?'
-            };
+                b'?'
+            });
             append_content(output, &format!(
                 "BT {red} {green} {blue} rg /{resource_name} {font_size} Tf 1 0 0 1 {} {} Tm ({}) Tj ET\n",
                 glyph_x.decimal_string(),
                 baseline.decimal_string(),
-                pdf_escape_character(pdf_character),
+                pdf_escape_byte(byte),
             ))?;
         }
     }
@@ -957,9 +978,51 @@ fn pdf_color(channel: u8) -> String {
     format!("{}.{:03}", thousandths / 1_000, thousandths % 1_000)
 }
 
-fn pdf_escape_character(character: char) -> String {
+const WIN_ANSI_HIGH: &[(char, u8)] = &[
+    ('\u{20AC}', 0x80),
+    ('\u{201A}', 0x82),
+    ('\u{0192}', 0x83),
+    ('\u{201E}', 0x84),
+    ('\u{2026}', 0x85),
+    ('\u{2020}', 0x86),
+    ('\u{2021}', 0x87),
+    ('\u{02C6}', 0x88),
+    ('\u{2030}', 0x89),
+    ('\u{0160}', 0x8A),
+    ('\u{2039}', 0x8B),
+    ('\u{0152}', 0x8C),
+    ('\u{017D}', 0x8E),
+    ('\u{2018}', 0x91),
+    ('\u{2019}', 0x92),
+    ('\u{201C}', 0x93),
+    ('\u{201D}', 0x94),
+    ('\u{2022}', 0x95),
+    ('\u{2013}', 0x96),
+    ('\u{2014}', 0x97),
+    ('\u{02DC}', 0x98),
+    ('\u{2122}', 0x99),
+    ('\u{0161}', 0x9A),
+    ('\u{203A}', 0x9B),
+    ('\u{0153}', 0x9C),
+    ('\u{017E}', 0x9E),
+    ('\u{0178}', 0x9F),
+];
+
+fn win_ansi_byte(character: char) -> Option<u8> {
     match character {
-        '(' | ')' | '\\' => format!("\\{character}"),
-        _ => character.to_string(),
+        ' '..='~' => u8::try_from(u32::from(character)).ok(),
+        '\u{A0}'..='\u{FF}' => u8::try_from(u32::from(character)).ok(),
+        _ => WIN_ANSI_HIGH
+            .iter()
+            .find(|(mapped, _)| *mapped == character)
+            .map(|(_, byte)| *byte),
+    }
+}
+
+fn pdf_escape_byte(byte: u8) -> String {
+    match byte {
+        b'(' | b')' | b'\\' => format!("\\{}", char::from(byte)),
+        0x20..=0x7E => char::from(byte).to_string(),
+        _ => format!("\\{byte:03o}"),
     }
 }

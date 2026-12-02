@@ -12,10 +12,16 @@ use scriptcraft_model::typography::{
     ResolvedFontSourceKind, MAX_METRIC_UNITS,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use ttf_parser::{Face, GlyphId};
+use ttf_parser::{Face, GlyphId, RawFace};
 
 pub(crate) const MAX_PDF_FONT_RESOURCES: usize = 268;
 pub(crate) const MAX_PDF_CIDS_PER_FACE: usize = 4_096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FontProgramKind {
+    TrueType,
+    Cff,
+}
 
 const COURIER_PRIME_FACES: [&[u8]; 4] = [
     include_bytes!("../../../fonts/CourierPrime/Courier Prime.ttf"),
@@ -32,9 +38,10 @@ pub(crate) struct CompleteFontPlan {
     pub(crate) cids: BTreeMap<char, u16>,
     pub(crate) missing_scalars: BTreeSet<char>,
     font_bytes: Vec<u8>,
+    kind: FontProgramKind,
     cid_to_gid: Vec<u8>,
     to_unicode: Vec<u8>,
-    widths: Vec<u16>,
+    widths: Vec<(u16, u16)>,
     // FontDescriptor metrics are normalized to 1000ths of this face's em.
     bbox: [i32; 4],
     ascent: i32,
@@ -80,6 +87,7 @@ pub(crate) fn encode_packaged_courier_prime(
         &postscript_name,
         &face.metrics,
         &entry.bytes,
+        FontProgramKind::TrueType,
         visible_scalars,
     )
 }
@@ -91,7 +99,8 @@ pub(crate) fn encode_complete_face(
     face: &Face<'_>,
     postscript_name: &str,
     metrics: &ResolvedFaceMetrics,
-    original_bytes: &[u8],
+    program_bytes: &[u8],
+    kind: FontProgramKind,
     visible_scalars: &BTreeSet<char>,
 ) -> Result<CompleteFontPlan, ExportError> {
     if !valid_postscript_name(postscript_name)
@@ -115,9 +124,19 @@ pub(crate) fn encode_complete_face(
         return Err(ExportError::InvalidPdfFontPayload);
     }
 
+    let cff = match kind {
+        FontProgramKind::TrueType => None,
+        FontProgramKind::Cff => Some(
+            face.tables()
+                .cff
+                .as_ref()
+                .ok_or(ExportError::InvalidPdfFontPayload)?,
+        ),
+    };
     let glyph_zero = face
         .glyph_hor_advance(GlyphId(0))
         .ok_or(ExportError::InvalidPdfFontPayload)?;
+    let glyph_zero_width = scale_width(glyph_zero, metrics.units_per_em)?;
     let mut cids = BTreeMap::new();
     let mut missing_scalars = BTreeSet::new();
     let scalar_capacity = visible_scalars
@@ -126,16 +145,11 @@ pub(crate) fn encode_complete_face(
         .ok_or(ExportError::InvalidPdfFontPayload)?;
     let mut glyphs = Vec::with_capacity(scalar_capacity);
     let mut widths = Vec::with_capacity(scalar_capacity);
+    let mut cff_widths = BTreeMap::from([(0u16, glyph_zero_width)]);
     glyphs.push(0u16);
-    widths.push(scale_width(glyph_zero, metrics.units_per_em)?);
+    widths.push((0u16, glyph_zero_width));
 
     for (index, scalar) in visible_scalars.iter().copied().enumerate() {
-        let cid = u16::try_from(
-            index
-                .checked_add(1)
-                .ok_or(ExportError::InvalidPdfFontPayload)?,
-        )
-        .map_err(|_| ExportError::InvalidPdfFontPayload)?;
         let glyph = face.glyph_index(scalar);
         let expected = metrics
             .advance_for(scalar)
@@ -154,13 +168,48 @@ pub(crate) fn encode_complete_face(
         if is_missing {
             missing_scalars.insert(scalar);
         }
+        let width = scale_width(advance, metrics.units_per_em)?;
+        let cid = match cff {
+            Some(cff) => {
+                let cid = cff.glyph_cid(glyph_id).unwrap_or(glyph_id.0);
+                cff_widths.insert(cid, width);
+                cid
+            }
+            None => {
+                let cid = u16::try_from(
+                    index
+                        .checked_add(1)
+                        .ok_or(ExportError::InvalidPdfFontPayload)?,
+                )
+                .map_err(|_| ExportError::InvalidPdfFontPayload)?;
+                glyphs.push(glyph_id.0);
+                widths.push((cid, width));
+                cid
+            }
+        };
         cids.insert(scalar, cid);
-        glyphs.push(glyph_id.0);
-        widths.push(scale_width(advance, metrics.units_per_em)?);
     }
 
-    let cid_to_gid = encode_cid_to_gid(&glyphs)?;
-    let to_unicode = encode_to_unicode(&cids)?;
+    let (cid_to_gid, to_unicode, widths) = match kind {
+        FontProgramKind::TrueType => (
+            encode_cid_to_gid(&glyphs)?,
+            encode_to_unicode(&cids)?,
+            widths,
+        ),
+        FontProgramKind::Cff => {
+            let mut seen = BTreeSet::new();
+            let unique = cids
+                .iter()
+                .filter(|(_, cid)| seen.insert(**cid))
+                .map(|(scalar, cid)| (*scalar, *cid))
+                .collect::<BTreeMap<_, _>>();
+            (
+                Vec::new(),
+                encode_to_unicode(&unique)?,
+                cff_widths.into_iter().collect(),
+            )
+        }
+    };
     let tables = face.tables();
     let head = &tables.head;
     let post = tables
@@ -190,7 +239,8 @@ pub(crate) fn encode_complete_face(
         postscript_name: postscript_name.to_owned(),
         cids,
         missing_scalars,
-        font_bytes: original_bytes.to_vec(),
+        font_bytes: program_bytes.to_vec(),
+        kind,
         cid_to_gid,
         to_unicode,
         widths,
@@ -235,16 +285,26 @@ pub(crate) fn write_font_objects(
     writer: &mut PdfDocumentWriter,
     plan: &CompleteFontPlan,
 ) -> Result<PdfObjectId, ExportError> {
+    let truetype = plan.kind == FontProgramKind::TrueType;
     let font_file_id = writer.reserve_object()?;
     let descriptor_id = writer.reserve_object()?;
-    let cid_map_id = writer.reserve_object()?;
+    let cid_map_id = if truetype {
+        Some(writer.reserve_object()?)
+    } else {
+        None
+    };
     let descendant_id = writer.reserve_object()?;
     let unicode_id = writer.reserve_object()?;
     let type0_id = writer.reserve_object()?;
 
     let font_length = u64::try_from(plan.font_bytes.len())
         .map_err(|_| ExportError::OutputResourceLimitExceeded)?;
-    let font_file_dict = format!("/Length1 {font_length}").into_bytes();
+    let font_file_dict = if truetype {
+        format!("/Length1 {font_length}")
+    } else {
+        "/Subtype /CIDFontType0C".to_owned()
+    }
+    .into_bytes();
     writer.write_stream(
         font_file_id,
         font_file_dict,
@@ -260,7 +320,7 @@ pub(crate) fn write_font_objects(
         flags |= 64;
     }
     let descriptor = format!(
-        "<< /Type /FontDescriptor /FontName /{} /Flags {} /FontBBox [{} {} {} {}] /ItalicAngle {:.3} /Ascent {} /Descent {} /CapHeight {} /StemV 80 /FontFile2 {} 0 R >>",
+        "<< /Type /FontDescriptor /FontName /{} /Flags {} /FontBBox [{} {} {} {}] /ItalicAngle {:.3} /Ascent {} /Descent {} /CapHeight {} /StemV 80 /{} {} 0 R >>",
         plan.postscript_name,
         flags,
         plan.bbox[0],
@@ -271,22 +331,34 @@ pub(crate) fn write_font_objects(
         plan.ascent,
         plan.descent,
         plan.cap_height,
+        if truetype { "FontFile2" } else { "FontFile3" },
         font_file_id.0,
     )
     .into_bytes();
     writer.write_object(descriptor_id, descriptor, vec![font_file_id])?;
 
-    writer.write_stream(cid_map_id, Vec::new(), plan.cid_to_gid.clone(), Vec::new())?;
     let widths = serialize_widths(&plan.widths)?;
+    let (subtype, cid_map_entry, descendant_refs) = match cid_map_id {
+        Some(cid_map_id) => {
+            writer.write_stream(cid_map_id, Vec::new(), plan.cid_to_gid.clone(), Vec::new())?;
+            (
+                "CIDFontType2",
+                format!(" /CIDToGIDMap {} 0 R", cid_map_id.0),
+                vec![descriptor_id, cid_map_id],
+            )
+        }
+        None => ("CIDFontType0", String::new(), vec![descriptor_id]),
+    };
     let descendant = format!(
-        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W {} /CIDToGIDMap {} 0 R >>",
+        "<< /Type /Font /Subtype /{} /BaseFont /{} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W {}{} >>",
+        subtype,
         plan.postscript_name,
         descriptor_id.0,
         widths,
-        cid_map_id.0,
+        cid_map_entry,
     )
     .into_bytes();
-    writer.write_object(descendant_id, descendant, vec![descriptor_id, cid_map_id])?;
+    writer.write_object(descendant_id, descendant, descendant_refs)?;
 
     writer.write_stream(unicode_id, Vec::new(), plan.to_unicode.clone(), Vec::new())?;
     let type0 = format!(
@@ -310,6 +382,95 @@ fn parse_standalone_face(bytes: &[u8], face_index: u32) -> Result<Face<'_>, Expo
         return Err(ExportError::RequiredPackagedFontEmbedding);
     }
     Ok(face)
+}
+
+pub(crate) fn sfnt_version(bytes: &[u8], face_index: u32) -> Option<[u8; 4]> {
+    let offset = if bytes.starts_with(b"ttcf") {
+        let count = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
+        if face_index >= count {
+            return None;
+        }
+        let entry = usize::try_from(face_index)
+            .ok()?
+            .checked_mul(4)?
+            .checked_add(12)?;
+        let end = entry.checked_add(4)?;
+        usize::try_from(u32::from_be_bytes(bytes.get(entry..end)?.try_into().ok()?)).ok()?
+    } else if face_index == 0 {
+        0
+    } else {
+        return None;
+    };
+    bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()
+}
+
+pub(crate) fn extract_collection_face(bytes: &[u8], face_index: u32) -> Option<Vec<u8>> {
+    let version = sfnt_version(bytes, face_index)?;
+    let raw = RawFace::parse(bytes, face_index).ok()?;
+    let mut tables = Vec::new();
+    for record in raw.table_records {
+        let tag = record.tag.to_bytes();
+        if &tag == b"DSIG" {
+            continue;
+        }
+        let start = usize::try_from(record.offset).ok()?;
+        let end = start.checked_add(usize::try_from(record.length).ok()?)?;
+        tables.push((tag, bytes.get(start..end)?));
+    }
+    tables.sort_by_key(|(tag, _)| *tag);
+    if !tables.iter().any(|(tag, _)| tag == b"head") {
+        return None;
+    }
+    let count = u16::try_from(tables.len()).ok()?;
+    let entry_selector = count.checked_ilog2()?;
+    let search_range = u16::try_from(16u32.checked_shl(entry_selector)?).ok()?;
+    let range_shift = u16::try_from(16 * u32::from(count) - u32::from(search_range)).ok()?;
+    let header_len = 12usize.checked_add(usize::from(count).checked_mul(16)?)?;
+
+    let mut buffer = Vec::with_capacity(header_len);
+    buffer.extend_from_slice(&version);
+    buffer.extend_from_slice(&count.to_be_bytes());
+    buffer.extend_from_slice(&search_range.to_be_bytes());
+    buffer.extend_from_slice(&u16::try_from(entry_selector).ok()?.to_be_bytes());
+    buffer.extend_from_slice(&range_shift.to_be_bytes());
+    let mut data = Vec::new();
+    let mut head_offset = None;
+    for (tag, table) in &tables {
+        let offset = u32::try_from(header_len.checked_add(data.len())?).ok()?;
+        let length = u32::try_from(table.len()).ok()?;
+        let checksum = if tag == b"head" {
+            let mut copy = table.to_vec();
+            copy.get_mut(8..12)?.fill(0);
+            head_offset = Some(usize::try_from(offset).ok()?);
+            data.extend_from_slice(&copy);
+            word_checksum(&copy)
+        } else {
+            data.extend_from_slice(table);
+            word_checksum(table)
+        };
+        data.resize(data.len().next_multiple_of(4), 0);
+        buffer.extend_from_slice(tag);
+        buffer.extend_from_slice(&checksum.to_be_bytes());
+        buffer.extend_from_slice(&offset.to_be_bytes());
+        buffer.extend_from_slice(&length.to_be_bytes());
+    }
+    buffer.extend_from_slice(&data);
+    let adjustment = 0xB1B0_AFBAu32.wrapping_sub(word_checksum(&buffer));
+    let start = head_offset?.checked_add(8)?;
+    buffer
+        .get_mut(start..start.checked_add(4)?)?
+        .copy_from_slice(&adjustment.to_be_bytes());
+    Some(buffer)
+}
+
+fn word_checksum(data: &[u8]) -> u32 {
+    data.chunks(4).fold(0u32, |sum, chunk| {
+        let mut word = [0u8; 4];
+        if let Some(slot) = word.get_mut(..chunk.len()) {
+            slot.copy_from_slice(chunk);
+        }
+        sum.wrapping_add(u32::from_be_bytes(word))
+    })
 }
 
 fn unique_postscript_name(face: &Face<'_>) -> Result<String, ExportError> {
@@ -419,16 +580,23 @@ fn encode_to_unicode(cids: &BTreeMap<char, u16>) -> Result<Vec<u8>, ExportError>
     Ok(output)
 }
 
-fn serialize_widths(widths: &[u16]) -> Result<String, ExportError> {
+fn serialize_widths(widths: &[(u16, u16)]) -> Result<String, ExportError> {
     if widths.is_empty() {
         return Ok("[]".to_owned());
     }
-    let mut serialized = String::from("[0 [");
-    for (index, width) in widths.iter().enumerate() {
-        if index > 0 {
+    let mut serialized = String::from("[");
+    let mut previous: Option<u16> = None;
+    for &(cid, width) in widths {
+        if previous.and_then(|p| p.checked_add(1)) == Some(cid) {
             serialized.push(' ');
+        } else {
+            if previous.is_some() {
+                serialized.push_str("] ");
+            }
+            serialized.push_str(&format!("{cid} ["));
         }
         serialized.push_str(&width.to_string());
+        previous = Some(cid);
     }
     serialized.push_str("]] ");
     Ok(serialized)
