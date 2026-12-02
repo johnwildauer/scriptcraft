@@ -1,0 +1,719 @@
+use super::tokens::Tokens;
+use crate::presentation::material_font::{self, MaterialIcon, MaterialIconAxisOverrides};
+use eframe::egui;
+use egui::emath::GuiRounding as _;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub(crate) hovered: bool,
+    pub(crate) pressed: bool,
+    pub(crate) focused: bool,
+    pub(crate) enabled: bool,
+}
+
+fn preview_id() -> egui::Id {
+    egui::Id::unique("scriptcraft-kit-preview")
+}
+
+pub(crate) fn with_preview<R>(
+    ui: &mut egui::Ui,
+    look: Look,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.data_mut(|d| d.insert_temp(preview_id(), look));
+    let result = add_contents(ui);
+    ui.data_mut(|d| d.remove::<Look>(preview_id()));
+    result
+}
+
+fn preview_look(ui: &egui::Ui) -> Option<Look> {
+    ui.data(|d| d.get_temp::<Look>(preview_id()))
+}
+
+fn resolve_look(ui: &egui::Ui, response: &egui::Response) -> Look {
+    preview_look(ui).unwrap_or(Look {
+        hovered: response.hovered(),
+        pressed: response.is_pointer_button_down_on(),
+        focused: response.has_focus(),
+        enabled: ui.is_enabled(),
+    })
+}
+
+fn focus_ring(ui: &egui::Ui, t: &Tokens, rect: egui::Rect, radius: u8) {
+    ui.painter().rect_stroke(
+        rect.expand(t.stroke.thick),
+        egui::CornerRadius::same(radius.saturating_add(2)),
+        egui::Stroke::new(t.stroke.thick, t.colors.focus),
+        egui::StrokeKind::Outside,
+    );
+}
+
+fn text_galley(
+    ui: &egui::Ui,
+    text: &str,
+    font: egui::FontId,
+    color: egui::Color32,
+) -> Arc<egui::Galley> {
+    ui.painter().layout_no_wrap(text.to_owned(), font, color)
+}
+
+fn icon_galley(
+    ui: &egui::Ui,
+    t: &Tokens,
+    icon: MaterialIcon,
+    size: f32,
+    color: egui::Color32,
+) -> Arc<egui::Galley> {
+    let rich = material_font::rich_text(
+        icon,
+        Some(MaterialIconAxisOverrides {
+            weight: Some(t.icon_weight),
+            ..MaterialIconAxisOverrides::NONE
+        }),
+    )
+    .size(size)
+    .color(color);
+    egui::WidgetText::from(rich).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    )
+}
+
+fn paint_galley(ui: &egui::Ui, left_center: egui::Pos2, galley: Arc<egui::Galley>) {
+    let pos = (left_center - egui::vec2(0.0, galley.size().y / 2.0))
+        .round_to_pixels(ui.pixels_per_point());
+    ui.painter().galley(pos, galley, egui::Color32::PLACEHOLDER);
+}
+
+fn hover_mix(
+    ui: &egui::Ui,
+    t: &Tokens,
+    response: &egui::Response,
+    look: Look,
+    rest: egui::Color32,
+    hover: egui::Color32,
+    pressed: egui::Color32,
+) -> egui::Color32 {
+    if look.pressed {
+        return pressed;
+    }
+    let k = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hover"), look.hovered, t.motion.fast);
+    rest.lerp_to_gamma(hover, k)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ButtonKind {
+    Primary,
+    Secondary,
+    Ghost,
+    Danger,
+}
+
+pub(crate) fn button(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    kind: ButtonKind,
+    icon: Option<MaterialIcon>,
+    label: &str,
+) -> egui::Response {
+    let font = if kind == ButtonKind::Primary {
+        t.font_strong(t.text.body)
+    } else {
+        t.font(t.text.body)
+    };
+    let icon_width = icon.map(|i| icon_galley(ui, t, i, t.size.icon, t.colors.text).size().x);
+    let label_width = text_galley(ui, label, font.clone(), t.colors.text).size().x;
+    let width = t.space.lg + icon_width.map_or(0.0, |w| w + t.space.sm) + label_width + t.space.lg;
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, t.size.control), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, look.enabled, label));
+
+    let c = &t.colors;
+    let (rest, hover, pressed) = match kind {
+        ButtonKind::Primary => (c.accent, c.accent_hover, c.accent_pressed),
+        ButtonKind::Secondary | ButtonKind::Danger => (c.fill, c.fill_hover, c.fill_pressed),
+        ButtonKind::Ghost => (egui::Color32::TRANSPARENT, c.fill_hover, c.fill_pressed),
+    };
+    let (fill, content) = if look.enabled {
+        let content = match kind {
+            ButtonKind::Primary => c.text_on_accent,
+            ButtonKind::Secondary => c.text,
+            ButtonKind::Danger => c.danger,
+            ButtonKind::Ghost if look.hovered || look.pressed => c.text,
+            ButtonKind::Ghost => c.text_secondary,
+        };
+        (
+            hover_mix(ui, t, &response, look, rest, hover, pressed),
+            content,
+        )
+    } else {
+        let content = if kind == ButtonKind::Primary {
+            c.text_on_accent.gamma_multiply(0.7)
+        } else {
+            c.text_disabled
+        };
+        (rest.gamma_multiply(0.5), content)
+    };
+
+    let radius = egui::CornerRadius::same(t.radius.md);
+    ui.painter().rect_filled(rect, radius, fill);
+    let mut x = rect.left() + t.space.lg;
+    let y = rect.center().y;
+    if let Some(icon) = icon {
+        let galley = icon_galley(ui, t, icon, t.size.icon, content);
+        let w = galley.size().x;
+        paint_galley(ui, egui::pos2(x, y), galley);
+        x += w + t.space.sm;
+    }
+    paint_galley(ui, egui::pos2(x, y), text_galley(ui, label, font, content));
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.md);
+    }
+    response
+}
+
+pub(crate) fn icon_button(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    icon: MaterialIcon,
+    name: &str,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(t.size.control, t.size.control),
+        egui::Sense::click(),
+    );
+    let look = resolve_look(ui, &response);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, look.enabled, selected, name)
+    });
+
+    let c = &t.colors;
+    let rest = if selected {
+        c.fill_selected
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let fill = if look.enabled {
+        hover_mix(ui, t, &response, look, rest, c.fill_hover, c.fill_pressed)
+    } else {
+        rest
+    };
+    let content = if !look.enabled {
+        c.text_disabled
+    } else if selected || look.hovered || look.pressed {
+        c.text
+    } else {
+        c.text_secondary
+    };
+
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(t.radius.md), fill);
+    let galley = icon_galley(ui, t, icon, t.size.icon, content);
+    let left_center = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y);
+    paint_galley(ui, left_center, galley);
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.md);
+    }
+    response.on_hover_text(name)
+}
+
+pub(crate) fn list_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    icon: Option<MaterialIcon>,
+    label: &str,
+    detail: Option<&str>,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), t.size.row),
+        egui::Sense::click(),
+    );
+    let look = resolve_look(ui, &response);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::ListBoxOption, look.enabled, selected, label)
+    });
+
+    let c = &t.colors;
+    let fill = if selected {
+        c.accent
+    } else if look.enabled {
+        hover_mix(
+            ui,
+            t,
+            &response,
+            look,
+            egui::Color32::TRANSPARENT,
+            c.fill_hover,
+            c.fill_pressed,
+        )
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let (content, muted) = if !look.enabled {
+        (c.text_disabled, c.text_disabled)
+    } else if selected {
+        (c.text_on_accent, c.text_on_accent.gamma_multiply(0.8))
+    } else {
+        (c.text, c.text_weak)
+    };
+
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(t.radius.sm), fill);
+    let y = rect.center().y;
+    let mut x = rect.left() + t.space.md;
+    if let Some(icon) = icon {
+        let galley = icon_galley(ui, t, icon, t.size.icon, content);
+        let w = galley.size().x;
+        paint_galley(ui, egui::pos2(x, y), galley);
+        x += w + t.space.sm;
+    }
+    let detail_galley = detail.map(|d| text_galley(ui, d, t.font(t.text.small), muted));
+    let label_right = detail_galley
+        .as_ref()
+        .map_or(rect.right() - t.space.md, |g| {
+            rect.right() - t.space.md - g.size().x
+        });
+    let label_galley = text_galley(ui, label, t.font(t.text.body), content);
+    let clip = egui::Rect::from_min_max(
+        egui::pos2(x, rect.top()),
+        egui::pos2(label_right, rect.bottom()),
+    );
+    let label_pos = (egui::pos2(x, y) - egui::vec2(0.0, label_galley.size().y / 2.0))
+        .round_to_pixels(ui.pixels_per_point());
+    ui.painter()
+        .with_clip_rect(clip)
+        .galley(label_pos, label_galley, egui::Color32::PLACEHOLDER);
+    if let Some(galley) = detail_galley {
+        paint_galley(ui, egui::pos2(label_right, y), galley);
+    }
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.sm);
+    }
+    response
+}
+
+pub(crate) fn text_field(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+) -> egui::Response {
+    let id = ui.make_persistent_id(name);
+    let look = preview_look(ui).unwrap_or_else(|| Look {
+        hovered: ui.ctx().read_response(id).is_some_and(|r| r.hovered()),
+        pressed: false,
+        focused: ui.memory(|m| m.has_focus(id)),
+        enabled: ui.is_enabled(),
+    });
+    let c = &t.colors;
+    let stroke_color = if look.focused {
+        c.focus
+    } else if look.hovered {
+        c.border_hover
+    } else {
+        c.border
+    };
+    let frame = egui::Frame::new()
+        .fill(if look.enabled {
+            c.field
+        } else {
+            c.surface_sunken
+        })
+        .stroke(egui::Stroke::new(t.stroke.thin, stroke_color))
+        .corner_radius(egui::CornerRadius::same(t.radius.md))
+        .inner_margin(egui::Margin::symmetric(t.space.md as i8, 0));
+    let response = ui
+        .scope(|ui| {
+            let visuals = ui.visuals_mut();
+            visuals.selection.bg_fill = c.accent.gamma_multiply(0.4);
+            visuals.selection.stroke.color = c.focus;
+            visuals.text_cursor.stroke.color = c.text;
+            ui.add(
+                egui::TextEdit::singleline(text)
+                    .id(id)
+                    .desired_width(width)
+                    .min_size(egui::vec2(0.0, t.size.control))
+                    .font(t.font(t.text.body))
+                    .text_color(if look.enabled {
+                        c.text
+                    } else {
+                        c.text_disabled
+                    })
+                    .hint_text(
+                        egui::RichText::new(hint)
+                            .font(t.font(t.text.body))
+                            .color(c.text_weak),
+                    )
+                    .align(egui::Align2::LEFT_CENTER)
+                    .frame(frame),
+            )
+        })
+        .inner;
+    if look.focused {
+        focus_ring(ui, t, response.rect, t.radius.md);
+    }
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, look.enabled, name);
+        info.current_text_value = Some(text.clone());
+        info
+    });
+    response
+}
+
+pub(crate) fn segmented(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    options: &[&str],
+    selected: &mut usize,
+) -> egui::Response {
+    let c = &t.colors;
+    let preview = preview_look(ui);
+    let enabled = preview.map_or_else(|| ui.is_enabled(), |p| p.enabled);
+    let label_width = options
+        .iter()
+        .map(|o| {
+            text_galley(ui, o, t.font_strong(t.text.body), c.text)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let segment_width = label_width + 2.0 * t.space.lg;
+    let size = egui::vec2(
+        segment_width * options.len() as f32 + 2.0 * t.space.xxs,
+        t.size.control,
+    );
+    let (track, mut response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let segment_rect = |i: usize| {
+        egui::Rect::from_min_size(
+            egui::pos2(
+                track.left() + t.space.xxs + segment_width * i as f32,
+                track.top(),
+            ),
+            egui::vec2(segment_width, size.y),
+        )
+    };
+    let first_unselected = (0..options.len()).find(|&i| i != *selected);
+    let segments: Vec<(usize, egui::Response)> = (0..options.len())
+        .map(|i| {
+            (
+                i,
+                ui.interact(segment_rect(i), response.id.with(i), egui::Sense::click()),
+            )
+        })
+        .collect();
+
+    ui.painter().rect_filled(
+        track,
+        egui::CornerRadius::same(t.radius.md),
+        if enabled {
+            c.fill
+        } else {
+            c.fill.gamma_multiply(0.5)
+        },
+    );
+    let thumb_x = ui.ctx().animate_value_with_time(
+        response.id.with("thumb"),
+        segment_rect(*selected).left(),
+        t.motion.normal,
+    );
+    let thumb = egui::Rect::from_min_size(
+        egui::pos2(thumb_x, track.top() + t.space.xxs),
+        egui::vec2(segment_width, size.y - 2.0 * t.space.xxs),
+    );
+    ui.painter().add(
+        t.shadow
+            .low
+            .as_shape(thumb, egui::CornerRadius::same(t.radius.sm)),
+    );
+    ui.painter()
+        .rect_filled(thumb, egui::CornerRadius::same(t.radius.sm), c.thumb);
+
+    for (i, seg) in &segments {
+        let i = *i;
+        let is_selected = i == *selected;
+        let look = match preview {
+            Some(p) => Look {
+                hovered: Some(i) == first_unselected,
+                focused: is_selected,
+                ..p
+            },
+            None => resolve_look(ui, seg),
+        };
+        let color = if !enabled {
+            c.text_disabled
+        } else if is_selected {
+            c.text
+        } else if look.hovered {
+            c.text
+        } else {
+            c.text_secondary
+        };
+        let font = if is_selected {
+            t.font_strong(t.text.body)
+        } else {
+            t.font(t.text.body)
+        };
+        let galley = text_galley(ui, options[i], font, color);
+        let rect = segment_rect(i);
+        let left_center = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y);
+        paint_galley(ui, left_center, galley);
+        if look.focused {
+            focus_ring(ui, t, rect.shrink(t.space.xxs), t.radius.sm);
+        }
+        seg.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, is_selected, options[i])
+        });
+    }
+
+    if let Some((i, _)) = segments.iter().find(|(_, s)| s.clicked()) {
+        if *selected != *i {
+            *selected = *i;
+            response.mark_changed();
+        }
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, enabled, name));
+    response
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MenuRow<'a> {
+    pub(crate) icon: Option<MaterialIcon>,
+    pub(crate) label: &'a str,
+    pub(crate) shortcut: Option<&'a str>,
+    pub(crate) checked: Option<bool>,
+}
+
+impl<'a> MenuRow<'a> {
+    pub(crate) const fn new(label: &'a str) -> Self {
+        Self {
+            icon: None,
+            label,
+            shortcut: None,
+            checked: None,
+        }
+    }
+}
+
+const MENU_LEADING_SLOT: f32 = 20.0;
+
+fn menu_config(t: &Tokens) -> egui::menu::MenuConfig {
+    let fill = t.colors.surface_raised;
+    let stroke = egui::Stroke::new(t.stroke.thin, t.colors.border);
+    let radius = egui::CornerRadius::same(t.radius.lg);
+    let shadow = t.shadow.mid;
+    egui::menu::MenuConfig::new().style(move |style: &mut egui::Style| {
+        style.visuals.window_fill = fill;
+        style.visuals.window_stroke = stroke;
+        style.visuals.menu_corner_radius = radius;
+        style.visuals.popup_shadow = shadow;
+        style.spacing.menu_margin = egui::Margin::same(4);
+        style.spacing.item_spacing = egui::vec2(0.0, 0.0);
+    })
+}
+
+fn show_menu<R>(
+    popup: egui::Popup<'_>,
+    t: &Tokens,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let config = menu_config(t);
+    popup
+        .close_behavior(config.close_behavior)
+        .gap(t.space.xs)
+        .style(config.style.clone())
+        .info(
+            egui::UiStackInfo::new(egui::UiKind::Menu)
+                .with_tag_value(egui::menu::MenuConfig::MENU_CONFIG_TAG, config),
+        )
+        .show(|ui| {
+            ui.set_min_width(200.0);
+            add_contents(ui)
+        })
+        .map(|r| r.inner)
+}
+
+pub(crate) fn menu<R>(
+    t: &Tokens,
+    anchor: &egui::Response,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    show_menu(egui::Popup::menu(anchor), t, add_contents)
+}
+
+pub(crate) fn context_menu<R>(
+    t: &Tokens,
+    target: &egui::Response,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    show_menu(egui::Popup::context_menu(target), t, add_contents)
+}
+
+fn paint_menu_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    row: MenuRow<'_>,
+    chevron: bool,
+) -> egui::Response {
+    let label_width = text_galley(ui, row.label, t.font(t.text.body), t.colors.text)
+        .size()
+        .x;
+    let shortcut_width = row.shortcut.map(|s| {
+        text_galley(ui, s, t.font(t.text.small), t.colors.text_weak)
+            .size()
+            .x
+    });
+    let width = t.space.md
+        + MENU_LEADING_SLOT
+        + label_width
+        + shortcut_width.map_or(0.0, |w| t.space.xl + w)
+        + if chevron {
+            t.space.md + t.size.icon_sm
+        } else {
+            0.0
+        }
+        + t.space.md;
+    let (rect, response) =
+        ui.allocate_at_least(egui::vec2(width, t.size.row), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    match row.checked {
+        Some(checked) => response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::MenuItemCheckBox,
+                look.enabled,
+                checked,
+                row.label,
+            )
+        }),
+        None => response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::MenuItem, look.enabled, row.label)
+        }),
+    }
+
+    let c = &t.colors;
+    if look.enabled {
+        let highlight = Look {
+            hovered: look.hovered || look.focused,
+            ..look
+        };
+        let fill = hover_mix(
+            ui,
+            t,
+            &response,
+            highlight,
+            egui::Color32::TRANSPARENT,
+            c.fill_hover,
+            c.fill_pressed,
+        );
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(t.radius.sm), fill);
+    }
+    let (text, weak) = if look.enabled {
+        (c.text, c.text_weak)
+    } else {
+        (c.text_disabled, c.text_disabled)
+    };
+
+    let y = rect.center().y;
+    let left = rect.left() + t.space.md;
+    if row.checked == Some(true) {
+        paint_galley(
+            ui,
+            egui::pos2(left, y),
+            icon_galley(
+                ui,
+                t,
+                material_font::icons::ICON_CHECK,
+                t.size.icon_sm,
+                text,
+            ),
+        );
+    } else if let Some(icon) = row.icon {
+        paint_galley(
+            ui,
+            egui::pos2(left, y),
+            icon_galley(ui, t, icon, t.size.icon, text),
+        );
+    }
+    paint_galley(
+        ui,
+        egui::pos2(left + MENU_LEADING_SLOT, y),
+        text_galley(ui, row.label, t.font(t.text.body), text),
+    );
+    let mut right = rect.right() - t.space.md;
+    if chevron {
+        let galley = icon_galley(
+            ui,
+            t,
+            material_font::icons::ICON_CHEVRON_RIGHT,
+            t.size.icon_sm,
+            weak,
+        );
+        right -= galley.size().x;
+        paint_galley(ui, egui::pos2(right, y), galley);
+        right -= t.space.md;
+    }
+    if let Some(s) = row.shortcut {
+        let galley = text_galley(ui, s, t.font(t.text.small), weak);
+        paint_galley(ui, egui::pos2(right - galley.size().x, y), galley);
+    }
+    response
+}
+
+pub(crate) fn menu_row(ui: &mut egui::Ui, t: &Tokens, row: MenuRow<'_>) -> egui::Response {
+    paint_menu_row(ui, t, row, false)
+}
+
+pub(crate) fn menu_separator(ui: &mut egui::Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_at_least(
+        egui::vec2(0.0, t.stroke.thin + 2.0 * t.space.xs),
+        egui::Sense::hover(),
+    );
+    ui.painter().hline(
+        rect.shrink2(egui::vec2(t.space.md, 0.0)).x_range(),
+        rect.center().y,
+        egui::Stroke::new(t.stroke.thin, t.colors.separator),
+    );
+}
+
+pub(crate) fn submenu<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    row: MenuRow<'_>,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let response = paint_menu_row(ui, t, row, true);
+    egui::menu::SubMenu::new()
+        .show(ui, &response, add_contents)
+        .map(|r| r.inner)
+}
+
+pub(crate) fn popover<R>(
+    t: &Tokens,
+    anchor: &egui::Response,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    egui::Popup::from_toggle_button_response(anchor)
+        .gap(t.space.xs)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .frame(
+            egui::Frame::new()
+                .fill(t.colors.surface_raised)
+                .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
+                .corner_radius(egui::CornerRadius::same(t.radius.lg))
+                .inner_margin(egui::Margin::same(12))
+                .shadow(t.shadow.mid),
+        )
+        .show(add_contents)
+        .map(|r| r.inner)
+}

@@ -1454,6 +1454,7 @@ impl ScriptCraftApp {
                 crate::widgets::smart_type_lists::show_if_open(self, &ctx);
                 crate::widgets::spelling_window::show_if_open(self, &ctx);
                 crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
+                crate::chrome::gallery::show_if_open(&mut self.gallery, &ctx);
             }
         }
         if root_close_allowed {

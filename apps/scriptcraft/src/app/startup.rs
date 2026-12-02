@@ -3,7 +3,7 @@
 use crate::documents::{replacement_protocol, save::fresh_document_title_for_builtin_template};
 use crate::{
     app::ScriptCraftApp,
-    chrome::{menu, theme, toolbar_items},
+    chrome::{gallery, menu, theme, toolbar_items},
     presentation::{document_font, material_font, runtime_icon},
     settings::{SettingsStore, ThemeChoice},
     StartupFailureKind,
@@ -23,7 +23,7 @@ use scriptcraft_fdx::BuiltinTemplateId;
 // produced one argument, so paths are never split or reparsed here. Ordinary
 // shell associations should pass the selected path as one quoted native path.
 // `--open-handoff=<id>` is internal and only accompanies the custom option.
-pub(crate) const STARTUP_USAGE: &str = "usage: scriptcraft [--dev] [--reset-settings] [--menu-platform=auto|macos|windows] [--new-template=screenplay|stageplay|dramatists-guild-musical (internal; exclusive of document paths) | <UTF-8 FDX or FDXT path> | --document-path=<UTF-8 FDX or FDXT path> [--open-handoff=<id> (internal)]]";
+pub(crate) const STARTUP_USAGE: &str = "usage: scriptcraft [--dev] [--reset-settings] [--gallery] [--menu-platform=auto|macos|windows] [--new-template=screenplay|stageplay|dramatists-guild-musical (internal; exclusive of document paths) | <UTF-8 FDX or FDXT path> | --document-path=<UTF-8 FDX or FDXT path> [--open-handoff=<id> (internal)]]";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StartupDocumentSource {
@@ -49,6 +49,7 @@ struct StartupConfig {
     startup_document: Option<StartupDocumentInput>,
     startup_template: Option<BuiltinTemplateId>,
     reset_settings: bool,
+    gallery: bool,
 }
 
 fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<StartupConfig, String> {
@@ -59,6 +60,7 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
     let mut handoff_id = None;
     let mut startup_template = None;
     let mut reset_settings = false;
+    let mut gallery = false;
 
     for argument in args {
         let Some(argument) = argument.to_str() else {
@@ -74,6 +76,11 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
             reset_settings = true;
         } else if argument.starts_with("--reset-settings=") {
             return fail("--reset-settings does not accept a value");
+        } else if argument == "--gallery" {
+            once(&mut seen, "--gallery")?;
+            gallery = true;
+        } else if argument.starts_with("--gallery=") {
+            return fail("--gallery does not accept a value");
         } else if matches!(
             argument,
             "--menu-platform" | "--new-template" | "--document-path" | "--open-handoff"
@@ -162,6 +169,7 @@ fn parse_startup_args(args: impl IntoIterator<Item = OsString>) -> Result<Startu
         }),
         startup_template,
         reset_settings,
+        gallery,
     })
 }
 
@@ -361,6 +369,7 @@ pub(crate) fn run() -> eframe::Result {
         Box::new(move |cc| {
             let startup_document = startup.startup_document;
             let startup_template = startup.startup_template;
+            let gallery_requested = startup.gallery;
 
             // ScriptCraft owns page-zoom commands; document Ctrl+Shift+0 must
             // not also match egui's global Ctrl+0 reset.
@@ -389,6 +398,9 @@ pub(crate) fn run() -> eframe::Result {
                     app.appearance_applications
                         .set(theme::AppearanceContext::Root, applied);
                     app.theme_palette = palette;
+                    if gallery_requested {
+                        app.gallery = Some(gallery::GalleryState::new(&cc.egui_ctx));
+                    }
                     app.document_font_store = document_font_store;
                     #[cfg(target_os = "macos")]
                     {

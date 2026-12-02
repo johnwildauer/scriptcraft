@@ -1,0 +1,985 @@
+use super::kit::{self, ButtonKind};
+use super::theme::ResolvedAppearance;
+use super::tokens::{neutral_ramp, Tokens, Typeface};
+use crate::presentation::material_font::{self, icons, MaterialIcon};
+use eframe::egui;
+
+pub(crate) struct GalleryState {
+    appearance: ResolvedAppearance,
+    last_action: String,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    list_selected: usize,
+    field_empty: String,
+    field_filled: String,
+    view_index: usize,
+    align_index: usize,
+    face_index: usize,
+    hinting_index: usize,
+    subpixel_index: usize,
+    typeface: Typeface,
+    show_ruler: bool,
+    show_invisibles: bool,
+    toolbar_segmented_width: f32,
+}
+
+impl GalleryState {
+    pub(crate) fn new(ctx: &egui::Context) -> Self {
+        let appearance = match ctx.theme() {
+            egui::Theme::Light => ResolvedAppearance::Day,
+            egui::Theme::Dark => ResolvedAppearance::Night,
+        };
+        Self {
+            appearance,
+            last_action: String::new(),
+            bold: false,
+            italic: false,
+            underline: false,
+            list_selected: 0,
+            field_empty: String::new(),
+            field_filled: "INT. KITCHEN — NIGHT".to_owned(),
+            view_index: 0,
+            align_index: 0,
+            face_index: 0,
+            hinting_index: 0,
+            subpixel_index: 0,
+            typeface: Typeface::egui_default(),
+            show_ruler: true,
+            show_invisibles: false,
+            toolbar_segmented_width: 220.0,
+        }
+    }
+}
+
+fn viewport_id() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("scriptcraft-gallery")
+}
+
+pub(crate) fn show_if_open(gallery: &mut Option<GalleryState>, root_ctx: &egui::Context) {
+    let Some(state) = gallery.as_mut() else {
+        return;
+    };
+    let builder = egui::ViewportBuilder::default()
+        .with_title("ScriptCraft Gallery")
+        .with_inner_size([960.0, 720.0])
+        .with_min_inner_size([640.0, 480.0])
+        .with_resizable(true);
+    let mut close = false;
+    root_ctx.show_viewport_immediate(viewport_id(), builder, |ui, class| {
+        if class != egui::ViewportClass::Immediate
+            || ui.ctx().input(|i| i.viewport().close_requested())
+        {
+            close = true;
+            return;
+        }
+        show_contents(ui, state);
+    });
+    if close {
+        *gallery = None;
+    }
+}
+
+fn resolve_typeface(ctx: &egui::Context, state: &mut GalleryState) {
+    let wanted = if state.face_index == 1 {
+        Typeface::egui_default()
+    } else {
+        Typeface::inter(ctx, state.hinting_index == 0, state.subpixel_index == 0)
+    };
+    if wanted.is_ready(ctx) {
+        state.typeface = wanted;
+    } else {
+        ctx.request_repaint();
+    }
+}
+
+fn typeface_bar(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    ui.horizontal(|ui| {
+        kit::segmented(
+            ui,
+            t,
+            "Typeface",
+            &["Inter", "Ubuntu Light (today)"],
+            &mut state.face_index,
+        );
+        kit::segmented(
+            ui,
+            t,
+            "Hinting",
+            &["Hinted", "Unhinted"],
+            &mut state.hinting_index,
+        );
+        kit::segmented(
+            ui,
+            t,
+            "Sub-pixel",
+            &["Sub-pixel", "Whole-pixel"],
+            &mut state.subpixel_index,
+        );
+        if state.face_index == 1 {
+            caption(ui, t, "Hinting and sub-pixel toggles apply to Inter only.");
+        }
+    });
+}
+
+fn text_panel(ui: &mut egui::Ui, t: &Tokens) {
+    section(ui, t, "Text");
+    ui.horizontal_top(|ui| {
+        for fill in [t.colors.surface, t.colors.bar, t.colors.surface_raised] {
+            egui::Frame::new()
+                .fill(fill)
+                .inner_margin(egui::Margin::same(12))
+                .corner_radius(egui::CornerRadius::same(t.radius.lg))
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        for size in [t.text.caption, t.text.small, t.text.body, t.text.emphasis] {
+                            let line = "Scene 12 · INT. KITCHEN — NIGHT · Page 34 of 112";
+                            for (text, color) in [
+                                (line, t.colors.text),
+                                (
+                                    "Mores and Continueds   Dual Dialogue   Title Page…",
+                                    t.colors.text_secondary,
+                                ),
+                                ("⌘S  ⇧⌘Z  Ctrl+Shift+0  1,204 words", t.colors.text_weak),
+                            ] {
+                                ui.label(egui::RichText::new(text).font(t.font(size)).color(color));
+                            }
+                            ui.label(
+                                egui::RichText::new(line)
+                                    .font(t.font_strong(size))
+                                    .color(t.colors.text),
+                            );
+                            ui.add_space(t.space.sm);
+                        }
+                    });
+                });
+        }
+    });
+    ui.add_space(t.space.lg);
+    ui.scope(|ui| {
+        ui.set_max_width(520.0);
+        ui.label(
+            egui::RichText::new(
+                "A screenplay is a document that wants to become something else. Every line \
+                 on the page is an instruction to a crew, a cast, and an audience who have \
+                 not yet gathered. The editor should disappear while the writer works, \
+                 keeping the margins honest, the numbering steady, and the pagination \
+                 faithful to what will eventually be printed. When the interface does speak, \
+                 it should do so quietly, in a typeface that stays legible at small sizes \
+                 and never competes with the words being written.",
+            )
+            .font(t.font(t.text.body))
+            .color(t.colors.text),
+        );
+    });
+}
+
+fn show_contents(ui: &mut egui::Ui, state: &mut GalleryState) {
+    resolve_typeface(ui.ctx(), state);
+    let tokens = Tokens::new(state.appearance, state.typeface.clone());
+    *ui.visuals_mut() = if tokens.is_dark() {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+    ui.visuals_mut().override_text_color = Some(tokens.colors.text);
+
+    egui::Panel::top("gallery-header")
+        .frame(
+            egui::Frame::new()
+                .fill(tokens.colors.bar)
+                .inner_margin(egui::Margin::symmetric(12, 8)),
+        )
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Gallery").font(tokens.font_strong(tokens.text.title)),
+                );
+                const APPEARANCES: [ResolvedAppearance; 3] = [
+                    ResolvedAppearance::Day,
+                    ResolvedAppearance::Night,
+                    ResolvedAppearance::Midnight,
+                ];
+                let mut index = APPEARANCES
+                    .iter()
+                    .position(|a| *a == state.appearance)
+                    .unwrap_or(0);
+                if kit::segmented(
+                    ui,
+                    &tokens,
+                    "Appearance",
+                    &["Day", "Night", "Midnight"],
+                    &mut index,
+                )
+                .changed()
+                {
+                    state.appearance = APPEARANCES[index];
+                    ui.ctx().request_repaint();
+                }
+            });
+            typeface_bar(ui, &tokens, state);
+        });
+
+    egui::CentralPanel::default()
+        .frame(
+            egui::Frame::new()
+                .fill(tokens.colors.surface)
+                .inner_margin(egui::Margin::same(16)),
+        )
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    text_panel(ui, &tokens);
+                    components(ui, &tokens, state);
+                    compositions(ui, &tokens, state);
+                    token_sheet(ui, &tokens);
+                });
+        });
+}
+
+const PREVIEW_LOOKS: [(&str, kit::Look); 5] = [
+    (
+        "rest",
+        kit::Look {
+            hovered: false,
+            pressed: false,
+            focused: false,
+            enabled: true,
+        },
+    ),
+    (
+        "hover",
+        kit::Look {
+            hovered: true,
+            pressed: false,
+            focused: false,
+            enabled: true,
+        },
+    ),
+    (
+        "pressed",
+        kit::Look {
+            hovered: true,
+            pressed: true,
+            focused: false,
+            enabled: true,
+        },
+    ),
+    (
+        "focused",
+        kit::Look {
+            hovered: false,
+            pressed: false,
+            focused: true,
+            enabled: true,
+        },
+    ),
+    (
+        "disabled",
+        kit::Look {
+            hovered: false,
+            pressed: false,
+            focused: false,
+            enabled: false,
+        },
+    ),
+];
+
+fn states_row(ui: &mut egui::Ui, t: &Tokens, add_contents: impl Fn(&mut egui::Ui, &Tokens)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.xl;
+        for (name, look) in PREVIEW_LOOKS {
+            ui.vertical(|ui| {
+                ui.push_id(name, |ui| {
+                    kit::with_preview(ui, look, |ui| add_contents(ui, t))
+                });
+                caption(ui, t, name);
+            });
+        }
+    });
+}
+
+fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    const KINDS: [(ButtonKind, &str); 4] = [
+        (ButtonKind::Primary, "Save"),
+        (ButtonKind::Secondary, "Cancel"),
+        (ButtonKind::Ghost, "Options"),
+        (ButtonKind::Danger, "Delete"),
+    ];
+    let kind_icon = |label: &str| (label == "Save").then_some(icons::ICON_SAVE);
+
+    section(ui, t, "Button");
+    ui.horizontal(|ui| {
+        for (kind, label) in KINDS {
+            if kit::button(ui, t, kind, kind_icon(label), label).clicked() {
+                state.last_action = label.to_owned();
+            }
+        }
+    });
+    caption(ui, t, &format!("Last action: {}", state.last_action));
+    for (kind, label) in KINDS {
+        states_row(ui, t, |ui, t| {
+            kit::button(ui, t, kind, kind_icon(label), label);
+        });
+    }
+    ui.add_enabled_ui(false, |ui| {
+        ui.horizontal(|ui| {
+            for (kind, label) in KINDS {
+                kit::button(ui, t, kind, kind_icon(label), label);
+            }
+        });
+    });
+
+    section(ui, t, "IconButton");
+    ui.horizontal(|ui| {
+        for (icon, name, value) in [
+            (icons::ICON_FORMAT_BOLD, "Bold", &mut state.bold),
+            (icons::ICON_FORMAT_ITALIC, "Italic", &mut state.italic),
+            (
+                icons::ICON_FORMAT_UNDERLINED,
+                "Underline",
+                &mut state.underline,
+            ),
+        ] {
+            if kit::icon_button(ui, t, icon, name, *value).clicked() {
+                *value = !*value;
+            }
+        }
+    });
+    for selected in [false, true] {
+        states_row(ui, t, |ui, t| {
+            kit::icon_button(ui, t, icons::ICON_FORMAT_BOLD, "Bold", selected);
+        });
+    }
+
+    section(ui, t, "ListRow");
+    const ROWS: [(&str, &str); 6] = [
+        ("Scene Heading", "⌘1"),
+        ("Action", "⌘2"),
+        ("Character", "⌘3"),
+        ("Parenthetical", "⌘4"),
+        ("Dialogue", "⌘5"),
+        ("Transition", "⌘6"),
+    ];
+    ui.vertical(|ui| {
+        ui.set_width(280.0);
+        for (i, (label, detail)) in ROWS.into_iter().enumerate() {
+            let selected = state.list_selected == i;
+            let row = kit::list_row(
+                ui,
+                t,
+                Some(icons::ICON_NOTES),
+                label,
+                Some(detail),
+                selected,
+            );
+            if row.clicked() {
+                state.list_selected = i;
+            }
+        }
+    });
+    for selected in [false, true] {
+        states_row(ui, t, |ui, t| {
+            ui.set_width(200.0);
+            kit::list_row(
+                ui,
+                t,
+                Some(icons::ICON_NOTES),
+                "Action",
+                Some("⌘2"),
+                selected,
+            );
+        });
+    }
+
+    section(ui, t, "TextField");
+    ui.horizontal(|ui| {
+        kit::text_field(
+            ui,
+            t,
+            "Search",
+            &mut state.field_empty,
+            "Search scenes",
+            220.0,
+        );
+        kit::text_field(ui, t, "Scene heading", &mut state.field_filled, "", 220.0);
+        ui.add_enabled_ui(false, |ui| {
+            kit::text_field(
+                ui,
+                t,
+                "Disabled field",
+                &mut String::new(),
+                "Disabled",
+                220.0,
+            );
+        });
+    });
+    states_row(ui, t, |ui, t| {
+        let mut text = state.field_filled.clone();
+        kit::text_field(ui, t, "Preview field", &mut text, "", 160.0);
+    });
+
+    section(ui, t, "SegmentedControl");
+    ui.horizontal(|ui| {
+        kit::segmented(
+            ui,
+            t,
+            "View",
+            &["Script", "Beat Board", "Story Map"],
+            &mut state.view_index,
+        );
+        kit::segmented(
+            ui,
+            t,
+            "Alignment",
+            &["Left", "Center", "Right", "Justify"],
+            &mut state.align_index,
+        );
+    });
+    states_row(ui, t, |ui, t| {
+        let mut index = 1;
+        kit::segmented(
+            ui,
+            t,
+            "Preview segmented",
+            &["One", "Two", "Three"],
+            &mut index,
+        );
+    });
+
+    section(ui, t, "Menu");
+    ui.horizontal(|ui| {
+        let anchor = kit::button(ui, t, ButtonKind::Secondary, None, "File");
+        demo_menu(t, state, &anchor);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let anchor = kit::button(ui, t, ButtonKind::Secondary, None, "Edge menu");
+            demo_menu(t, state, &anchor);
+        });
+    });
+    ui.add_space(t.space.lg);
+    let (rect, target) = ui.allocate_exact_size(egui::vec2(280.0, 64.0), egui::Sense::click());
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(t.radius.md),
+        t.colors.surface_sunken,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "Right-click here",
+        t.font(t.text.body),
+        t.colors.text_secondary,
+    );
+    kit::context_menu(t, &target, |ui| {
+        for (icon, label, shortcut) in [
+            (icons::ICON_CONTENT_CUT, "Cut", "⌘X"),
+            (icons::ICON_CONTENT_COPY, "Copy", "⌘C"),
+            (icons::ICON_CONTENT_PASTE, "Paste", "⌘V"),
+        ] {
+            let row = kit::MenuRow {
+                icon: Some(icon),
+                shortcut: Some(shortcut),
+                ..kit::MenuRow::new(label)
+            };
+            if kit::menu_row(ui, t, row).clicked() {
+                state.last_action = label.to_owned();
+            }
+        }
+    });
+    ui.add_space(t.space.lg);
+    egui::Frame::new()
+        .fill(t.colors.surface_raised)
+        .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
+        .corner_radius(egui::CornerRadius::same(t.radius.lg))
+        .shadow(t.shadow.mid)
+        .inner_margin(egui::Margin::same(4))
+        .show(ui, |ui| {
+            ui.set_width(240.0);
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                kit::menu_row(ui, t, kit::MenuRow::new("Plain"));
+                kit::with_preview(
+                    ui,
+                    kit::Look {
+                        hovered: true,
+                        pressed: false,
+                        focused: false,
+                        enabled: true,
+                    },
+                    |ui| {
+                        kit::menu_row(
+                            ui,
+                            t,
+                            kit::MenuRow {
+                                icon: Some(icons::ICON_SAVE),
+                                shortcut: Some("⌘S"),
+                                ..kit::MenuRow::new("Icon and shortcut")
+                            },
+                        )
+                    },
+                );
+                kit::menu_separator(ui, t);
+                kit::menu_row(
+                    ui,
+                    t,
+                    kit::MenuRow {
+                        checked: Some(true),
+                        ..kit::MenuRow::new("Checked")
+                    },
+                );
+                ui.add_enabled_ui(false, |ui| {
+                    kit::menu_row(ui, t, kit::MenuRow::new("Disabled"));
+                });
+            });
+        });
+}
+
+fn compositions(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    section(ui, t, "Toolbar row");
+    toolbar_row(ui, t, state);
+    caption(
+        ui,
+        t,
+        "Narrow the window: items move into the overflow menu.",
+    );
+    popover_demo(ui, t, state);
+}
+
+const TOOLBAR_ITEMS: [(MaterialIcon, &str); 13] = [
+    (icons::ICON_DRAFT, "New"),
+    (icons::ICON_FOLDER_OPEN, "Open"),
+    (icons::ICON_SAVE, "Save"),
+    (icons::ICON_PICTURE_AS_PDF, "Export PDF"),
+    (icons::ICON_UNDO, "Undo"),
+    (icons::ICON_REDO, "Redo"),
+    (icons::ICON_CONTENT_CUT, "Cut"),
+    (icons::ICON_CONTENT_COPY, "Copy"),
+    (icons::ICON_CONTENT_PASTE, "Paste"),
+    (icons::ICON_FORMAT_BOLD, "Bold"),
+    (icons::ICON_FORMAT_ITALIC, "Italic"),
+    (icons::ICON_FORMAT_UNDERLINED, "Underline"),
+    (icons::ICON_TIMER, "Sprint Timer"),
+];
+
+const TOOLBAR_SEPARATORS_AFTER: [usize; 4] = [2, 3, 5, 8];
+
+fn toolbar_toggle<'a>(state: &'a mut GalleryState, name: &str) -> Option<&'a mut bool> {
+    match name {
+        "Bold" => Some(&mut state.bold),
+        "Italic" => Some(&mut state.italic),
+        "Underline" => Some(&mut state.underline),
+        _ => None,
+    }
+}
+
+fn toolbar_activate(state: &mut GalleryState, name: &str) {
+    match toolbar_toggle(state, name) {
+        Some(value) => *value = !*value,
+        None => state.last_action = name.to_owned(),
+    }
+}
+
+fn toolbar_row(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    let frame = egui::Frame::new()
+        .fill(t.colors.bar)
+        .inner_margin(egui::Margin::symmetric(8, 7))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let width = ui.available_width();
+            ui.horizontal(|ui| {
+                let gap = t.space.xs;
+                ui.spacing_mut().item_spacing.x = gap;
+                let pitch = t.size.control + gap;
+                let separator_cost = t.stroke.thin + gap;
+                let fit = |available: f32| {
+                    let mut used = 0.0;
+                    let mut count = 0;
+                    for i in 0..TOOLBAR_ITEMS.len() {
+                        let cost = pitch
+                            + if i > 0 && TOOLBAR_SEPARATORS_AFTER.contains(&(i - 1)) {
+                                separator_cost
+                            } else {
+                                0.0
+                            };
+                        if used + cost > available {
+                            break;
+                        }
+                        used += cost;
+                        count += 1;
+                    }
+                    count
+                };
+                let available = width - state.toolbar_segmented_width - gap;
+                let shown = match fit(available) {
+                    n if n == TOOLBAR_ITEMS.len() => n,
+                    _ => fit(available - pitch),
+                };
+                for (i, (icon, name)) in TOOLBAR_ITEMS.into_iter().take(shown).enumerate() {
+                    let selected = toolbar_toggle(state, name).is_some_and(|v| *v);
+                    if kit::icon_button(ui, t, icon, name, selected).clicked() {
+                        toolbar_activate(state, name);
+                    }
+                    if TOOLBAR_SEPARATORS_AFTER.contains(&i) && i + 1 < shown {
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(t.stroke.thin, 16.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().rect_filled(
+                            rect,
+                            egui::CornerRadius::ZERO,
+                            t.colors.separator,
+                        );
+                    }
+                }
+                if shown < TOOLBAR_ITEMS.len() {
+                    let anchor = kit::icon_button(ui, t, icons::ICON_DOUBLE_ARROW, "More", false);
+                    kit::menu(t, &anchor, |ui| {
+                        for (icon, name) in TOOLBAR_ITEMS.into_iter().skip(shown) {
+                            let checked = toolbar_toggle(state, name).map(|v| *v);
+                            let row = kit::MenuRow {
+                                icon: Some(icon),
+                                checked,
+                                ..kit::MenuRow::new(name)
+                            };
+                            if kit::menu_row(ui, t, row).clicked() {
+                                toolbar_activate(state, name);
+                            }
+                        }
+                    });
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let response = kit::segmented(
+                        ui,
+                        t,
+                        "View",
+                        &["Script", "Board", "Map"],
+                        &mut state.view_index,
+                    );
+                    state.toolbar_segmented_width = response.rect.width();
+                });
+            });
+        });
+    let rect = frame.response.rect;
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - t.stroke.thin / 2.0,
+        egui::Stroke::new(t.stroke.thin, t.colors.bar_border),
+    );
+}
+
+fn popover_demo(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    section(ui, t, "Popover");
+    ui.horizontal(|ui| {
+        let anchor = kit::button(ui, t, ButtonKind::Secondary, None, "Popover (left edge)");
+        scene_popover(t, state, &anchor, "left");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let anchor = kit::button(ui, t, ButtonKind::Secondary, None, "Popover (right edge)");
+            scene_popover(t, state, &anchor, "right");
+        });
+    });
+    caption(
+        ui,
+        t,
+        "Scroll so a button sits at the top or bottom edge, then open it: the popover must flip, not clip.",
+    );
+}
+
+fn scene_popover(t: &Tokens, state: &mut GalleryState, anchor: &egui::Response, side: &str) {
+    kit::popover(t, anchor, |ui| {
+        ui.set_width(220.0);
+        ui.label(
+            egui::RichText::new("Scene Settings")
+                .font(t.font_strong(t.text.emphasis))
+                .color(t.colors.text),
+        );
+        ui.add_space(t.space.md);
+        kit::text_field(
+            ui,
+            t,
+            &format!("Scene name ({side})"),
+            &mut state.field_empty,
+            "Scene name",
+            220.0,
+        );
+        ui.add_space(t.space.md);
+        kit::segmented(
+            ui,
+            t,
+            &format!("Scene view ({side})"),
+            &["Script", "Board", "Map"],
+            &mut state.view_index,
+        );
+        ui.add_space(t.space.lg);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if kit::button(ui, t, ButtonKind::Primary, None, "Apply").clicked() {
+                ui.close();
+            }
+            if kit::button(ui, t, ButtonKind::Ghost, None, "Cancel").clicked() {
+                ui.close();
+            }
+        });
+    });
+}
+
+fn demo_menu(t: &Tokens, state: &mut GalleryState, anchor: &egui::Response) {
+    kit::menu(t, anchor, |ui| {
+        let mut action = |ui: &mut egui::Ui, row: kit::MenuRow<'_>| {
+            if kit::menu_row(ui, t, row).clicked() {
+                state.last_action = row.label.to_owned();
+            }
+        };
+        action(
+            ui,
+            kit::MenuRow {
+                icon: Some(icons::ICON_DRAFT),
+                shortcut: Some("⌘N"),
+                ..kit::MenuRow::new("New")
+            },
+        );
+        action(
+            ui,
+            kit::MenuRow {
+                icon: Some(icons::ICON_FOLDER_OPEN),
+                shortcut: Some("⌘O"),
+                ..kit::MenuRow::new("Open…")
+            },
+        );
+        kit::submenu(ui, t, kit::MenuRow::new("Open Recent"), |ui| {
+            action(ui, kit::MenuRow::new("Pilot.fdx"));
+            action(ui, kit::MenuRow::new("Feature Draft 3.fdx"));
+            action(ui, kit::MenuRow::new("Untitled.fdx"));
+            kit::submenu(ui, t, kit::MenuRow::new("More"), |ui| {
+                action(ui, kit::MenuRow::new("Archive.fdx"));
+                action(ui, kit::MenuRow::new("Notes.fdx"));
+            });
+        });
+        kit::menu_separator(ui, t);
+        action(
+            ui,
+            kit::MenuRow {
+                icon: Some(icons::ICON_SAVE),
+                shortcut: Some("⌘S"),
+                ..kit::MenuRow::new("Save")
+            },
+        );
+        action(
+            ui,
+            kit::MenuRow {
+                icon: Some(icons::ICON_SAVE_AS),
+                shortcut: Some("⇧⌘S"),
+                ..kit::MenuRow::new("Save As…")
+            },
+        );
+        kit::menu_separator(ui, t);
+        for (label, value) in [
+            ("Show Ruler", &mut state.show_ruler),
+            ("Show Invisibles", &mut state.show_invisibles),
+        ] {
+            let row = kit::MenuRow {
+                checked: Some(*value),
+                ..kit::MenuRow::new(label)
+            };
+            if kit::menu_row(ui, t, row).clicked() {
+                *value = !*value;
+            }
+        }
+        kit::menu_separator(ui, t);
+        ui.add_enabled_ui(false, |ui| {
+            action(ui, kit::MenuRow::new("Revert"));
+        });
+    });
+}
+
+fn section(ui: &mut egui::Ui, t: &Tokens, title: &str) {
+    ui.add_space(t.space.xl);
+    ui.label(
+        egui::RichText::new(title)
+            .font(t.font_strong(t.text.title))
+            .color(t.colors.text),
+    );
+    ui.add_space(t.space.sm);
+}
+
+fn caption(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    ui.label(
+        egui::RichText::new(text)
+            .font(t.font(t.text.caption))
+            .color(t.colors.text_secondary),
+    );
+}
+
+fn swatch(ui: &mut egui::Ui, t: &Tokens, color: egui::Color32, size: egui::Vec2, label: &str) {
+    ui.vertical(|ui| {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(t.radius.sm),
+            color,
+            egui::Stroke::new(t.stroke.thin, t.colors.border),
+            egui::StrokeKind::Inside,
+        );
+        caption(ui, t, label);
+    });
+}
+
+fn token_sheet(ui: &mut egui::Ui, t: &Tokens) {
+    section(ui, t, "Neutral ramp");
+    ui.horizontal_wrapped(|ui| {
+        for (i, c) in t.neutral.iter().enumerate() {
+            swatch(
+                ui,
+                t,
+                *c,
+                egui::vec2(56.0, 40.0),
+                &format!("n{i} · {}", c.r()),
+            );
+        }
+    });
+    for (appearance, name) in [
+        (ResolvedAppearance::Day, "Day"),
+        (ResolvedAppearance::Night, "Night"),
+        (ResolvedAppearance::Midnight, "Midnight"),
+    ] {
+        caption(ui, t, name);
+        ui.horizontal(|ui| {
+            for c in neutral_ramp(appearance) {
+                swatch(ui, t, c, egui::vec2(28.0, 16.0), "");
+            }
+        });
+    }
+
+    section(ui, t, "Colours");
+    ui.horizontal_wrapped(|ui| {
+        for (name, c) in t.colors.entries() {
+            swatch(ui, t, c, egui::vec2(96.0, 32.0), name);
+        }
+    });
+
+    section(ui, t, "Spacing");
+    let s = t.space;
+    for (name, v) in [
+        ("xxs", s.xxs),
+        ("xs", s.xs),
+        ("sm", s.sm),
+        ("md", s.md),
+        ("lg", s.lg),
+        ("xl", s.xl),
+        ("xxl", s.xxl),
+    ] {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(v * 12.0, 8.0), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::ZERO, t.colors.text_secondary);
+            caption(ui, t, &format!("{name} {v}"));
+        });
+    }
+
+    section(ui, t, "Radius");
+    let r = t.radius;
+    ui.horizontal_wrapped(|ui| {
+        for (name, v) in [("sm", r.sm), ("md", r.md), ("lg", r.lg), ("pill", r.pill)] {
+            ui.vertical(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(64.0, 40.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, egui::CornerRadius::same(v), t.colors.fill);
+                caption(ui, t, &format!("{name} {v}"));
+            });
+        }
+    });
+
+    section(ui, t, "Type");
+    let ty = t.text;
+    for (name, v) in [
+        ("caption", ty.caption),
+        ("small", ty.small),
+        ("body", ty.body),
+        ("emphasis", ty.emphasis),
+        ("title", ty.title),
+        ("display", ty.display),
+    ] {
+        let sample = "The quick brown fox jumps over the lazy dog 0123456789";
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(sample).font(t.font(v)));
+            ui.label(egui::RichText::new(sample).font(t.font_strong(v)));
+            caption(ui, t, &format!("{name} {v}"));
+        });
+    }
+
+    section(ui, t, "Control heights");
+    let z = t.size;
+    for (name, v) in [
+        ("control_sm", z.control_sm),
+        ("control", z.control),
+        ("control_lg", z.control_lg),
+        ("row", z.row),
+    ] {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(120.0, v), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::same(t.radius.md), t.colors.fill);
+            caption(ui, t, &format!("{name} {v}"));
+        });
+    }
+
+    section(ui, t, "Icons");
+    for (name, v) in [
+        ("icon_sm", z.icon_sm),
+        ("icon", z.icon),
+        ("icon_lg", z.icon_lg),
+    ] {
+        ui.horizontal(|ui| {
+            ui.label(
+                material_font::rich_text(icons::ICON_SAVE, None)
+                    .size(v)
+                    .color(t.colors.text_secondary),
+            );
+            caption(ui, t, &format!("{name} {v}"));
+        });
+    }
+
+    section(ui, t, "Strokes");
+    for (name, v) in [("thin", t.stroke.thin), ("thick", t.stroke.thick)] {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(120.0, 12.0), egui::Sense::hover());
+            ui.painter().hline(
+                rect.x_range(),
+                rect.center().y,
+                egui::Stroke::new(v, t.colors.text),
+            );
+            caption(ui, t, &format!("{name} {v}"));
+        });
+    }
+
+    section(ui, t, "Shadows");
+    ui.horizontal_wrapped(|ui| {
+        for (name, shadow) in [
+            ("low", t.shadow.low),
+            ("mid", t.shadow.mid),
+            ("high", t.shadow.high),
+        ] {
+            ui.vertical(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(160.0, 96.0), egui::Sense::hover());
+                let card = rect.shrink(24.0);
+                let radius = egui::CornerRadius::same(t.radius.lg);
+                ui.painter().add(shadow.as_shape(card, radius));
+                ui.painter().rect(
+                    card,
+                    radius,
+                    t.colors.surface_raised,
+                    egui::Stroke::new(t.stroke.thin, t.colors.border),
+                    egui::StrokeKind::Inside,
+                );
+                caption(ui, t, name);
+            });
+        }
+    });
+
+    section(ui, t, "Motion");
+    caption(ui, t, &format!("fast {} s", t.motion.fast));
+    caption(ui, t, &format!("normal {} s", t.motion.normal));
+    caption(ui, t, &format!("slow {} s", t.motion.slow));
+}
