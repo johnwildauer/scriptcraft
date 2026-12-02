@@ -8,13 +8,12 @@ use crate::document::{FdxDocument, FdxVersionStatus, InvisiblesState};
 use crate::identity::{
     collect_identities, validate_image_payload_budgets, validate_user_paragraph_data_locations,
 };
-use crate::lineage::raw_document_ref_datetime;
 use crate::settings::{normalize_root_page_layout_colors, raw_root_page_layout};
 use crate::text_state::{
     raw_root_show_invisibles, raw_root_text_state, raw_title_page_show_invisibles,
 };
 use crate::title_page::make_title_page_paragraph;
-use crate::tree::{preserve_misc_node, preserve_opaque_element};
+use crate::tree::{is_fdx_element, preserve_misc_node, preserve_opaque_element};
 use crate::window_state::raw_root_window_state;
 use crate::{
     MAX_ATTRIBUTES_PER_ELEMENT, MAX_SOURCE_BYTES, MAX_SOURCE_DEPTH, MAX_SOURCE_EVENTS,
@@ -65,7 +64,6 @@ pub(crate) enum SourceClass {
     KnownIdentity,
     Structural,
     GenericOpaque,
-    InvalidUnsafe,
 }
 
 /// Classify source using the same structural and managed boundaries used by
@@ -148,7 +146,6 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
     });
     let root = &root_for_projection;
 
-    let document_ref_datetime = raw_document_ref_datetime(root);
     let window_state = raw_root_window_state(root);
     let display_mode = crate::split_state::raw_root_display_mode(root);
 
@@ -310,8 +307,6 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
     };
     Ok(FdxDocument {
         project,
-        import_diagnostics: imported_element_settings.diagnostics,
-        document_ref_datetime,
         window_state,
         text_state,
         display_mode,
@@ -488,10 +483,6 @@ fn preserve_node(
         }
     }
     Ok(PreservedNode::Element(preserved))
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }
 
 pub(crate) fn parse_document(input: &[u8]) -> Result<Vec<RawNode>, FdxError> {

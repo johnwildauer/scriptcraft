@@ -3,7 +3,7 @@
 use crate::constants::FDX_ROOT;
 use crate::document::InvisiblesColor;
 use crate::reader::{attribute, RawElement, RawNode};
-use crate::tree::new_lineage_element;
+use crate::tree::{is_fdx_element, new_lineage_element};
 use crate::FdxError;
 use scriptcraft_model::formatting::FixedPoint;
 use scriptcraft_model::layout_inputs::{DocumentLeading, DocumentPageLayout};
@@ -333,8 +333,4 @@ pub(crate) fn bounded_inches(value: &str, signed: bool) -> Option<FixedPoint> {
         return None;
     }
     Some(fixed)
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }

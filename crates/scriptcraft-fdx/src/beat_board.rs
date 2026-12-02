@@ -344,10 +344,8 @@ pub(crate) fn import(
                 source_paragraph_ordinal: Some(ordinal),
                 text,
                 runs,
-                direct_settings: direct_paragraph_overrides(
-                    &crate::beat_board_output::raw_element(paragraph),
-                )
-                .unwrap_or_default(),
+                direct_settings: direct_paragraph_overrides(&crate::tree::raw_element(paragraph))
+                    .unwrap_or_default(),
             });
         }
         if body.is_empty() {

@@ -30,24 +30,8 @@ pub enum FdxError {
     SaveDiagnosticSourceTreeMismatch(String),
     ParagraphIdentityEntropyUnavailable,
     ParagraphIdentityCollisionLimit,
-    Model(ModelErrorKind),
-    Preservation(PreservationErrorKind),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModelErrorKind {
-    InvalidModel,
-    InvalidIdentifier,
-    InvalidText,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreservationErrorKind {
-    InvalidState,
-    InvalidIdentity,
-    InvalidAnchor,
-    InvalidReference,
-    ResourceLimit,
+    Model,
+    Preservation,
 }
 
 impl fmt::Display for FdxError {
@@ -90,8 +74,8 @@ impl fmt::Display for FdxError {
             Self::ParagraphIdentityCollisionLimit => {
                 "a unique FDX paragraph identity could not be allocated within the retry limit"
             }
-            Self::Model(_) => "FDX semantic projection failed model validation",
-            Self::Preservation(_) => "FDX preservation state failed validation",
+            Self::Model => "FDX semantic projection failed model validation",
+            Self::Preservation => "FDX preservation state failed validation",
         })
     }
 }
@@ -176,45 +160,19 @@ pub(crate) fn map_paragraph_id_error(error: ParagraphIdAllocationError) -> FdxEr
     }
 }
 
-pub(crate) fn map_model_error(error: ModelError) -> FdxError {
-    match error {
-        ModelError::EmptyId | ModelError::InvalidId | ModelError::DuplicateId => {
-            FdxError::Model(ModelErrorKind::InvalidIdentifier)
-        }
-        ModelError::TextTooLong | ModelError::StringTooLong => {
-            FdxError::Model(ModelErrorKind::InvalidText)
-        }
-        _ => FdxError::Model(ModelErrorKind::InvalidModel),
-    }
+pub(crate) fn map_model_error(_error: ModelError) -> FdxError {
+    FdxError::Model
 }
 
 pub(crate) fn map_preservation_error(error: PreservationError) -> FdxError {
     use PreservationError as Error;
     match error {
-        Error::SourceTooLarge
-        | Error::TooManyEvents
-        | Error::ExcessiveDepth
-        | Error::TooManyAttributes
-        | Error::FieldTooLarge
-        | Error::TextTooLarge
-        | Error::ImageTooLarge
-        | Error::TotalImageBytesTooLarge => {
-            FdxError::Preservation(PreservationErrorKind::ResourceLimit)
-        }
         Error::DuplicateIdentity => FdxError::AmbiguousIdentity,
         Error::ParagraphIdentityEntropyUnavailable => FdxError::ParagraphIdentityEntropyUnavailable,
         Error::ParagraphIdentityCollisionLimit => FdxError::ParagraphIdentityCollisionLimit,
         Error::DanglingReference | Error::MissingReferenceSource | Error::ImageLengthMismatch => {
             FdxError::DanglingReference
         }
-        Error::InvalidAnchor
-        | Error::DuplicateAnchor
-        | Error::UnboundAnchor
-        | Error::AnchorTargetMissing
-        | Error::ManagedAnchorMissing
-        | Error::ManagedAnchorAmbiguous => {
-            FdxError::Preservation(PreservationErrorKind::InvalidAnchor)
-        }
-        _ => FdxError::Preservation(PreservationErrorKind::InvalidState),
+        _ => FdxError::Preservation,
     }
 }

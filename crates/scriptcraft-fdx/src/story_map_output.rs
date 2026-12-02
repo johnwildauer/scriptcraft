@@ -3,7 +3,10 @@
 use crate::context::{SaveContext, SaveOperation};
 use crate::diagnostics::FdxError;
 use crate::document::StoryMapViewState;
-use crate::tree::{new_lineage_element, plain_source_name};
+use crate::tree::{
+    attribute_values, is_preserved_fdx_element as is_child, new_lineage_element, unique_attribute,
+    unique_id,
+};
 use scriptcraft_model::preservation::{PreservedElement, PreservedNode, PreservedSection};
 use scriptcraft_model::{BeatCard, BoardFixed, Project, StoryMapPlacement};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,65 +27,12 @@ fn element_mut(node: &mut PreservedNode) -> Option<&mut PreservedElement> {
     }
 }
 
-fn is_child(element: &PreservedElement, name: &str, namespace: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == namespace
-}
-
-fn attribute_values<'a>(element: &'a PreservedElement, name: &str) -> Vec<&'a str> {
-    element
-        .attributes
-        .iter()
-        .filter(|attribute| {
-            attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
-        })
-        .map(|attribute| attribute.value.as_str())
-        .collect()
-}
-
-fn unique_attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut values = attribute_values(element, name).into_iter();
-    let value = values.next()?;
-    values.next().is_none().then_some(value)
-}
-
-fn identity(element: &PreservedElement) -> Option<&str> {
-    let mut values = element
-        .attributes
-        .iter()
-        .filter(|attribute| {
-            attribute.name.namespace_uri.is_none()
-                && attribute.name.local_name.eq_ignore_ascii_case("id")
-        })
-        .map(|attribute| attribute.value.as_str());
-    let value = values.next()?;
-    values.next().is_none().then_some(value)
-}
-
 fn set_attribute(
     element: &mut PreservedElement,
     name: &str,
     value: String,
 ) -> Result<(), FdxError> {
-    let indexes = element
-        .attributes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, attribute)| {
-            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-    match indexes.as_slice() {
-        [] => element
-            .attributes
-            .push(scriptcraft_model::preservation::PreservedAttribute {
-                name: plain_source_name(name),
-                value,
-            }),
-        [index] => element.attributes[*index].value = value,
-        _ => return Err(FdxError::UnsupportedConstruct),
-    }
-    Ok(())
+    crate::tree::set_unique_attribute(element, name, value, FdxError::UnsupportedConstruct)
 }
 
 fn set_identity(element: &mut PreservedElement, value: &str) -> Result<(), FdxError> {
@@ -107,23 +57,7 @@ fn set_identity(element: &mut PreservedElement, value: &str) -> Result<(), FdxEr
 }
 
 fn remove_attribute(element: &mut PreservedElement, name: &str) -> Result<(), FdxError> {
-    let indexes = element
-        .attributes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, attribute)| {
-            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-    match indexes.as_slice() {
-        [] => Ok(()),
-        [index] => {
-            element.attributes.remove(*index);
-            Ok(())
-        }
-        _ => Err(FdxError::UnsupportedConstruct),
-    }
+    crate::tree::remove_unique_attribute(element, name, FdxError::UnsupportedConstruct)
 }
 
 fn target_value(element: &PreservedElement) -> Result<String, FdxError> {
@@ -384,7 +318,7 @@ fn project_lanes(
         let Some(lane) = element(node).filter(|lane| is_child(lane, "Lane", namespace)) else {
             continue;
         };
-        let Some(id) = identity(lane) else {
+        let Some(id) = unique_id(lane) else {
             return Err(FdxError::UnsupportedConstruct);
         };
         if !prior.contains(id) || existing.insert(id.to_owned(), lane.clone()).is_some() {
@@ -665,8 +599,8 @@ fn projected_board(
         vec![("Type".into(), "StoryMap".into()), ("Id".into(), id.into())],
     );
     board.source_type = Some("StoryMap".into());
-    if context.operation() != SaveOperation::DirectSerialization {
-        projected_view_attributes(&mut board, context.story_map_view_state())?;
+    if context.operation != SaveOperation::DirectSerialization {
+        projected_view_attributes(&mut board, context.story_map_view_state)?;
     }
     let mut lanes = new_lineage_element(&board.name, "Lanes", Vec::new());
     lanes.children = project
@@ -734,8 +668,8 @@ fn project_board(
             .as_deref()
             .ok_or(FdxError::AmbiguousIdentity)?,
     )?;
-    if context.operation() != SaveOperation::DirectSerialization {
-        projected_view_attributes(board, context.story_map_view_state())?;
+    if context.operation != SaveOperation::DirectSerialization {
+        projected_view_attributes(board, context.story_map_view_state)?;
     }
     project_lanes(board, project, original)?;
     project_list_items(root, project, original)
@@ -784,7 +718,7 @@ fn project_list_items(
         if !is_child(item, "ListItem", namespace) {
             continue;
         }
-        let Some(id) = identity(item) else { continue };
+        let Some(id) = unique_id(item) else { continue };
         let Some(card) = project
             .beat_board()
             .cards

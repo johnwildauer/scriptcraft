@@ -7,12 +7,6 @@ use scriptcraft_model::{BeatPoint, BoardFixed, Project, MAX_BOARD_DIMENSION};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FdxDocument {
     pub project: Project,
-    /// Bounded, value-free diagnostics produced while interpreting the source.
-    pub import_diagnostics: FdxImportDiagnostics,
-    /// Valid root DocumentRef DateTime observed during deserialization. This is
-    /// source metadata, not the ephemeral session-open timestamp used for XRefs.
-    /// Malformed or ambiguous values remain source-preserved but are not typed.
-    pub document_ref_datetime: Option<String>,
     /// Valid direct-root disposable native geometry. Invalid or ambiguous source
     /// state remains preserved but is not projected.
     pub window_state: Option<WindowState>,
@@ -185,23 +179,6 @@ impl Default for InvisiblesState {
         }
     }
 }
-
-/// A privacy-safe import diagnostic. Settings ordinals identify source position
-/// only; source labels and setting values are deliberately excluded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FdxImportDiagnostic {
-    DuplicateElementSettings { settings_ordinal: usize },
-}
-
-/// Bounded diagnostics retained on every successful Version 6 reader result.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FdxImportDiagnostics {
-    pub entries: Vec<FdxImportDiagnostic>,
-    /// Number of additional duplicate entries suppressed after the cap.
-    pub suppressed_duplicate_count: u32,
-}
-
-pub const MAX_FDX_IMPORT_DIAGNOSTICS: usize = 32;
 
 /// Supported native-window geometry in OS logical coordinates. FDX V6 currently
 /// emits only Normal mode; unknown imported modes safely project as Normal.

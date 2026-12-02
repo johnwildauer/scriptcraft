@@ -1,19 +1,14 @@
 //! Shared ElementSettings source synthesis and serialization formatting helpers.
 
+use crate::constants::MAX_FONT_FAMILY_BYTES;
 use crate::diagnostics::FdxError;
+use crate::tree::is_preserved_fdx_element;
 use scriptcraft_model::element_definition::ElementDefinition;
 use scriptcraft_model::element_type::ElementTypeKey;
 use scriptcraft_model::formatting::{FixedPoint, ParagraphAlignment};
 use scriptcraft_model::preservation::{
     PreservedAttribute, PreservedElement, PreservedNode, SourceName, SourceOwnership,
 };
-use std::collections::BTreeMap;
-
-const MAX_FONT_FAMILY_BYTES: usize = 128;
-
-fn is_preserved_fdx_element(element: &PreservedElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
-}
 
 pub(crate) fn reconcile_owned_element_settings(
     setting: &mut PreservedElement,

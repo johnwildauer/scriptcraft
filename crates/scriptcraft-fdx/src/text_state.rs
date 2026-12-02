@@ -2,13 +2,14 @@
 
 use crate::constants::FDX_ROOT;
 use crate::document::InvisiblesState;
-use crate::reader::{RawElement, RawNode};
-use crate::tree::new_lineage_element;
+use crate::reader::{attribute, RawElement, RawNode};
+use crate::tree::{is_fdx_element, new_lineage_element};
 use crate::FdxError;
 use scriptcraft_model::{
+    flat_offset_to_position,
     position::{Position, Selection},
     preservation::{PreservedAttribute, PreservedNode, PreservedSection, SourceName},
-    Project,
+    selection_to_flat_offsets, Project,
 };
 
 pub const MIN_TEXT_SCALING: u16 = 75;
@@ -35,22 +36,8 @@ impl TextState {
     }
 }
 
-/// Map a flat UTF-16 code-unit offset into a canonical body paragraph and UTF-8 byte boundary.
-/// One code unit separates adjacent semantic body paragraphs.
-pub fn flat_offset_to_position(project: &Project, offset: usize) -> Option<Position> {
-    scriptcraft_model::flat_offset_to_position(project, offset)
-}
-
-/// Map an editor selection to ordered flat UTF-16 offsets without changing its direction.
-pub fn selection_to_flat_offsets(
-    project: &Project,
-    selection: Selection,
-) -> Option<(usize, usize)> {
-    scriptcraft_model::selection_to_flat_offsets(project, selection)
-}
-
 /// Parse exactly two nonnegative decimal UTF-16 offsets and map them atomically.
-pub fn parse_flat_selection(project: &Project, value: &str) -> Option<Selection> {
+pub(crate) fn parse_flat_selection(project: &Project, value: &str) -> Option<Selection> {
     let (start, end) = value.split_once(',')?;
     if end.contains(',') {
         return None;
@@ -144,7 +131,7 @@ pub(crate) fn raw_root_show_invisibles(root: &RawElement) -> bool {
     if blocks.next().is_some() {
         return false;
     }
-    unique_unqualified_attribute(block, "ShowInvisibles") == Some("Yes")
+    attribute(block, "ShowInvisibles") == Some("Yes")
 }
 
 /// Project Title Page visibility only from a unique direct-root TitlePage and
@@ -175,16 +162,7 @@ pub(crate) fn raw_title_page_show_invisibles(root: &RawElement) -> bool {
     if blocks.next().is_some() {
         return false;
     }
-    unique_unqualified_attribute(block, "ShowInvisibles") == Some("Yes")
-}
-
-fn unique_unqualified_attribute<'a>(element: &'a RawElement, name: &str) -> Option<&'a str> {
-    let mut values = element.attributes.iter().filter_map(|attribute| {
-        (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-            .then_some(attribute.value.as_str())
-    });
-    let value = values.next()?;
-    values.next().is_none().then_some(value)
+    attribute(block, "ShowInvisibles") == Some("Yes")
 }
 
 /// Generate the canonical root TextState projection with deterministic
@@ -454,8 +432,4 @@ pub(crate) fn reconcile_title_page_invisibles(
             .insert(after, PreservedNode::Text("\n\n  ".into()));
     }
     Ok(())
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }

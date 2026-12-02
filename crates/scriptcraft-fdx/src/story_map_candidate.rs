@@ -97,27 +97,6 @@ fn reserve_project_ids(project: &Project, reserved: &mut BTreeSet<String>) {
     );
 }
 
-fn allocate_uuid(reserved: &mut BTreeSet<String>) -> Result<String, FdxError> {
-    for _ in 0..16 {
-        let mut bytes = [0_u8; 16];
-        getrandom::fill(&mut bytes).map_err(|_| FdxError::InvalidValue)?;
-        bytes[6] = (bytes[6] & 0x0f) | 0x40;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        let candidate = uuid::Uuid::from_bytes(bytes).hyphenated().to_string();
-        if candidate.bytes().all(|byte| !byte.is_ascii_uppercase())
-            && uuid::Uuid::parse_str(&candidate).is_ok_and(|value| {
-                value.hyphenated().to_string() == candidate
-                    && value.get_version() == Some(uuid::Version::Random)
-                    && value.get_variant() == uuid::Variant::RFC4122
-            })
-            && reserved.insert(candidate.clone())
-        {
-            return Ok(candidate);
-        }
-    }
-    Err(FdxError::InvalidValue)
-}
-
 /// Finalize the durable Story Map board and required default lanes on one
 /// detached Project. The caller's Project and retained source bytes are intact.
 pub fn finalize_story_map_candidate(project: &Project) -> Result<Project, FdxError> {
@@ -157,7 +136,11 @@ pub fn finalize_story_map_candidate(project: &Project) -> Result<Project, FdxErr
     }
 
     if story_map.foreign_id.is_none() {
-        story_map.foreign_id = Some(allocate_uuid(&mut reserved)?);
+        story_map.foreign_id = Some(crate::context::allocate_uuid_v4(
+            &mut reserved,
+            FdxError::InvalidValue,
+            FdxError::InvalidValue,
+        )?);
     }
     if story_map.lanes.is_empty() {
         if candidate
@@ -172,7 +155,11 @@ pub fn finalize_story_map_candidate(project: &Project) -> Result<Project, FdxErr
             .into_iter()
             .map(|(label, level)| {
                 Ok(StoryMapLane {
-                    uuid: allocate_uuid(&mut reserved)?,
+                    uuid: crate::context::allocate_uuid_v4(
+                        &mut reserved,
+                        FdxError::InvalidValue,
+                        FdxError::InvalidValue,
+                    )?,
                     label: label.to_owned(),
                     level,
                     lane_type: label.to_owned(),

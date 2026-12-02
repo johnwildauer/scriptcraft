@@ -3,6 +3,7 @@
 use crate::diagnostics::{map_model_error, FdxError};
 use crate::document::StoryMapViewState;
 use crate::reader::RawElement;
+use crate::tree::{attribute_values, unique_attribute as attribute, unique_id};
 use scriptcraft_model::preservation::{PreservedElement, PreservedNode};
 use scriptcraft_model::{
     BeatBoard, BoardFixed, Project, StoryMap, StoryMapLane, StoryMapPlacement,
@@ -25,34 +26,6 @@ fn children<'a>(
         }
         _ => None,
     })
-}
-
-fn attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut matches = element.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
-    });
-    let value = matches.next()?.value.as_str();
-    matches.next().is_none().then_some(value)
-}
-
-fn attribute_values<'a>(element: &'a PreservedElement, name: &str) -> Vec<&'a str> {
-    element
-        .attributes
-        .iter()
-        .filter(|attribute| {
-            attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
-        })
-        .map(|attribute| attribute.value.as_str())
-        .collect()
-}
-
-fn identity_attribute(element: &PreservedElement) -> Option<&str> {
-    let mut matches = element.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none()
-            && attribute.name.local_name.eq_ignore_ascii_case("Id")
-    });
-    let value = matches.next()?.value.as_str();
-    matches.next().is_none().then_some(value)
 }
 
 fn retained_root<'a>(
@@ -131,7 +104,7 @@ fn lane_collection(board: Option<&PreservedElement>) -> Option<Vec<StoryMapLane>
     let mut lanes = Vec::with_capacity(source_lanes.len());
     let mut uuids = BTreeSet::new();
     for lane in source_lanes {
-        let uuid = identity_attribute(lane)?;
+        let uuid = unique_id(lane)?;
         let label = attribute(lane, "Label")?;
         let level = attribute(lane, "Level")?.parse::<i64>().ok()?;
         let lane_type = attribute(lane, "Type")?;
@@ -149,15 +122,15 @@ fn lane_collection(board: Option<&PreservedElement>) -> Option<Vec<StoryMapLane>
             lane_type: lane_type.to_owned(),
         });
     }
-    let aggregate_bytes = lanes.iter().try_fold(
-        identity_attribute(board).map_or(0usize, str::len),
-        |total, lane| {
-            total
-                .checked_add(lane.uuid.len())?
-                .checked_add(lane.label.len())?
-                .checked_add(lane.lane_type.len())
-        },
-    )?;
+    let aggregate_bytes =
+        lanes
+            .iter()
+            .try_fold(unique_id(board).map_or(0usize, str::len), |total, lane| {
+                total
+                    .checked_add(lane.uuid.len())?
+                    .checked_add(lane.label.len())?
+                    .checked_add(lane.lane_type.len())
+            })?;
     if aggregate_bytes > MAX_TEXT_BYTES {
         return None;
     }
@@ -182,25 +155,15 @@ fn collect_source_ids(root: &PreservedElement, reserved: &mut BTreeSet<String>) 
     visit(root, reserved);
 }
 
-fn allocate_uuid(reserved: &mut BTreeSet<String>) -> Result<String, FdxError> {
-    for _ in 0..16 {
-        let mut bytes = [0_u8; 16];
-        getrandom::fill(&mut bytes).map_err(|_| FdxError::InvalidValue)?;
-        bytes[6] = (bytes[6] & 0x0f) | 0x40;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        let candidate = uuid::Uuid::from_bytes(bytes).hyphenated().to_string();
-        if reserved.insert(candidate.clone()) {
-            return Ok(candidate);
-        }
-    }
-    Err(FdxError::InvalidValue)
-}
-
 fn default_lanes(reserved: &mut BTreeSet<String>) -> Result<Vec<StoryMapLane>, FdxError> {
     let mut lanes = Vec::with_capacity(2);
     for (label, level) in [("Outline 1", 7), ("Outline 2", 5)] {
         lanes.push(StoryMapLane {
-            uuid: allocate_uuid(reserved)?,
+            uuid: crate::context::allocate_uuid_v4(
+                reserved,
+                FdxError::InvalidValue,
+                FdxError::InvalidValue,
+            )?,
             label: label.to_owned(),
             level,
             lane_type: label.to_owned(),
@@ -400,7 +363,7 @@ pub(crate) fn import(
     for lane in &project.story_map().lanes {
         reserved.insert(lane.uuid.clone());
     }
-    if let Some(id) = board.and_then(identity_attribute) {
+    if let Some(id) = board.and_then(unique_id) {
         reserved.insert(id.to_owned());
     }
     reserved.extend(beat_board.foreign_id.iter().cloned());
@@ -409,7 +372,7 @@ pub(crate) fn import(
         None => default_lanes(&mut reserved)?,
     };
     let story_map = StoryMap {
-        foreign_id: board.and_then(identity_attribute).map(str::to_owned),
+        foreign_id: board.and_then(unique_id).map(str::to_owned),
         target_pages,
         lanes,
     };

@@ -8,14 +8,14 @@
 
 ## Code
 - `crates/scriptcraft-fdx/src/reader.rs` — bounded XML ingress; `read_v6` is the single full-document reader (also used by built-in template instantiation).
-- `crates/scriptcraft-fdx/src/import.rs`, `crates/scriptcraft-fdx/src/version.rs` — import outcome, version preflight, older-version preparation.
+- `crates/scriptcraft-fdx/src/version.rs` — import outcome (`import_fdx`), version preflight, older-version preparation.
 - `crates/scriptcraft-fdx/src/writer.rs` — serialization: `write_v6_for_transactional_save`; source-backed and preservation-free paths.
 - `crates/scriptcraft-fdx/src/reconcile.rs` — projects the Project into cloned retained nodes; `crates/scriptcraft-fdx/src/new_document.rs`, `crates/scriptcraft-fdx/src/content.rs`, `crates/scriptcraft-fdx/src/title_page.rs` generate nodes.
 - `crates/scriptcraft-fdx/src/verification.rs` — semantic, identity, budget and normalized-source reread comparison (cite by symbol only; large).
-- `crates/scriptcraft-fdx/src/identity.rs`, `crates/scriptcraft-fdx/src/tree.rs` — identity-name/raw attribute mapping; raw XML to retained-node conversion.
+- `crates/scriptcraft-fdx/src/identity.rs`, `crates/scriptcraft-fdx/src/tree.rs` — identity-name/raw attribute mapping; raw/retained node conversion and shared element-name and unique-attribute helpers.
 - `crates/scriptcraft-fdx/src/element_settings_import.rs`, `crates/scriptcraft-fdx/src/element_settings.rs`, `crates/scriptcraft-fdx/src/element_settings_serialization.rs` — import drafts and registry completion; winning anchors and replacement; shared serialization.
 - `crates/scriptcraft-fdx/src/settings.rs`, `crates/scriptcraft-fdx/src/lineage.rs`, `crates/scriptcraft-fdx/src/window_state.rs`, `crates/scriptcraft-fdx/src/text_state.rs`, `crates/scriptcraft-fdx/src/split_state.rs` — PageLayout, DocumentRef/XRef lineage, root view-state projections.
-- `crates/scriptcraft-fdx/src/builtin_templates.rs`, `crates/scriptcraft-fdx/src/builtin_template_preview.rs`, `crates/scriptcraft-fdx/src/builtin_screenplay.rs`, `crates/scriptcraft-fdx/src/apply_template.rs` — built-in catalog, `instantiate_builtin_template`, Preview description, required-base definitions, `extract_element_template_settings`.
+- `crates/scriptcraft-fdx/src/builtin_templates.rs`, `crates/scriptcraft-fdx/src/builtin_screenplay.rs`, `crates/scriptcraft-fdx/src/apply_template.rs` — built-in catalog, `instantiate_builtin_template`, Preview description, required-base definitions, `extract_element_template_settings`.
 - `crates/scriptcraft-fdx/src/document.rs`, `crates/scriptcraft-fdx/src/context.rs`, `crates/scriptcraft-fdx/src/diagnostics.rs` — `FdxDocument`, `SaveContext`, error and Save diagnostic types.
 - Feature projections hosted here (rules in the feature blueprints): `crates/scriptcraft-fdx/src/beat_board*.rs`, `crates/scriptcraft-fdx/src/story_map*.rs`, `crates/scriptcraft-fdx/src/script_notes*.rs`, `crates/scriptcraft-fdx/src/dialogue_alts*.rs`, `crates/scriptcraft-fdx/src/smart_type*.rs`, `crates/scriptcraft-fdx/src/ignored_words.rs`, `crates/scriptcraft-fdx/src/dialogue_continuation_output.rs`, `crates/scriptcraft-fdx/src/mores_and_continueds.rs`.
 - `crates/scriptcraft-model/src/project.rs`, `crates/scriptcraft-model/src/preservation/tree.rs`, `crates/scriptcraft-model/src/preservation/identity.rs`, `crates/scriptcraft-model/src/preservation/reconciliation.rs` — retained state, identities, managed-source projection (FDX interprets and emits; it does not own them).

@@ -1,7 +1,7 @@
 //! Low-level conversions between raw FDX XML and retained model nodes.
 
 use crate::diagnostics::FdxError;
-use crate::reader::{attribute, RawElement, RawNode};
+use crate::reader::{attribute, RawAttribute, RawElement, RawNode};
 use scriptcraft_model::preservation::SharedVec;
 use scriptcraft_model::preservation::{
     DependencyConfidence, PreservedAttribute, PreservedElement, PreservedNode, SourceName,
@@ -135,4 +135,140 @@ pub(crate) fn preserve_opaque_element(element: RawElement) -> Result<PreservedNo
         anchor: None,
         children: children.into(),
     }))
+}
+
+pub(crate) fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
+    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
+}
+
+pub(crate) fn is_preserved_fdx_element(
+    element: &PreservedElement,
+    name: &str,
+    root_ns: Option<&str>,
+) -> bool {
+    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
+}
+
+pub(crate) fn unique_attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
+    let mut values = element.attributes.iter().filter(|attribute| {
+        attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
+    });
+    let value = values.next()?.value.as_str();
+    values.next().is_none().then_some(value)
+}
+
+pub(crate) fn unique_id(element: &PreservedElement) -> Option<&str> {
+    let mut values = element.attributes.iter().filter(|attribute| {
+        attribute.name.namespace_uri.is_none()
+            && attribute.name.local_name.eq_ignore_ascii_case("id")
+    });
+    let value = values.next()?.value.as_str();
+    values.next().is_none().then_some(value)
+}
+
+pub(crate) fn attribute_values<'a>(element: &'a PreservedElement, name: &str) -> Vec<&'a str> {
+    element
+        .attributes
+        .iter()
+        .filter(|attribute| {
+            attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
+        })
+        .map(|attribute| attribute.value.as_str())
+        .collect()
+}
+
+pub(crate) fn set_unique_attribute(
+    element: &mut PreservedElement,
+    name: &str,
+    value: String,
+    ambiguous: FdxError,
+) -> Result<(), FdxError> {
+    let mut indexes = element
+        .attributes
+        .iter()
+        .enumerate()
+        .filter(|(_, attribute)| {
+            attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
+        })
+        .map(|(index, _)| index);
+    let (first, second) = (indexes.next(), indexes.next());
+    match (first, second) {
+        (None, _) => element.attributes.push(PreservedAttribute {
+            name: plain_source_name(name),
+            value,
+        }),
+        (Some(index), None) => element.attributes[index].value = value,
+        (Some(_), Some(_)) => return Err(ambiguous),
+    }
+    Ok(())
+}
+
+pub(crate) fn remove_unique_attribute(
+    element: &mut PreservedElement,
+    name: &str,
+    ambiguous: FdxError,
+) -> Result<(), FdxError> {
+    let mut indexes = element
+        .attributes
+        .iter()
+        .enumerate()
+        .filter(|(_, attribute)| {
+            attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
+        })
+        .map(|(index, _)| index);
+    let (first, second) = (indexes.next(), indexes.next());
+    match (first, second) {
+        (None, _) => {}
+        (Some(index), None) => {
+            element.attributes.remove(index);
+        }
+        (Some(_), Some(_)) => return Err(ambiguous),
+    }
+    Ok(())
+}
+
+pub(crate) fn reconcile_setting<T: PartialEq>(
+    element: &mut PreservedElement,
+    name: &str,
+    old: Option<T>,
+    new: Option<T>,
+    format: impl FnOnce(T) -> String,
+    ambiguous: FdxError,
+) -> Result<(), FdxError> {
+    if old == new {
+        return Ok(());
+    }
+    match new {
+        Some(value) => set_unique_attribute(element, name, format(value), ambiguous),
+        None => remove_unique_attribute(element, name, ambiguous),
+    }
+}
+
+pub(crate) fn raw_element(element: &PreservedElement) -> RawElement {
+    RawElement {
+        name: element.name.clone(),
+        attributes: element
+            .attributes
+            .iter()
+            .map(|attribute| RawAttribute {
+                name: attribute.name.clone(),
+                value: attribute.value.clone(),
+            })
+            .collect(),
+        namespace_bindings: element.namespace_bindings.clone(),
+        children: element.children.iter().map(raw_node).collect(),
+    }
+}
+
+pub(crate) fn raw_node(node: &PreservedNode) -> RawNode {
+    match node {
+        PreservedNode::Element(element) => RawNode::Element(raw_element(element)),
+        PreservedNode::Text(text) => RawNode::Text(text.as_str().to_owned()),
+        PreservedNode::CData(text) => RawNode::CData(text.as_str().to_owned()),
+        PreservedNode::Comment(text) => RawNode::Comment(text.as_str().to_owned()),
+        PreservedNode::ProcessingInstruction { target, data } => RawNode::ProcessingInstruction {
+            target: target.as_str().to_owned(),
+            data: data.as_str().to_owned(),
+        },
+    }
 }

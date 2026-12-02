@@ -1,7 +1,7 @@
 //! Detached FDX projection for inline Dialogue alternatives and AltCollection.
 
 use crate::diagnostics::FdxError;
-use crate::tree::{new_lineage_element, plain_source_name};
+use crate::tree::{new_lineage_element, plain_source_name, unique_attribute, unique_id};
 use scriptcraft_model::formatted_text::{
     complete_alt_run_projection, dialogue_default_run_attributes,
 };
@@ -49,14 +49,6 @@ fn is_dialogue(project: &Project, semantic: &ScreenplayElement) -> bool {
         .element_definitions()
         .get(&semantic.element_type())
         .is_some_and(|definition| definition.capabilities().dialogue)
-}
-
-fn attr<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut values = element.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
-    });
-    let value = values.next()?.value.as_str();
-    values.next().is_none().then_some(value)
 }
 
 fn direct_child_indices(parent: &PreservedElement, name: &str) -> Vec<usize> {
@@ -115,25 +107,12 @@ fn set_inline_alts(
         let Some(PreservedNode::Element(existing)) = paragraph.children.get_mut(index) else {
             return Err(FdxError::InvalidValue);
         };
-        let current_indexes = existing
-            .attributes
-            .iter()
-            .enumerate()
-            .filter_map(|(attribute_index, attribute)| {
-                (attribute.name.namespace_uri.is_none() && attribute.name.local_name == "Current")
-                    .then_some(attribute_index)
-            })
-            .collect::<Vec<_>>();
-        match current_indexes.as_slice() {
-            [current_index] => {
-                existing.attributes[*current_index].value = alternatives.current.to_string()
-            }
-            [] => existing.attributes.push(PreservedAttribute {
-                name: plain_source_name("Current"),
-                value: alternatives.current.to_string(),
-            }),
-            _ => return Err(FdxError::AmbiguousIdentity),
-        }
+        crate::tree::set_unique_attribute(
+            existing,
+            "Current",
+            alternatives.current.to_string(),
+            FdxError::AmbiguousIdentity,
+        )?;
         let generated_ids = std::mem::take(&mut generated.children);
         let mut children = existing
             .children
@@ -154,12 +133,7 @@ fn set_inline_alts(
 }
 
 fn durable_id(paragraph: &PreservedElement) -> Option<String> {
-    let mut values = paragraph.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none()
-            && attribute.name.local_name.eq_ignore_ascii_case("id")
-    });
-    let value = values.next()?.value.as_str();
-    values.next().is_none().then(|| value.to_owned())
+    unique_id(paragraph).map(str::to_owned)
 }
 
 fn gather_managed_paragraphs<'a>(
@@ -195,7 +169,7 @@ fn first_root_collection(root: &PreservedElement) -> Option<usize> {
 }
 
 fn source_alt_key(alt: &PreservedElement) -> Option<OwnerKey> {
-    let id = DialogueAltId::parse_decimal(attr(alt, "Id")?)?.to_string();
+    let id = DialogueAltId::parse_decimal(unique_attribute(alt, "Id")?)?.to_string();
     let paragraphs = direct_child_indices(alt, "Paragraph");
     let [index] = paragraphs.as_slice() else {
         return None;

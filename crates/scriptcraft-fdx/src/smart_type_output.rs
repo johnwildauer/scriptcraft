@@ -1,9 +1,12 @@
 //! Bounded reconciliation for the native SmartType projection and private v1
 //! suppression metadata.
 
+use crate::constants::FDX_ROOT;
 use crate::diagnostics::{map_model_error, map_preservation_error, FdxError};
 use crate::reader::{RawAttribute, RawElement, RawNode};
 use crate::smart_type::import_smart_type;
+use crate::tree::raw_element;
+use crate::writer::validate_staged_xml;
 use scriptcraft_model::preservation::{
     NamespaceBinding, PreservationState, PreservedAttribute, PreservedElement, PreservedNode,
     SourceName,
@@ -15,7 +18,6 @@ use scriptcraft_model::{
 use std::collections::BTreeSet;
 
 const PRIVATE_NS: &str = "urn:scriptcraft:smart-type";
-const FDX_ROOT: &str = "FinalDraft";
 const NATIVE_CATEGORIES: [(&str, &str); 6] = [
     ("Characters", "Character"),
     ("Extensions", "Extension"),
@@ -382,35 +384,6 @@ fn retained_root_mut(
             Ok(element)
         }
         _ => Err(FdxError::InvalidRoot),
-    }
-}
-
-fn raw_element(element: &PreservedElement) -> RawElement {
-    RawElement {
-        name: element.name.clone(),
-        attributes: element
-            .attributes
-            .iter()
-            .map(|attribute| RawAttribute {
-                name: attribute.name.clone(),
-                value: attribute.value.clone(),
-            })
-            .collect(),
-        namespace_bindings: element.namespace_bindings.clone(),
-        children: element.children.iter().map(raw_node).collect(),
-    }
-}
-
-fn raw_node(node: &PreservedNode) -> RawNode {
-    match node {
-        PreservedNode::Element(element) => RawNode::Element(raw_element(element)),
-        PreservedNode::Text(text) => RawNode::Text(text.as_str().to_owned()),
-        PreservedNode::CData(text) => RawNode::CData(text.as_str().to_owned()),
-        PreservedNode::Comment(text) => RawNode::Comment(text.as_str().to_owned()),
-        PreservedNode::ProcessingInstruction { target, data } => RawNode::ProcessingInstruction {
-            target: target.as_str().to_owned(),
-            data: data.as_str().to_owned(),
-        },
     }
 }
 
@@ -858,24 +831,9 @@ fn child_element(
     local: &str,
     attributes: Vec<PreservedAttribute>,
 ) -> PreservedElement {
-    let prefix = parent
-        .qualified_name
-        .as_deref()
-        .and_then(|name| name.rsplit_once(':').map(|(prefix, _)| prefix));
-    let qualified = prefix.map_or_else(|| local.to_owned(), |prefix| format!("{prefix}:{local}"));
     PreservedElement {
-        name: SourceName {
-            namespace_uri: parent.namespace_uri.clone(),
-            local_name: local.to_owned(),
-            qualified_name: Some(qualified),
-        },
         attributes,
-        namespace_bindings: Vec::new(),
-        source_type: None,
-        ownership: scriptcraft_model::preservation::SourceOwnership::Opaque,
-        dependency_confidence: scriptcraft_model::preservation::DependencyConfidence::Unknown,
-        anchor: None,
-        children: Vec::new().into(),
+        ..crate::tree::new_lineage_element(parent, local, Vec::new())
     }
 }
 
@@ -888,17 +846,4 @@ fn plain_attribute(name: &str, value: &str) -> PreservedAttribute {
         },
         value: value.to_owned(),
     }
-}
-
-fn validate_staged_xml(preservation: &PreservationState) -> Result<(), FdxError> {
-    let mut output = crate::constants::XML_DECLARATION_WITHOUT_TRAILING_LF.to_owned();
-    for section in &preservation.sections {
-        for node in &section.children {
-            crate::writer::write_node(node, &mut output, 0)?;
-        }
-    }
-    if output.len() > crate::MAX_SOURCE_BYTES {
-        return Err(FdxError::SourceTooLarge);
-    }
-    Ok(())
 }

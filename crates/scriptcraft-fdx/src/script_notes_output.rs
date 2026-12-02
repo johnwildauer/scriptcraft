@@ -1,21 +1,13 @@
 //! Detached retained-source reconciliation and preservation-free ScriptNotes output.
 
-use crate::content::fixed_inches_string;
+use crate::content::{fixed_inches_string, generated_indent};
 use crate::diagnostics::FdxError;
-use crate::tree::{new_lineage_element, plain_source_name};
+use crate::tree::{new_lineage_element, plain_source_name, unique_attribute};
 use scriptcraft_model::preservation::{
     PreservedAttribute, PreservedElement, PreservedNode, PreservedSection, SourceName,
 };
 use scriptcraft_model::{Project, ScriptNote, ScriptNoteParagraph, TextRun};
 use std::collections::{BTreeMap, BTreeSet};
-
-fn child_index(parent: &PreservedElement, name: &str) -> Option<usize> {
-    parent.children.iter().position(|node| {
-        matches!(node,
-        PreservedNode::Element(child) if child.name.local_name == name
-            && child.name.namespace_uri == parent.name.namespace_uri)
-    })
-}
 
 fn child_mut(
     parent: &mut PreservedElement,
@@ -27,42 +19,8 @@ fn child_mut(
     }
 }
 
-fn raw_attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut found = None;
-    for attribute in &element.attributes {
-        if attribute.name.namespace_uri.is_none() && attribute.name.local_name == name {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(attribute.value.as_str());
-        }
-    }
-    found
-}
-
-fn identity<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    raw_attribute(element, name)
-}
-
 fn set_attribute(element: &mut PreservedElement, name: &str, value: &str) -> Result<(), FdxError> {
-    let indexes = element
-        .attributes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, attribute)| {
-            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-    match indexes.as_slice() {
-        [] => element.attributes.push(PreservedAttribute {
-            name: plain_source_name(name),
-            value: value.to_owned(),
-        }),
-        [index] => element.attributes[*index].value = value.to_owned(),
-        _ => return Err(FdxError::AmbiguousIdentity),
-    }
-    Ok(())
+    crate::tree::set_unique_attribute(element, name, value.to_owned(), FdxError::AmbiguousIdentity)
 }
 
 fn set_single_attribute(element: &mut PreservedElement, name: &str, value: &str) {
@@ -103,14 +61,6 @@ fn generated_run(parent: &SourceName, run: &TextRun) -> PreservedElement {
             .push(PreservedNode::Text(run.text.clone().into()));
     }
     text
-}
-
-fn generated_note_indent(value: scriptcraft_model::formatting::FixedPoint) -> String {
-    if value.raw() == 0 {
-        "0.00".into()
-    } else {
-        fixed_inches_string(value)
-    }
 }
 
 fn update_run_shell(text: &mut PreservedElement, run: &TextRun) {
@@ -157,7 +107,7 @@ fn reconcile_text(
     paragraph: &mut PreservedElement,
     semantic: &ScriptNoteParagraph,
 ) -> Result<(), FdxError> {
-    let raw = crate::beat_board_output::raw_element(paragraph);
+    let raw = crate::tree::raw_element(paragraph);
     let source_runs = crate::content::semantic_text_runs(&raw, false, false)?;
     if source_runs == semantic.runs {
         return Ok(());
@@ -206,39 +156,15 @@ fn reconcile_setting<T: PartialEq>(
     new: Option<T>,
     format: impl FnOnce(T) -> String,
 ) -> Result<(), FdxError> {
-    if old == new {
-        return Ok(());
-    }
-    match new {
-        Some(value) => set_attribute(element, name, &format(value)),
-        None => {
-            let matches = element
-                .attributes
-                .iter()
-                .enumerate()
-                .filter_map(|(index, attribute)| {
-                    (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                        .then_some(index)
-                })
-                .collect::<Vec<_>>();
-            if matches.len() > 1 {
-                return Err(FdxError::AmbiguousIdentity);
-            }
-            if let Some(index) = matches.first() {
-                element.attributes.remove(*index);
-            }
-            Ok(())
-        }
-    }
+    crate::tree::reconcile_setting(element, name, old, new, format, FdxError::AmbiguousIdentity)
 }
 
 fn reconcile_settings(
     element: &mut PreservedElement,
     paragraph: &ScriptNoteParagraph,
 ) -> Result<(), FdxError> {
-    let old =
-        crate::content::direct_paragraph_overrides(&crate::beat_board_output::raw_element(element))
-            .unwrap_or_default();
+    let old = crate::content::direct_paragraph_overrides(&crate::tree::raw_element(element))
+        .unwrap_or_default();
     let new = paragraph.direct_settings;
     reconcile_setting(
         element,
@@ -332,16 +258,16 @@ fn generated_paragraph(
         "Paragraph",
         vec![
             ("Alignment".into(), alignment.fdx_value().into()),
-            ("FirstIndent".into(), generated_note_indent(first)),
+            ("FirstIndent".into(), generated_indent(first)),
             ("Leading".into(), leading.fdx_value().into()),
-            ("LeftIndent".into(), generated_note_indent(left)),
+            ("LeftIndent".into(), generated_indent(left)),
             ("OutlineLevel".into(), "0".into()),
             (
                 "RightIndent".into(),
                 if right.raw() == 61_200 {
                     "8.50".into()
                 } else {
-                    generated_note_indent(right)
+                    generated_indent(right)
                 },
             ),
             ("SpaceBefore".into(), before.decimal_string()),
@@ -368,7 +294,10 @@ fn generated_paragraph(
 }
 
 fn raw_note_identity(element: &PreservedElement) -> (Option<&str>, Option<&str>) {
-    (identity(element, "RefId"), identity(element, "Id"))
+    (
+        unique_attribute(element, "RefId"),
+        unique_attribute(element, "Id"),
+    )
 }
 
 fn note_matches(source: &PreservedElement, baseline: &ScriptNote) -> bool {
@@ -446,7 +375,7 @@ fn reconcile_note(
     }
     if note.note_type != baseline.note_type {
         set_attribute(source, "Type", note.note_type.as_deref().unwrap_or(""))?;
-    } else if note.note_type.is_none() && raw_attribute(source, "Type").is_none() {
+    } else if note.note_type.is_none() && unique_attribute(source, "Type").is_none() {
         set_attribute(source, "Type", "")?;
     }
     let mut source_type = None;

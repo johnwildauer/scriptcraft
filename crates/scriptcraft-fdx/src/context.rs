@@ -19,15 +19,15 @@ pub enum SaveOperation {
 /// effects; transactional saves capture one timestamp before candidate work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveContext {
-    operation: SaveOperation,
-    timestamp: String,
-    session_open_timestamp: Option<String>,
-    window_state: WindowState,
-    text_state: TextState,
-    display_mode: ScriptPanelDisplayMode,
-    invisibles_state: InvisiblesState,
-    beat_board_view_state: BeatBoardViewState,
-    story_map_view_state: StoryMapViewState,
+    pub operation: SaveOperation,
+    pub timestamp: String,
+    pub session_open_timestamp: Option<String>,
+    pub window_state: WindowState,
+    pub text_state: TextState,
+    pub display_mode: ScriptPanelDisplayMode,
+    pub invisibles_state: InvisiblesState,
+    pub beat_board_view_state: BeatBoardViewState,
+    pub story_map_view_state: StoryMapViewState,
 }
 
 impl SaveContext {
@@ -45,108 +45,16 @@ impl SaveContext {
         }
     }
 
-    pub fn with_session_open_timestamp(mut self, timestamp: String) -> Self {
-        self.session_open_timestamp = Some(timestamp);
-        self
-    }
-
-    pub fn with_window_state(mut self, window_state: WindowState) -> Self {
-        self.window_state = window_state;
-        self
-    }
-
-    pub fn with_text_state(mut self, text_state: TextState) -> Self {
-        self.text_state = text_state;
-        self
-    }
-
-    pub fn with_display_mode(mut self, display_mode: ScriptPanelDisplayMode) -> Self {
-        self.display_mode = display_mode;
-        self
-    }
-
-    pub fn with_invisibles_state(mut self, invisibles_state: InvisiblesState) -> Self {
-        self.invisibles_state = invisibles_state;
-        self
-    }
-
-    /// Capture the disposable Beat viewport without changing semantic state.
-    pub fn with_beat_board_view_state(mut self, state: BeatBoardViewState) -> Self {
-        self.beat_board_view_state = state;
-        self
-    }
-
-    /// Capture disposable Story Map view values for transactional output.
-    pub fn with_story_map_view_state(mut self, state: StoryMapViewState) -> Self {
-        self.story_map_view_state = state;
-        self
-    }
-
-    pub(crate) const fn operation(&self) -> SaveOperation {
-        self.operation
-    }
-
-    pub(crate) fn timestamp(&self) -> &str {
-        &self.timestamp
-    }
-
-    pub(crate) fn session_open_timestamp(&self) -> Option<&str> {
-        self.session_open_timestamp.as_deref()
-    }
-
-    pub(crate) const fn window_state(&self) -> WindowState {
-        self.window_state
-    }
-
-    pub(crate) const fn text_state(&self) -> TextState {
-        self.text_state
-    }
-
-    pub(crate) const fn display_mode(&self) -> ScriptPanelDisplayMode {
-        self.display_mode
-    }
-
-    pub(crate) const fn invisibles_state(&self) -> InvisiblesState {
-        self.invisibles_state
-    }
-
-    pub(crate) const fn beat_board_view_state(&self) -> BeatBoardViewState {
-        self.beat_board_view_state
-    }
-
-    pub(crate) const fn story_map_view_state(&self) -> StoryMapViewState {
-        self.story_map_view_state
-    }
-
     pub(crate) fn allocate_lineage_id(
         &mut self,
         reserved: &mut BTreeSet<String>,
     ) -> Result<String, FdxError> {
-        const MAX_ATTEMPTS: usize = 16;
-        for _ in 0..MAX_ATTEMPTS {
-            let mut bytes = [0; 16];
-            getrandom::fill(&mut bytes)
-                .map_err(|_| SaveDiagnosticCode::LineageIdentityEntropyUnavailable.error())?;
-            bytes[6] = (bytes[6] & 0x0f) | 0x40;
-            bytes[8] = (bytes[8] & 0x3f) | 0x80;
-            let candidate = uuid::Uuid::from_bytes(bytes).hyphenated().to_string();
-            if is_lowercase_uuid_v4(&candidate) && reserved.insert(candidate.clone()) {
-                return Ok(candidate);
-            }
-        }
-        Err(SaveDiagnosticCode::LineageIdentityCollisionLimit.error())
+        allocate_uuid_v4(
+            reserved,
+            SaveDiagnosticCode::LineageIdentityEntropyUnavailable.error(),
+            SaveDiagnosticCode::LineageIdentityCollisionLimit.error(),
+        )
     }
-}
-
-fn is_lowercase_uuid_v4(value: &str) -> bool {
-    if value.len() != 36 || value.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return false;
-    }
-    uuid::Uuid::parse_str(value).is_ok_and(|uuid| {
-        uuid.hyphenated().to_string() == value
-            && uuid.get_version() == Some(uuid::Version::Random)
-            && uuid.get_variant() == uuid::Variant::RFC4122
-    })
 }
 
 pub(crate) fn valid_document_ref_datetime(value: &str) -> bool {
@@ -193,4 +101,24 @@ pub fn current_timestamp() -> String {
         local.minute(),
         local.second()
     )
+}
+
+pub(crate) fn allocate_uuid_v4(
+    reserved: &mut BTreeSet<String>,
+    entropy: FdxError,
+    collision: FdxError,
+) -> Result<String, FdxError> {
+    for _ in 0..16 {
+        let mut bytes = [0_u8; 16];
+        if getrandom::fill(&mut bytes).is_err() {
+            return Err(entropy);
+        }
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let candidate = uuid::Uuid::from_bytes(bytes).hyphenated().to_string();
+        if reserved.insert(candidate.clone()) {
+            return Ok(candidate);
+        }
+    }
+    Err(collision)
 }

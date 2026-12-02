@@ -5,7 +5,7 @@ use crate::diagnostics::{map_model_error, map_paragraph_id_error, FdxError, Save
 use crate::identity::raw_identity_attribute as identity_attribute;
 use crate::reader::{attribute, validate_xml_chars, RawElement, RawNode};
 use crate::settings::bounded_inches;
-use crate::tree::{preserve_misc_node, preserve_opaque_element, preserved_element};
+use crate::tree::{is_fdx_element, preserve_misc_node, preserve_opaque_element, preserved_element};
 use crate::writer::validate_qname;
 use scriptcraft_model::dual_dialogue::{DualDialogueGroup, DualDialogueWrapperProvenance};
 use scriptcraft_model::element_definition::SemanticCapabilities;
@@ -25,10 +25,6 @@ use scriptcraft_model::{
     BodyOwner, Project, RunAttribute, ScreenplayElement, SourceFormat, SourceProvenance,
     SourceSection, StableId, TextRun, TitlePageParagraph,
 };
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
-}
 
 pub(crate) use crate::reader::{classify_preserved_element, SourceClass};
 
@@ -683,6 +679,14 @@ pub(crate) fn fixed_inches_string(value: FixedPoint) -> String {
     format!("{sign}{whole}.{fraction}")
 }
 
+pub(crate) fn generated_indent(value: FixedPoint) -> String {
+    if value.raw() == 0 {
+        "0.00".into()
+    } else {
+        fixed_inches_string(value)
+    }
+}
+
 impl ImportedSemanticParagraph {
     pub(crate) fn id(&self) -> &StableId {
         match self {
@@ -792,8 +796,7 @@ pub(crate) fn semantic_text_runs(
             SourceClass::RecognizedAttachment
             | SourceClass::KnownIdentity
             | SourceClass::Structural
-            | SourceClass::GenericOpaque
-            | SourceClass::InvalidUnsafe => {
+            | SourceClass::GenericOpaque => {
                 // Opaque children, including recognized owner attachments,
                 // remain at their source positions and are never text runs.
                 continue;

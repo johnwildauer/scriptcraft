@@ -3,7 +3,7 @@
 use crate::constants::FDX_ROOT;
 use crate::document::ScriptPanelDisplayMode;
 use crate::reader::{RawElement, RawNode};
-use crate::tree::new_lineage_element;
+use crate::tree::{is_fdx_element, new_lineage_element};
 use crate::FdxError;
 use scriptcraft_model::preservation::{
     PreservedAttribute, PreservedElement, PreservedNode, PreservedSection, SourceName,
@@ -242,8 +242,4 @@ fn insert_root_child(
     if after == children.len() || matches!(children.get(after), Some(PreservedNode::Element(_))) {
         children.insert(after, PreservedNode::Text("\n\n  ".into()));
     }
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_namespace: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_namespace
 }

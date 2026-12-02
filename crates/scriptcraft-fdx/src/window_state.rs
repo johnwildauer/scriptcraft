@@ -3,7 +3,7 @@
 use crate::constants::FDX_ROOT;
 use crate::document::WindowState;
 use crate::reader::{RawElement, RawNode};
-use crate::tree::new_lineage_element;
+use crate::tree::{is_fdx_element, new_lineage_element};
 use crate::FdxError;
 use scriptcraft_model::preservation::{
     PreservedElement, PreservedNode, PreservedSection, SourceName,
@@ -157,8 +157,4 @@ pub(crate) fn reconcile_root_window_state(
             .insert(after, PreservedNode::Text("\n\n  ".into()));
     }
     Ok(())
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }

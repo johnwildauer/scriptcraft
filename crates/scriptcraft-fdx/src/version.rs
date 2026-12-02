@@ -2,10 +2,13 @@
 
 use crate::constants::{FDX_ROOT, FDX_VERSION};
 use crate::diagnostics::FdxError;
+use crate::document::{
+    FdxImportCandidate, FdxImportOutcome, FdxMigrationConsent, FdxMigrationKind,
+};
 use crate::reader::{attribute, parse_document, RawElement, RawNode};
-use crate::tree::preserve_misc_node;
+use crate::tree::{is_fdx_element, preserve_misc_node};
 use crate::writer::write_node;
-use crate::{FdxVersionDirection, FdxVersionStatus, MAX_SOURCE_BYTES};
+use crate::{read_v6, write_v6, FdxVersionDirection, FdxVersionStatus, MAX_SOURCE_BYTES};
 use scriptcraft_model::preservation::{PreservedNode, PreservedSection};
 
 /// Securely parse and classify the root version without building an editing
@@ -177,6 +180,40 @@ pub(crate) fn version_status(root: &RawElement) -> Result<FdxVersionStatus, FdxE
     })
 }
 
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
+pub fn import_fdx(
+    input: &[u8],
+    consent: FdxMigrationConsent,
+) -> Result<FdxImportOutcome, FdxError> {
+    match preflight_version(input)? {
+        FdxVersionStatus::Version6 => {
+            Ok(FdxImportOutcome::Candidate(Box::new(FdxImportCandidate {
+                document: read_v6(input)?,
+                migration: None,
+            })))
+        }
+        FdxVersionStatus::ExplicitNon6 {
+            declared,
+            direction,
+        } => {
+            if consent == FdxMigrationConsent::Cancel {
+                return Ok(FdxImportOutcome::Cancelled {
+                    declared_version: declared,
+                });
+            }
+            let migrated = prepare_non_v6_source(input, direction)?;
+            let document = read_v6(&migrated)?;
+            write_v6(&document.project)?;
+            let migration = match direction {
+                FdxVersionDirection::Older => FdxMigrationKind::OlderLossy { declared },
+                FdxVersionDirection::Newer => FdxMigrationKind::NewerBestEffort { declared },
+            };
+            Ok(FdxImportOutcome::Candidate(Box::new(FdxImportCandidate {
+                document,
+                migration: Some(migration),
+            })))
+        }
+        FdxVersionStatus::Missing => Err(FdxError::MissingVersion),
+        FdxVersionStatus::Malformed => Err(FdxError::InvalidVersion),
+        FdxVersionStatus::Duplicate => Err(FdxError::DuplicateVersion),
+    }
 }

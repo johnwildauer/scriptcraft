@@ -1,16 +1,20 @@
 //! Narrow direct-root FDX persistence for document ignored words.
 
+use crate::constants::FDX_ROOT;
 use crate::diagnostics::{map_preservation_error, FdxError};
 use crate::reader::{RawAttribute, RawElement, RawNode};
+use crate::tree::{
+    is_fdx_element as is_element, is_preserved_fdx_element as is_preserved_element, raw_node,
+};
+use crate::writer::validate_staged_xml;
 use scriptcraft_model::preservation::{
-    PreservationState, PreservedAttribute, PreservedElement, PreservedNode, SourceName,
+    PreservationState, PreservedElement, PreservedNode, SourceName,
 };
 use scriptcraft_model::{
     IgnoredWords, IgnoredWordsAvailability, Project, MAX_IGNORED_WORD_BYTES,
     MAX_IGNORED_WORD_IDENTITIES, MAX_IGNORED_WORD_TOTAL_BYTES,
 };
 
-const ROOT_NAME: &str = "FinalDraft";
 const BLOCK_NAME: &str = "SpellCheckIgnoreLists";
 const WORDS_NAME: &str = "IgnoredWords";
 const WORD_NAME: &str = "Word";
@@ -209,8 +213,8 @@ pub(crate) fn generated_ignored_words(
     }
     let root = SourceName {
         namespace_uri: None,
-        local_name: ROOT_NAME.to_owned(),
-        qualified_name: Some(ROOT_NAME.to_owned()),
+        local_name: FDX_ROOT.to_owned(),
+        qualified_name: Some(FDX_ROOT.to_owned()),
     };
     let mut block = child_element(&root, BLOCK_NAME);
     block.children.push(PreservedNode::Element(child_element(
@@ -345,7 +349,7 @@ fn retained_root(preservation: &PreservationState) -> Result<&PreservedElement, 
         .flat_map(|section| section.children.iter())
         .filter_map(|node| match node {
             PreservedNode::Element(element)
-                if element.name.local_name == ROOT_NAME
+                if element.name.local_name == FDX_ROOT
                     && unqualified_attribute(element, "DocumentType") == Some("Script") =>
             {
                 Some(element)
@@ -373,7 +377,7 @@ fn retained_root_mut(
                 .enumerate()
                 .filter_map(move |(node_index, node)| match node {
                     PreservedNode::Element(element)
-                        if element.name.local_name == ROOT_NAME
+                        if element.name.local_name == FDX_ROOT
                             && unqualified_attribute(element, "DocumentType") == Some("Script") =>
                     {
                         Some((section_index, node_index))
@@ -393,31 +397,6 @@ fn retained_root_mut(
     {
         Some(PreservedNode::Element(element)) => Ok(element),
         _ => Err(FdxError::InvalidRoot),
-    }
-}
-
-fn raw_node(node: &PreservedNode) -> RawNode {
-    match node {
-        PreservedNode::Element(element) => RawNode::Element(RawElement {
-            name: element.name.clone(),
-            attributes: element
-                .attributes
-                .iter()
-                .map(|attribute| RawAttribute {
-                    name: attribute.name.clone(),
-                    value: attribute.value.clone(),
-                })
-                .collect(),
-            namespace_bindings: element.namespace_bindings.clone(),
-            children: element.children.iter().map(raw_node).collect(),
-        }),
-        PreservedNode::Text(text) => RawNode::Text(text.as_str().to_owned()),
-        PreservedNode::CData(text) => RawNode::CData(text.as_str().to_owned()),
-        PreservedNode::Comment(text) => RawNode::Comment(text.as_str().to_owned()),
-        PreservedNode::ProcessingInstruction { target, data } => RawNode::ProcessingInstruction {
-            target: target.as_str().to_owned(),
-            data: data.as_str().to_owned(),
-        },
     }
 }
 
@@ -442,33 +421,7 @@ fn managed_block_region(root: &PreservedElement) -> Vec<PreservedNode> {
 }
 
 fn child_element(parent: &SourceName, local: &str) -> PreservedElement {
-    let prefix = parent
-        .qualified_name
-        .as_deref()
-        .and_then(|name| name.rsplit_once(':').map(|(prefix, _)| prefix));
-    let qualified = prefix.map_or_else(|| local.to_owned(), |prefix| format!("{prefix}:{local}"));
-    PreservedElement {
-        name: SourceName {
-            namespace_uri: parent.namespace_uri.clone(),
-            local_name: local.to_owned(),
-            qualified_name: Some(qualified),
-        },
-        attributes: Vec::<PreservedAttribute>::new(),
-        namespace_bindings: Vec::new(),
-        source_type: None,
-        ownership: scriptcraft_model::preservation::SourceOwnership::Opaque,
-        dependency_confidence: scriptcraft_model::preservation::DependencyConfidence::Unknown,
-        anchor: None,
-        children: Vec::new().into(),
-    }
-}
-
-fn is_element(element: &RawElement, name: &str, namespace: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == namespace
-}
-
-fn is_preserved_element(element: &PreservedElement, name: &str, namespace: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == namespace
+    crate::tree::new_lineage_element(parent, local, Vec::new())
 }
 
 fn is_xml_whitespace(value: &str) -> bool {
@@ -485,19 +438,6 @@ fn unqualified_attribute<'a>(element: &'a PreservedElement, name: &str) -> Optio
             attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
         })
         .map(|attribute| attribute.value.as_str())
-}
-
-fn validate_staged_xml(preservation: &PreservationState) -> Result<(), FdxError> {
-    let mut output = crate::constants::XML_DECLARATION_WITHOUT_TRAILING_LF.to_owned();
-    for section in &preservation.sections {
-        for node in &section.children {
-            crate::writer::write_node(node, &mut output, 0)?;
-        }
-    }
-    if output.len() > crate::MAX_SOURCE_BYTES {
-        return Err(FdxError::SourceTooLarge);
-    }
-    Ok(())
 }
 
 /// Accounts explicit words for source-backed and generated output budgets.

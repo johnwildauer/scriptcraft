@@ -1,8 +1,10 @@
 //! Raw ElementSettings parsing, import normalization, and definition completion.
 
+use crate::constants::MAX_FONT_FAMILY_BYTES;
 use crate::diagnostics::FdxError;
 use crate::reader::{attribute, RawElement, RawNode};
 use crate::settings::bounded_inches;
+use crate::tree::is_fdx_element;
 use scriptcraft_model::element_definition::{
     ElementBehavior, ElementDefinition, ElementFontSpec, ElementOutline, ElementParagraphSpec,
     MAX_ELEMENT_DEFINITION_STRING_BYTES,
@@ -11,15 +13,11 @@ use scriptcraft_model::element_definitions::MAX_DOCUMENT_ELEMENT_DEFINITIONS;
 use scriptcraft_model::element_type::ElementTypeKey;
 use scriptcraft_model::formatting::{FixedPoint, ParagraphAlignment};
 use scriptcraft_model::Project;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-const MAX_FONT_FAMILY_BYTES: usize = 128;
-
-/// Source-ordered winning ElementSettings drafts and their duplicate report.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ImportedElementSettings {
     pub(crate) winners: Vec<ElementSettingsDraft>,
-    pub(crate) diagnostics: crate::document::FdxImportDiagnostics,
 }
 
 /// Partial semantic projection of one winning direct-root ElementSettings.
@@ -172,18 +170,6 @@ pub(crate) fn read_element_settings(
         }
         let key = ElementTypeKey::new(label.to_owned()).map_err(|_| FdxError::InvalidValue)?;
         if !seen.insert(key.clone()) {
-            if imported.diagnostics.entries.len() < crate::document::MAX_FDX_IMPORT_DIAGNOSTICS {
-                imported.diagnostics.entries.push(
-                    crate::document::FdxImportDiagnostic::DuplicateElementSettings {
-                        settings_ordinal,
-                    },
-                );
-            } else {
-                imported.diagnostics.suppressed_duplicate_count = imported
-                    .diagnostics
-                    .suppressed_duplicate_count
-                    .saturating_add(1);
-            }
             continue;
         }
 
@@ -777,8 +763,4 @@ fn parse_yes_no(value: &str) -> Option<bool> {
         "No" => Some(false),
         _ => None,
     }
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }

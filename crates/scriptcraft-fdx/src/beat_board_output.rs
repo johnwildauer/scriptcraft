@@ -1,10 +1,13 @@
 //! Detached projection of the supported winning Beat board and its members.
 //! The semantic board owns its supported content; unrelated source stays opaque.
 
+use crate::content::generated_indent;
 use crate::context::SaveContext;
 use crate::diagnostics::{map_preservation_error, FdxError};
-use crate::reader::{RawAttribute, RawElement, RawNode};
-use crate::tree::{new_lineage_element, plain_source_name};
+use crate::tree::{
+    new_lineage_element, plain_source_name, raw_element, unique_attribute as attribute,
+    unique_id as identity,
+};
 use scriptcraft_model::preservation::{
     AnchorTarget, BoardEntityKind, ForeignIdDomain, ForeignIdentity, NamespaceBinding,
     PreservationState, PreservedAttribute, PreservedElement, PreservedNode, PreservedSection,
@@ -170,7 +173,7 @@ pub(crate) fn append_generated_board(
         .ok_or(FdxError::AmbiguousIdentity)?;
     let mut list = new_lineage_element(&root.name, "ListItems", Vec::new());
     let mut boards = new_lineage_element(&root.name, "DisplayBoards", Vec::new());
-    let view = context.beat_board_view_state();
+    let view = context.beat_board_view_state;
     let origin = view.scroll_origin();
     if origin.x > semantic.width || origin.y > semantic.height {
         return Err(FdxError::InvalidValue);
@@ -346,23 +349,6 @@ pub(crate) fn normalize_transactional_duplicates(
     Ok(removed)
 }
 
-fn attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut matches = element.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none() && attribute.name.local_name == name
-    });
-    let value = matches.next()?.value.as_str();
-    matches.next().is_none().then_some(value)
-}
-
-fn identity(element: &PreservedElement) -> Option<&str> {
-    let mut matches = element.attributes.iter().filter(|attribute| {
-        attribute.name.namespace_uri.is_none()
-            && attribute.name.local_name.eq_ignore_ascii_case("id")
-    });
-    let value = matches.next()?.value.as_str();
-    matches.next().is_none().then_some(value)
-}
-
 /// Remove only direct board Item references to ListItems that are being deleted.
 /// The board containers, their other Item children, and unrelated descendants
 /// remain source-owned and in their original order.
@@ -408,24 +394,7 @@ fn set_attribute(
     name: &str,
     value: String,
 ) -> Result<(), FdxError> {
-    let indexes = element
-        .attributes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, attribute)| {
-            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-    match indexes.as_slice() {
-        [] => element.attributes.push(PreservedAttribute {
-            name: plain_source_name(name),
-            value,
-        }),
-        [index] => element.attributes[*index].value = value,
-        _ => return Err(FdxError::AmbiguousIdentity),
-    }
-    Ok(())
+    crate::tree::set_unique_attribute(element, name, value, FdxError::AmbiguousIdentity)
 }
 
 fn reconcile_setting<T: PartialEq>(
@@ -435,32 +404,14 @@ fn reconcile_setting<T: PartialEq>(
     new: Option<T>,
     format: impl FnOnce(T) -> String,
 ) -> Result<(), FdxError> {
-    if old == new {
-        return Ok(());
-    }
-    let indexes = element
-        .attributes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, attribute)| {
-            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-    // When the semantic setting changes it owns this direct attribute, even if
-    // the previous spelling was not recognized on import.
-    if indexes.len() > 1 {
-        return Err(FdxError::UnsupportedConstruct);
-    }
-    match new {
-        Some(value) => set_attribute(element, name, format(value)),
-        None => {
-            if let Some(index) = indexes.first() {
-                element.attributes.remove(*index);
-            }
-            Ok(())
-        }
-    }
+    crate::tree::reconcile_setting(
+        element,
+        name,
+        old,
+        new,
+        format,
+        FdxError::UnsupportedConstruct,
+    )
 }
 
 fn reconcile_paragraph_settings(
@@ -546,45 +497,6 @@ fn decimal(value: BoardFixed) -> String {
             result.pop();
         }
         result
-    }
-}
-
-fn generated_indent(value: scriptcraft_model::formatting::FixedPoint) -> String {
-    if value.raw() == 0 {
-        "0.00".into()
-    } else {
-        crate::content::fixed_inches_string(value)
-    }
-}
-
-pub(crate) fn raw_element(element: &PreservedElement) -> RawElement {
-    RawElement {
-        name: element.name.clone(),
-        attributes: element
-            .attributes
-            .iter()
-            .map(|attribute| RawAttribute {
-                name: attribute.name.clone(),
-                value: attribute.value.clone(),
-            })
-            .collect(),
-        namespace_bindings: element.namespace_bindings.clone(),
-        children: element
-            .children
-            .iter()
-            .map(|child| match child {
-                PreservedNode::Element(element) => RawNode::Element(raw_element(element)),
-                PreservedNode::Text(text) => RawNode::Text(text.to_string()),
-                PreservedNode::CData(text) => RawNode::CData(text.to_string()),
-                PreservedNode::Comment(text) => RawNode::Comment(text.to_string()),
-                PreservedNode::ProcessingInstruction { target, data } => {
-                    RawNode::ProcessingInstruction {
-                        target: target.to_string(),
-                        data: data.to_string(),
-                    }
-                }
-            })
-            .collect(),
     }
 }
 
@@ -1104,7 +1016,7 @@ fn append_missing_board(
         .foreign_id
         .as_deref()
         .ok_or(FdxError::AmbiguousIdentity)?;
-    let view = context.beat_board_view_state();
+    let view = context.beat_board_view_state;
     let origin = view.scroll_origin();
     if origin.x > semantic.width || origin.y > semantic.height {
         return Err(FdxError::InvalidValue);
@@ -1621,7 +1533,7 @@ fn reconcile_existing_board(
         set_attribute(board, "Width", decimal(semantic.width))?;
         set_attribute(board, "Height", decimal(semantic.height))?;
         if transactional {
-            let view = context.beat_board_view_state();
+            let view = context.beat_board_view_state;
             let origin = view.scroll_origin();
             if origin.x > semantic.width || origin.y > semantic.height {
                 return Err(FdxError::InvalidValue);

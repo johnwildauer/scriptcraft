@@ -5,7 +5,6 @@ use crate::diagnostics::FdxError;
 use crate::element_settings_import::{read_element_settings, ElementSettingsDraft};
 use crate::reader::{attribute, parse_document, RawElement, RawNode};
 use scriptcraft_model::element_definition::ElementDefinition;
-use scriptcraft_model::element_type::ElementTypeKey;
 use std::sync::OnceLock;
 
 /// The only required-base labels and their canonical append order.
@@ -40,11 +39,6 @@ impl ScreenplayDefaults {
     pub(crate) fn general(&self) -> ElementDefinition {
         // The provider constructor enforces the fixed label order and cardinality.
         self.definitions[0].clone()
-    }
-
-    /// Returns independent owned values in required-base order.
-    pub(crate) fn definitions(&self) -> Vec<ElementDefinition> {
-        self.definitions.clone()
     }
 }
 

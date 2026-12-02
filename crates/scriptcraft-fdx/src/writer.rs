@@ -12,11 +12,10 @@ use crate::reconcile::reconcile_project_elements;
 use crate::split_state::reconcile_root_display_mode;
 use crate::text_state::{reconcile_root_text_state, reconcile_title_page_invisibles};
 use crate::verification::{
-    first_identity_set_difference, first_source_tree_difference, identity_set,
-    intended_output_graph, normalize_sections, same_generated_source_tree,
-    same_non_paragraph_identities, same_unrelated_board_graph, validate_project_output_budgets,
-    verify_managed_beat_graph, verify_story_map_board_graph, verify_writer_semantic_projection,
-    IdentitySetDifference, SourceTreeDifference,
+    first_source_tree_difference, identity_set, intended_output_graph, normalize_sections,
+    same_generated_source_tree, same_non_paragraph_identities, same_unrelated_board_graph,
+    validate_project_output_budgets, verify_managed_beat_graph, verify_story_map_board_graph,
+    verify_writer_semantic_projection,
 };
 use crate::version::prepare_preserved_root_output;
 use crate::whitespace::{
@@ -27,7 +26,7 @@ use crate::window_state::reconcile_root_window_state;
 use crate::{MAX_SOURCE_BYTES, MAX_SOURCE_DEPTH, MAX_SOURCE_NAME_OR_VALUE_BYTES};
 use scriptcraft_model::formatted_text::{normalize_project_runs, FormattedTextError};
 use scriptcraft_model::preservation::{
-    ForeignIdDomain, PreservedElement, PreservedNode, SourceEncoding,
+    ForeignIdDomain, PreservationState, PreservedElement, PreservedNode, SourceEncoding,
 };
 use scriptcraft_model::{Project, SourceFormat};
 use std::collections::BTreeSet;
@@ -235,28 +234,6 @@ fn is_xml_name_char(character: char) -> bool {
         || matches!(character, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{0300}'..='\u{036F}' | '\u{203F}'..='\u{2040}')
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WriterStage {
-    ProjectValidation,
-    PreservationValidation,
-    OriginalSourceGraphComparison,
-    ManagedSourceReconciliation,
-    NewDocumentGeneration,
-    XmlWriting,
-    OutputReread,
-    SemanticComparison,
-    IdentityComparison,
-    SourceTreeComparison,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct WriterFailure {
-    error: FdxError,
-    stage: WriterStage,
-    structural_difference: Option<SourceTreeDifference>,
-    identity_difference: Option<IdentitySetDifference>,
-}
-
 /// Serialize the supplied Project's ordered definitions and content to UTF-8
 /// Version 6 XML.
 ///
@@ -277,16 +254,11 @@ struct WriterFailure {
 /// processing instructions and opaque children are checked against the re-read
 /// output.
 pub fn write_v6(project: &Project) -> Result<Vec<u8>, FdxError> {
-    write_v6_with_diagnostics(project).map_err(|failure| failure.error)
-}
-
-/// Serialize with save-scoped context without transactional duplicate removal.
-/// The session's transactional candidate uses the separate entry point below.
-pub fn write_v6_for_save(
-    project: &Project,
-    context: &mut SaveContext,
-) -> Result<Vec<u8>, FdxError> {
-    write_v6_with_context(project, context).map_err(|failure| failure.error)
+    write_v6_with_mode(
+        project,
+        &mut SaveContext::new(SaveOperation::DirectSerialization),
+        false,
+    )
 }
 
 /// Serialize the detached candidate prepared by transactional Save/Save As.
@@ -296,69 +268,17 @@ pub fn write_v6_for_transactional_save(
     context: &mut SaveContext,
 ) -> Result<Vec<u8>, FdxError> {
     if !matches!(
-        context.operation(),
+        context.operation,
         SaveOperation::Save | SaveOperation::SaveAs
     ) {
         return Err(FdxError::InvalidValue);
     }
-    write_v6_with_transactional_context(project, context).map_err(|failure| failure.error)
-}
-
-// WriterFailure intentionally carries bounded structural/identity differences
-// to the save-diagnostics boundary; boxing it would churn the internal protocol.
-#[allow(clippy::result_large_err)]
-fn write_v6_with_diagnostics(project: &Project) -> Result<Vec<u8>, WriterFailure> {
-    let mut context = SaveContext::new(SaveOperation::DirectSerialization);
-    write_v6_with_context(project, &mut context)
-}
-
-#[allow(clippy::result_large_err)]
-fn write_v6_with_context(
-    project: &Project,
-    context: &mut SaveContext,
-) -> Result<Vec<u8>, WriterFailure> {
-    write_v6_with_mode(project, context, false)
-}
-
-#[allow(clippy::result_large_err)]
-fn write_v6_with_transactional_context(
-    project: &Project,
-    context: &mut SaveContext,
-) -> Result<Vec<u8>, WriterFailure> {
     write_v6_with_mode(project, context, true)
 }
 
-#[allow(clippy::result_large_err)]
 fn write_v6_with_mode(
     project: &Project,
     context: &mut SaveContext,
-    normalize_duplicates: bool,
-) -> Result<Vec<u8>, WriterFailure> {
-    let mut stage = WriterStage::ProjectValidation;
-    let mut structural_difference = None;
-    let mut identity_difference = None;
-    write_v6_inner(
-        project,
-        context,
-        &mut stage,
-        &mut structural_difference,
-        &mut identity_difference,
-        normalize_duplicates,
-    )
-    .map_err(|error| WriterFailure {
-        error,
-        stage,
-        structural_difference,
-        identity_difference,
-    })
-}
-
-fn write_v6_inner(
-    project: &Project,
-    context: &mut SaveContext,
-    stage: &mut WriterStage,
-    structural_difference: &mut Option<SourceTreeDifference>,
-    identity_difference: &mut Option<IdentitySetDifference>,
     normalize_duplicates: bool,
 ) -> Result<Vec<u8>, FdxError> {
     // Serialization owns a defensive detached normalization boundary. Every
@@ -387,17 +307,18 @@ fn write_v6_inner(
         crate::element_settings::reconcile_project_element_settings(&mut validation_project)?;
     }
     validation_project.validate().map_err(map_model_error)?;
-    if !valid_document_ref_datetime(context.timestamp()) {
+    if !valid_document_ref_datetime(&context.timestamp) {
         return Err(FdxError::InvalidValue);
     }
-    if context.operation() != SaveOperation::DirectSerialization
+    if context.operation != SaveOperation::DirectSerialization
         && context
-            .session_open_timestamp()
+            .session_open_timestamp
+            .as_deref()
             .is_none_or(|timestamp| !valid_document_ref_datetime(timestamp))
     {
         return Err(FdxError::InvalidValue);
     }
-    let window_state = context.window_state();
+    let window_state = context.window_state;
     if WindowState::new(
         window_state.left,
         window_state.top,
@@ -410,13 +331,11 @@ fn write_v6_inner(
     validate_project_output_budgets(project, context)?;
 
     let (nodes, expected_preserved_sections) = if let Some(state) = &project.preservation {
-        *stage = WriterStage::PreservationValidation;
         state.validate().map_err(map_preservation_error)?;
         if state.source.format != SourceFormat::Fdx || state.source.encoding != SourceEncoding::Utf8
         {
             return Err(SaveDiagnosticCode::WriteSourceFormat.error());
         }
-        *stage = WriterStage::OriginalSourceGraphComparison;
         let original = read_v6(&state.source.original_bytes).map_err(|error| {
             save_diagnostic_at(error, SaveDiagnosticCode::WriteOriginalRereadPropagation)
         })?;
@@ -454,24 +373,23 @@ fn write_v6_inner(
         let mut effective_identities = state.identities.clone();
         prepare_preserved_root_output(&mut sections)?;
         crate::settings::reconcile_root_page_layout(&mut sections, project.page_layout())?;
-        if context.operation() != SaveOperation::DirectSerialization {
+        if context.operation != SaveOperation::DirectSerialization {
             effective_identities.extend(reconcile_document_lineage(
                 &mut sections,
                 &state.identities,
                 project,
                 context,
             )?);
-            reconcile_root_window_state(&mut sections, context.window_state())?;
-            reconcile_root_display_mode(&mut sections, context.display_mode())?;
+            reconcile_root_window_state(&mut sections, context.window_state)?;
+            reconcile_root_display_mode(&mut sections, context.display_mode)?;
             reconcile_root_text_state(
                 &mut sections,
                 project,
-                context.text_state(),
-                context.invisibles_state().show_body,
+                context.text_state,
+                context.invisibles_state.show_body,
             )?;
-            reconcile_title_page_invisibles(&mut sections, context.invisibles_state())?;
+            reconcile_title_page_invisibles(&mut sections, context.invisibles_state)?;
         }
-        *stage = WriterStage::ManagedSourceReconciliation;
         let mut definition_projection = state.clone();
         definition_projection.sections = sections;
         crate::element_settings::reconcile_retained_project_element_settings(
@@ -558,7 +476,6 @@ fn write_v6_inner(
             )),
         )
     } else {
-        *stage = WriterStage::NewDocumentGeneration;
         let mut nodes = crate::new_document::make_new_document_nodes(project, context)?;
         format_generated_structure(&mut nodes);
         (nodes, None)
@@ -566,7 +483,6 @@ fn write_v6_inner(
 
     // Derive the complete intended graph from the detached tree, not from the
     // pre-reconciliation preservation registry or the eventual reread alone.
-    *stage = WriterStage::IdentityComparison;
     let (intended_identities, intended_graph) =
         intended_output_graph(&nodes, normalize_duplicates, project)?;
     verify_managed_beat_graph(project.beat_board(), &intended_identities, &intended_graph)?;
@@ -584,7 +500,6 @@ fn write_v6_inner(
         let expected = identity_set(expected_identities);
         let intended = identity_set(&intended_identities);
         if expected != intended {
-            *identity_difference = first_identity_set_difference(&expected, &intended);
             return Err(SaveDiagnosticCode::WriteIdentitySetMismatch.error());
         }
         if !same_unrelated_board_graph(
@@ -600,7 +515,6 @@ fn write_v6_inner(
         }
     }
 
-    *stage = WriterStage::XmlWriting;
     let declaration = if project.preservation.is_some() {
         // Source-backed output assigns declaration-to-root separation solely to
         // the retained top-level nodes emitted below.
@@ -620,13 +534,10 @@ fn write_v6_inner(
         return Err(FdxError::SourceTooLarge);
     }
     let bytes = output.into_bytes();
-    *stage = WriterStage::OutputReread;
     let written = read_v6(&bytes).map_err(|error| {
         save_diagnostic_at(error, SaveDiagnosticCode::WriteOutputRereadPropagation)
     })?;
-    *stage = WriterStage::SemanticComparison;
     verify_writer_semantic_projection(project, &written.project)?;
-    *stage = WriterStage::IdentityComparison;
     let actual_state = written
         .project
         .preservation
@@ -635,7 +546,6 @@ fn write_v6_inner(
     let expected_complete = identity_set(&intended_identities);
     let actual_complete = identity_set(&actual_state.identities);
     if expected_complete != actual_complete {
-        *identity_difference = first_identity_set_difference(&expected_complete, &actual_complete);
         return Err(SaveDiagnosticCode::WriteIdentitySetMismatch.error());
     }
     if actual_state.board_graph != intended_graph {
@@ -679,24 +589,20 @@ fn write_v6_inner(
             return Err(SaveDiagnosticCode::WriteOriginalIdentityGraphMismatch.error());
         }
         if actual_identity_set != expected_identity_set {
-            *identity_difference =
-                first_identity_set_difference(&expected_identity_set, &actual_identity_set);
             return Err(SaveDiagnosticCode::WriteIdentitySetMismatch.error());
         }
         let actual_sections = &actual_state.sections;
         if normalize_sections(actual_sections) != normalize_sections(&expected_sections) {
-            *stage = WriterStage::SourceTreeComparison;
             let expected = normalize_sections(&expected_sections);
             let actual = normalize_sections(actual_sections);
             let Some(difference) = first_source_tree_difference(&expected, &actual) else {
                 return Err(SaveDiagnosticCode::WriteNormalizedSourceTreeMismatch.error());
             };
-            let public_detail = difference.public_detail();
-            *structural_difference = Some(difference);
-            return Err(FdxError::SaveDiagnosticSourceTreeMismatch(public_detail));
+            return Err(FdxError::SaveDiagnosticSourceTreeMismatch(
+                difference.public_detail(),
+            ));
         }
     } else {
-        *stage = WriterStage::SourceTreeComparison;
         let mut expected = vec![PreservedNode::Text("\n".into())];
         expected.extend(nodes.iter().cloned());
         let actual = actual_state
@@ -722,4 +628,17 @@ fn map_inline_normalization_error(error: FormattedTextError) -> FdxError {
         | FormattedTextError::RunAttributeTooLarge => FdxError::ResourceLimit,
         _ => FdxError::InvalidValue,
     }
+}
+
+pub(crate) fn validate_staged_xml(preservation: &PreservationState) -> Result<(), FdxError> {
+    let mut output = XML_DECLARATION_WITHOUT_TRAILING_LF.to_owned();
+    for section in &preservation.sections {
+        for node in &section.children {
+            write_node(node, &mut output, 0)?;
+        }
+    }
+    if output.len() > MAX_SOURCE_BYTES {
+        return Err(FdxError::SourceTooLarge);
+    }
+    Ok(())
 }

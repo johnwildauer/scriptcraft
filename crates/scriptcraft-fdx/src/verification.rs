@@ -21,29 +21,6 @@ use scriptcraft_model::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IdentityDomainSummary {
-    Document,
-    Paragraph,
-    Scene,
-    Beat,
-    CastMember,
-    Character,
-    ListItem,
-    Board,
-    Image,
-    Revision,
-    Tag,
-    Other,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct IdentitySetDifference {
-    domain: IdentityDomainSummary,
-    missing: bool,
-    unexpected: bool,
-}
-
 pub(crate) fn same_non_paragraph_identities(
     left: &[ForeignIdentity],
     right: &[ForeignIdentity],
@@ -274,7 +251,7 @@ pub(crate) fn intended_output_graph(
     if roots.next().is_some() || root.name.local_name != "FinalDraft" {
         return Err(FdxError::InvalidRoot);
     }
-    let raw = crate::beat_board_output::raw_element(root);
+    let raw = crate::tree::raw_element(root);
     if transactional {
         let namespace = raw.name.namespace_uri.as_deref();
         let boards = raw
@@ -341,44 +318,6 @@ pub(crate) fn same_generated_source_tree(
         nodes
     }
     xml_projection(expected) == xml_projection(actual)
-}
-
-pub(crate) fn first_identity_set_difference(
-    expected: &BTreeSet<ForeignIdentity>,
-    actual: &BTreeSet<ForeignIdentity>,
-) -> Option<IdentitySetDifference> {
-    if let Some(identity) = expected.difference(actual).next() {
-        return Some(IdentitySetDifference {
-            domain: identity_domain_summary(&identity.domain),
-            missing: true,
-            unexpected: false,
-        });
-    }
-    actual
-        .difference(expected)
-        .next()
-        .map(|identity| IdentitySetDifference {
-            domain: identity_domain_summary(&identity.domain),
-            missing: false,
-            unexpected: true,
-        })
-}
-
-fn identity_domain_summary(domain: &ForeignIdDomain) -> IdentityDomainSummary {
-    match domain {
-        ForeignIdDomain::Document => IdentityDomainSummary::Document,
-        ForeignIdDomain::Paragraph => IdentityDomainSummary::Paragraph,
-        ForeignIdDomain::Scene => IdentityDomainSummary::Scene,
-        ForeignIdDomain::Beat => IdentityDomainSummary::Beat,
-        ForeignIdDomain::CastMember => IdentityDomainSummary::CastMember,
-        ForeignIdDomain::Character => IdentityDomainSummary::Character,
-        ForeignIdDomain::ListItem => IdentityDomainSummary::ListItem,
-        ForeignIdDomain::Board => IdentityDomainSummary::Board,
-        ForeignIdDomain::Image => IdentityDomainSummary::Image,
-        ForeignIdDomain::Revision => IdentityDomainSummary::Revision,
-        ForeignIdDomain::Tag => IdentityDomainSummary::Tag,
-        ForeignIdDomain::Other(_) => IdentityDomainSummary::Other,
-    }
 }
 
 pub(crate) fn same_semantic_elements(
@@ -878,8 +817,8 @@ pub(crate) fn validate_project_output_budgets(
         .ok_or(FdxError::AmbiguousIdentity)?;
     let mut story_map_attributes =
         vec![("Type", "StoryMap".to_owned()), ("Id", board_id.to_owned())];
-    if context.operation() != SaveOperation::DirectSerialization {
-        let view = context.story_map_view_state();
+    if context.operation != SaveOperation::DirectSerialization {
+        let view = context.story_map_view_state;
         story_map_attributes.push(("Height", view.height().to_string()));
         if let Some(width) = view.width() {
             story_map_attributes.push(("Width", crate::story_map_output::decimal_milli(width)));
@@ -1024,11 +963,9 @@ pub(crate) fn validate_project_output_budgets(
         let typography = settings.marker_typography();
         let font_attributes = [
             typography.font_family().map(|value| ("Font", value)),
-            typography.size().map(|value| ("Size", "")),
+            typography.size().map(|_| ("Size", "")),
             typography.style().map(|value| ("Style", value)),
-            typography
-                .adornment_style()
-                .map(|value| ("AdornmentStyle", "")),
+            typography.adornment_style().map(|_| ("AdornmentStyle", "")),
         ];
         event_count = event_count
             .checked_add(3 + dialogue_attributes.len())
@@ -1460,34 +1397,12 @@ pub(crate) fn normalize_sections(sections: &[PreservedSection]) -> Vec<Preserved
         .collect()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StructuralNodeKind {
-    Element,
-    Text,
-    CData,
-    Comment,
-    ProcessingInstruction,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct StructuralNodeSummary {
-    kind: StructuralNodeKind,
-    namespace_uri: Option<String>,
-    local_name: Option<String>,
-    child_count: usize,
-    attribute_count: usize,
-}
-
-/// Private, value-free first-difference metadata for unit tests. The path is a
-/// sequence of ordered child indexes prefixed by the source-section index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SourceTreeDifference {
     node_path: Vec<usize>,
     field: &'static str,
     expected_detail: Option<String>,
     actual_detail: Option<String>,
-    expected: Option<StructuralNodeSummary>,
-    actual: Option<StructuralNodeSummary>,
 }
 
 impl SourceTreeDifference {
@@ -1528,16 +1443,12 @@ fn difference(
     field: &'static str,
     expected_detail: Option<String>,
     actual_detail: Option<String>,
-    expected: Option<StructuralNodeSummary>,
-    actual: Option<StructuralNodeSummary>,
 ) -> SourceTreeDifference {
     SourceTreeDifference {
         node_path,
         field,
         expected_detail,
         actual_detail,
-        expected,
-        actual,
     }
 }
 
@@ -1663,46 +1574,6 @@ fn node_description(node: &PreservedNode) -> String {
     }
 }
 
-fn structural_node_summary(node: &PreservedNode) -> StructuralNodeSummary {
-    match node {
-        PreservedNode::Element(element) => StructuralNodeSummary {
-            kind: StructuralNodeKind::Element,
-            namespace_uri: element.name.namespace_uri.clone(),
-            local_name: Some(element.name.local_name.clone()),
-            child_count: element.children.len(),
-            attribute_count: element.attributes.len(),
-        },
-        PreservedNode::Text(_) => StructuralNodeSummary {
-            kind: StructuralNodeKind::Text,
-            namespace_uri: None,
-            local_name: None,
-            child_count: 0,
-            attribute_count: 0,
-        },
-        PreservedNode::CData(_) => StructuralNodeSummary {
-            kind: StructuralNodeKind::CData,
-            namespace_uri: None,
-            local_name: None,
-            child_count: 0,
-            attribute_count: 0,
-        },
-        PreservedNode::Comment(_) => StructuralNodeSummary {
-            kind: StructuralNodeKind::Comment,
-            namespace_uri: None,
-            local_name: None,
-            child_count: 0,
-            attribute_count: 0,
-        },
-        PreservedNode::ProcessingInstruction { .. } => StructuralNodeSummary {
-            kind: StructuralNodeKind::ProcessingInstruction,
-            namespace_uri: None,
-            local_name: None,
-            child_count: 0,
-            attribute_count: 0,
-        },
-    }
-}
-
 pub(crate) fn first_source_tree_difference(
     expected: &[PreservedSection],
     actual: &[PreservedSection],
@@ -1718,10 +1589,6 @@ pub(crate) fn first_source_tree_difference(
                 None,
                 actual_section
                     .map(|section| format!("kind={:?},ordinal={}", section.kind, section.ordinal)),
-                None,
-                actual_section
-                    .and_then(|section| section.children.first())
-                    .map(structural_node_summary),
             ));
         };
         let Some(actual_section) = actual_section else {
@@ -1732,11 +1599,6 @@ pub(crate) fn first_source_tree_difference(
                     "kind={:?},ordinal={}",
                     expected_section.kind, expected_section.ordinal
                 )),
-                None,
-                expected_section
-                    .children
-                    .first()
-                    .map(structural_node_summary),
                 None,
             ));
         };
@@ -1749,17 +1611,7 @@ pub(crate) fn first_source_tree_difference(
                 "element.namespace" => "section.namespace",
                 _ => "section.qualified-name",
             };
-            return Some(difference(
-                section_path,
-                field,
-                left,
-                right,
-                expected_section
-                    .children
-                    .first()
-                    .map(structural_node_summary),
-                actual_section.children.first().map(structural_node_summary),
-            ));
+            return Some(difference(section_path, field, left, right));
         }
         if expected_section.kind != actual_section.kind {
             return Some(difference(
@@ -1767,11 +1619,6 @@ pub(crate) fn first_source_tree_difference(
                 "section.kind",
                 Some(format!("{:?}", expected_section.kind)),
                 Some(format!("{:?}", actual_section.kind)),
-                expected_section
-                    .children
-                    .first()
-                    .map(structural_node_summary),
-                actual_section.children.first().map(structural_node_summary),
             ));
         }
         if expected_section.ordinal != actual_section.ordinal {
@@ -1780,11 +1627,6 @@ pub(crate) fn first_source_tree_difference(
                 "section.ordinal",
                 Some(expected_section.ordinal.to_string()),
                 Some(actual_section.ordinal.to_string()),
-                expected_section
-                    .children
-                    .first()
-                    .map(structural_node_summary),
-                actual_section.children.first().map(structural_node_summary),
             ));
         }
         if let Some(difference) = first_node_sequence_difference(
@@ -1829,8 +1671,6 @@ fn first_node_sequence_difference(
                 "child.presence",
                 Some(expected_detail),
                 Some(actual_detail),
-                expected_node.map(structural_node_summary),
-                actual_node.map(structural_node_summary),
             ));
         };
         if expected_node != actual_node
@@ -1842,25 +1682,14 @@ fn first_node_sequence_difference(
                 "child.order",
                 Some(node_description(expected_node)),
                 Some(node_description(actual_node)),
-                Some(structural_node_summary(expected_node)),
-                Some(structural_node_summary(actual_node)),
             ));
         }
         match (expected_node, actual_node) {
             (PreservedNode::Element(expected_element), PreservedNode::Element(actual_element)) => {
-                let expected_summary = Some(structural_node_summary(expected_node));
-                let actual_summary = Some(structural_node_summary(actual_node));
                 if let Some((field, left, right)) =
                     source_name_difference(&expected_element.name, &actual_element.name)
                 {
-                    return Some(difference(
-                        child_path,
-                        field,
-                        left,
-                        right,
-                        expected_summary,
-                        actual_summary,
-                    ));
+                    return Some(difference(child_path, field, left, right));
                 }
                 let common_attributes = expected_element
                     .attributes
@@ -1875,8 +1704,6 @@ fn first_node_sequence_difference(
                             "attribute.name-or-order",
                             safe_name_detail(Some(&left.name.local_name)),
                             safe_name_detail(Some(&right.name.local_name)),
-                            expected_summary,
-                            actual_summary,
                         ));
                     }
                     if left.value != right.value {
@@ -1885,8 +1712,6 @@ fn first_node_sequence_difference(
                             "attribute.value",
                             safe_name_detail(Some(&left.name.local_name)),
                             safe_name_detail(Some(&right.name.local_name)),
-                            expected_summary,
-                            actual_summary,
                         ));
                     }
                 }
@@ -1904,8 +1729,6 @@ fn first_node_sequence_difference(
                         "attribute.count-or-presence",
                         left,
                         right,
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 let common_bindings = expected_element
@@ -1929,8 +1752,6 @@ fn first_node_sequence_difference(
                             } else {
                                 safe_xml_name(&right.prefix)
                             }),
-                            expected_summary,
-                            actual_summary,
                         ));
                     }
                     if left.namespace_uri != right.namespace_uri {
@@ -1939,8 +1760,6 @@ fn first_node_sequence_difference(
                             "namespace-binding.namespace",
                             Some("present".into()),
                             Some("present".into()),
-                            expected_summary,
-                            actual_summary,
                         ));
                     }
                 }
@@ -1958,8 +1777,6 @@ fn first_node_sequence_difference(
                             .namespace_bindings
                             .get(common_bindings)
                             .map(|binding| safe_xml_name(&binding.prefix)),
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 if expected_element.source_type != actual_element.source_type {
@@ -1976,8 +1793,6 @@ fn first_node_sequence_difference(
                         } else {
                             "absent".into()
                         }),
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 if expected_element.ownership != actual_element.ownership {
@@ -1986,8 +1801,6 @@ fn first_node_sequence_difference(
                         "ownership",
                         Some(ownership_category(&expected_element.ownership).into()),
                         Some(ownership_category(&actual_element.ownership).into()),
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 if expected_element.dependency_confidence != actual_element.dependency_confidence {
@@ -1996,8 +1809,6 @@ fn first_node_sequence_difference(
                         "dependency-confidence",
                         Some(format!("{:?}", expected_element.dependency_confidence)),
                         Some(format!("{:?}", actual_element.dependency_confidence)),
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 // Anchor identifiers are in-memory keys and are allocated
@@ -2010,8 +1821,6 @@ fn first_node_sequence_difference(
                         "anchor",
                         Some(anchor_category(&expected_element.anchor).into()),
                         Some(anchor_category(&actual_element.anchor).into()),
-                        expected_summary,
-                        actual_summary,
                     ));
                 }
                 if let Some(difference) = first_node_sequence_difference(
@@ -2030,8 +1839,6 @@ fn first_node_sequence_difference(
                     "text.content",
                     Some(text_classification(expected_text)),
                     Some(text_classification(actual_text)),
-                    Some(structural_node_summary(expected_node)),
-                    Some(structural_node_summary(actual_node)),
                 ));
             }
             (PreservedNode::CData(expected_text), PreservedNode::CData(actual_text))
@@ -2042,8 +1849,6 @@ fn first_node_sequence_difference(
                     "cdata.content",
                     Some(text_classification(expected_text)),
                     Some(text_classification(actual_text)),
-                    Some(structural_node_summary(expected_node)),
-                    Some(structural_node_summary(actual_node)),
                 ));
             }
             (PreservedNode::Comment(expected_text), PreservedNode::Comment(actual_text))
@@ -2054,8 +1859,6 @@ fn first_node_sequence_difference(
                     "comment.content",
                     Some(text_classification(expected_text)),
                     Some(text_classification(actual_text)),
-                    Some(structural_node_summary(expected_node)),
-                    Some(structural_node_summary(actual_node)),
                 ));
             }
             (
@@ -2091,14 +1894,7 @@ fn first_node_sequence_difference(
                         Some(text_classification(actual_data)),
                     )
                 };
-                return Some(difference(
-                    child_path,
-                    field,
-                    left,
-                    right,
-                    Some(structural_node_summary(expected_node)),
-                    Some(structural_node_summary(actual_node)),
-                ));
+                return Some(difference(child_path, field, left, right));
             }
             _ => {
                 return Some(difference(
@@ -2106,8 +1902,6 @@ fn first_node_sequence_difference(
                     "node.kind-or-order",
                     Some(node_description(expected_node)),
                     Some(node_description(actual_node)),
-                    Some(structural_node_summary(expected_node)),
-                    Some(structural_node_summary(actual_node)),
                 ));
             }
         }

@@ -3,6 +3,7 @@
 use crate::constants::FDX_ROOT;
 use crate::diagnostics::{map_preservation_error, FdxError};
 use crate::reader::{attribute, RawAttribute, RawElement, RawNode};
+use crate::tree::is_fdx_element;
 use crate::{content, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES};
 use scriptcraft_model::preservation::{
     is_user_paragraph_data_lookalike, BoardEntity, BoardEntityKind, BoardGraph, ForeignIdDomain,
@@ -62,10 +63,6 @@ pub(crate) fn raw_attribute_ci<'a>(attributes: &'a [RawAttribute], name: &str) -
         }
     }
     found
-}
-
-fn is_fdx_element(element: &RawElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
 }
 
 /// Validate bounded UserParagraphData context without interpreting unsupported

@@ -32,14 +32,16 @@ pub fn save_session_with_view_state<F: FdxStorageFileSystem>(
         FdxSaveMode::Save => fdx::SaveOperation::Save,
         FdxSaveMode::SaveAs(_) | FdxSaveMode::SaveAsOverwrite(_) => fdx::SaveOperation::SaveAs,
     };
-    let mut context = fdx::SaveContext::new(operation)
-        .with_session_open_timestamp(session.session_open_timestamp().to_owned())
-        .with_window_state(window_state)
-        .with_text_state(text_state)
-        .with_invisibles_state(invisibles_state)
-        .with_display_mode(display_mode)
-        .with_beat_board_view_state(beat_board_view_state)
-        .with_story_map_view_state(story_map_view_state);
+    let mut context = fdx::SaveContext {
+        session_open_timestamp: Some(session.session_open_timestamp().to_owned()),
+        window_state,
+        text_state,
+        invisibles_state,
+        display_mode,
+        beat_board_view_state,
+        story_map_view_state,
+        ..fdx::SaveContext::new(operation)
+    };
     let (destination, existing_baseline, overwrite_consent) = match mode {
         FdxSaveMode::Save => {
             let path = target

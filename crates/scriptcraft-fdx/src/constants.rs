@@ -7,3 +7,4 @@ pub(crate) const XML_DECLARATION_WITHOUT_TRAILING_LF: &str =
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?>";
 pub(crate) const XML_DECLARATION: &str =
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?>\n";
+pub(crate) const MAX_FONT_FAMILY_BYTES: usize = 128;

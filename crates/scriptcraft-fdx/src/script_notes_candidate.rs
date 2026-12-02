@@ -5,8 +5,8 @@ use scriptcraft_model::formatting::{
     FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing, SourceParagraphOverrides,
 };
 use scriptcraft_model::paragraph_id::ParagraphIdAllocator;
+use scriptcraft_model::preservation::PreservedNode;
 use scriptcraft_model::preservation::{ForeignIdDomain, ForeignIdentity};
-use scriptcraft_model::preservation::{PreservedElement, PreservedNode};
 use scriptcraft_model::{Project, RunAttribute, ScriptNote, ScriptNotes, TextRun};
 use std::collections::BTreeSet;
 
@@ -135,7 +135,7 @@ fn selected_source_note_paragraph_ids(
                         .script_notes()
                         .iter()
                         .any(|semantic| semantic.source_note_ordinal == Some(ordinal));
-                let in_bounds = crate::beat_board_output::raw_element(note);
+                let in_bounds = crate::tree::raw_element(note);
                 let supported = semantically_known
                     || crate::script_notes::has_supported_range(&in_bounds, project);
                 if !supported {

@@ -5,6 +5,7 @@ use crate::element_settings_import::ImportedElementSettings;
 use crate::element_settings_serialization::{
     make_owned_element_settings, reconcile_owned_element_settings,
 };
+use crate::tree::{is_preserved_fdx_element, unique_attribute};
 use scriptcraft_model::element_definitions::{
     DocumentElementDefinitions, MAX_DOCUMENT_ELEMENT_DEFINITIONS,
 };
@@ -57,7 +58,7 @@ pub(crate) fn anchor_document_element_settings(
             if setting.anchor.is_some()
                 || setting.ownership != SourceOwnership::Opaque
                 || setting.source_type.as_deref() != Some(key.as_str())
-                || exact_unqualified_attribute(setting, "Type") != Some(key.as_str())
+                || unique_attribute(setting, "Type") != Some(key.as_str())
             {
                 return Err(FdxError::InvalidValue);
             }
@@ -123,23 +124,6 @@ fn with_direct_root_mut<T>(
         }
     }
     result.ok_or(FdxError::InvalidValue)
-}
-
-fn is_preserved_fdx_element(element: &PreservedElement, name: &str, root_ns: Option<&str>) -> bool {
-    element.name.local_name == name && element.name.namespace_uri.as_deref() == root_ns
-}
-
-fn exact_unqualified_attribute<'a>(element: &'a PreservedElement, name: &str) -> Option<&'a str> {
-    let mut found = None;
-    for attribute in &element.attributes {
-        if attribute.name.namespace_uri.is_none() && attribute.name.local_name == name {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(attribute.value.as_str());
-        }
-    }
-    found
 }
 
 /// Reconciles the retained direct-root ElementSettings projection from the
@@ -216,7 +200,7 @@ pub(crate) fn ordered_detached_element_settings_winners(
         if *relation != AnchorRelation::Represents
             || setting.ownership != SourceOwnership::Opaque
             || setting.source_type.as_deref() != Some(key.as_str())
-            || exact_unqualified_attribute(setting, "Type") != Some(key.as_str())
+            || unique_attribute(setting, "Type") != Some(key.as_str())
             || !definition_keys.contains(*key)
         {
             return Err(FdxError::InvalidValue);
@@ -328,7 +312,7 @@ fn reconcile_direct_root_settings(
         if !is_preserved_fdx_element(setting, "ElementSettings", root_ns) {
             continue;
         }
-        let type_label = exact_unqualified_attribute(setting, "Type");
+        let type_label = unique_attribute(setting, "Type");
         let key = type_label.and_then(|label| ElementTypeKey::new(label.to_owned()).ok());
         let anchor = setting.anchor.clone();
         if let Some(anchor_id) = &anchor {
@@ -485,7 +469,7 @@ pub fn replace_project_element_settings(
     for (node, definition) in replacement_nodes.into_iter().zip(definitions.iter()) {
         if node.anchor.is_some()
             || node.source_type.as_deref() != Some(definition.key.as_str())
-            || exact_unqualified_attribute(&node, "Type") != Some(definition.key.as_str())
+            || unique_attribute(&node, "Type") != Some(definition.key.as_str())
         {
             return Err(FdxError::InvalidValue);
         }

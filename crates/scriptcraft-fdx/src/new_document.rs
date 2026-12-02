@@ -30,7 +30,7 @@ pub(crate) fn make_new_document_nodes(
     lineage_ids.extend(project_source_paragraph_ids(project));
     let document_ref_id = context.allocate_lineage_id(&mut lineage_ids)?;
     let xref_id = if matches!(
-        context.operation(),
+        context.operation,
         SaveOperation::Save | SaveOperation::SaveAs
     ) {
         Some(context.allocate_lineage_id(&mut lineage_ids)?)
@@ -39,13 +39,17 @@ pub(crate) fn make_new_document_nodes(
     };
     let mut document_ref = preserved_element(
         "DocumentRef",
-        vec![("DateTime", context.timestamp()), ("id", &document_ref_id)],
+        vec![
+            ("DateTime", context.timestamp.as_str()),
+            ("id", &document_ref_id),
+        ],
     );
     if let Some(xref_id) = xref_id {
-        let xref_datetime = match context.operation() {
-            SaveOperation::DirectSerialization => context.timestamp(),
+        let xref_datetime = match context.operation {
+            SaveOperation::DirectSerialization => context.timestamp.as_str(),
             SaveOperation::Save | SaveOperation::SaveAs => context
-                .session_open_timestamp()
+                .session_open_timestamp
+                .as_deref()
                 .ok_or(FdxError::InvalidValue)?,
         };
         document_ref
@@ -188,17 +192,17 @@ pub(crate) fn make_new_document_nodes(
     root.children
         .push(PreservedNode::Element(window_state_element(
             &root.name,
-            context.window_state(),
+            context.window_state,
         )));
     root.children
         .push(PreservedNode::Element(text_state_element(
             &root.name,
             project,
-            context.text_state(),
-            context.invisibles_state().show_body,
+            context.text_state,
+            context.invisibles_state.show_body,
         )?));
     root.children.push(PreservedNode::Element(
-        crate::split_state::script_panel_element(&root.name, context.display_mode()),
+        crate::split_state::script_panel_element(&root.name, context.display_mode),
     ));
     for definition in project.element_definitions().iter() {
         let settings =
@@ -259,7 +263,7 @@ pub(crate) fn make_new_document_nodes(
                 ("Selection", "0,0"),
                 (
                     "ShowInvisibles",
-                    if context.invisibles_state().show_title_page {
+                    if context.invisibles_state.show_title_page {
                         "Yes"
                     } else {
                         "No"
