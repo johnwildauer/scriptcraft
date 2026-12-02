@@ -18,6 +18,9 @@ pub(crate) struct GalleryState {
     show_ruler: bool,
     show_invisibles: bool,
     toolbar_segmented_width: f32,
+    modal_open: bool,
+    modal_query: String,
+    modal_selected: usize,
 }
 
 impl GalleryState {
@@ -40,6 +43,9 @@ impl GalleryState {
             show_ruler: true,
             show_invisibles: false,
             toolbar_segmented_width: 220.0,
+            modal_open: false,
+            modal_query: String::new(),
+            modal_selected: 0,
         }
     }
 }
@@ -493,6 +499,7 @@ fn compositions(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
         "Narrow the window: items move into the overflow menu.",
     );
     popover_demo(ui, t, state);
+    modal_demo(ui, t, state);
 }
 
 const TOOLBAR_ITEMS: [(MaterialIcon, &str); 13] = [
@@ -632,6 +639,63 @@ fn popover_demo(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
         t,
         "Scroll so a button sits at the top or bottom edge, then open it: the popover must flip, not clip.",
     );
+}
+
+fn modal_demo(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
+    const ROWS: [(&str, &str); 5] = [
+        ("Bold", "Format › Style   Cmd+B"),
+        ("Save As PDF...", "File   Cmd+Shift+P"),
+        ("150%", "View › Zoom"),
+        ("Action", "Format › Change Element To"),
+        ("Night", "View › Appearance"),
+    ];
+    section(ui, t, "Modal");
+    if kit::button(ui, t, ButtonKind::Secondary, None, "Open modal").clicked() {
+        state.modal_open = true;
+    }
+    caption(
+        ui,
+        t,
+        "Escape or a click outside closes it. The window behind is dimmed and inert.",
+    );
+    if state.modal_open {
+        let response = kit::modal(
+            ui.ctx(),
+            t,
+            egui::Id::unique("scriptcraft-gallery-modal"),
+            Some(96.0),
+            |ui| {
+                ui.set_width(520.0);
+                let width = ui.available_width() - 2.0 * t.space.md - 2.0 * t.stroke.thin;
+                kit::text_field(
+                    ui,
+                    t,
+                    "Gallery modal search",
+                    &mut state.modal_query,
+                    "Type a command",
+                    width,
+                );
+                ui.add_space(t.space.xs);
+                for (index, (label, detail)) in ROWS.iter().enumerate() {
+                    if kit::list_row(
+                        ui,
+                        t,
+                        None,
+                        label,
+                        Some(detail),
+                        index == state.modal_selected,
+                    )
+                    .clicked()
+                    {
+                        state.modal_selected = index;
+                    }
+                }
+            },
+        );
+        if response.should_close() {
+            state.modal_open = false;
+        }
+    }
 }
 
 fn scene_popover(t: &Tokens, state: &mut GalleryState, anchor: &egui::Response, side: &str) {

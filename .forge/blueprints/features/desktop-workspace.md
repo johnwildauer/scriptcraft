@@ -9,6 +9,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - [Chrome design system](../components/chrome-design-system.md) — tokens, palettes, appearance application, kit
 - [Editing session](../components/editing-session.md) — the one session all chrome projects and mutates only through commands
 - `apps/scriptcraft/src/chrome/menu.rs`, `apps/scriptcraft/src/chrome/menu_items.rs` — shared menu catalog, in-window renderer, check projection, pending command queue
+- `apps/scriptcraft/src/chrome/command_palette.rs` — command palette ([requirements](../../requirements/features/command-palette.md)): flattened menu catalog, filter, modal overlay
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors
 - `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar and overflow rendering, Show/Hide and Views dropdowns
 - `apps/scriptcraft/src/chrome/toolbar_layout.rs` — toolbar metrics, allocation, icon paint, formatting-group geometry
@@ -68,6 +69,8 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - The Views check is projected from root and mode; no view state is persisted.
 - Elements and selector windows use `CentralPanel` native immediate viewports with per-dialog appearance; unsupported viewport classes give value-free feedback and no embedded fallback.
 - Elements and selector state is cleared on document activation and authorized root close.
+- The command palette runs only menu-catalog activations: it snapshots labels and availability when it opens, and on run it closes, restores editor focus, then enqueues the activation in `PendingDesktopCommands`.
+- While the palette is open `AppCommandAvailability::command_palette_open` disables every command except its toggle, File Close and Quit, and the in-window accelerator pass consumes only the toggle.
 - Diagnostics exist only under `--dev`, show timings only, and never gate behavior.
 
 ## Decisions

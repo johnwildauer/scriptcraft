@@ -8,6 +8,7 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) native_output_active: bool,
     pub(crate) story_map_target_dialog_open: bool,
     pub(crate) story_map_context_menu_open: bool,
+    pub(crate) command_palette_open: bool,
     pub(crate) invisibles_visible: bool,
     pub(crate) ruler_visible: bool,
     pub(crate) story_map_visible: bool,
@@ -96,6 +97,7 @@ struct AppCommandProjectionKey {
     selector_viewport_unsupported: bool,
     story_map_target_dialog_open: bool,
     story_map_context_menu_open: bool,
+    command_palette_open: bool,
     script_note_open: bool,
     element_inspector_open: bool,
     template_selector_open: bool,
@@ -186,6 +188,7 @@ impl ScriptCraftApp {
             selector_viewport_unsupported: self.element_windows.selector_viewport_unsupported(),
             story_map_target_dialog_open: self.story_map_target_dialog.owns_input(),
             story_map_context_menu_open: self.story_map_context_menu.open,
+            command_palette_open: self.command_palette.open,
             script_note_open: self.script_note_workspace.open_note.is_some(),
             element_inspector_open: self.element_windows.elements_open(),
             template_selector_open: self.element_windows.selector_open(),
@@ -566,6 +569,7 @@ impl ScriptCraftApp {
             native_output_active,
             story_map_target_dialog_open: self.story_map_target_dialog.owns_input(),
             story_map_context_menu_open: self.story_map_context_menu.open,
+            command_palette_open: self.command_palette.open,
             invisibles_visible: self.active_surface_invisibles_visible(),
             ruler_visible: self.settings_store.ruler_visible(),
             story_map_visible: self.settings_store.story_map_visible(),
@@ -788,6 +792,14 @@ impl AppCommandAvailability {
         }
         if self.modal_blocked {
             return false;
+        }
+        if self.command_palette_open {
+            return matches!(
+                command,
+                CommandId::ViewCommandPaletteToggle
+                    | CommandId::FileClose
+                    | CommandId::ApplicationQuit
+            );
         }
         if self.spelling_window_open {
             return match command {

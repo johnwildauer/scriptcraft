@@ -1,5 +1,6 @@
 //! Application-owned menu, shortcut, toolbar, and status chrome.
 
+pub(crate) mod command_palette;
 pub(crate) mod dynamic_controls;
 pub(crate) mod element_shortcuts;
 pub(crate) mod focus_mode;

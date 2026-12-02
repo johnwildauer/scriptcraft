@@ -353,7 +353,9 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) appearance_mode: theme::AppearanceMode,
     pub(crate) appearance_applications: theme::AppearanceApplications,
     pub(crate) theme_palette: theme::ApplicationPalette,
+    pub(crate) tokens: crate::chrome::tokens::Tokens,
     pub(crate) gallery: Option<crate::chrome::gallery::GalleryState>,
+    pub(crate) command_palette: crate::chrome::command_palette::CommandPaletteState,
     pub(crate) layout_cache: LayoutCache,
     pub(crate) title_layout_cache: LayoutCache,
     pub(crate) frame_index: u64,
@@ -539,7 +541,12 @@ impl ScriptCraftApp {
             theme_palette: theme::ApplicationPalette::for_appearance(
                 theme::ResolvedAppearance::Day,
             ),
+            tokens: crate::chrome::tokens::Tokens::new(
+                theme::ResolvedAppearance::Day,
+                crate::chrome::tokens::Typeface::chrome(),
+            ),
             gallery: None,
+            command_palette: Default::default(),
             layout_cache: LayoutCache::default(),
             title_layout_cache: LayoutCache::default(),
             frame_index: 0,

@@ -717,3 +717,27 @@ pub(crate) fn popover<R>(
         .show(add_contents)
         .map(|r| r.inner)
 }
+
+pub(crate) fn modal<R>(
+    ctx: &egui::Context,
+    t: &Tokens,
+    id: egui::Id,
+    top_offset: Option<f32>,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::ModalResponse<R> {
+    let mut area = egui::Modal::default_area(id);
+    if let Some(y) = top_offset {
+        area = area.anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, y));
+    }
+    let frame = egui::Frame::new()
+        .fill(t.colors.surface_raised)
+        .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
+        .corner_radius(egui::CornerRadius::same(t.radius.lg))
+        .inner_margin(egui::Margin::same(8))
+        .shadow(t.shadow.high);
+    egui::Modal::new(id)
+        .area(area)
+        .backdrop_color(t.colors.shadow)
+        .frame(frame)
+        .show(ctx, add_contents)
+}

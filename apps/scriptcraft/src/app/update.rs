@@ -36,7 +36,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     app.reconcile_sprint_timer(now);
     let fullscreen = ctx.input(|input| input.viewport().fullscreen);
     app.focus_mode.observe(fullscreen, now);
-    let (_resolved_theme, applied_appearance, theme_palette) = theme::configure_appearance(
+    let (resolved_theme, applied_appearance, theme_palette) = theme::configure_appearance(
         &ctx,
         app.appearance_mode,
         app.appearance_applications
@@ -45,6 +45,13 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     app.appearance_applications
         .set(theme::AppearanceContext::Root, applied_appearance);
     app.theme_palette = theme_palette;
+    let appearance = theme::resolved_appearance(app.appearance_mode, resolved_theme);
+    if app.tokens.appearance != appearance {
+        app.tokens = crate::chrome::tokens::Tokens::new(
+            appearance,
+            crate::chrome::tokens::Typeface::chrome(),
+        );
+    }
 
     if app.menu_policy.renders_in_window() {
         let projection = app.app_command_projection();
@@ -798,6 +805,7 @@ impl eframe::App for ScriptCraftApp {
             let application_quit_enabled =
                 dialog_availability.is_enabled(CommandId::ApplicationQuit);
             let mut retained_events = Vec::with_capacity(raw_input.events.len());
+            let palette_open = self.command_palette.open;
             for event in std::mem::take(&mut raw_input.events) {
                 let activation = menu::command_for_pressed_key_event(
                     &event,
@@ -805,16 +813,17 @@ impl eframe::App for ScriptCraftApp {
                 );
                 if let Some(activation) = activation.filter(|activation| match activation {
                     menu::MenuActivation::Command(command) => {
-                        !element_dialog_open
-                            || element_dialog_shortcut_allowed(
-                                command.id(),
-                                inspector_open,
-                                selector_open,
-                                root_close_enabled,
-                                application_quit_enabled,
-                            )
+                        (!palette_open || command.id() == CommandId::ViewCommandPaletteToggle)
+                            && (!element_dialog_open
+                                || element_dialog_shortcut_allowed(
+                                    command.id(),
+                                    inspector_open,
+                                    selector_open,
+                                    root_close_enabled,
+                                    application_quit_enabled,
+                                ))
                     }
-                    menu::MenuActivation::ZoomStep(_) => !element_dialog_open,
+                    menu::MenuActivation::ZoomStep(_) => !palette_open && !element_dialog_open,
                 }) {
                     self.pending_commands
                         .enqueue_activation(activation, CommandOrigin::Shortcut);
@@ -1455,6 +1464,7 @@ impl ScriptCraftApp {
                 crate::widgets::spelling_window::show_if_open(self, &ctx);
                 crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
                 crate::chrome::gallery::show_if_open(&mut self.gallery, &ctx);
+                crate::chrome::command_palette::show_if_open(self, &ctx);
             }
         }
         if root_close_allowed {

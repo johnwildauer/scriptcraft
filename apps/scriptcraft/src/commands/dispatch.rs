@@ -136,6 +136,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
                 y: 20_000,
             },
         },
+        CommandId::ViewCommandPaletteToggle => Command::ViewCommandPaletteToggle,
         _ => return None,
     })
 }
@@ -656,7 +657,8 @@ impl ScriptCraftApp {
             | Command::ViewBeatBoardShow
             | Command::ViewScriptViewSet { .. }
             | Command::ViewAppearanceSet { .. }
-            | Command::ViewFocusModeToggle) => self.dispatch_view_command(command, ctx),
+            | Command::ViewFocusModeToggle
+            | Command::ViewCommandPaletteToggle) => self.dispatch_view_command(command, ctx),
             command @ (Command::ToolsSprintTimerTogglePopup
             | Command::ToolsSprintTimerClosePopup
             | Command::ToolsSprintTimerSetMode { .. }

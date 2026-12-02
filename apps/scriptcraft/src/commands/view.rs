@@ -152,6 +152,10 @@ impl ScriptCraftApp {
                 }
                 DesktopCommandOutcome::EffectDispatched
             }
+            Command::ViewCommandPaletteToggle => {
+                self.toggle_command_palette(ctx);
+                DesktopCommandOutcome::EffectDispatched
+            }
             other => {
                 DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
             }

@@ -521,7 +521,7 @@ fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
     visuals
 }
 
-fn resolved_appearance(mode: AppearanceMode, theme: egui::Theme) -> ResolvedAppearance {
+pub(crate) fn resolved_appearance(mode: AppearanceMode, theme: egui::Theme) -> ResolvedAppearance {
     match mode {
         AppearanceMode::Day => ResolvedAppearance::Day,
         AppearanceMode::Night => ResolvedAppearance::Night,

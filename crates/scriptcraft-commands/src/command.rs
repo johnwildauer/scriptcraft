@@ -113,6 +113,7 @@ pub enum CommandId {
     DocumentIgnoredWordAdd,
     DocumentIgnoredWordDelete,
     SpellCheckingEnabledSet,
+    ViewCommandPaletteToggle,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -351,6 +352,7 @@ pub enum Command {
     SpellCheckingEnabledSet {
         enabled: bool,
     },
+    ViewCommandPaletteToggle,
 }
 
 impl Command {
@@ -458,6 +460,7 @@ impl Command {
             Self::DocumentIgnoredWordAdd { .. } => CommandId::DocumentIgnoredWordAdd,
             Self::DocumentIgnoredWordDelete { .. } => CommandId::DocumentIgnoredWordDelete,
             Self::SpellCheckingEnabledSet { .. } => CommandId::SpellCheckingEnabledSet,
+            Self::ViewCommandPaletteToggle => CommandId::ViewCommandPaletteToggle,
         }
     }
 }

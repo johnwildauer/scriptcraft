@@ -1510,6 +1510,16 @@ const DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[
 
 const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
     command_item(
+        "tools.command-palette",
+        "Command Palette...",
+        "Command Palette",
+        None,
+        Some(primary_shortcut(ShortcutKey::A, true)),
+        None,
+        CommandId::ViewCommandPaletteToggle,
+    ),
+    SEP,
+    command_item(
         "tools.spelling",
         "Spelling...",
         "Spelling",
