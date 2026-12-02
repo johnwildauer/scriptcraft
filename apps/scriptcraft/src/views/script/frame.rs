@@ -1028,17 +1028,18 @@ impl ScriptCraftApp {
             frame_projections,
             scale,
         );
+        let caret_viewport =
+            caret_page_index
+                .zip(caret_geometry)
+                .and_then(|(page_index, caret)| {
+                    presented_pages
+                        .get(page_index)
+                        .map(|page| viewport_caret_rect(caret, *page, scale))
+                });
         if surface == EditorSurface::Body
             && layout.purpose == scriptcraft_layout::LayoutPurpose::Editor
         {
-            let popup_anchor =
-                caret_page_index
-                    .zip(caret_geometry)
-                    .and_then(|(page_index, caret)| {
-                        presented_pages
-                            .get(page_index)
-                            .map(|page| viewport_caret_rect(caret, *page, scale).visual_rect)
-                    });
+            let popup_anchor = caret_viewport.map(|geometry| geometry.visual_rect);
             if let (Some(anchor), Some(bounds)) = (popup_anchor, popup_editor_bounds) {
                 if let Some(painted_rect) = self.paint_smart_type_popup(ui.ctx(), anchor, bounds) {
                     *popup_hit_rect = Some(painted_rect);
@@ -1048,6 +1049,31 @@ impl ScriptCraftApp {
             }
         } else {
             self.reset_smart_type_popup_context();
+        }
+        if self.view.surface_focused {
+            let to_global = ui
+                .ctx()
+                .layer_transform_to_global(ui.layer_id())
+                .unwrap_or_default();
+            let (rect, cursor_rect) = match caret_viewport {
+                Some(geometry) if editor_clip.intersects(geometry.visual_rect) => {
+                    (geometry.canonical_line_rect, geometry.visual_rect)
+                }
+                _ => (
+                    editor_clip,
+                    egui::Rect::from_min_size(editor_clip.left_bottom(), egui::Vec2::ZERO),
+                ),
+            };
+            ui.output_mut(|output| {
+                if output.ime.is_none() {
+                    output.ime = Some(egui::output::IMEOutput {
+                        purpose: egui::IMEPurpose::Normal,
+                        rect: to_global * rect,
+                        cursor_rect: to_global * cursor_rect,
+                        should_interrupt_composition: false,
+                    });
+                }
+            });
         }
         let caret_paint_page_index = (selection.anchor == selection.focus)
             .then_some(caret_page_index)

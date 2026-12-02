@@ -401,7 +401,7 @@ pub(super) fn paint(
         return;
     }
 
-    if !focused || start != end {
+    if !focused {
         return;
     }
     let Some(rect) = caret_rect(layout, *field, end) else {
@@ -426,16 +426,33 @@ pub(super) fn paint(
         ),
         egui::vec2(1.2, rect.height().max(1.0) * zoom),
     );
-    let now = painter.ctx().input(|input| input.time.max(0.0));
-    let phase = ((now - state.caret_reset_time).max(0.0) / 0.5).floor() as u64;
-    painter
-        .ctx()
-        .request_repaint_after(Duration::from_millis(500));
     let clip = if *field == BeatTextField::Title {
         title_rect
     } else {
         body_rect
     };
+    let ctx = painter.ctx();
+    let to_global = ctx
+        .layer_transform_to_global(painter.layer_id())
+        .unwrap_or_default();
+    ctx.output_mut(|output| {
+        if output.ime.is_none() {
+            output.ime = Some(egui::output::IMEOutput {
+                purpose: egui::IMEPurpose::Normal,
+                rect: to_global * clip,
+                cursor_rect: to_global * caret,
+                should_interrupt_composition: false,
+            });
+        }
+    });
+    if start != end {
+        return;
+    }
+    let now = painter.ctx().input(|input| input.time.max(0.0));
+    let phase = ((now - state.caret_reset_time).max(0.0) / 0.5).floor() as u64;
+    painter
+        .ctx()
+        .request_repaint_after(Duration::from_millis(500));
     if phase.is_multiple_of(2) && clip.contains(caret.min) {
         painter.rect_filled(caret.intersect(clip), 0.0, palette.caret);
     }
@@ -447,8 +464,5 @@ pub(super) fn paint(
             palette.ime_text,
         );
         painter.galley(text_pos, galley, palette.ime_text);
-        // Keep composition paint attached to the transformed caret. The current
-        // egui viewport command API has no custom IME rectangle command; native
-        // event delivery and commit handling remain the platform's responsibility.
     }
 }

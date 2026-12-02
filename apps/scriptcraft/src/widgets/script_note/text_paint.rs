@@ -244,7 +244,7 @@ pub(crate) fn paint_caret(
     else {
         return;
     };
-    if note != note_id || !state.focused || state.field != Some(*field) || anchor != focus {
+    if note != note_id || !state.focused || state.field != Some(*field) {
         return;
     }
     let field_rect = match field {
@@ -292,6 +292,23 @@ pub(crate) fn paint_caret(
         ),
         egui::vec2(1.2, caret.height.to_points_f32().max(1.0)),
     );
+    let ctx = painter.ctx();
+    let to_global = ctx
+        .layer_transform_to_global(painter.layer_id())
+        .unwrap_or_default();
+    ctx.output_mut(|output| {
+        if output.ime.is_none() {
+            output.ime = Some(egui::output::IMEOutput {
+                purpose: egui::IMEPurpose::Normal,
+                rect: to_global * field_rect,
+                cursor_rect: to_global * caret_rect,
+                should_interrupt_composition: false,
+            });
+        }
+    });
+    if anchor != focus {
+        return;
+    }
     let now = painter.ctx().input(|input| input.time.max(0.0));
     let phase = ((now - state.caret_reset_time).max(0.0) / 0.5).floor() as u64;
     painter
@@ -307,8 +324,6 @@ pub(crate) fn paint_caret(
             palette.ime_text,
         );
         field_painter.galley(caret_rect.left_top(), galley, palette.ime_text);
-        // egui's native viewport API does not expose a custom IME candidate-window
-        // anchor rectangle. Composition paint follows the canonical caret only.
     }
     let _ = ScriptNoteTextPosition {
         paragraph: focus.paragraph,

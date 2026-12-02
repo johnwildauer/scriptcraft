@@ -59,6 +59,7 @@ The painter draws dots and pilcrows for Editor-purpose layouts on a surface whos
 - Save reconciles only explicit or learned changes on a detached candidate; it never scans Body or rebuilds lists.
 - Body and Title invisibles flags are independent FDX view state, not Project or history state; toggling changes no layout, revision, or dirty state.
 - Invisibles are paint-only: no effect on layout, selection, IME, clipboard, or Print-purpose layouts. [Exports and print](exports-and-print.md) owns output exclusion.
+- A focused hand-built editor (Script view, Title Page, Beat Board card text, script-note text) publishes its caret rectangle as the platform IME area every frame through `PlatformOutput::ime`; without it the platform input method is switched off for that window. A focused egui text field takes precedence.
 
 ## Decisions
 - Return/Tab and guidance share one pure decision — guidance cannot promise what execution refuses.
