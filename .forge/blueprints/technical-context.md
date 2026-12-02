@@ -7,7 +7,7 @@ Cargo workspace (`Cargo.toml`): six libraries and one desktop app.
 |---|---|---|
 | `crates/scriptcraft-model` | Canonical project/paragraph values, formatted text, source-preservation state, validation | [document-model](components/document-model.md) |
 | `crates/scriptcraft-session` | Editing session, history, transactions; native FDX storage under `src/storage/` | [editing-session](components/editing-session.md), [fdx-preservation-and-storage](components/fdx-preservation-and-storage.md) |
-| `crates/scriptcraft-commands` | Typed command vocabulary, wire boundary, headless executor | [command-contract](components/command-contract.md) |
+| `crates/scriptcraft-commands` | Typed command vocabulary, headless executor | [command-contract](components/command-contract.md) |
 | `crates/scriptcraft-layout` | Backend-neutral geometry, pagination, interaction queries, disposable caches | [layout-and-pagination](components/layout-and-pagination.md) |
 | `crates/scriptcraft-fdx` | Bounded FDX read/write, reconcile, verify, diagnostics | [fdx-preservation-and-storage](components/fdx-preservation-and-storage.md) |
 | `crates/scriptcraft-export` | Plain-text and PDF output from model + Print layout | [exports-and-print](features/exports-and-print.md) |
@@ -38,7 +38,7 @@ Internal dependency direction (production edges, acyclic):
 - Desktop paints from layout and adapts platform input into typed commands or session edits.
 - Save: detached candidate → write → reread → compare → publish or rebase.
 - Export and print consume Print layout plus a resolved font payload built in `apps/scriptcraft/src/documents/output.rs`, not by `ScriptCraftApp`.
-- Global settings are a separate store outside Project, session, FDX, layout, wire, and export state.
+- Global settings are a separate store outside Project, session, FDX, layout, and export state.
 
 ## Cross-cutting rules
 - Dependency graph is acyclic; no reverse edges.
@@ -52,7 +52,7 @@ Internal dependency direction (production edges, acyclic):
 - Compile-time FDX template resources live in `crates/scriptcraft-fdx/resources/`; fonts in `fonts/`; packaging inputs in `packaging/`.
 
 ## Signposts
-- Add a command → `crates/scriptcraft-commands/src/catalog.rs`, `crates/scriptcraft-commands/src/command.rs`, `apps/scriptcraft/src/commands/dispatch.rs`, `apps/scriptcraft/src/chrome/menu_items.rs`.
+- Add a command → `crates/scriptcraft-commands/src/command.rs`, `apps/scriptcraft/src/commands/dispatch.rs`, `apps/scriptcraft/src/chrome/menu_items.rs`.
 - Change FDX output → `crates/scriptcraft-fdx/src/reconcile.rs`; Save diagnostics → `crates/scriptcraft-fdx/src/diagnostics.rs`.
 - Change pagination → `crates/scriptcraft-layout/src/paginate.rs`, `crates/scriptcraft-layout/src/speech_pagination.rs`.
 - Change editing or history → `crates/scriptcraft-session/src/editing/`; native storage → `crates/scriptcraft-session/src/storage/`.

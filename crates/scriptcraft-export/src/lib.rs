@@ -43,9 +43,7 @@ impl From<LayoutError> for ExportError {
 
 pub use fountain::export_fountain;
 pub use pdf::{
-    export_pdf, export_pdf_with_layout_inputs, export_pdf_with_layout_inputs_and_options,
-    export_pdf_with_options, PdfBase14Family, PdfExport, PdfExportOptions, PdfFallbackEntry,
-    PdfFallbackKind, PdfTypographyReport,
+    export_pdf_with_layout_inputs_and_options, PdfExport, PdfExportOptions, PdfTypographyReport,
 };
 pub use pdf_font_payload::{PdfFontPayload, PdfResolvedFaceBytes};
 pub use pdf_font_policy::PdfFontEmbeddingFallbackReason;

@@ -4,8 +4,8 @@ use crate::documents::lifecycle::SaveOutcome;
 use eframe::egui;
 use scriptcraft_commands::{
     BeatPointValue, Command, CommandId, CommandOrigin, CommandOutcome, CommandRejection,
-    DiagnosticMessage, EditorSurface, HostEffectDescription, ScriptNoteColorValue,
-    ScriptNoteCreateValue, ScriptNoteIdValue, ScriptNoteNavigationValue, ScriptNotePresentValue,
+    DiagnosticMessage, EditorSurface, ScriptNoteColorValue, ScriptNoteCreateValue,
+    ScriptNoteIdValue, ScriptNoteNavigationValue, ScriptNotePresentValue,
     ScriptNotePropertiesValue, ScriptNoteSelectionValue, ScriptNoteTextEditValue,
     ScriptNoteTextOperationValue, ScriptNoteTimestampValue, MAX_DIAGNOSTIC_MESSAGE_BYTES,
 };
@@ -149,7 +149,6 @@ pub(crate) enum DesktopCommandOutcome {
     /// The save handler completed synchronously; routing or picker launch alone
     /// must never be represented as a successful save.
     SaveCompleted(SaveOutcome),
-    HostEffectRequested(HostEffectDescription),
     Editor(CommandOutcome),
     Unavailable(super::DesktopUnavailableReason),
     Rejected(CommandRejection),

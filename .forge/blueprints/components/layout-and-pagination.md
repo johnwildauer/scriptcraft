@@ -41,10 +41,10 @@
   - Generated rows and inline fragments are not document content and sit outside source interaction traversal (`LayoutPage::generated_visual_order`; REQ-LAYOUT-039).
   - Active dual projection comes from the source group's ordered members and exact capabilities; otherwise every member lays out once, sequentially (REQ-LAYOUT-012). A fitting active group places atomically. See [dual-dialogue](../features/dual-dialogue.md).
   - Caches are discardable. A hit equals a fresh build. Fingerprints only select candidates; reuse requires full equality of content, runs, definitions, direct values, resolved faces, metrics, and limits.
-  - Complete layouts reuse by session revision plus effective inputs and presentation; generic Project lookups compare the semantic signature on every lookup. Prepared Body and wrap entries are keyed by shared owner pointer, revision, and environment; both are bounded by entries and bytes.
+  - Complete layouts reuse by session revision plus effective inputs and presentation. Prepared Body and wrap entries are keyed by shared owner pointer, revision, and environment; both are bounded by entries and bytes.
   - Replacing definitions invalidates through revision and definition identity; no template-specific cache path (REQ-LAYOUT-011).
 - **Interfaces:**
-  - `LayoutCache::get_or_build_*` lookups for Body, Title Page, and generic builds.
+  - `LayoutCache::get_or_build_*` lookups for Body and Title Page.
   - Positioned spans always carry a resolved style and scalar boundary offsets; PDF, plain text, and Windows print consume Print layout without rewrapping.
   - Per-element line index serves the ruler (`ScreenplayLayout::first_line_for_element`); the ruler is a display projection, not a second geometry resolver.
   - Source/display remapping in `wrap.rs` is monotonic and linear.

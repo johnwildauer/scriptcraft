@@ -1,10 +1,9 @@
 use super::{
     geometry::{
-        Caret, FixedRect, LayoutError, LayoutErrorKind, LayoutLine, LocatedLayoutLine, Rect,
+        Caret, FixedRect, LayoutError, LayoutErrorKind, LayoutLine, LocatedLayoutLine,
         ScreenplayLayout, SourceRange,
     },
     inputs::LayoutComposition,
-    paginate,
 };
 use scriptcraft_model::formatting::FixedPoint;
 
@@ -99,64 +98,6 @@ impl LayoutLine {
 }
 
 impl ScreenplayLayout {
-    pub fn hit_test(&self, page: usize, x: u32, y: u32) -> Option<Caret> {
-        self.hit_test_fixed(
-            page,
-            FixedPoint::from_points(i64::from(x)),
-            FixedPoint::from_points(i64::from(y)),
-        )
-    }
-
-    pub fn hit_test_fixed(&self, page: usize, x: FixedPoint, y: FixedPoint) -> Option<Caret> {
-        let page = self.pages.get(page)?;
-        if page.title_page && self.composition != LayoutComposition::TitlePageEditor {
-            return None;
-        }
-        let line = page.lines.iter().find(|line| {
-            let paragraph_left = line.paragraph_bounds.x.raw();
-            let paragraph_right = paragraph_left.saturating_add(line.paragraph_bounds.width.raw());
-            let text_left = line.geometry.x.raw();
-            let text_right = text_left.saturating_add(line.geometry.width.raw());
-            x.raw() >= paragraph_left.min(text_left)
-                && x.raw() <= paragraph_right.max(text_right)
-                && y.raw() >= line.paragraph_bounds.y.raw()
-                && y.raw()
-                    < line
-                        .paragraph_bounds
-                        .y
-                        .raw()
-                        .saturating_add(line.paragraph_bounds.height.raw())
-        })?;
-        Some(self.caret_for_line(line, x))
-    }
-
-    /// Hit-test the body as one document-flow domain. `page` and `y` describe
-    /// the pointer in page-local coordinates; the page height is used only to
-    /// compare lines across pages. Horizontal placement is deliberately
-    /// clamped to the selected line's source range.
-    pub fn nearest_line_hit_test(&self, page: usize, x: i64, y: i64) -> Option<Caret> {
-        if self.pages.get(page)?.title_page
-            && self.composition != LayoutComposition::TitlePageEditor
-        {
-            return None;
-        }
-        self.nearest_line_hit_test_fixed(
-            page,
-            FixedPoint::from_points(x),
-            FixedPoint::from_points(y),
-        )
-    }
-
-    pub fn nearest_line_hit_test_fixed(
-        &self,
-        page: usize,
-        x: FixedPoint,
-        y: FixedPoint,
-    ) -> Option<Caret> {
-        self.nearest_line_location_fixed(page, x, y)
-            .map(|location| location.fixed_caret_for_x(x))
-    }
-
     /// Selects the same nearest core line as fixed hit testing without mapping
     /// the pointer's x coordinate to a caret.
     pub fn nearest_line_location_fixed(
@@ -246,18 +187,6 @@ impl ScreenplayLayout {
             page_index: entry.location.page,
             line: &self.pages[entry.location.page].lines[entry.location.line],
         })
-    }
-
-    fn caret_for_line(&self, line: &LayoutLine, x: FixedPoint) -> Caret {
-        let cells = display_char_for_x(line, x);
-        Caret {
-            element: line.element,
-            offset: line.source_for_display_char(cells),
-        }
-    }
-
-    pub fn caret_rect(&self, caret: Caret) -> Result<Rect, LayoutError> {
-        self.caret_geometry(caret).map(paginate::compat_rect)
     }
 
     pub fn caret_geometry(&self, caret: Caret) -> Result<FixedRect, LayoutError> {

@@ -7,7 +7,7 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - [Editing Session](../components/editing-session.md) — detached-candidate transactions, selection, history.
 - [FDX Preservation and Storage](../components/fdx-preservation-and-storage.md) — save-time reconciliation, preservation, verification.
 - [Layout and Pagination](../components/layout-and-pagination.md) — shared measured wrapping reused for card text.
-- [Command Contract](../components/command-contract.md) — typed Beat commands (`crates/scriptcraft-commands/src/catalog.rs`, `BeatBoard*`).
+- [Command Contract](../components/command-contract.md) — typed Beat commands (`crates/scriptcraft-commands/src/command.rs`, `BeatBoard*`).
 - [Desktop Adapters](../components/desktop-adapters.md) — dispatch bridge, input ownership, clipboard, fonts.
 - `crates/scriptcraft-model/src/beat_board.rs` — board, card, paragraph types, size bounds, `BOARD_SNAP_INCREMENT`.
 - `crates/scriptcraft-session/src/editing/beat_board.rs::BeatSelection` — selection, text, formatting, delete transactions.

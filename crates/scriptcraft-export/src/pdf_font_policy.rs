@@ -243,7 +243,7 @@ fn validate_scalar_metrics(
     Ok(())
 }
 
-fn valid_postscript_name(name: &str) -> bool {
+pub(crate) fn valid_postscript_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 127
         && name

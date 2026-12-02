@@ -4,6 +4,7 @@
 
 use crate::{
     pdf_document::{PdfDocumentWriter, PdfObjectId},
+    pdf_font_policy::valid_postscript_name,
     ExportError, PdfResolvedFaceBytes,
 };
 use scriptcraft_model::typography::{
@@ -329,14 +330,6 @@ fn unique_postscript_name(face: &Face<'_>) -> Result<String, ExportError> {
         return Err(ExportError::RequiredPackagedFontEmbedding);
     }
     Ok(name.to_owned())
-}
-
-fn valid_postscript_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 127
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'+'))
 }
 
 fn style_index(style: FaceStyle) -> usize {

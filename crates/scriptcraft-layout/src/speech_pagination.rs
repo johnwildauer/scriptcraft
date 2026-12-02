@@ -551,7 +551,7 @@ fn ensure_body_page(layout: &mut ScreenplayLayout) {
     }
 }
 
-fn page_has_content(page: &LayoutPage) -> bool {
+pub(super) fn page_has_content(page: &LayoutPage) -> bool {
     !page.lines.is_empty() || !page.generated_rows.is_empty()
 }
 
@@ -800,5 +800,5 @@ fn prepare_marker_row(
     let (Some(text), Some(style)) = (text, style) else {
         return Ok(None);
     };
-    crate::prepare_generated_text(text, paragraph, style, environment)
+    crate::generated::prepare_generated_text(text, paragraph, style, environment)
 }

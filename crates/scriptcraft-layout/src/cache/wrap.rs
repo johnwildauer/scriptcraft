@@ -136,7 +136,7 @@ struct ElementWrapEntry {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct ElementWrapCache {
+pub(crate) struct ElementWrapCache {
     buckets: HashMap<u64, Vec<ElementWrapEntry>>,
     /// (last-used generation, unique insertion order, collision-bucket key).
     usage_order: BTreeSet<(u64, u64, u64)>,
@@ -149,7 +149,7 @@ pub(super) struct ElementWrapCache {
 }
 
 impl ElementWrapCache {
-    pub(super) fn start_generation(&mut self) {
+    pub(crate) fn start_generation(&mut self) {
         if self.generation == u64::MAX {
             self.generation = 1;
             self.usage_order.clear();
@@ -165,7 +165,7 @@ impl ElementWrapCache {
         }
     }
 
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.buckets.clear();
         self.usage_order.clear();
         self.generation = 0;
@@ -176,12 +176,12 @@ impl ElementWrapCache {
         self.environment_byte_cost = 0;
     }
 
-    pub(super) fn set_layout_environment(&mut self, environment: Option<Arc<LayoutEnvironment>>) {
+    pub(crate) fn set_layout_environment(&mut self, environment: Option<Arc<LayoutEnvironment>>) {
         if self.layout_environment.as_deref() != environment.as_deref() {
             self.clear();
             self.environment_byte_cost = environment
                 .as_deref()
-                .map_or(0, layout_environment_byte_cost);
+                .map_or(0, super::prepared::layout_environment_heap_bytes);
             self.retained_bytes = self.environment_byte_cost;
             self.layout_environment = environment;
         }
@@ -221,7 +221,7 @@ impl ElementWrapCache {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn wrap_resolved(
+    pub(crate) fn wrap_resolved(
         &mut self,
         element_id: &StableId,
         element_key: Option<&ElementTypeKey>,
@@ -343,7 +343,7 @@ impl ElementWrapCache {
         Ok(lines)
     }
 
-    pub(super) fn evict_if_needed(&mut self) {
+    pub(crate) fn evict_if_needed(&mut self) {
         while self.entry_count > MAX_CACHED_ELEMENT_WRAPS
             || self.retained_bytes > MAX_CACHED_ELEMENT_WRAP_BYTES
         {
@@ -371,39 +371,4 @@ impl ElementWrapCache {
             self.retained_bytes = self.retained_bytes.saturating_sub(removed_bytes);
         }
     }
-}
-
-fn layout_environment_byte_cost(environment: &LayoutEnvironment) -> usize {
-    let fonts = &environment.fonts;
-    let request_bytes = fonts
-        .requests()
-        .iter()
-        .fold(0usize, |total, (family, request)| {
-            total
-                .saturating_add(family.len())
-                .saturating_add(request.regular.as_str().len())
-                .saturating_add(request.bold.as_str().len())
-                .saturating_add(request.italic.as_str().len())
-                .saturating_add(request.bold_italic.as_str().len())
-        });
-    fonts.faces().values().fold(
-        std::mem::size_of::<LayoutEnvironment>()
-            .saturating_add(request_bytes)
-            .saturating_add(
-                environment
-                    .neutral_title_style
-                    .source_color
-                    .as_ref()
-                    .map_or(0, String::len),
-            ),
-        |total, face| {
-            total
-                .saturating_add(face.id.as_str().len())
-                .saturating_add(face.family_label.len())
-                .saturating_add(face.face_label.len())
-                .saturating_add(face.metrics.scalar_advances.len().saturating_mul(
-                    std::mem::size_of::<(char, scriptcraft_model::typography::ScalarAdvance)>(),
-                ))
-        },
-    )
 }

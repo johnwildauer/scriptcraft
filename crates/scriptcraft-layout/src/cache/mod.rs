@@ -4,90 +4,20 @@ mod wrap;
 use crate::{
     geometry::{LayoutError, LayoutErrorKind, ScreenplayLayout},
     inputs::{
-        BodyEditorPresentation, ContinuationLayoutInput, EffectiveGeometryMode, EffectiveParagraph,
-        LayoutComposition, LayoutEnvironment, LayoutPurpose,
+        BodyEditorPresentation, ContinuationLayoutInput, LayoutComposition, LayoutEnvironment,
+        LayoutPurpose,
     },
 };
 use scriptcraft_model::formatting::SourceLayoutSettings;
-use scriptcraft_model::typography::EffectiveTextStyle as ResolvedTextStyle;
-use scriptcraft_model::{
-    dual_dialogue::DualDialogueGroup, element::body_owners_equal,
-    formatting::SourceParagraphOverrides, ElementDefinition, ElementTypeKey, LayoutInputs,
-    PageLayoutInputs, Project, StableId, TextRun, TitlePageParagraph,
-};
+use scriptcraft_model::{ElementDefinition, LayoutInputs, PageLayoutInputs, Project};
 use scriptcraft_session::editing::EditingSession;
-use std::{
-    hash::{Hash, Hasher},
-    sync::Arc,
-};
+use std::sync::Arc;
 
 pub(crate) use prepared::{
     prepare_body_for_layout, PreparedBodyCache, PreparedBodyEnvironment, PreparedBodyParagraph,
 };
 
-/// Narrow root-level bridge to the private element-wrap cache implementation.
-#[derive(Default)]
-pub(super) struct ElementWrapCache {
-    inner: wrap::ElementWrapCache,
-}
-
-impl std::fmt::Debug for ElementWrapCache {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&self.inner, formatter)
-    }
-}
-
-impl ElementWrapCache {
-    pub(super) fn set_layout_environment(&mut self, environment: Option<Arc<LayoutEnvironment>>) {
-        self.inner.set_layout_environment(environment);
-    }
-
-    pub(super) fn start_generation(&mut self) {
-        self.inner.start_generation();
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.inner.clear();
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn wrap_resolved(
-        &mut self,
-        element_id: &StableId,
-        element_key: Option<&scriptcraft_model::ElementTypeKey>,
-        text: &str,
-        element: usize,
-        element_type: Option<ElementTypeKey>,
-        paragraph: EffectiveParagraph,
-        resolved_text_style: ResolvedTextStyle,
-        runs: &[TextRun],
-        purpose: LayoutPurpose,
-        title_page: bool,
-        geometry_mode: EffectiveGeometryMode,
-        layout_environment: &LayoutEnvironment,
-        generated_suffix: Option<&str>,
-    ) -> Result<Vec<crate::wrap::WrappedLine>, LayoutError> {
-        self.inner.wrap_resolved(
-            element_id,
-            element_key,
-            text,
-            element,
-            element_type,
-            paragraph,
-            resolved_text_style,
-            runs,
-            purpose,
-            title_page,
-            geometry_mode,
-            layout_environment,
-            generated_suffix,
-        )
-    }
-
-    pub(super) fn evict_if_needed(&mut self) {
-        self.inner.evict_if_needed();
-    }
-}
+pub(crate) use wrap::ElementWrapCache;
 
 /// Session-owned immutable layout cache shared by desktop adapters and
 /// headless measurements. Revision, semantic project state, effective page
@@ -105,8 +35,6 @@ pub struct LayoutCache {
     body_presentation: Option<BodyEditorPresentation>,
     continuation_input: Option<ContinuationLayoutInput>,
     dialogue_continuation: Option<scriptcraft_model::DialogueContinuationSettings>,
-    project_layout_signature: Option<u64>,
-    semantic_project: Option<SemanticProjectLayoutSnapshot>,
     definition_registry: Option<Vec<ElementDefinition>>,
     layout: Option<Arc<ScreenplayLayout>>,
     project_identity: Option<Arc<()>>,
@@ -114,79 +42,7 @@ pub struct LayoutCache {
     prepared_body: PreparedBodyCache,
 }
 
-#[derive(Debug, Clone)]
-struct SemanticProjectLayoutSnapshot {
-    elements: Vec<Arc<scriptcraft_model::BodyOwner>>,
-    title_page: Vec<TitlePageParagraph>,
-    direct_paragraph_overrides: std::collections::BTreeMap<StableId, SourceParagraphOverrides>,
-    dual_dialogue_groups: Vec<DualDialogueGroup>,
-    dual_dialogue_paragraph_overrides:
-        std::collections::BTreeMap<StableId, SourceParagraphOverrides>,
-    dialogue_continuation: scriptcraft_model::DialogueContinuationSettings,
-}
-
-impl SemanticProjectLayoutSnapshot {
-    fn from_project(project: &Project) -> Self {
-        Self {
-            elements: project.elements.clone(),
-            title_page: project.title_page.clone(),
-            direct_paragraph_overrides: project.direct_paragraph_overrides.clone(),
-            dual_dialogue_groups: project.dual_dialogue_groups.clone(),
-            dual_dialogue_paragraph_overrides: project.dual_dialogue_paragraph_overrides.clone(),
-            dialogue_continuation: project.dialogue_continuation().clone(),
-        }
-    }
-
-    fn matches(&self, project: &Project) -> bool {
-        body_owners_equal(&self.elements, &project.elements)
-            && self.title_page == project.title_page
-            && self.direct_paragraph_overrides == project.direct_paragraph_overrides
-            && self.dual_dialogue_groups == project.dual_dialogue_groups
-            && self.dual_dialogue_paragraph_overrides == project.dual_dialogue_paragraph_overrides
-            && self.dialogue_continuation == *project.dialogue_continuation()
-    }
-}
-
 impl LayoutCache {
-    /// Builds any composition with the complete resolved-font environment in
-    /// the cache identity. Output adapters can select Print through this path.
-    pub fn get_or_build_with_composition_and_environment(
-        &mut self,
-        revision: u64,
-        project: &Project,
-        inputs: &LayoutInputs,
-        composition: LayoutComposition,
-        environment: &LayoutEnvironment,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        self.get_or_build_with_environment(
-            revision,
-            project,
-            inputs,
-            composition.purpose(),
-            composition,
-            false,
-            BodyEditorPresentation::default(),
-            environment,
-            None,
-        )
-    }
-
-    /// Body lookup uses the complete resolved environment as a cache identity input.
-    pub fn get_or_build_body_editor_for_session_with_environment(
-        &mut self,
-        session: &EditingSession,
-        presentation: &BodyEditorPresentation,
-        environment: &LayoutEnvironment,
-    ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        let snapshot = session.current_speech_relationship_projection();
-        self.get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment(
-            session,
-            &snapshot,
-            presentation,
-            environment,
-        )
-    }
-
     pub fn get_or_build_body_editor_for_session_with_relationship_snapshot_and_environment(
         &mut self,
         session: &EditingSession,
@@ -200,7 +56,6 @@ impl LayoutCache {
             session.layout_inputs(),
             LayoutPurpose::Editor,
             LayoutComposition::BodyEditor,
-            true,
             presentation.clone(),
             environment,
             Some(ContinuationLayoutInput::from_snapshot(
@@ -221,7 +76,6 @@ impl LayoutCache {
             session.layout_inputs(),
             LayoutPurpose::Editor,
             LayoutComposition::TitlePageEditor,
-            true,
             BodyEditorPresentation::default(),
             environment,
             None,
@@ -235,14 +89,10 @@ impl LayoutCache {
         inputs: &LayoutInputs,
         purpose: LayoutPurpose,
         composition: LayoutComposition,
-        validated_session: bool,
         body_presentation: BodyEditorPresentation,
         layout_environment: &LayoutEnvironment,
         continuation_input: Option<ContinuationLayoutInput>,
     ) -> Result<(Arc<ScreenplayLayout>, bool), LayoutError> {
-        if !validated_session {
-            project.validate()?;
-        }
         let mut source_settings = project
             .preservation
             .as_ref()
@@ -265,8 +115,6 @@ impl LayoutCache {
             self.body_presentation = None;
             self.continuation_input = None;
             self.dialogue_continuation = None;
-            self.project_layout_signature = None;
-            self.semantic_project = None;
             self.definition_registry = None;
             self.layout = None;
             self.element_wraps.clear();
@@ -288,12 +136,9 @@ impl LayoutCache {
             self.prepared_body.clear();
         }
         let environment_matches = self.layout_environment.as_deref() == Some(layout_environment);
-        let layout_environment = if environment_matches {
-            self.layout_environment
-                .clone()
-                .expect("matching layout environment is cached")
-        } else {
-            Arc::new(layout_environment.clone())
+        let layout_environment = match &self.layout_environment {
+            Some(cached) if environment_matches => cached.clone(),
+            _ => Arc::new(layout_environment.clone()),
         };
         self.prepared_body
             .set_layout_environment(Some(layout_environment.clone()));
@@ -323,36 +168,14 @@ impl LayoutCache {
             && self.body_presentation.as_ref() == Some(&body_presentation)
             && self.continuation_input.as_ref() == Some(&continuation_input)
             && self.dialogue_continuation.as_ref() == Some(&dialogue_continuation);
-        let mut project_layout_signature = None;
         if cache_keys_match {
-            if validated_session {
-                return self
-                    .layout
-                    .clone()
-                    .ok_or(LayoutError {
-                        kind: LayoutErrorKind::NoGeometry,
-                    })
-                    .map(|layout| (layout_with_current_font_size(layout, inputs), true));
-            }
-            let signature = semantic_project_layout_signature(project);
-            if self.project_layout_signature == Some(signature)
-                && self
-                    .semantic_project
-                    .as_ref()
-                    .is_some_and(|cached| cached.matches(project))
-            {
-                return self
-                    .layout
-                    .clone()
-                    .ok_or(LayoutError {
-                        kind: LayoutErrorKind::NoGeometry,
-                    })
-                    .map(|layout| (layout_with_current_font_size(layout, inputs), true));
-            }
-            project_layout_signature = Some(signature);
-        }
-        if !validated_session && project_layout_signature.is_none() {
-            project_layout_signature = Some(semantic_project_layout_signature(project));
+            return self
+                .layout
+                .clone()
+                .ok_or(LayoutError {
+                    kind: LayoutErrorKind::NoGeometry,
+                })
+                .map(|layout| (layout_with_current_font_size(layout, inputs), true));
         }
         self.element_wraps.start_generation();
         self.prepared_body.start_generation();
@@ -389,8 +212,6 @@ impl LayoutCache {
         self.body_presentation = Some(body_presentation);
         self.continuation_input = Some(continuation_input);
         self.dialogue_continuation = Some(dialogue_continuation);
-        self.project_layout_signature = project_layout_signature;
-        self.semantic_project = Some(SemanticProjectLayoutSnapshot::from_project(project));
         self.definition_registry = Some(current_definitions);
         self.layout = Some(layout.clone());
         self.project_identity = Some(project.layout_identity().clone());
@@ -410,20 +231,4 @@ fn layout_with_current_font_size(
     let mut projected = layout.as_ref().clone();
     projected.inputs.font_size = inputs.font_size;
     Arc::new(projected)
-}
-
-fn semantic_project_layout_signature(project: &Project) -> u64 {
-    let mut signature_hasher = std::collections::hash_map::DefaultHasher::new();
-    format!(
-        "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
-        project.elements,
-        project.title_page,
-        project.direct_paragraph_overrides,
-        project.dual_dialogue_groups,
-        project.dual_dialogue_paragraph_overrides,
-        project.dialogue_continuation(),
-        project.element_definitions(),
-    )
-    .hash(&mut signature_hasher);
-    signature_hasher.finish()
 }

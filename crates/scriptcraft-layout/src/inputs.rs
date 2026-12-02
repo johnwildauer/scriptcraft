@@ -3,7 +3,6 @@ use super::{
     FixedRect,
 };
 use scriptcraft_model::{
-    formatted_text::InlineSizeProjection,
     formatting::{FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing},
     layout_inputs::{DocumentLeading, PageLayoutInputs},
     typography::{
@@ -83,11 +82,6 @@ impl LayoutEnvironment {
         }
     }
 
-    pub fn with_neutral_title_style(mut self, style: NeutralTitleStyle) -> Self {
-        self.neutral_title_style = style;
-        self
-    }
-
     /// Cheap bounded cache candidate. Cache entries still compare this entire
     /// environment for equality after fingerprint lookup.
     pub(crate) fn cache_fingerprint(&self) -> u64 {
@@ -145,10 +139,6 @@ impl BodyEditorPresentation {
             active_group_id,
             project_identity: Some(project.layout_identity().clone()),
         }
-    }
-
-    pub fn active_group_id(&self) -> Option<&StableId> {
-        self.active_group_id.as_ref()
     }
 
     pub(super) fn is_for_project(&self, project: &Project) -> bool {
@@ -392,19 +382,6 @@ pub fn resolve_effective_text_style(
     effective_definition_style(definition, &environment.fonts)
 }
 
-/// Applies one source run's direct Font/Size/Style/Color overlays to the exact
-/// definition style. Every run resolves independently; formatting never leaks
-/// from a preceding run.
-pub fn resolve_effective_run_text_style(
-    project: &Project,
-    element_key: &ElementTypeKey,
-    run: &TextRun,
-    environment: &LayoutEnvironment,
-) -> Result<ResolvedTextStyle, LayoutError> {
-    let base = resolve_effective_text_style(project, element_key, environment)?;
-    resolve_one_run_style(base, run, &environment.fonts)
-}
-
 /// Resolve preserved marker typography against the requested marker font
 /// environment, falling back field-by-field to the owning Character style.
 /// The cue's current run overlays are applied by callers when inline suffixes
@@ -544,55 +521,6 @@ fn effective_definition_style(
         font.all_caps,
         font.hidden_text,
     )?)
-}
-
-fn resolve_one_run_style(
-    mut base: ResolvedTextStyle,
-    run: &TextRun,
-    fonts: &DocumentFontEnvironment,
-) -> Result<ResolvedTextStyle, LayoutError> {
-    let element_style = FaceStyle::from_flags(base.bold, base.italic);
-    let mut family = base.declared_family.clone();
-    let mut bold = base.bold;
-    let mut italic = base.italic;
-    let mut underline = base.underline;
-    let mut all_caps = base.all_caps;
-    let mut hidden = base.hidden_text;
-    let mut color = base.source_color.clone();
-    let size = match InlineSizeProjection::parse(&run.attributes)
-        .map_err(|_| ModelError::InvalidRunProjection)?
-    {
-        InlineSizeProjection::Valid { points, .. } => points,
-        InlineSizeProjection::Inherited | InlineSizeProjection::Invalid { .. } => base.size,
-    };
-    for attribute in &run.attributes {
-        match attribute.name.as_str() {
-            "Font" if !attribute.value.is_empty() => family = attribute.value.clone(),
-            "Color" => color = Some(attribute.value.clone()),
-            "Style" => {
-                for token in attribute.value.split('+') {
-                    match token {
-                        "Bold" => bold = true,
-                        "Italic" => italic = true,
-                        "Underline" => underline = true,
-                        "AllCaps" => all_caps = true,
-                        "HiddenText" => hidden = true,
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    let requested_style = FaceStyle::from_flags(bold, italic);
-    let preferred_style = (requested_style != element_style).then_some(element_style);
-    let id = fonts
-        .resolve_face_id(&family, requested_style, preferred_style)?
-        .clone();
-    base = ResolvedTextStyle::new(
-        family, color, id, size, bold, italic, underline, all_caps, hidden,
-    )?;
-    Ok(base)
 }
 
 fn resolve_paragraph_values(

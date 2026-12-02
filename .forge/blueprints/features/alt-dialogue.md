@@ -11,7 +11,7 @@ Requirements: [features/alt-dialogue.md](../../requirements/features/alt-dialogu
 - [FDX preservation and storage](../components/fdx-preservation-and-storage.md) — codec and publication gates
 - `crates/scriptcraft-fdx/src/dialogue_alts.rs` — import: supported owners projected before Project validation
 - `crates/scriptcraft-fdx/src/dialogue_alts_output.rs` — source-backed and preservation-free output
-- [Command contract](../components/command-contract.md) — `editor.dialogue-alt.*` commands (`crates/scriptcraft-commands/src/catalog.rs`)
+- [Command contract](../components/command-contract.md) — `editor.dialogue-alt.*` commands (`crates/scriptcraft-commands/src/command.rs`)
 - `apps/scriptcraft/src/views/script/alt_dialogue_overlay.rs` — overlay geometry, paint, pointer branch ([Desktop adapters](../components/desktop-adapters.md))
 - [Script notes](script-notes.md) — note relocation on Alt actions
 

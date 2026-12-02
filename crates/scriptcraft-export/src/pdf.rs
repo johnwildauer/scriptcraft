@@ -86,14 +86,6 @@ impl PdfTypographyReport {
         self.entries.is_empty() && self.suppressed_count == 0
     }
 
-    pub fn entries(&self) -> &[PdfFallbackEntry] {
-        &self.entries
-    }
-
-    pub const fn suppressed_count(&self) -> u32 {
-        self.suppressed_count
-    }
-
     /// Produces a bounded summary containing categories and counts only.
     pub fn summary(&self) -> String {
         if self.is_empty() {
@@ -133,60 +125,42 @@ impl PdfTypographyReport {
                     PdfFontEmbeddingFallbackReason::AggregateByteBudget => {
                         "host fonts exceed aggregate byte budget"
                     }
-                },
+                }
+                .to_owned(),
                 PdfFallbackKind::Base14FontSubstitution {
                     requested,
                     resource,
-                } => match (requested, resource) {
-                    (FontResolutionKind::CourierAlias, PdfBase14Family::Courier) => {
-                        "Courier request to Base-14 Courier"
+                } => {
+                    let family = match resource {
+                        PdfBase14Family::Courier => "Courier",
+                        PdfBase14Family::Helvetica => "Helvetica",
+                        PdfBase14Family::Times => "Times",
+                    };
+                    match requested {
+                        FontResolutionKind::ExactHost => format!(
+                            "exact host family to Base-14 {family} generic resource (not embedded)"
+                        ),
+                        FontResolutionKind::CourierAlias => {
+                            format!("Courier request to Base-14 {family}")
+                        }
+                        FontResolutionKind::NearestSans => {
+                            format!("sans request to Base-14 {family}")
+                        }
+                        FontResolutionKind::NearestSerif => {
+                            format!("serif request to Base-14 {family}")
+                        }
+                        FontResolutionKind::UnknownFallback => {
+                            format!("unknown-family fallback to Base-14 {family}")
+                        }
                     }
-                    (FontResolutionKind::NearestSans, PdfBase14Family::Helvetica) => {
-                        "sans request to Base-14 Helvetica"
-                    }
-                    (FontResolutionKind::NearestSerif, PdfBase14Family::Times) => {
-                        "serif request to Base-14 Times"
-                    }
-                    (FontResolutionKind::UnknownFallback, PdfBase14Family::Courier) => {
-                        "unknown-family fallback to Base-14 Courier"
-                    }
-                    (FontResolutionKind::ExactHost, PdfBase14Family::Helvetica) => {
-                        "exact host family to Base-14 Helvetica generic resource (not embedded)"
-                    }
-                    (FontResolutionKind::ExactHost, PdfBase14Family::Courier) => {
-                        "exact host family to Base-14 Courier generic resource (not embedded)"
-                    }
-                    (FontResolutionKind::ExactHost, PdfBase14Family::Times) => {
-                        "exact host family to Base-14 Times generic resource (not embedded)"
-                    }
-                    (FontResolutionKind::CourierAlias, PdfBase14Family::Helvetica) => {
-                        "Courier request to Base-14 Helvetica"
-                    }
-                    (FontResolutionKind::CourierAlias, PdfBase14Family::Times) => {
-                        "Courier request to Base-14 Times"
-                    }
-                    (FontResolutionKind::NearestSans, PdfBase14Family::Courier) => {
-                        "sans request to Base-14 Courier"
-                    }
-                    (FontResolutionKind::NearestSans, PdfBase14Family::Times) => {
-                        "sans request to Base-14 Times"
-                    }
-                    (FontResolutionKind::NearestSerif, PdfBase14Family::Courier) => {
-                        "serif request to Base-14 Courier"
-                    }
-                    (FontResolutionKind::NearestSerif, PdfBase14Family::Helvetica) => {
-                        "serif request to Base-14 Helvetica"
-                    }
-                    (FontResolutionKind::UnknownFallback, PdfBase14Family::Helvetica) => {
-                        "unknown-family fallback to Base-14 Helvetica"
-                    }
-                    (FontResolutionKind::UnknownFallback, PdfBase14Family::Times) => {
-                        "unknown-family fallback to Base-14 Times"
-                    }
-                },
-                PdfFallbackKind::UnsupportedScalarSubstitution => "non-ASCII scalar substitution",
-                PdfFallbackKind::MissingGlyph => "embedded missing glyph",
-                PdfFallbackKind::UnsupportedExplicitColor => "unsupported color fallback",
+                }
+                PdfFallbackKind::UnsupportedScalarSubstitution => {
+                    "non-ASCII scalar substitution".to_owned()
+                }
+                PdfFallbackKind::MissingGlyph => "embedded missing glyph".to_owned(),
+                PdfFallbackKind::UnsupportedExplicitColor => {
+                    "unsupported color fallback".to_owned()
+                }
             };
             parts.push(format!("{label}: {}", entry.count));
         }
@@ -240,51 +214,6 @@ impl Default for PdfExportOptions {
             include_title_page: true,
         }
     }
-}
-
-/// Produces a deterministic PDF from Print layout and the matching exact-face
-/// payload. Packaged Courier Prime is mandatory; host/synthetic faces use full
-/// embedding only when the explicit permission, format, metric, and byte policy allows it.
-pub fn export_pdf(
-    project: &Project,
-    environment: &LayoutEnvironment,
-    font_payload: &PdfFontPayload,
-) -> Result<PdfExport, ExportError> {
-    let inputs = project.session_layout_inputs();
-    export_pdf_with_layout_inputs_and_options(
-        project,
-        &inputs,
-        environment,
-        font_payload,
-        PdfExportOptions::default(),
-    )
-}
-
-pub fn export_pdf_with_layout_inputs(
-    project: &Project,
-    inputs: &LayoutInputs,
-    environment: &LayoutEnvironment,
-    font_payload: &PdfFontPayload,
-) -> Result<PdfExport, ExportError> {
-    export_pdf_with_layout_inputs_and_options(
-        project,
-        inputs,
-        environment,
-        font_payload,
-        PdfExportOptions::default(),
-    )
-}
-
-/// Produces a PDF using the selected title-page composition and shared Print
-/// layout. The borrowed Project and layout inputs are never mutated.
-pub fn export_pdf_with_options(
-    project: &Project,
-    environment: &LayoutEnvironment,
-    font_payload: &PdfFontPayload,
-    options: PdfExportOptions,
-) -> Result<PdfExport, ExportError> {
-    let inputs = project.session_layout_inputs();
-    export_pdf_with_layout_inputs_and_options(project, &inputs, environment, font_payload, options)
 }
 
 pub fn export_pdf_with_layout_inputs_and_options(
@@ -613,7 +542,11 @@ fn page_content(
                         continue;
                     }
                     validate_span_geometry(line, span)?;
-                    validate_scalar_boundaries(span)?;
+                    validate_scalar_boundaries(
+                        &span.display_text,
+                        &span.display_boundary_offsets,
+                        span.geometry.width,
+                    )?;
                     append_pdf_span_content(
                         &mut output,
                         &span.display_text,
@@ -638,7 +571,11 @@ fn page_content(
                         continue;
                     }
                     validate_measured_span_geometry(line, span)?;
-                    validate_measured_scalar_boundaries(span)?;
+                    validate_scalar_boundaries(
+                        &span.display_text,
+                        &span.display_boundary_offsets,
+                        span.geometry.width,
+                    )?;
                     append_pdf_span_content(
                         &mut output,
                         &span.display_text,
@@ -896,13 +833,7 @@ fn pdf_baseline_y(paper_height: u32, line: &LayoutLine) -> Result<FixedPoint, Ex
     {
         return Err(ExportError::InvalidLayoutGeometry);
     }
-    let paper_height_raw = i64::from(paper_height)
-        .checked_mul(FixedPoint::SCALE)
-        .ok_or(ExportError::InvalidLayoutGeometry)?;
-    paper_height_raw
-        .checked_sub(baseline.raw())
-        .map(FixedPoint::from_raw)
-        .ok_or(ExportError::InvalidLayoutGeometry)
+    pdf_y_from_top(paper_height, baseline)
 }
 
 fn pdf_measured_baseline_y(
@@ -925,6 +856,10 @@ fn pdf_measured_baseline_y(
     {
         return Err(ExportError::InvalidLayoutGeometry);
     }
+    pdf_y_from_top(paper_height, baseline)
+}
+
+fn pdf_y_from_top(paper_height: u32, baseline: FixedPoint) -> Result<FixedPoint, ExportError> {
     let paper_height_raw = i64::from(paper_height)
         .checked_mul(FixedPoint::SCALE)
         .ok_or(ExportError::InvalidLayoutGeometry)?;
@@ -979,48 +914,21 @@ fn validate_measured_span_geometry(
 }
 
 /// Checks the canonical scalar-origin vector without consulting font widths.
-fn validate_scalar_boundaries(span: &PositionedStyledSpan) -> Result<(), ExportError> {
-    let scalar_count = span.display_text.chars().count();
+fn validate_scalar_boundaries(
+    display_text: &str,
+    offsets: &[FixedPoint],
+    width: FixedPoint,
+) -> Result<(), ExportError> {
+    let scalar_count = display_text.chars().count();
     let expected_len = scalar_count
         .checked_add(1)
         .ok_or(ExportError::InvalidLayoutGeometry)?;
-    if span.display_boundary_offsets.len() != expected_len
-        || span
-            .display_boundary_offsets
-            .first()
-            .map_or(true, |offset| offset.raw() != 0)
-        || span
-            .display_boundary_offsets
+    if offsets.len() != expected_len
+        || offsets.first().map_or(true, |offset| offset.raw() != 0)
+        || offsets
             .last()
-            .map_or(true, |offset| offset.raw() != span.geometry.width.raw())
-        || span
-            .display_boundary_offsets
-            .windows(2)
-            .any(|pair| pair[0].raw() > pair[1].raw())
-    {
-        return Err(ExportError::InvalidLayoutGeometry);
-    }
-    Ok(())
-}
-
-fn validate_measured_scalar_boundaries(span: &MeasuredStyledSpan) -> Result<(), ExportError> {
-    let scalar_count = span.display_text.chars().count();
-    let expected_len = scalar_count
-        .checked_add(1)
-        .ok_or(ExportError::InvalidLayoutGeometry)?;
-    if span.display_boundary_offsets.len() != expected_len
-        || span
-            .display_boundary_offsets
-            .first()
-            .map_or(true, |offset| offset.raw() != 0)
-        || span
-            .display_boundary_offsets
-            .last()
-            .map_or(true, |offset| offset.raw() != span.geometry.width.raw())
-        || span
-            .display_boundary_offsets
-            .windows(2)
-            .any(|pair| pair[0].raw() > pair[1].raw())
+            .map_or(true, |offset| offset.raw() != width.raw())
+        || offsets.windows(2).any(|pair| pair[0].raw() > pair[1].raw())
     {
         return Err(ExportError::InvalidLayoutGeometry);
     }

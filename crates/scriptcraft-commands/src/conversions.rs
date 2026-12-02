@@ -2,15 +2,14 @@ use std::{fmt, path::Path};
 
 use scriptcraft_fdx::BuiltinTemplateId;
 use scriptcraft_model::{Position as CorePosition, Project, Selection as CoreSelection};
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
     BeatCardIdValue, BeatNavigationValue, BeatSelectionValue, BeatTextEditValue,
-    BeatTextFieldValue, BeatTextPositionValue, BuiltinTemplateValue, EditorSurface, PointerPhase,
-    ScriptNoteFieldValue, ScriptNoteNavigationValue, ScriptNoteSelectionValue,
-    ScriptNoteTextOperationValue, ScriptNoteTextPositionValue, StoryMapLaneIdValue,
-    StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+    BeatTextFieldValue, BuiltinTemplateValue, EditorSurface, PointerPhase, ScriptNoteFieldValue,
+    ScriptNoteNavigationValue, ScriptNoteSelectionValue, ScriptNoteTextOperationValue,
+    ScriptNoteTextPositionValue, StoryMapLaneIdValue, StoryMapLengthEighthsValue,
+    StoryMapStartEighthsValue,
 };
 
 /// Converts the bounded wire request into the session's durable-identity request.
@@ -148,33 +147,6 @@ pub fn beat_selection_to_core(
     })
 }
 
-/// Checked conversion from the session's Beat selection to its wire-safe value.
-pub fn beat_selection_from_core(
-    value: &scriptcraft_session::editing::BeatSelection,
-) -> Result<BeatSelectionValue, PositionError> {
-    use scriptcraft_session::editing::{BeatSelection, BeatTextField};
-    Ok(match value {
-        BeatSelection::None => BeatSelectionValue::None,
-        BeatSelection::Card { card } => BeatSelectionValue::Card {
-            card: BeatCardIdValue::from_core(card.clone()),
-        },
-        BeatSelection::Text {
-            card,
-            field,
-            anchor,
-            focus,
-        } => BeatSelectionValue::Text {
-            card: BeatCardIdValue::from_core(card.clone()),
-            field: match field {
-                BeatTextField::Title => BeatTextFieldValue::Title,
-                BeatTextField::Body => BeatTextFieldValue::Body,
-            },
-            anchor: BeatTextPositionValue::from_core(*anchor)?,
-            focus: BeatTextPositionValue::from_core(*focus)?,
-        },
-    })
-}
-
 pub fn beat_text_edit_to_core(
     value: &BeatTextEditValue,
 ) -> scriptcraft_session::editing::BeatTextEditOperation {
@@ -230,8 +202,7 @@ pub const fn builtin_template_value(id: BuiltinTemplateId) -> BuiltinTemplateVal
 }
 
 /// UTF-8 byte position in the semantic screenplay model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
     pub element: u32,
     pub offset: u32,
@@ -254,8 +225,7 @@ impl Position {
 }
 
 /// Selection expressed as element indexes and UTF-8 byte offsets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Selection {
     pub anchor: Position,
     pub focus: Position,
@@ -274,12 +244,6 @@ impl Selection {
             anchor: self.anchor.to_core()?,
             focus: self.focus.to_core()?,
         })
-    }
-
-    /// Validates element indexes and UTF-8 byte boundaries against the active
-    /// semantic project before a host passes this selection to an executor.
-    pub fn validate_for(self, project: &Project) -> Result<(), SelectionError> {
-        self.validate_for_surface(project, EditorSurface::Body)
     }
 
     pub fn validate_for_surface(
@@ -381,24 +345,6 @@ impl DocumentPath {
     }
 }
 
-impl Serialize for DocumentPath {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for DocumentPath {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidDocumentPath;
 
@@ -436,24 +382,6 @@ impl DiagnosticMessage {
     }
 }
 
-impl Serialize for DiagnosticMessage {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for DiagnosticMessage {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidDiagnosticMessage;
 
@@ -469,8 +397,7 @@ impl fmt::Display for InvalidDiagnosticMessage {
 impl std::error::Error for InvalidDiagnosticMessage {}
 
 /// Whole-number zoom percentage constrained to the current desktop range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ZoomPercent(u16);
 
 impl ZoomPercent {
@@ -486,15 +413,6 @@ impl ZoomPercent {
 
     pub const fn get(self) -> u16 {
         self.0
-    }
-}
-
-impl<'de> Deserialize<'de> for ZoomPercent {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Self::new(u16::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }
 
@@ -515,8 +433,7 @@ impl fmt::Display for InvalidZoomPercent {
 impl std::error::Error for InvalidZoomPercent {}
 
 /// Positive finite multiplicative zoom input.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ZoomFactor(f32);
 
 impl ZoomFactor {
@@ -528,15 +445,6 @@ impl ZoomFactor {
 
     pub const fn get(self) -> f32 {
         self.0
-    }
-}
-
-impl<'de> Deserialize<'de> for ZoomFactor {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Self::new(f32::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }
 

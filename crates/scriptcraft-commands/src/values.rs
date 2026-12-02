@@ -6,12 +6,10 @@ use scriptcraft_model::{
     },
     ModelError,
 };
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::Arc;
 
 /// Bounded, validated spelling value used by document ignore commands.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgnoredWordValue(String);
 
 impl IgnoredWordValue {
@@ -27,12 +25,6 @@ impl IgnoredWordValue {
     }
 }
 
-impl<'de> Deserialize<'de> for IgnoredWordValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidIgnoredWordValue;
 
@@ -45,8 +37,7 @@ impl std::fmt::Display for InvalidIgnoredWordValue {
 impl std::error::Error for InvalidIgnoredWordValue {}
 
 /// Closed command-boundary representation of a SmartType category.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmartTypeCategoryValue {
     Characters,
     Extensions,
@@ -98,39 +89,11 @@ impl SmartTypeOwnerIdValue {
     }
 }
 
-impl Serialize for SmartTypeOwnerIdValue {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.0.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for SmartTypeOwnerIdValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?)
-            .map_err(|_| de::Error::custom("invalid SmartType owner ID"))
-    }
-}
-
 /// Strict, bounded semantic evidence carried by `editor.smarttype.accept`.
 /// The host supplies the clone-stable identity at execution; it is never put on
 /// the wire or represented by a GUI pointer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmartTypeAcceptanceValue {
-    expected_mutation_token: u64,
-    expected_projection_generation: u64,
-    expected_owner_id: SmartTypeOwnerIdValue,
-    expected_owner_text: String,
-    expected_caret_offset: u32,
-    component_start: u32,
-    component_end: u32,
-    category: SmartTypeCategoryValue,
-    selected_item: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawSmartTypeAcceptanceValue {
     expected_mutation_token: u64,
     expected_projection_generation: u64,
     expected_owner_id: SmartTypeOwnerIdValue,
@@ -191,24 +154,6 @@ impl SmartTypeAcceptanceValue {
         Ok(value)
     }
 
-    pub const fn expected_mutation_token(&self) -> u64 {
-        self.expected_mutation_token
-    }
-    pub const fn expected_projection_generation(&self) -> u64 {
-        self.expected_projection_generation
-    }
-    pub fn expected_owner_id(&self) -> &scriptcraft_model::StableId {
-        self.expected_owner_id.as_core()
-    }
-    pub fn expected_owner_text(&self) -> &str {
-        &self.expected_owner_text
-    }
-    pub const fn expected_caret_offset(&self) -> u32 {
-        self.expected_caret_offset
-    }
-    pub const fn component_range(&self) -> std::ops::Range<u32> {
-        self.component_start..self.component_end
-    }
     pub const fn category(&self) -> SmartTypeCategoryValue {
         self.category
     }
@@ -248,39 +193,10 @@ impl SmartTypeAcceptanceValue {
     }
 }
 
-impl<'de> Deserialize<'de> for SmartTypeAcceptanceValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = RawSmartTypeAcceptanceValue::deserialize(deserializer)?;
-        Self::new(
-            raw.expected_mutation_token,
-            raw.expected_projection_generation,
-            raw.expected_owner_id,
-            raw.expected_owner_text,
-            raw.expected_caret_offset,
-            raw.component_start,
-            raw.component_end,
-            raw.category,
-            raw.selected_item,
-        )
-        .map_err(de::Error::custom)
-    }
-}
-
 /// Bounded complete value for the five editable dialogue-continuation fields.
 /// Marker typography is intentionally absent and remains Project-owned/read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialogueContinuationSettingsValue {
-    automatic_character_continueds: bool,
-    bottom_of_page: bool,
-    top_of_next: bool,
-    dialogue_bottom: String,
-    dialogue_top: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawDialogueContinuationSettingsValue {
     automatic_character_continueds: bool,
     bottom_of_page: bool,
     top_of_next: bool,
@@ -362,24 +278,9 @@ impl DialogueContinuationSettingsValue {
     }
 }
 
-impl<'de> Deserialize<'de> for DialogueContinuationSettingsValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = RawDialogueContinuationSettingsValue::deserialize(deserializer)?;
-        Self::new(
-            raw.automatic_character_continueds,
-            raw.bottom_of_page,
-            raw.top_of_next,
-            raw.dialogue_bottom,
-            raw.dialogue_top,
-        )
-        .map_err(de::Error::custom)
-    }
-}
-
 /// Expected settings plus a complete replacement, so stale drafts cannot apply
 /// over a newer settings value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialogueContinuationSettingsSetValue {
     expected: DialogueContinuationSettingsValue,
     updated: DialogueContinuationSettingsValue,
@@ -481,22 +382,6 @@ impl StoryMapLaneIdValue {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-
-    pub fn into_core(self) -> String {
-        self.0
-    }
-}
-
-impl Serialize for StoryMapLaneIdValue {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for StoryMapLaneIdValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -522,8 +407,7 @@ const MAX_STORY_MAP_COMMAND_EIGHTHS: u32 = (scriptcraft_model::MAX_STORY_MAP_TAR
     as u32;
 
 /// Nonnegative, target-bounded primary start position in exact eighths.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoryMapStartEighthsValue(u32);
 
 impl StoryMapStartEighthsValue {
@@ -540,18 +424,8 @@ impl StoryMapStartEighthsValue {
     }
 }
 
-impl<'de> Deserialize<'de> for StoryMapStartEighthsValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = u32::deserialize(deserializer)?;
-        Self::new(value).ok_or_else(|| {
-            de::Error::custom("Story Map start eighths exceed the supported target bound")
-        })
-    }
-}
-
 /// Positive, target-bounded primary length in exact eighths.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoryMapLengthEighthsValue(u32);
 
 impl StoryMapLengthEighthsValue {
@@ -568,20 +442,8 @@ impl StoryMapLengthEighthsValue {
     }
 }
 
-impl<'de> Deserialize<'de> for StoryMapLengthEighthsValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = u32::deserialize(deserializer)?;
-        Self::new(value).ok_or_else(|| {
-            de::Error::custom(
-                "Story Map length eighths must be positive and within the supported target bound",
-            )
-        })
-    }
-}
-
 /// Positive whole-page Story Map target bounded by the model's supported maximum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoryMapTargetPagesValue(u32);
 
 impl StoryMapTargetPagesValue {
@@ -595,17 +457,6 @@ impl StoryMapTargetPagesValue {
 
     pub const fn get(self) -> u32 {
         self.0
-    }
-}
-
-impl<'de> Deserialize<'de> for StoryMapTargetPagesValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = u32::deserialize(deserializer)?;
-        Self::new(value).ok_or_else(|| {
-            de::Error::custom(
-                "Story Map target pages must be positive and within the supported target bound",
-            )
-        })
     }
 }
 
@@ -626,23 +477,9 @@ impl ScriptNoteIdValue {
     }
 }
 
-impl Serialize for ScriptNoteIdValue {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.0.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for ScriptNoteIdValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?)
-            .map_err(|_| de::Error::custom("invalid ScriptNote ID"))
-    }
-}
-
 /// ScriptNote property colors, plus the wire-only theme-default sentinel.
 /// White and ElementDefault remain intentionally excluded from explicit colors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptNoteColorValue {
     Black,
     Pink,
@@ -657,7 +494,6 @@ pub enum ScriptNoteColorValue {
     Purple,
     Brown,
     Gray,
-    #[serde(rename = "none")]
     ThemeDefault,
 }
 
@@ -720,16 +556,8 @@ fn validate_script_note_type(value: Option<String>) -> Result<Option<String>, &'
     Ok(value)
 }
 
-fn deserialize_script_note_type<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error> {
-    validate_script_note_type(Option::<String>::deserialize(deserializer)?)
-        .map_err(de::Error::custom)
-}
-
 /// A bounded local-wall-clock timestamp in YYYYMMDDTHHMMSS form.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptNoteTimestampValue(String);
 
 impl ScriptNoteTimestampValue {
@@ -763,12 +591,6 @@ impl ScriptNoteTimestampValue {
     }
 }
 
-impl<'de> Deserialize<'de> for ScriptNoteTimestampValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidScriptNoteTimestamp;
 
@@ -779,12 +601,9 @@ impl std::fmt::Display for InvalidScriptNoteTimestamp {
 }
 impl std::error::Error for InvalidScriptNoteTimestamp {}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptNoteCreateValue {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ScriptNoteColorValue>,
-    #[serde(default, deserialize_with = "deserialize_script_note_type")]
     pub note_type: Option<String>,
     pub timestamp: ScriptNoteTimestampValue,
 }
@@ -795,13 +614,10 @@ impl ScriptNoteCreateValue {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptNotePropertiesValue {
     pub note: ScriptNoteIdValue,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ScriptNoteColorValue>,
-    #[serde(default, deserialize_with = "deserialize_script_note_type")]
     pub note_type: Option<String>,
     pub modified: ScriptNoteTimestampValue,
 }
@@ -812,22 +628,19 @@ impl ScriptNotePropertiesValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptNoteTextPositionValue {
     pub paragraph: u32,
     pub offset: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptNoteFieldValue {
     Title,
     Body,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptNoteSelectionValue {
     None,
     Text {
@@ -838,8 +651,7 @@ pub enum ScriptNoteSelectionValue {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptNoteTextOperationValue {
     Insert { text: String },
     Paste { text: String },
@@ -862,40 +674,25 @@ impl ScriptNoteTextOperationValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptNoteNavigationValue {
     Horizontal { direction: HorizontalDirection },
     LineEdge { edge: LineEdge },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptNoteTextEditValue {
     pub operation: ScriptNoteTextOperationValue,
     pub modified: ScriptNoteTimestampValue,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptNotePresentValue {
     pub note: ScriptNoteIdValue,
     pub move_caret: bool,
     pub focus_body: bool,
 }
-impl Serialize for BeatCardIdValue {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.0.as_str())
-    }
-}
-impl<'de> Deserialize<'de> for BeatCardIdValue {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?)
-            .map_err(|_| de::Error::custom("invalid Beat card ID"))
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BeatPointValue {
     pub x: i64,
     pub y: i64,
@@ -908,8 +705,7 @@ impl BeatPointValue {
         }
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BeatRectValue {
     pub left: i64,
     pub top: i64,
@@ -934,8 +730,7 @@ impl BeatRectValue {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeatSelectionValue {
     None,
     Card {
@@ -949,15 +744,13 @@ pub enum BeatSelectionValue {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BeatTextFieldValue {
     Title,
     Body,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BeatTextPositionValue {
     pub paragraph: u32,
     pub offset: u32,
@@ -986,8 +779,7 @@ impl BeatTextPositionValue {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeatTextEditValue {
     Insert { text: String },
     Paste { text: String },
@@ -996,8 +788,7 @@ pub enum BeatTextEditValue {
     Enter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BeatNavigationValue {
     Horizontal { direction: HorizontalDirection },
     LineEdge { edge: LineEdge },
@@ -1030,40 +821,14 @@ impl ElementTypeValue {
     pub fn into_key(self) -> ElementTypeKey {
         self.0
     }
-
-    pub fn into_string(self) -> String {
-        self.0.into_string()
-    }
-}
-
-impl Serialize for ElementTypeValue {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for ElementTypeValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
-        Self::new(value).map_err(|_| de::Error::custom("invalid bounded element-type key"))
-    }
 }
 
 /// Closed identity for the packaged built-in template catalog. This value is
 /// deliberately distinct from open document element-type keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuiltinTemplateValue {
-    #[serde(rename = "screenplay")]
     Screenplay,
-    #[serde(rename = "stageplay")]
     Stageplay,
-    #[serde(rename = "dramatists-guild-musical")]
     DramatistsGuildMusical,
 }
 
@@ -1079,27 +844,11 @@ impl BuiltinTemplateValue {
 
 /// Semantic editing surface. Body is the compatibility default for payloads
 /// written before surface-aware commands were introduced.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum EditorSurface {
     #[default]
     Body,
     TitlePage,
-}
-
-impl<'de> Deserialize<'de> for EditorSurface {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "body" => Ok(Self::Body),
-            "title_page" => Ok(Self::TitlePage),
-            value => Err(de::Error::custom(format!(
-                "unknown editor surface: {value}"
-            ))),
-        }
-    }
 }
 
 impl EditorSurface {
@@ -1112,32 +861,13 @@ impl EditorSurface {
 }
 
 /// Bounded, typed inline Text style accepted by title and body commands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TitleTextStyle {
     Bold,
     Italics,
     Underline,
     AllCaps,
     Strikethrough,
-}
-
-impl<'de> Deserialize<'de> for TitleTextStyle {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "bold" => Ok(Self::Bold),
-            "italics" => Ok(Self::Italics),
-            "underline" => Ok(Self::Underline),
-            "all_caps" => Ok(Self::AllCaps),
-            "strikethrough" => Ok(Self::Strikethrough),
-            value => Err(de::Error::custom(format!(
-                "unknown title text style: {value}"
-            ))),
-        }
-    }
 }
 
 impl TitleTextStyle {
@@ -1153,30 +883,12 @@ impl TitleTextStyle {
 }
 
 /// Bounded direct paragraph alignment value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParagraphAlignmentValue {
     Left,
     Right,
     Center,
     Justified,
-}
-
-impl<'de> Deserialize<'de> for ParagraphAlignmentValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "left" => Ok(Self::Left),
-            "right" => Ok(Self::Right),
-            "center" => Ok(Self::Center),
-            "justified" => Ok(Self::Justified),
-            value => Err(de::Error::custom(format!(
-                "unknown paragraph alignment: {value}"
-            ))),
-        }
-    }
 }
 
 impl ParagraphAlignmentValue {
@@ -1190,32 +902,13 @@ impl ParagraphAlignmentValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineFontValue {
     ElementDefault,
     CourierFinalDraft,
     CourierPrime,
     Arial,
     TimesNewRoman,
-}
-
-impl<'de> Deserialize<'de> for InlineFontValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "element_default" => Ok(Self::ElementDefault),
-            "courier_final_draft" => Ok(Self::CourierFinalDraft),
-            "courier_prime" => Ok(Self::CourierPrime),
-            "arial" => Ok(Self::Arial),
-            "times_new_roman" => Ok(Self::TimesNewRoman),
-            value => Err(de::Error::custom(format!(
-                "unsupported inline font: {value}"
-            ))),
-        }
-    }
 }
 
 impl InlineFontValue {
@@ -1242,36 +935,6 @@ pub enum InlineSizeValue {
     TwentyFour,
 }
 
-impl Serialize for InlineSizeValue {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_u8(self.as_core().points())
-    }
-}
-
-impl<'de> Deserialize<'de> for InlineSizeValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match u8::deserialize(deserializer)? {
-            7 => Ok(Self::Seven),
-            8 => Ok(Self::Eight),
-            9 => Ok(Self::Nine),
-            10 => Ok(Self::Ten),
-            12 => Ok(Self::Twelve),
-            14 => Ok(Self::Fourteen),
-            18 => Ok(Self::Eighteen),
-            24 => Ok(Self::TwentyFour),
-            value => Err(de::Error::custom(format!(
-                "unsupported inline size: {value}"
-            ))),
-        }
-    }
-}
-
 impl InlineSizeValue {
     pub const fn as_core(self) -> InlineSize {
         match self {
@@ -1287,8 +950,7 @@ impl InlineSizeValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineColorValue {
     ElementDefault,
     Black,
@@ -1305,34 +967,6 @@ pub enum InlineColorValue {
     Purple,
     Brown,
     Gray,
-}
-
-impl<'de> Deserialize<'de> for InlineColorValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "element_default" => Ok(Self::ElementDefault),
-            "black" => Ok(Self::Black),
-            "white" => Ok(Self::White),
-            "pink" => Ok(Self::Pink),
-            "red" => Ok(Self::Red),
-            "orange" => Ok(Self::Orange),
-            "yellow" => Ok(Self::Yellow),
-            "olive" => Ok(Self::Olive),
-            "green" => Ok(Self::Green),
-            "mint" => Ok(Self::Mint),
-            "blue" => Ok(Self::Blue),
-            "violet" => Ok(Self::Violet),
-            "purple" => Ok(Self::Purple),
-            "brown" => Ok(Self::Brown),
-            "gray" => Ok(Self::Gray),
-            value => Err(de::Error::custom(format!(
-                "unsupported inline color: {value}"
-            ))),
-        }
-    }
 }
 
 impl InlineColorValue {
@@ -1376,59 +1010,13 @@ impl InlineColorValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RunFormattingPatchValue {
-    #[serde(default)]
     pub font: Option<InlineFontValue>,
-    #[serde(default)]
     pub size: Option<InlineSizeValue>,
-    #[serde(default)]
     pub color: Option<InlineColorValue>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<InlineColorValue>,
-    #[serde(default, skip_serializing_if = "is_false")]
     pub clear_size: bool,
-}
-
-impl<'de> Deserialize<'de> for RunFormattingPatchValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Fields {
-            #[serde(default)]
-            font: Option<InlineFontValue>,
-            #[serde(default)]
-            size: Option<InlineSizeValue>,
-            #[serde(default)]
-            color: Option<InlineColorValue>,
-            #[serde(default)]
-            background: Option<InlineColorValue>,
-            #[serde(default)]
-            clear_size: bool,
-        }
-
-        let fields = Fields::deserialize(deserializer)?;
-        if fields.size.is_some() && fields.clear_size {
-            return Err(de::Error::custom(
-                "size and clear_size are mutually exclusive",
-            ));
-        }
-        Ok(Self {
-            font: fields.font,
-            size: fields.size,
-            color: fields.color,
-            background: fields.background,
-            clear_size: fields.clear_size,
-        })
-    }
-}
-
-const fn is_false(value: &bool) -> bool {
-    !*value
 }
 
 impl RunFormattingPatchValue {
@@ -1458,27 +1046,11 @@ impl RunFormattingPatchValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParagraphSpacingValue {
     Single,
     OneAndHalf,
     Double,
-}
-impl<'de> Deserialize<'de> for ParagraphSpacingValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "single" => Ok(Self::Single),
-            "one_and_half" => Ok(Self::OneAndHalf),
-            "double" => Ok(Self::Double),
-            value => Err(de::Error::custom(format!(
-                "unknown paragraph spacing: {value}"
-            ))),
-        }
-    }
 }
 impl ParagraphSpacingValue {
     pub const fn as_core(self) -> ParagraphSpacing {
@@ -1490,29 +1062,12 @@ impl ParagraphSpacingValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParagraphLeadingValue {
     VeryTight,
     Regular,
     Tight,
     Loose,
-}
-impl<'de> Deserialize<'de> for ParagraphLeadingValue {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "very_tight" => Ok(Self::VeryTight),
-            "regular" => Ok(Self::Regular),
-            "tight" => Ok(Self::Tight),
-            "loose" => Ok(Self::Loose),
-            value => Err(de::Error::custom(format!(
-                "unknown paragraph leading: {value}"
-            ))),
-        }
-    }
 }
 impl ParagraphLeadingValue {
     pub const fn as_core(self) -> ParagraphLeading {
@@ -1525,8 +1080,7 @@ impl ParagraphLeadingValue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpaceBeforeLines(u8);
 impl SpaceBeforeLines {
     pub const fn new(value: u8) -> Option<Self> {
@@ -1541,53 +1095,26 @@ impl SpaceBeforeLines {
         self.0
     }
 }
-impl<'de> Deserialize<'de> for SpaceBeforeLines {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = u8::deserialize(deserializer)?;
-        if value <= 3 {
-            Ok(Self(value))
-        } else {
-            Err(de::Error::custom("space-before lines must be 0..=3"))
-        }
-    }
-}
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ParagraphFormattingPatchValue {
-    #[serde(default)]
     pub spacing: Option<ParagraphSpacingValue>,
-    #[serde(default)]
     pub space_before_lines: Option<SpaceBeforeLines>,
-    #[serde(default)]
     pub leading: Option<ParagraphLeadingValue>,
 }
 impl ParagraphFormattingPatchValue {
     pub fn as_core(self) -> ParagraphFormattingPatch {
         ParagraphFormattingPatch {
-            spacing: match self.spacing {
-                Some(value) => Some(value.as_core()),
-                None => None,
-            },
-            space_before_lines: match self.space_before_lines {
-                Some(value) => Some(value.get()),
-                None => None,
-            },
-            leading: match self.leading {
-                Some(value) => Some(value.as_core()),
-                None => None,
-            },
+            spacing: self.spacing.map(|value| value.as_core()),
+            space_before_lines: self.space_before_lines.map(|value| value.get()),
+            leading: self.leading.map(|value| value.as_core()),
             ..ParagraphFormattingPatch::default()
         }
     }
 }
 
 /// Transient PDF request options; never serialized into a native document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PdfExportOptions {
     pub include_title_page: bool,
 }
@@ -1600,15 +1127,13 @@ impl Default for PdfExportOptions {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportResolution {
     Continue,
     Cancel,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerPhase {
     Press,
     Drag,
@@ -1617,29 +1142,25 @@ pub enum PointerPhase {
     TripleClick,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HorizontalDirection {
     Left,
     Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalDirection {
     Up,
     Down,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineEdge {
     Start,
     End,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Appearance {
     System,
     Day,
@@ -1647,8 +1168,7 @@ pub enum Appearance {
     Midnight,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ScriptViewMode {
     Normal,
     #[default]
@@ -1656,8 +1176,7 @@ pub enum ScriptViewMode {
     Speed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SprintTimerMode {
     Countdown,
     Stopwatch,

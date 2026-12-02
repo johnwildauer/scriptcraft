@@ -642,7 +642,7 @@ impl ScreenplayLayout {
         }
         if paragraph.starts_new_page
             && self.pages.last().is_some_and(|page| {
-                !page.title_page && (!page.lines.is_empty() || !page.generated_rows.is_empty())
+                !page.title_page && super::speech_pagination::page_has_content(page)
             })
         {
             self.pages.push(self.new_page(false));
@@ -650,7 +650,7 @@ impl ScreenplayLayout {
         let has_boundary = self
             .pages
             .last()
-            .is_some_and(|page| !page.lines.is_empty() || !page.generated_rows.is_empty());
+            .is_some_and(super::speech_pagination::page_has_content);
         let follows_generated_suffix = self.pages.last().is_some_and(|page| {
             page.generated_rows.last().is_some_and(|row| {
                 row.kind == super::geometry::GeneratedContentKind::AutomaticCharacterContinuation
@@ -699,7 +699,7 @@ impl ScreenplayLayout {
             && self
                 .pages
                 .last()
-                .is_some_and(|page| !page.lines.is_empty() || !page.generated_rows.is_empty())
+                .is_some_and(super::speech_pagination::page_has_content)
         {
             if let Some(page) = self.pages.last_mut() {
                 page.next_line_top =
@@ -742,7 +742,7 @@ impl ScreenplayLayout {
         for wrapped in lines.iter() {
             let line_leading = wrapped.vertical_metrics.leading.raw();
             let current_fits = self.pages.last().is_some_and(|page| {
-                page.lines.is_empty() && page.generated_rows.is_empty()
+                !super::speech_pagination::page_has_content(page)
                     || super::geometry::natural_bottom(page.next_line_top, wrapped.vertical_metrics)
                         .raw()
                         <= content_bottom.raw()
@@ -751,9 +751,7 @@ impl ScreenplayLayout {
                 self.pages.push(self.new_page(false));
             }
             let page_index = self.pages.len() - 1;
-            if self.pages[page_index].lines.is_empty()
-                && self.pages[page_index].generated_rows.is_empty()
-            {
+            if !super::speech_pagination::page_has_content(&self.pages[page_index]) {
                 self.pages[page_index].occupied_lines = 0;
             }
             let page_number = self.pages[page_index].number;
@@ -773,7 +771,7 @@ impl ScreenplayLayout {
         for row in prepared.generated_rows.iter() {
             for measured_line in row.measured.lines.iter() {
                 let line_fits = self.pages.last().is_some_and(|page| {
-                    (page.lines.is_empty() && page.generated_rows.is_empty())
+                    !super::speech_pagination::page_has_content(page)
                         || super::geometry::natural_bottom(
                             page.next_line_top,
                             measured_line.vertical_metrics,
@@ -782,9 +780,10 @@ impl ScreenplayLayout {
                             <= content_bottom.raw()
                 });
                 if !line_fits
-                    && self.pages.last().is_some_and(|page| {
-                        !page.lines.is_empty() || !page.generated_rows.is_empty()
-                    })
+                    && self
+                        .pages
+                        .last()
+                        .is_some_and(super::speech_pagination::page_has_content)
                 {
                     self.pages.push(self.new_page(false));
                 }

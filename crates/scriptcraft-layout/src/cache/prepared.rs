@@ -234,7 +234,9 @@ fn resolved_text_style_heap_bytes(style: &ResolvedTextStyle) -> usize {
         .saturating_add(style.resolved_font_id.as_str().len())
 }
 
-fn layout_environment_heap_bytes(environment: &crate::inputs::LayoutEnvironment) -> usize {
+pub(super) fn layout_environment_heap_bytes(
+    environment: &crate::inputs::LayoutEnvironment,
+) -> usize {
     let fonts = &environment.fonts;
     let requests = fonts
         .requests()
@@ -395,7 +397,7 @@ fn prepared_body_entry_byte_cost(
 
 pub(crate) fn prepare_body_for_layout(
     mut prepared_cache: Option<&mut PreparedBodyCache>,
-    mut wrap_cache: Option<&mut ElementWrapCache>,
+    wrap_cache: Option<&mut ElementWrapCache>,
     owner: &Arc<BodyOwner>,
     environment: PreparedBodyEnvironment,
 ) -> Result<Arc<PreparedBodyParagraph>, crate::geometry::LayoutError> {
@@ -408,7 +410,7 @@ pub(crate) fn prepare_body_for_layout(
     let element = owner.as_element();
     let paragraph = environment.paragraph;
     let element_type = Some(element.element_type());
-    let lines = if let Some(cache) = wrap_cache.as_deref_mut() {
+    let lines = if let Some(cache) = wrap_cache {
         cache.wrap_resolved(
             &element.id,
             Some(&environment.element_key),
@@ -460,7 +462,7 @@ pub(crate) fn prepare_body_for_layout(
             FixedPoint::from_raw(paragraph.right.raw().saturating_sub(suffix_available_width));
         suffix_paragraph.first_indent = FixedPoint::default();
         suffix_paragraph.alignment = scriptcraft_model::formatting::ParagraphAlignment::Left;
-        if let Some(measured) = crate::prepare_generated_text(
+        if let Some(measured) = crate::generated::prepare_generated_text(
             suffix,
             suffix_paragraph,
             last_line
@@ -507,7 +509,7 @@ pub(crate) fn prepare_body_for_layout(
                     let combined_width = FixedPoint::from_raw(
                         visible_source_width.saturating_add(suffix_line.geometry.width.raw()),
                     );
-                    let aligned_x = crate::aligned_text_origin(
+                    let aligned_x = crate::generated::aligned_text_origin(
                         last_line.unaligned_line_left.raw(),
                         paragraph.right.raw(),
                         last_line.alignment,
@@ -536,7 +538,7 @@ pub(crate) fn prepare_body_for_layout(
                         .skip(overflow_start)
                         .cloned()
                         .map(|mut line| {
-                            let aligned_x = crate::aligned_text_origin(
+                            let aligned_x = crate::generated::aligned_text_origin(
                                 paragraph.left.raw(),
                                 paragraph.right.raw(),
                                 paragraph.alignment,

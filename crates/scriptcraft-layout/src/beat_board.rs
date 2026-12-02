@@ -227,18 +227,6 @@ impl BeatCardLayout {
         })
     }
 
-    /// Whole leading-height line boxes that fit, stopping at the first overflow.
-    pub fn visible_body_lines(&self) -> impl Iterator<Item = &LayoutLine> {
-        let bottom = self.body_rect.bottom().raw();
-        self.body_lines.iter().take_while(move |line| {
-            line.geometry
-                .y
-                .raw()
-                .saturating_add(line.geometry.height.raw())
-                <= bottom
-        })
-    }
-
     /// Map x on the full title, never on its display-only ellipsis.
     pub fn title_caret_for_x(&self, x: FixedPoint) -> Caret {
         located(&self.title).fixed_caret_for_x(x)

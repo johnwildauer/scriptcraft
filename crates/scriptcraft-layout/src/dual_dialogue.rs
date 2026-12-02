@@ -6,7 +6,7 @@ use super::{
     },
     inputs::{
         resolve_effective_dual_wrapper_paragraph, resolve_effective_paragraph,
-        resolve_effective_text_style, EffectiveGeometryMode,
+        resolve_effective_text_style, EditorGroupBoundary, EffectiveGeometryMode,
     },
 };
 use scriptcraft_model::dual_dialogue::{
