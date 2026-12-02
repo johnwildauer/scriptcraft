@@ -8,9 +8,7 @@ use crate::chrome::menu::{
 };
 use crate::commands::{command_for_id, CommandInvocation};
 use eframe::egui;
-use scriptcraft_commands::{
-    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, IgnoredWordValue,
-};
+use scriptcraft_commands::{Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue};
 
 impl ScriptCraftApp {
     pub(super) fn show_body_context_menu(
@@ -119,29 +117,18 @@ impl ScriptCraftApp {
         let Some(target) = self.spelling_context_target.take() else {
             return;
         };
-        if !self.script_spelling_context_target_is_current(&target, surface) {
+        if self.active_editor_surface() != surface {
             ctx.request_repaint();
             return;
         }
-        let Ok(word) = IgnoredWordValue::new(target.target.exact_token().to_owned()) else {
+        let Some((key, range, text)) = self
+            .script_selected_owner(surface)
+            .map(|owner| (owner.key, owner.range(), owner.text.to_owned()))
+        else {
+            ctx.request_repaint();
             return;
         };
-        let result = self.dispatch_command(
-            CommandInvocation::new(
-                Command::DocumentIgnoredWordAdd { word },
-                CommandOrigin::ContextMenu,
-            ),
-            ctx,
-        );
-        if matches!(
-            result.outcome,
-            crate::commands::DesktopCommandOutcome::Editor(
-                scriptcraft_commands::CommandOutcome::Changed
-            )
-        ) {
-            self.spelling.update_ignored_words(self.session.project());
-        }
-        ctx.request_repaint();
+        self.dispatch_spelling_ignore_all(target, key, range, &text, ctx);
     }
 }
 

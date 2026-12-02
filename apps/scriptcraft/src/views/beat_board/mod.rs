@@ -9,7 +9,7 @@ mod text_paint;
 mod text_pointer;
 mod viewport;
 
-use crate::app::spelling::AuxiliarySpellingContextTarget;
+use crate::app::spelling::SpellingContextTarget;
 use eframe::egui;
 use scriptcraft_model::StableId;
 use scriptcraft_session::editing::{BeatTextField, BeatTextPosition};
@@ -29,7 +29,7 @@ pub(crate) struct BeatTextState {
     pub(crate) suppress_text_commit: Option<String>,
     pub(crate) caret_reset_time: f64,
     pub(crate) viewport_id: Option<egui::Id>,
-    pub(crate) spelling_context_target: Option<AuxiliarySpellingContextTarget>,
+    pub(crate) spelling_context_target: Option<SpellingContextTarget>,
     pub(crate) spelling_popup_open: bool,
 }
 

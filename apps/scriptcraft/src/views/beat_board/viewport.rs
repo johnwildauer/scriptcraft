@@ -7,7 +7,7 @@ use super::{
 use crate::presentation::geometry::finite_rect;
 use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource};
 use crate::{
-    app::spelling::{AuxiliarySpellingContextTarget, SpellingRuntime},
+    app::spelling::{SpellingContextTarget, SpellingRuntime},
     chrome::theme::ScriptWorkspacePalette,
     presentation::document_font::PreparedDocumentFonts,
 };
@@ -116,12 +116,7 @@ pub(crate) fn show(
     coordinator: &mut BeatDragCoordinator,
     enabled: bool,
     card_delete_keyboard_enabled: bool,
-) -> (
-    bool,
-    Vec<Command>,
-    bool,
-    Option<AuxiliarySpellingContextTarget>,
-) {
+) -> (bool, Vec<Command>, bool, Option<SpellingContextTarget>) {
     let mut success = true;
     let spelling_popup_was_open = text_state.spelling_popup_open;
     cache.retain_board(board);

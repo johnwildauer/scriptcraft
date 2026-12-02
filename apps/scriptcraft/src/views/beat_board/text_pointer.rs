@@ -4,10 +4,7 @@ use super::{
     geometry::{pixels, scale, ViewportGeometry},
     BeatTextState,
 };
-use crate::app::spelling::{
-    source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingRuntime,
-    SpellingSurface,
-};
+use crate::app::spelling::{beat_card_owner_selection, SpellingContextTarget, SpellingRuntime};
 use eframe::egui;
 use scriptcraft_commands::{
     BeatCardIdValue, BeatSelectionValue, BeatTextFieldValue, BeatTextPositionValue, Command,
@@ -99,7 +96,7 @@ pub(super) fn spelling_target_at_secondary(
     pointer: egui::Pos2,
     spelling: &SpellingRuntime,
     document_identity: std::sync::Arc<()>,
-) -> Option<AuxiliarySpellingContextTarget> {
+) -> Option<SpellingContextTarget> {
     if !state.ime_preedit.is_empty()
         || !geometry.clip.contains(pointer)
         || !geometry.board_screen_rect().contains(pointer)
@@ -144,79 +141,27 @@ pub(super) fn spelling_target_at_secondary(
         state.body_offset,
     );
 
-    let (key, text, selected) = match field {
-        BeatTextField::Title => {
-            if local.0 < f64::from(layout.title_rect.x.to_points_f32())
-                || local.0
-                    > f64::from(
-                        layout.title_rect.x.to_points_f32()
-                            + layout.title_rect.width.to_points_f32(),
-                    )
-                || local.1 < f64::from(layout.title_rect.y.to_points_f32())
-                || local.1
-                    > f64::from(
-                        layout.title_rect.y.to_points_f32()
-                            + layout.title_rect.height.to_points_f32(),
-                    )
-                || position.paragraph != 0
-                || anchor.paragraph != 0
-                || focus.paragraph != 0
-            {
-                return None;
-            }
-            let (start, end) = if anchor.offset <= focus.offset {
-                (anchor.offset, focus.offset)
-            } else {
-                (focus.offset, anchor.offset)
-            };
-            (
-                source_owner_key(
-                    SpellingSurface::BeatBoard,
-                    card.id.as_str(),
-                    SpellingField::Title,
-                ),
-                card.title.as_str(),
-                start..end,
-            )
-        }
-        BeatTextField::Body => {
-            if local.0 < f64::from(layout.body_rect.x.to_points_f32())
-                || local.0
-                    > f64::from(
-                        layout.body_rect.x.to_points_f32() + layout.body_rect.width.to_points_f32(),
-                    )
-                || local.1 < f64::from(layout.body_rect.y.to_points_f32())
-                || local.1
-                    > f64::from(
-                        layout.body_rect.y.to_points_f32()
-                            + layout.body_rect.height.to_points_f32(),
-                    )
-                || anchor.paragraph != focus.paragraph
-                || position.paragraph != anchor.paragraph
-            {
-                return None;
-            }
-            let paragraph = card.paragraphs.get(anchor.paragraph)?;
-            let (start, end) = if anchor.offset <= focus.offset {
-                (anchor.offset, focus.offset)
-            } else {
-                (focus.offset, anchor.offset)
-            };
-            (
-                source_owner_key(
-                    SpellingSurface::BeatBoard,
-                    paragraph.id.as_str(),
-                    SpellingField::Body,
-                ),
-                paragraph.text.as_str(),
-                start..end,
-            )
-        }
+    let (rect, expected_paragraph) = match field {
+        BeatTextField::Title => (&layout.title_rect, 0),
+        BeatTextField::Body => (&layout.body_rect, anchor.paragraph),
     };
+    if local.0 < f64::from(rect.x.to_points_f32())
+        || local.0 > f64::from(rect.x.to_points_f32() + rect.width.to_points_f32())
+        || local.1 < f64::from(rect.y.to_points_f32())
+        || local.1 > f64::from(rect.y.to_points_f32() + rect.height.to_points_f32())
+    {
+        return None;
+    }
+    let owner = beat_card_owner_selection(card, *field, *anchor, *focus)
+        .filter(|owner| owner.single_owner)?;
+    if position.paragraph != expected_paragraph {
+        return None;
+    }
+    let selected = owner.range();
     if position.offset < selected.start || position.offset > selected.end {
         return None;
     }
-    spelling.capture_auxiliary_context_target(key, text, selected, document_identity)
+    spelling.capture_context_target(owner.key, owner.text, selected, document_identity)
 }
 
 fn word_range(text: &str, offset: usize) -> (usize, usize) {

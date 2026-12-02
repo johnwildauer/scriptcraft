@@ -17,7 +17,7 @@ use super::{
     },
     ScriptCraftApp,
 };
-use crate::app::spelling::{source_owner_key, SourceOwnerKey, SpellingField, SpellingSurface};
+use crate::app::spelling::script_owner;
 use crate::{
     presentation::{
         document_font::PreparedDocumentFonts,
@@ -76,27 +76,8 @@ impl ScriptCraftApp {
         if !self.spelling.enabled() {
             return Vec::new();
         }
-        let key: SourceOwnerKey = match surface {
-            EditorSurface::Body => {
-                let Some(element) = self.session.project().elements.get(element_index) else {
-                    return Vec::new();
-                };
-                source_owner_key(
-                    SpellingSurface::Body,
-                    element.as_element().id.as_str(),
-                    SpellingField::Body,
-                )
-            }
-            EditorSurface::TitlePage => {
-                let Some(paragraph) = self.session.project().title_page.get(element_index) else {
-                    return Vec::new();
-                };
-                source_owner_key(
-                    SpellingSurface::TitlePage,
-                    paragraph.id.as_str(),
-                    SpellingField::Title,
-                )
-            }
+        let Some((key, _)) = script_owner(self.session.project(), surface, element_index) else {
+            return Vec::new();
         };
         self.spelling.cached_ranges(key, source_range)
     }

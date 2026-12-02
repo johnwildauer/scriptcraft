@@ -288,7 +288,7 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) smart_type_lists_native_close_pending: bool,
     pub(crate) smart_type_lists_return_surface: EditorSurface,
     pub(crate) spelling_window: Option<SpellingWindowState>,
-    pub(crate) spelling_context_target: Option<super::spelling::ScriptSpellingContextTarget>,
+    pub(crate) spelling_context_target: Option<super::spelling::SpellingContextTarget>,
     pub(crate) spelling_window_focus_requested: bool,
     pub(crate) spelling_window_native_close_pending: bool,
     pub(crate) spelling_work_pending: bool,

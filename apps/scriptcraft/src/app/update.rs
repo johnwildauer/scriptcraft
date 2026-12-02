@@ -1311,7 +1311,8 @@ impl ScriptCraftApp {
                 .refresh(app::spelling::ProviderRefreshReason::ApplicationReactivation);
         }
         let spelling_work = self.spelling.advance(Instant::now());
-        self.spelling_work_pending = spelling_work.retryable || spelling_work.coverage_pending;
+        self.spelling_work_pending =
+            spelling_work.next_deadline.is_some() || spelling_work.coverage_pending;
         if spelling_work.visible_changed {
             ctx.request_repaint();
             if self.spelling_window.is_some() {

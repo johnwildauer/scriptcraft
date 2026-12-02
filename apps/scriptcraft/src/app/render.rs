@@ -94,65 +94,14 @@ impl ScriptCraftApp {
             );
         }
         if let Some(captured) = spelling_action {
-            let current = match self.session.beat_selection() {
-                scriptcraft_session::editing::BeatSelection::Text {
-                    card,
-                    field,
-                    anchor,
-                    focus,
-                } => {
-                    let board = self.session.project().beat_board();
-                    let model_card = board.cards.iter().find(|item| &item.id == card);
-                    let selection = if anchor <= focus {
-                        anchor.offset..focus.offset
-                    } else {
-                        focus.offset..anchor.offset
-                    };
-                    model_card.and_then(|model_card| match field {
-                        scriptcraft_session::editing::BeatTextField::Title
-                            if anchor.paragraph == 0 && focus.paragraph == 0 =>
-                        {
-                            Some((
-                                crate::app::spelling::source_owner_key(
-                                    crate::app::spelling::SpellingSurface::BeatBoard,
-                                    card.as_str(),
-                                    crate::app::spelling::SpellingField::Title,
-                                ),
-                                selection,
-                                model_card.title.clone(),
-                            ))
-                        }
-                        scriptcraft_session::editing::BeatTextField::Body
-                            if anchor.paragraph == focus.paragraph =>
-                        {
-                            model_card
-                                .paragraphs
-                                .get(anchor.paragraph)
-                                .map(|paragraph| {
-                                    (
-                                        crate::app::spelling::source_owner_key(
-                                            crate::app::spelling::SpellingSurface::BeatBoard,
-                                            paragraph.id.as_str(),
-                                            crate::app::spelling::SpellingField::Body,
-                                        ),
-                                        selection,
-                                        paragraph.text.clone(),
-                                    )
-                                })
-                        }
-                        _ => None,
-                    })
-                }
-                _ => None,
-            };
+            let current = crate::app::spelling::beat_owner_selection(
+                self.session.project(),
+                self.session.beat_selection(),
+            )
+            .filter(|owner| owner.single_owner)
+            .map(|owner| (owner.key, owner.range(), owner.text.to_owned()));
             if let Some((owner_key, selection, text)) = current {
-                self.dispatch_auxiliary_spelling_ignore_all(
-                    captured,
-                    owner_key,
-                    selection,
-                    &text,
-                    ui.ctx(),
-                );
+                self.dispatch_spelling_ignore_all(captured, owner_key, selection, &text, ui.ctx());
             }
         }
         if !beat_auto_scroll_owns_input && self.beat_text.focused() {

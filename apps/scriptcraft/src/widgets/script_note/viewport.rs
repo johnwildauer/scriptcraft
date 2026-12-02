@@ -8,9 +8,7 @@ use super::{
 };
 use crate::{
     app::{
-        spelling::{
-            source_owner_key, AuxiliarySpellingContextTarget, SpellingField, SpellingSurface,
-        },
+        spelling::{note_owner_selection, note_text_owner_selection, SpellingContextTarget},
         RootDocumentView, ScriptCraftApp,
     },
     chrome::theme::{self, PagePalette},
@@ -127,7 +125,7 @@ fn capture_note_spelling_target(
     layout: &scriptcraft_layout::ScriptNoteLayout,
     regions: CardRegions,
     state: &ScriptNoteWorkspaceState,
-) -> Option<AuxiliarySpellingContextTarget> {
+) -> Option<SpellingContextTarget> {
     if !state.ime_preedit.is_empty() {
         return None;
     }
@@ -143,12 +141,7 @@ fn capture_note_spelling_target(
     if selected_note != &note.id || *selected_field != field {
         return None;
     }
-    let (start, end) = if anchor <= focus {
-        (*anchor, *focus)
-    } else {
-        (*focus, *anchor)
-    };
-    if start >= end {
+    if anchor == focus {
         return None;
     }
     let clicked = text_viewport::selection_at(
@@ -163,49 +156,19 @@ fn capture_note_spelling_target(
         &note.paragraphs,
     )?
     .1;
-    let (key, text, selected_range) = match field {
-        ScriptNoteField::Title => {
-            if !regions.title.contains(pointer)
-                || start.paragraph != 0
-                || end.paragraph != 0
-                || clicked.paragraph != 0
-                || clicked.offset < start.offset
-                || clicked.offset > end.offset
-            {
-                return None;
-            }
-            (
-                source_owner_key(
-                    SpellingSurface::ScriptNote,
-                    note.id.as_str(),
-                    SpellingField::Title,
-                ),
-                note.title.as_str(),
-                start.offset..end.offset,
-            )
-        }
+    let owner = note_text_owner_selection(note, field, *anchor, *focus)
+        .filter(|owner| owner.single_owner)?;
+    let selected_range = owner.range();
+    let in_field = match field {
+        ScriptNoteField::Title => regions.title.contains(pointer) && clicked.paragraph == 0,
         ScriptNoteField::Body => {
-            if !regions.body.contains(pointer)
-                || start.paragraph != end.paragraph
-                || clicked.paragraph != start.paragraph
-                || clicked.offset < start.offset
-                || clicked.offset > end.offset
-            {
-                return None;
-            }
-            let paragraph = note.paragraphs.get(start.paragraph)?;
-            (
-                source_owner_key(
-                    SpellingSurface::ScriptNote,
-                    paragraph.id.as_str(),
-                    SpellingField::Body,
-                ),
-                paragraph.text.as_str(),
-                start.offset..end.offset,
-            )
+            regions.body.contains(pointer) && clicked.paragraph == anchor.paragraph
         }
     };
-    spelling.capture_auxiliary_context_target(key, text, selected_range, document_identity)
+    if !in_field || clicked.offset < selected_range.start || clicked.offset > selected_range.end {
+        return None;
+    }
+    spelling.capture_context_target(owner.key, owner.text, selected_range, document_identity)
 }
 
 fn global_position_from_root(
@@ -235,7 +198,7 @@ struct CardOutcome {
     unsupported: bool,
     timestamp_error: bool,
     navigation: Option<NoteNavigationDirection>,
-    spelling_action: Option<AuxiliarySpellingContextTarget>,
+    spelling_action: Option<SpellingContextTarget>,
 }
 
 struct CardView<'a> {
@@ -961,55 +924,16 @@ fn ignore_all_spelling(
     app: &mut ScriptCraftApp,
     root_ctx: &egui::Context,
     note_id: &scriptcraft_model::StableId,
-    captured: AuxiliarySpellingContextTarget,
+    captured: SpellingContextTarget,
 ) {
-    let current = match app.session.script_note_selection() {
-        ScriptNoteSelection::Text {
-            note,
-            field,
-            anchor,
-            focus,
-        } => {
-            let model_note = app.session.project().script_notes().get(note);
-            let (start, end) = if anchor <= focus {
-                (*anchor, *focus)
-            } else {
-                (*focus, *anchor)
-            };
-            model_note.and_then(|model_note| match field {
-                ScriptNoteField::Title
-                    if note == note_id && start.paragraph == 0 && end.paragraph == 0 =>
-                {
-                    Some((
-                        source_owner_key(
-                            SpellingSurface::ScriptNote,
-                            note.as_str(),
-                            SpellingField::Title,
-                        ),
-                        start.offset..end.offset,
-                        model_note.title.clone(),
-                    ))
-                }
-                ScriptNoteField::Body if note == note_id && start.paragraph == end.paragraph => {
-                    model_note.paragraphs.get(start.paragraph).map(|paragraph| {
-                        (
-                            source_owner_key(
-                                SpellingSurface::ScriptNote,
-                                paragraph.id.as_str(),
-                                SpellingField::Body,
-                            ),
-                            start.offset..end.offset,
-                            paragraph.text.clone(),
-                        )
-                    })
-                }
-                _ => None,
-            })
-        }
-        _ => None,
-    };
+    let selection = app.session.script_note_selection();
+    let current = matches!(selection, ScriptNoteSelection::Text { note, .. } if note == note_id)
+        .then(|| note_owner_selection(app.session.project(), selection))
+        .flatten()
+        .filter(|owner| owner.single_owner)
+        .map(|owner| (owner.key, owner.range(), owner.text.to_owned()));
     if let Some((owner_key, selection, text)) = current {
-        app.dispatch_auxiliary_spelling_ignore_all(captured, owner_key, selection, &text, root_ctx);
+        app.dispatch_spelling_ignore_all(captured, owner_key, selection, &text, root_ctx);
     }
 }
 

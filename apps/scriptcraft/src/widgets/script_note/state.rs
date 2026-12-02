@@ -1,4 +1,4 @@
-use crate::app::spelling::AuxiliarySpellingContextTarget;
+use crate::app::spelling::SpellingContextTarget;
 use scriptcraft_model::{formatted_text::InlineColor, StableId};
 #[cfg(target_os = "windows")]
 use std::collections::HashMap;
@@ -101,7 +101,7 @@ pub(crate) struct ScriptNoteWorkspaceState {
     pub(crate) family_focus_loss_frames: u8,
     pub(crate) focus_viewport_on_next_present: bool,
     pub(crate) viewport_focused: bool,
-    pub(crate) spelling_context_target: Option<AuxiliarySpellingContextTarget>,
+    pub(crate) spelling_context_target: Option<SpellingContextTarget>,
     pub(crate) spelling_popup_open: bool,
     pub(crate) reveal_pending: bool,
     #[cfg(target_os = "windows")]
