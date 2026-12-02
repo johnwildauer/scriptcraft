@@ -373,7 +373,7 @@ impl StoryMapPreviewState {
         };
         self.placement = Some(placement);
 
-        let response = Area::new(Id::new("story-map-scene-preview"))
+        let response = Area::new(Id::unique("story-map-scene-preview"))
             .order(Order::Foreground)
             .fixed_pos(area_origin)
             .interactable(true)

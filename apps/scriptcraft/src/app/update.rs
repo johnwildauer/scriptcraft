@@ -65,7 +65,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             .frame(chrome_frame(app.theme_palette.toolbar))
             .show_separator_line(false)
             .exact_size(menu::MENU_PANEL_HEIGHT)
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 menu::show_menu_bar(
                     ui,
                     projection.availability,
@@ -93,7 +93,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         .frame(chrome_frame(app.theme_palette.toolbar))
         .show_separator_line(false)
         .exact_size(toolbar_content_height(&ctx.global_style()))
-        .show_inside(ui, |ui| app.toolbar(ui));
+        .show(ui, |ui| app.toolbar(ui));
     let viewport_rect = ctx.content_rect();
     let page_number = app.view.page_geometry.visible_page(
         app.frame_index,
@@ -165,7 +165,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         ))
         .default_size(status_bar::default_panel_height())
         .show_separator_line(false)
-        .show_inside(ui, |ui| {
+        .show(ui, |ui| {
             status_bar::apply_status_palette(ui, app.theme_palette.status);
             let focus_view = app.focus_mode.view();
             let status_intents = if app.root_document_view == RootDocumentView::BeatBoard {
@@ -231,22 +231,18 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             app.theme_palette.script_workspace,
         )
     };
-    let central = egui::CentralPanel::default()
-        .frame(frame)
-        .show_inside(ui, |ui| {
-            let scene_interaction = app.show_story_map(ui);
-            if app.root_document_view == RootDocumentView::BeatBoard {
-                app.show_beat_board(ui);
-            } else {
-                let editor_scrollbar = app.theme_palette.script_workspace.editor_scrollbar;
-                script_view::with_editor_surface_scrollbar_presentation(
-                    ui,
-                    editor_scrollbar,
-                    |ui| app.live_document_surface(ui, EditorSurface::Body),
-                );
-            }
-            scene_interaction
-        });
+    let central = egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+        let scene_interaction = app.show_story_map(ui);
+        if app.root_document_view == RootDocumentView::BeatBoard {
+            app.show_beat_board(ui);
+        } else {
+            let editor_scrollbar = app.theme_palette.script_workspace.editor_scrollbar;
+            script_view::with_editor_surface_scrollbar_presentation(ui, editor_scrollbar, |ui| {
+                app.live_document_surface(ui, EditorSurface::Body)
+            });
+        }
+        scene_interaction
+    });
     let mut scene_interaction = central.inner;
     let availability = app.app_command_availability();
     let higher_priority_input_owner = availability.modal_blocked
@@ -1425,7 +1421,7 @@ impl ScriptCraftApp {
         if replacement_close_continuation {
             // The authorized Close is delivered at the next root-update
             // boundary. Keep this intervening frame noninteractive.
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let _ = ui.allocate_space(ui.available_size());
             });
         } else if migration_pending {
@@ -1436,7 +1432,7 @@ impl ScriptCraftApp {
                 ))
                 .default_size(status_bar::default_panel_height())
                 .show_separator_line(false)
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     status_bar::show_modal_ready_status(ui, self.theme_palette.status);
                 });
             status_bar::paint_panel_top_border(
@@ -1444,7 +1440,7 @@ impl ScriptCraftApp {
                 status_panel.response.rect,
                 self.theme_palette.status,
             );
-            egui::CentralPanel::default().show_inside(ui, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let _ = ui.allocate_space(ui.available_size());
             });
             show_fdx_migration_dialog(self, &ctx);
@@ -1599,7 +1595,7 @@ fn current_root_work_area(
 /// A bounded, nonclosable status card over the still-painted document. It has
 /// no action affordance and does not imply that the child has activated.
 fn show_pending_replacement_indicator(ctx: &egui::Context) {
-    egui::Area::new(egui::Id::new("replacement-open-pending-indicator"))
+    egui::Area::new(egui::Id::unique("replacement-open-pending-indicator"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .interactable(false)

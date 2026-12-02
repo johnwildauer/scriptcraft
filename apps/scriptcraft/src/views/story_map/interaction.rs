@@ -1115,7 +1115,7 @@ impl StoryMapBeatInteractionState {
         };
         let _ = ui.interact(
             rect,
-            ui.id()
+            ui.scope_id()
                 .with(("story-map-beat-placement", press.card_id.as_str())),
             Sense::click_and_drag(),
         );

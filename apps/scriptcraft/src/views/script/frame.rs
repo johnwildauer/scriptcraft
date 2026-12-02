@@ -603,7 +603,7 @@ impl ScriptCraftApp {
             Ok(true) => {}
         }
         self.view.rendered_revision = Some(self.session.revision());
-        let editor_id = ui.id().with(EDITOR_SURFACE_ID);
+        let editor_id = ui.scope_id().with(EDITOR_SURFACE_ID);
         let ruler_rect = if surface == EditorSurface::Body && self.settings_store.ruler_visible() {
             let (_, rect) =
                 ui.allocate_space(Vec2::new(ui.available_width(), RULER_ALLOCATED_HEIGHT));
@@ -643,7 +643,7 @@ impl ScriptCraftApp {
             EditorSurface::Body => self.session.selection(),
             EditorSurface::TitlePage => self.session.title_selection(),
         };
-        let scroll_area_id = ui.id().with("page-editor-scroll");
+        let scroll_area_id = ui.scope_id().with("page-editor-scroll");
         let current_metrics = presentation_metrics_at_zoom(
             ui.available_width().max(0.0),
             layout.inputs.paper_width as f32,

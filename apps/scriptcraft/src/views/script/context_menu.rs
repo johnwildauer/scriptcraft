@@ -141,9 +141,8 @@ fn context_command_row(
 ) {
     let enabled = availability.is_enabled(command_id);
     let response = ui.add_enabled(enabled, egui::Button::new(label));
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label.to_owned())
-    });
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.to_owned()));
     if response.clicked() {
         *selected_command = command_for_id(command_id);
         ui.close();
@@ -179,7 +178,7 @@ fn render_element_submenu(
                     );
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(
-                            egui::WidgetType::Button,
+                            egui::Role::Button,
                             true,
                             choice.label().to_owned(),
                         )

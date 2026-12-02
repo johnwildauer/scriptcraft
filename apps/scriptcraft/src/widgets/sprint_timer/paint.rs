@@ -112,11 +112,11 @@ pub(super) fn paint_popup_feedback(
 ) {
     let response = ui.interact(
         feedback,
-        ui.id().with("sprint-timer-feedback"),
+        ui.scope_id().with("sprint-timer-feedback"),
         egui::Sense::hover(),
     );
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, feedback_text.to_owned())
+        egui::WidgetInfo::labeled(egui::Role::Label, true, feedback_text.to_owned())
     });
     let color = if timer.validation_error.is_some() {
         ui.visuals().error_fg_color

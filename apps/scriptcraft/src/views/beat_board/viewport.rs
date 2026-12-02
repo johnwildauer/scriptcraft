@@ -126,7 +126,7 @@ pub(crate) fn show(
     );
     let response = ui.interact(
         rect,
-        ui.id().with(VIEWPORT_ID),
+        ui.scope_id().with(VIEWPORT_ID),
         egui::Sense::click_and_drag(),
     );
     text_state.viewport_id = Some(response.id);

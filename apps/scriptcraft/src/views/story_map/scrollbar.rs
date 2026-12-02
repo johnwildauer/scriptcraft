@@ -326,7 +326,7 @@ pub(crate) fn handle(
     let response = interaction_rect.map(|rect| {
         ui.interact(
             rect,
-            ui.id().with("story-map-horizontal-scrollbar"),
+            ui.scope_id().with("story-map-horizontal-scrollbar"),
             egui::Sense::click_and_drag(),
         )
     });

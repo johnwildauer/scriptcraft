@@ -146,7 +146,7 @@ fn show_window(
         let mut entry_entered = false;
         let ignored = session.project().ignored_words();
         let rows = logical_rows(ignored);
-        egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+        egui::CentralPanel::default().show(viewport_ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("spelling-window-content")
                 .auto_shrink([false, false])

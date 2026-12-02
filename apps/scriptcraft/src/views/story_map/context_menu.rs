@@ -78,7 +78,7 @@ pub(crate) fn show(
         );
     let position = clamp_origin(anchor, size, root_bounds);
     let mut action = None;
-    let area = egui::Area::new(egui::Id::new("story-map-context-menu"))
+    let area = egui::Area::new(egui::Id::unique("story-map-context-menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(position)
         .show(ctx, |ui| {
@@ -102,9 +102,8 @@ pub(crate) fn show(
                         ),
                         egui::Button::new(label).frame(false),
                     );
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                     if response.clicked() {
                         action = Some(selected);
                     }

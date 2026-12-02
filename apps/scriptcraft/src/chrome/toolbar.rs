@@ -65,7 +65,7 @@ impl ScriptCraftApp {
             .on_hover_cursor(egui::CursorIcon::Default);
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 enabled,
                 item.accessibility_name.to_owned(),
             )
@@ -134,7 +134,7 @@ impl ScriptCraftApp {
             .on_hover_cursor(toolbar_cursor_icon());
         let accessible_name = self.show_hide_accessible_name(item, show_story_map);
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, accessible_name.clone())
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_name.clone())
         });
         let fill = if enabled {
             toolbar_action_fill(ui.style(), enabled, response.hovered())
@@ -220,7 +220,7 @@ impl ScriptCraftApp {
                 ui.add(egui::Separator::default().spacing(4.0).horizontal());
             }
             let row = ui.add_enabled(enabled, egui::Button::new(label));
-            row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+            row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
             if row.clicked() && enabled {
                 chosen = Some(action);
                 ui.close();
@@ -279,7 +279,7 @@ impl ScriptCraftApp {
             });
         response.widget_info(|| {
             egui::WidgetInfo::selected(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 enabled,
                 selected,
                 choice.label.to_owned(),
@@ -427,7 +427,7 @@ impl ScriptCraftApp {
             self.views_current_label()
         );
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, accessible_name.clone())
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_name.clone())
         });
         let fill = if enabled {
             toolbar_action_fill(ui.style(), enabled, response.hovered())
@@ -701,7 +701,7 @@ impl ScriptCraftApp {
                 .min_size(Vec2::new(row_width, ROW_HEIGHT)),
         );
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, choice.label.to_owned())
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, choice.label.to_owned())
         });
         let response = response.on_hover_cursor(toolbar_cursor_icon());
         let fill = toolbar_group_fill(ui.style(), active || response.hovered());
@@ -755,7 +755,7 @@ impl ScriptCraftApp {
             &ALIGNMENT_CHOICES[..]
         };
         let group_height = toolbar_item_group_height(ui.style());
-        let group_id = ui.id().with(item.id);
+        let group_id = ui.scope_id().with(item.id);
         let (_layout_id, group_rect) = ui.allocate_space(Vec2::new(width, group_height));
         let geometry = formatting_group_geometry(
             group_rect,
@@ -783,7 +783,7 @@ impl ScriptCraftApp {
                 });
             response.widget_info(|| {
                 egui::WidgetInfo::selected(
-                    egui::WidgetType::Button,
+                    egui::Role::Button,
                     enabled,
                     active,
                     choice.label.to_owned(),
@@ -971,11 +971,7 @@ impl ScriptCraftApp {
                     .map(|key| format!("{}: {}", item.accessibility_name, key.as_str()))
                     .unwrap_or_else(|| item.accessibility_name.to_owned());
                 combo_response.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
-                        true,
-                        accessible_name.clone(),
-                    )
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, accessible_name.clone())
                 });
                 if !popup_open {
                     let text_rect = elements_closed_text_rect(
@@ -1092,7 +1088,7 @@ impl ScriptCraftApp {
                             let response = ui.add_enabled(enabled, egui::Button::new(item.label));
                             response.widget_info(|| {
                                 egui::WidgetInfo::labeled(
-                                    egui::WidgetType::Button,
+                                    egui::Role::Button,
                                     enabled,
                                     item.accessibility_name.to_owned(),
                                 )
@@ -1148,7 +1144,7 @@ impl ScriptCraftApp {
                                 });
                                 submenu.response.widget_info(|| {
                                     egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
+                                        egui::Role::Button,
                                         enabled,
                                         accessible_name.clone(),
                                     )
@@ -1172,7 +1168,7 @@ impl ScriptCraftApp {
                                 });
                                 submenu.response.widget_info(|| {
                                     egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
+                                        egui::Role::Button,
                                         enabled,
                                         accessible_name.clone(),
                                     )
@@ -1207,7 +1203,7 @@ impl ScriptCraftApp {
             .on_hover_cursor(egui::CursorIcon::Default);
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 true,
                 indicator.accessibility_name.to_owned(),
             )

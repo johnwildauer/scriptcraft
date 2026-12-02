@@ -1127,7 +1127,7 @@ impl ScriptCraftApp {
         });
         let reveal_identity = self.smart_type_popup_state.reveal_identity.clone();
         let model_for_paint = model.clone();
-        let output = egui::Area::new(egui::Id::new("body-smart-type-popup"))
+        let output = egui::Area::new(egui::Id::unique("body-smart-type-popup"))
             .order(egui::Order::Tooltip)
             .fixed_pos(position)
             .constrain(false)

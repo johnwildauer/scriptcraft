@@ -65,7 +65,7 @@ struct RouteOwners {
 
 pub(crate) fn set_route_owner(ctx: &egui::Context, owner: Option<AutoScrollOwner>) {
     ctx.data_mut(|data| {
-        let id = egui::Id::new(ROUTE_OWNER_ID);
+        let id = egui::Id::unique(ROUTE_OWNER_ID);
         let mut owners = if owner.is_some() {
             data.get_temp::<RouteOwners>(id).unwrap_or_default()
         } else {
@@ -84,7 +84,7 @@ pub(crate) fn set_route_owner(ctx: &egui::Context, owner: Option<AutoScrollOwner
 fn other_route_owns(ctx: &egui::Context, owner: AutoScrollOwner) -> bool {
     ctx.data(|data| {
         let owners = data
-            .get_temp::<RouteOwners>(egui::Id::new(ROUTE_OWNER_ID))
+            .get_temp::<RouteOwners>(egui::Id::unique(ROUTE_OWNER_ID))
             .unwrap_or_default();
         match owner {
             AutoScrollOwner::Outline => (owners.body || owners.beat) && !owners.outline,

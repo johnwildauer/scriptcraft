@@ -147,7 +147,7 @@ pub(crate) fn show_window(
         let mut cancel_clicked = false;
         let mut submit_clicked = false;
         let mut field_enter = false;
-        egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+        egui::CentralPanel::default().show(viewport_ui, |ui| {
             let panel_size = ui.available_size();
             let content_width = (panel_size.x - OUTER_INSET * 2.0).max(0.0);
             let content_height = (panel_size.y - OUTER_INSET * 2.0).max(0.0);
@@ -816,7 +816,7 @@ fn selectable_row_with_width(
             row.allocate_exact_size(egui::vec2(width.max(0.0), ROW_HEIGHT), egui::Sense::click());
         response.widget_info(|| {
             egui::WidgetInfo::selected(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 response.enabled(),
                 selected,
                 label.to_owned(),

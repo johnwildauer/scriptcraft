@@ -168,9 +168,9 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         let response = ui.put(
             input_rect,
             egui::TextEdit::singleline(&mut app.script_note_workspace.type_draft)
-                .id(egui::Id::new("scriptcraft-script-note-type-input"))
+                .id(egui::Id::unique("scriptcraft-script-note-type-input"))
                 .desired_width(content_width)
-                .vertical_align(egui::Align::Center),
+                .align(egui::Align2::LEFT_CENTER),
         );
         let button_top = input_rect.bottom() + INPUT_BUTTON_GAP;
         if !app.script_note_workspace.type_dialog_focused {
@@ -262,7 +262,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         }
         ctx.memory_mut(|memory| {
             memory.set_focus_lock_filter(
-                egui::Id::new(viewport_id()),
+                egui::Id::unique(viewport_id()),
                 egui::EventFilter {
                     tab: true,
                     escape: true,

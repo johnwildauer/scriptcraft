@@ -338,7 +338,7 @@ fn show_color_viewport(
                             )),
                     );
                     none_row.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "None".to_owned())
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "None".to_owned())
                     });
                     crate::chrome::menu::paint_script_note_no_color_swatch(ui, none_row.rect);
                     if none_row.clicked() {
@@ -370,7 +370,7 @@ fn show_color_viewport(
                         );
                         row.widget_info(|| {
                             egui::WidgetInfo::labeled(
-                                egui::WidgetType::Button,
+                                egui::Role::Button,
                                 true,
                                 color.label().to_owned(),
                             )
@@ -603,7 +603,6 @@ fn add_type_row(
             .stroke(egui::Stroke::NONE)
             .min_size(Vec2::new(width, height)),
     );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text.to_owned()));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text.to_owned()));
     response
 }

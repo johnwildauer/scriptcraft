@@ -130,7 +130,7 @@ pub(super) fn selectable_row(
         );
         response.widget_info(|| {
             egui::WidgetInfo::selected(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 response.enabled(),
                 selected,
                 label.to_owned(),
@@ -220,7 +220,7 @@ pub(super) fn tab_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui
     );
     response.widget_info(|| {
         egui::WidgetInfo::selected(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             response.enabled(),
             selected,
             label.to_owned(),

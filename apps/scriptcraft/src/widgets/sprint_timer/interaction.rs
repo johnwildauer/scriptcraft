@@ -1,4 +1,4 @@
-use eframe::egui::{self, Key, WidgetInfo, WidgetType};
+use eframe::egui::{self, Key, Role, WidgetInfo};
 use scriptcraft_commands::{Command, SprintTimerMode as CommandTimerMode};
 use std::time::Duration;
 
@@ -104,7 +104,7 @@ fn show_mode_selector(
     let switch = ui
         .interact(
             geometry.switch,
-            ui.id().with("sprint-timer-mode-switch"),
+            ui.scope_id().with("sprint-timer-mode-switch"),
             if enabled {
                 egui::Sense::click()
             } else {
@@ -118,7 +118,7 @@ fn show_mode_selector(
         });
     switch.widget_info(|| {
         WidgetInfo::selected(
-            WidgetType::CheckBox,
+            Role::CheckBox,
             enabled,
             rendered.accessibility.switch_checked,
             rendered.accessibility.switch_name.to_owned(),
@@ -169,7 +169,7 @@ fn mode_label_response(
     let response = ui
         .interact(
             rect,
-            ui.id().with(("sprint-timer-mode-label", label)),
+            ui.scope_id().with(("sprint-timer-mode-label", label)),
             if enabled {
                 egui::Sense::click()
             } else {
@@ -182,7 +182,7 @@ fn mode_label_response(
             egui::CursorIcon::Default
         });
     response.widget_info(|| {
-        WidgetInfo::selected(WidgetType::RadioButton, enabled, selected, label.to_owned())
+        WidgetInfo::selected(Role::RadioButton, enabled, selected, label.to_owned())
     });
 
     let visuals = ui.visuals();
@@ -262,7 +262,7 @@ pub(super) fn show_popup_contents(
                 let mut minutes_input = timer.minutes_input.clone();
                 let mut editor_ui = ui.new_child(
                     egui::UiBuilder::new()
-                        .id(egui::Id::new("sprint-timer-minutes-child"))
+                        .scope_id(egui::Id::unique("sprint-timer-minutes-child"))
                         .max_rect(edit_rect)
                         .layout(egui::Layout::centered_and_justified(
                             egui::Direction::TopDown,
@@ -270,18 +270,17 @@ pub(super) fn show_popup_contents(
                 );
                 let response = editor_ui.add(
                     egui::TextEdit::singleline(&mut minutes_input)
-                        .id(egui::Id::new("sprint-timer-minutes"))
+                        .id(egui::Id::unique("sprint-timer-minutes"))
                         .desired_width(edit_rect.width())
                         .font(egui::FontId::proportional(POPUP_COUNTDOWN_EDITOR_FONT_SIZE))
                         .background_color(editor_background)
                         .text_color(editor_text)
-                        .horizontal_align(egui::Align::Center)
-                        .vertical_align(egui::Align::Center)
+                        .align(egui::Align2::CENTER_CENTER)
                         .hint_text("25"),
                 );
                 response.widget_info(|| {
                     WidgetInfo::labeled(
-                        WidgetType::TextInput,
+                        Role::TextInput,
                         true,
                         "Sprint duration in minutes".to_owned(),
                     )
@@ -348,21 +347,21 @@ pub(super) fn show_popup_contents(
     let primary_label = timer.primary_label();
     let mut primary_ui = ui.new_child(
         egui::UiBuilder::new()
-            .id(egui::Id::new("sprint-timer-primary-action"))
+            .scope_id(egui::Id::unique("sprint-timer-primary-action"))
             .max_rect(primary_action)
             .layout(egui::Layout::centered_and_justified(
                 egui::Direction::LeftToRight,
             )),
     );
     let primary = primary_ui.add(egui::Button::new(primary_label).min_size(primary_action.size()));
-    primary.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, primary_label.to_owned()));
+    primary.widget_info(|| WidgetInfo::labeled(Role::Button, true, primary_label.to_owned()));
     if primary.clicked() {
         commands.push(timer.primary_command());
     }
 
     let end_enabled = timer.end_enabled();
     let mut end_builder = egui::UiBuilder::new()
-        .id(egui::Id::new("sprint-timer-end-action"))
+        .scope_id(egui::Id::unique("sprint-timer-end-action"))
         .max_rect(end_action)
         .layout(egui::Layout::centered_and_justified(
             egui::Direction::LeftToRight,
@@ -372,9 +371,7 @@ pub(super) fn show_popup_contents(
     }
     let mut end_ui = ui.new_child(end_builder);
     let end = end_ui.add(egui::Button::new("End Sprint").min_size(end_action.size()));
-    end.widget_info(|| {
-        WidgetInfo::labeled(WidgetType::Button, end_enabled, "End Sprint".to_owned())
-    });
+    end.widget_info(|| WidgetInfo::labeled(Role::Button, end_enabled, "End Sprint".to_owned()));
     if end.clicked() && end_enabled {
         commands.push(Command::ToolsSprintTimerEnd);
     }

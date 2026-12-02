@@ -105,7 +105,7 @@ pub(crate) fn show_template_selector(
             child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
             let (_, applied, _) =
                 theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
-            egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+            egui::CentralPanel::default().show(viewport_ui, |ui| {
                 let mut selected = selected_template;
                 let mut cancel_clicked = false;
                 let mut primary_clicked = false;
@@ -207,7 +207,7 @@ fn show_selector_content(
                                         );
                                         response.widget_info(|| {
                                             egui::WidgetInfo::labeled(
-                                                egui::WidgetType::Label,
+                                                egui::Role::Label,
                                                 response.enabled(),
                                                 format!("Preview Description: {description}"),
                                             )
@@ -240,7 +240,7 @@ fn show_selector_content(
     let cancel_response = cancel_ui.add_sized(cancel_rect.size(), egui::Button::new(CANCEL_LABEL));
     cancel_response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             cancel_response.enabled(),
             CANCEL_LABEL.to_owned(),
         )
@@ -257,7 +257,7 @@ fn show_selector_content(
     );
     primary_response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             primary_response.enabled(),
             primary_label(mode).to_owned(),
         )

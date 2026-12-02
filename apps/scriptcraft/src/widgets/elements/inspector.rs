@@ -82,7 +82,7 @@ pub(crate) fn show_elements_window(
         child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
         let (_, applied, _) =
             theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
-        egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+        egui::CentralPanel::default().show(viewport_ui, |ui| {
             let mut intent = None;
             let mut close_clicked = false;
             let mut action_clicked = false;
@@ -194,7 +194,7 @@ fn show_elements_content(
             let apply = footer.button("Apply a Template");
             apply.widget_info(|| {
                 egui::WidgetInfo::labeled(
-                    egui::WidgetType::Button,
+                    egui::Role::Button,
                     apply.enabled(),
                     "Apply a Template".to_owned(),
                 )
@@ -204,7 +204,7 @@ fn show_elements_content(
                 let close = footer.button("Close");
                 close.widget_info(|| {
                     egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         close.enabled(),
                         "Close".to_owned(),
                     )

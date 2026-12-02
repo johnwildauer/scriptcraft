@@ -84,7 +84,7 @@ pub(crate) fn show_window(
         let mut changed = false;
         let mut cancel_clicked = false;
         let mut submit_clicked = false;
-        egui::CentralPanel::default().show_inside(viewport_ui, |ui| {
+        egui::CentralPanel::default().show(viewport_ui, |ui| {
             ui.heading("Mores and Continueds");
             ui.label("Marker fields are complete literal strings, including any authored parentheses.");
             ui.label("The top row combines Bottom of page, then Top of next page, with one space between them.");

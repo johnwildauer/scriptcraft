@@ -12,8 +12,7 @@ use crate::presentation::material_font::{
 };
 use crate::views::script::zoom_scroll::{VisiblePage, ZoomPolicy, MAX_ZOOM_PERCENT, ZOOM_PRESETS};
 use eframe::egui::{
-    self, Align, Color32, Direction, FontSelection, Rect, Sense, Vec2, WidgetInfo, WidgetText,
-    WidgetType,
+    self, Align, Color32, Direction, FontSelection, Rect, Role, Sense, Vec2, WidgetInfo, WidgetText,
 };
 use scriptcraft_commands::{Appearance, Command, ZoomPercent};
 use scriptcraft_session::editing::{EditingSession, ParagraphKeyTarget};
@@ -487,11 +486,7 @@ fn interactive_response(
     accessible_name: &str,
 ) -> StatusItemResponse {
     response.widget_info(|| {
-        WidgetInfo::labeled(
-            WidgetType::Button,
-            response.enabled(),
-            accessible_name.to_owned(),
-        )
+        WidgetInfo::labeled(Role::Button, response.enabled(), accessible_name.to_owned())
     });
     let keyboard_activated = response.has_focus()
         && ui.input(|input| {

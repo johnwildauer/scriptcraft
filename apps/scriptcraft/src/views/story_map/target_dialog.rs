@@ -252,9 +252,9 @@ pub(crate) fn show(
         let response = ui.put(
             input_rect,
             egui::TextEdit::singleline(&mut app.story_map_target_dialog.draft)
-                .id(egui::Id::new("story-map-target-pages-input"))
+                .id(egui::Id::unique("story-map-target-pages-input"))
                 .desired_width(content_width)
-                .vertical_align(egui::Align::Center),
+                .align(egui::Align2::LEFT_CENTER),
         );
         if request_focus {
             response.request_focus();
@@ -324,7 +324,7 @@ pub(crate) fn show(
         }
         ctx.memory_mut(|memory| {
             memory.set_focus_lock_filter(
-                egui::Id::new(viewport_id()),
+                egui::Id::unique(viewport_id()),
                 egui::EventFilter {
                     tab: true,
                     escape: true,

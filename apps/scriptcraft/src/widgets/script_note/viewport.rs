@@ -362,7 +362,7 @@ fn toggle_property_menus(
     let color_response = root
         .interact(
             color_rect,
-            root.id().with(COLOR_CONTROL_ID),
+            root.scope_id().with(COLOR_CONTROL_ID),
             if dialog_topmost {
                 Sense::hover()
             } else {
@@ -371,18 +371,14 @@ fn toggle_property_menus(
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     color_response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            !dialog_topmost,
-            color_name.clone(),
-        )
+        egui::WidgetInfo::labeled(egui::Role::Button, !dialog_topmost, color_name.clone())
     });
     let type_name = note.note_type.as_deref().unwrap_or("None");
     let type_accessible_name = format!("Type: {type_name}");
     let type_response = root
         .interact(
             regions.type_region,
-            root.id().with(TYPE_CONTROL_ID),
+            root.scope_id().with(TYPE_CONTROL_ID),
             if dialog_topmost {
                 Sense::hover()
             } else {
@@ -392,7 +388,7 @@ fn toggle_property_menus(
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     type_response.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             !dialog_topmost,
             type_accessible_name.clone(),
         )
@@ -437,7 +433,7 @@ fn interact_card(
     let title = root
         .interact(
             title_edit_rect,
-            root.id().with("script-note-title"),
+            root.scope_id().with("script-note-title"),
             if dialog_topmost {
                 Sense::hover()
             } else {
@@ -448,7 +444,7 @@ fn interact_card(
     let body = root
         .interact(
             regions.body,
-            root.id().with("script-note-body"),
+            root.scope_id().with("script-note-body"),
             if dialog_topmost {
                 Sense::hover()
             } else {
@@ -459,7 +455,7 @@ fn interact_card(
     let delete = root
         .interact(
             regions.delete,
-            root.id().with("script-note-delete"),
+            root.scope_id().with("script-note-delete"),
             if dialog_topmost {
                 Sense::hover()
             } else {
@@ -471,7 +467,7 @@ fn interact_card(
         .add_enabled_ui(previous_enabled && !dialog_topmost, |ui| {
             ui.interact(
                 regions.previous,
-                ui.id().with("script-note-previous"),
+                ui.scope_id().with("script-note-previous"),
                 Sense::click(),
             )
         })
@@ -480,7 +476,7 @@ fn interact_card(
         .add_enabled_ui(next_enabled && !dialog_topmost, |ui| {
             ui.interact(
                 regions.next,
-                ui.id().with("script-note-next"),
+                ui.scope_id().with("script-note-next"),
                 Sense::click(),
             )
         })
@@ -738,7 +734,7 @@ fn paint_body_scrollbar(
         );
         let scrollbar_response = root.interact(
             track,
-            root.id().with("script-note-body-scrollbar"),
+            root.scope_id().with("script-note-body-scrollbar"),
             Sense::click_and_drag(),
         );
         painter.rect_filled(track, 1.5, page.scrollbar_background);
@@ -864,7 +860,7 @@ fn card_frame(
     if app.script_note_workspace.focused {
         ctx.memory_mut(|memory| {
             memory.set_focus_lock_filter(
-                egui::Id::new(view.view_id),
+                egui::Id::unique(view.view_id),
                 egui::EventFilter {
                     tab: true,
                     horizontal_arrows: true,

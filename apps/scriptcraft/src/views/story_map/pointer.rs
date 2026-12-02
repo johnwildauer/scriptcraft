@@ -38,7 +38,8 @@ pub(crate) fn hit_placed_beat(
         };
         let response = ui.interact(
             rect,
-            ui.id().with(("story-map-beat-placement", card_id.as_str())),
+            ui.scope_id()
+                .with(("story-map-beat-placement", card_id.as_str())),
             Sense::click_and_drag(),
         );
         if response.hovered() {
@@ -222,7 +223,7 @@ pub(crate) fn primary_scene_click(
         };
         let response = ui.interact(
             anchor,
-            ui.id()
+            ui.scope_id()
                 .with(("story-map-scene-preview", scene.element_index)),
             egui::Sense::click(),
         );

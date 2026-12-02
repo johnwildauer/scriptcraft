@@ -153,7 +153,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
         .exact_size(crate::chrome::toolbar_layout::toolbar_content_height(
             &ctx.global_style(),
         ))
-        .show_inside(ui, |ui| {
+        .show(ui, |ui| {
             ui.scope(|ui| {
                 app.toolbar_for_surface(ui, EditorSurface::TitlePage, true);
             });
@@ -188,7 +188,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
         .frame(status_bar::status_panel_frame(ctx, palette.status))
         .default_size(status_bar::default_panel_height())
         .show_separator_line(false)
-        .show_inside(ui, |ui| {
+        .show(ui, |ui| {
             let intents = status_bar::show_title_page(
                 ui,
                 palette.status,
@@ -218,7 +218,7 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
             scriptcraft_commands::ScriptViewMode::Page,
             palette.script_workspace,
         ))
-        .show_inside(ui, |ui| {
+        .show(ui, |ui| {
             let editor_scrollbar = palette.script_workspace.editor_scrollbar;
             crate::views::script::with_editor_surface_scrollbar_presentation(
                 ui,

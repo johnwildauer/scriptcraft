@@ -497,11 +497,7 @@ pub(crate) fn paint_target_length_button(
         .on_hover_text("Change Target Script Length")
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            true,
-            "Change Target Script Length",
-        )
+        egui::WidgetInfo::labeled(egui::Role::Button, true, "Change Target Script Length")
     });
     Some(response)
 }

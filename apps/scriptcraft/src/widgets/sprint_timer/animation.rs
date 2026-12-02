@@ -165,7 +165,10 @@ fn popup_closing_presentation(
 }
 
 fn sprint_timer_popup_layer_id() -> egui::LayerId {
-    egui::LayerId::new(egui::Order::Foreground, egui::Id::new("sprint-timer-popup"))
+    egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("sprint-timer-popup"),
+    )
 }
 
 impl SprintTimer {
@@ -250,7 +253,7 @@ pub(super) fn show_closing_popup(
         ctx.request_repaint_after(delay);
     }
     let mut popup_commands = Vec::new();
-    let output = egui::Area::new(egui::Id::new("sprint-timer-popup"))
+    let output = egui::Area::new(egui::Id::unique("sprint-timer-popup"))
         .order(egui::Order::Foreground)
         .fade_in(false)
         .fixed_pos(closing.rest.body.min)
@@ -299,7 +302,7 @@ pub(super) fn show_opening_popup(
     if !opening.active {
         timer.opening_started_at = None;
     }
-    let area = egui::Area::new(egui::Id::new("sprint-timer-popup"))
+    let area = egui::Area::new(egui::Id::unique("sprint-timer-popup"))
         .order(egui::Order::Foreground)
         .fade_in(false);
     let layer_id = area.layer();

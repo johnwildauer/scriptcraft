@@ -254,7 +254,7 @@ impl RuntimeMenuPolicy {
 /// Whether an in-window top-level menu popup currently owns keyboard focus.
 /// The menu popup identity is stored by `show_menu_bar` for cross-menu hover.
 pub(crate) fn in_window_menu_popup_open(ctx: &egui::Context) -> bool {
-    let key = egui::Id::new("scriptcraft-active-top-level-menu-popup");
+    let key = egui::Id::unique("scriptcraft-active-top-level-menu-popup");
     ctx.data(|data| data.get_temp::<egui::Id>(key))
         .is_some_and(|popup_id| egui::Popup::is_id_open(ctx, popup_id))
 }
@@ -762,7 +762,7 @@ pub(crate) fn show_menu_bar(
         style.visuals.widgets.open.corner_radius =
             egui::CornerRadius::same(metrics.row_corner_radius);
     };
-    let active_top_level_popup_key = egui::Id::new("scriptcraft-active-top-level-menu-popup");
+    let active_top_level_popup_key = egui::Id::unique("scriptcraft-active-top-level-menu-popup");
     let mut active_top_level_popup_id = ui
         .ctx()
         .data(|data| data.get_temp::<egui::Id>(active_top_level_popup_key))
@@ -808,7 +808,7 @@ pub(crate) fn show_menu_bar(
                 );
                 menu_button.response.widget_info(|| {
                     egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         true,
                         menu.accessibility_name.to_owned(),
                     )
@@ -917,7 +917,7 @@ fn render_menu_entries(
                 });
                 response.response.widget_info(|| {
                     egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         enabled,
                         "Change Element To".to_owned(),
                     )
@@ -947,7 +947,7 @@ fn render_menu_entries(
                     )
                 });
                 response.response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, "Zoom".to_owned())
+                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Zoom".to_owned())
                 });
             }
             MenuEntrySpec::Item(item) => {
@@ -1011,7 +1011,7 @@ fn render_menu_entries(
                     paint_menu_swatch(ui, response.rect, swatch, metrics, leading_slot);
                 }
                 response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label.to_owned())
+                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.to_owned())
                 });
                 if response.has_focus() {
                     ui.painter().rect_stroke(
@@ -1215,11 +1215,7 @@ fn render_menu_action_row(
             .corner_radius(egui::CornerRadius::same(metrics.row_corner_radius)),
     );
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            enabled,
-            accessibility_name.to_owned(),
-        )
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessibility_name.to_owned())
     });
     if response.clicked() {
         pending.enqueue_activation(activation, CommandOrigin::Menu);
@@ -1281,7 +1277,7 @@ fn render_dynamic_element_menu_popup(
                 let response = ui.add_enabled(enabled, button);
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         enabled,
                         choice.label().to_owned(),
                     )

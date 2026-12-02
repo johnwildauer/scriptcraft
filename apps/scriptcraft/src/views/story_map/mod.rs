@@ -327,7 +327,7 @@ impl ScriptCraftApp {
             let response = ui
                 .interact(
                     geometry.resize_band,
-                    ui.id().with("story-map-bottom-resize"),
+                    ui.scope_id().with("story-map-bottom-resize"),
                     Sense::drag(),
                 )
                 .on_hover_cursor(resize_cursor);
