@@ -1,6 +1,5 @@
 //! Enter/Tab Behavior decisions and generated-parenthetical policy.
 
-use super::selection::SelectionOrdering;
 use super::{EditError, EditPolicy, Position, Selection};
 use scriptcraft_model::{BehaviorTargetResolution, ElementTypeKey, ParagraphBehaviorKey, Project};
 use std::collections::BTreeSet;

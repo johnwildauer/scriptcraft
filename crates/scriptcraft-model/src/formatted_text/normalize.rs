@@ -71,14 +71,6 @@ enum InlineSizeKey<'a> {
     Invalid(&'a str),
 }
 
-/// Produce deterministic decimal spelling for a newly assigned bounded Size.
-/// Imported valid values should retain their `source_spelling` instead.
-pub fn canonical_inline_size_spelling(points: FixedPoint) -> Option<String> {
-    (MIN_INLINE_SIZE_RAW..=MAX_INLINE_SIZE_RAW)
-        .contains(&points.raw())
-        .then(|| points.decimal_string())
-}
-
 /// Canonical Style value, with known flags in the approved order and unknown
 /// tokens alphabetized while retaining duplicates and exact spellings.
 pub fn canonical_style_value(projection: &super::runs::RunStyleProjection) -> Option<String> {

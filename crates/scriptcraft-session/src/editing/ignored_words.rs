@@ -134,9 +134,6 @@ impl EditingSession {
         if expected == updated {
             return Ok(IgnoredWordMutationOutcome::NoOp);
         }
-        if self.history_limit == 0 {
-            return Err(EditError::IgnoredWordsRejected);
-        }
 
         // The baseline is also the exact source guard for the publication.
         if self.project.preservation != baseline.preservation {

@@ -25,21 +25,6 @@ impl SpeechGroup {
     pub fn cue_owner(&self) -> &StableId {
         &self.cue_owner
     }
-
-    /// Locale-free, extension-stripped semantic cue key.
-    pub fn cue_identity(&self) -> &str {
-        &self.cue_identity
-    }
-
-    /// Ordered canonical owners belonging to this speech, beginning with its cue.
-    pub fn members(&self) -> &[StableId] {
-        &self.members
-    }
-
-    /// Ordered Dialogue owners with nonempty authored content.
-    pub fn dialogue_members(&self) -> &[StableId] {
-        &self.dialogue_members
-    }
 }
 
 /// A source-less decision that an authored cue receives an automatic suffix.
@@ -388,9 +373,8 @@ pub fn unchanged_speech_scenes(
     let after_dependencies = scene_dependencies(after, &active_dual_members(after)?)?;
     Ok(before_dependencies
         .iter()
-        .filter_map(|(scene, dependency)| {
-            (after_dependencies.get(scene) == Some(dependency)).then(|| scene.clone())
-        })
+        .filter(|&(scene, dependency)| after_dependencies.get(scene) == Some(dependency))
+        .map(|(scene, _)| scene.clone())
         .collect())
 }
 

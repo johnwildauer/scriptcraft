@@ -6,20 +6,7 @@ use scriptcraft_model::formatted_text::{
 };
 use scriptcraft_model::{RunAttribute, TextRun, MAX_TEXT_BYTES};
 
-pub(super) fn effective_runs(text: &str, runs: &[TextRun]) -> Vec<TextRun> {
-    if runs.is_empty() {
-        if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![TextRun {
-                text: text.to_owned(),
-                attributes: Vec::new(),
-            }]
-        }
-    } else {
-        runs.to_vec()
-    }
-}
+pub(super) use scriptcraft_model::formatted_text::runs_or_plain as effective_runs;
 
 pub(super) fn slice_runs(runs: &[TextRun], start: usize, end: usize) -> Vec<TextRun> {
     let mut result = Vec::new();
@@ -222,15 +209,4 @@ pub(super) fn paragraph_span(
     len: usize,
 ) -> std::ops::Range<usize> {
     (if index == start.0 { start.1 } else { 0 })..(if index == end.0 { end.1 } else { len })
-}
-
-pub(super) fn merged_formatting(
-    mut base: InlineRunFormattingPatch,
-    patch: InlineRunFormattingPatch,
-) -> InlineRunFormattingPatch {
-    base.font = patch.font.or(base.font);
-    base.size = patch.size.or(base.size);
-    base.color = patch.color.or(base.color);
-    base.background = patch.background.or(base.background);
-    base
 }

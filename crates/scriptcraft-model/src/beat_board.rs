@@ -13,13 +13,6 @@ impl BoardFixed {
         Self(value)
     }
 
-    pub const fn from_pixels(value: i64) -> Option<Self> {
-        match value.checked_mul(Self::SCALE) {
-            Some(raw) => Some(Self(raw)),
-            None => None,
-        }
-    }
-
     pub const fn raw(self) -> i64 {
         self.0
     }
@@ -108,14 +101,6 @@ pub struct BeatParagraph {
     pub runs: Vec<TextRun>,
     /// Recognized direct source settings; opaque source remains retained separately.
     pub direct_settings: SourceParagraphOverrides,
-}
-
-impl BeatParagraph {
-    /// Compare only the shared canonical text and ordered run values, without
-    /// session identities or original occurrence coordinates.
-    pub fn same_text_and_runs(&self, other: &Self) -> bool {
-        self.text == other.text && self.runs == other.runs
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

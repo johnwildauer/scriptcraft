@@ -1,6 +1,6 @@
 //! Shared direct-formatting and fixed-point values.
 
-use crate::{identity::StableId, ModelError};
+use crate::identity::StableId;
 use std::collections::BTreeMap;
 
 /// Signed point geometry stored as hundredths of a point. Decimal FDX inch

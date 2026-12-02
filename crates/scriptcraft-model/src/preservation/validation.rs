@@ -146,9 +146,6 @@ impl PreservationState {
                 PreservedNode::Element(_)
                 | PreservedNode::Comment(_)
                 | PreservedNode::ProcessingInstruction { .. } => {}
-                PreservedNode::Text(_) | PreservedNode::CData(_) => {
-                    return Err(PreservationError::UnsupportedTextMapping)
-                }
             }
         }
         if source_projection != semantic.text {
@@ -524,12 +521,11 @@ impl PreservationState {
                     if !is_winner && setting.anchor.is_some() {
                         return Err(PreservationError::InvalidAnchor);
                     }
-                    if is_winner {
-                        if setting.source_type.as_deref() != Some(key.as_str())
-                            || !found.insert(key.clone())
-                        {
-                            return Err(PreservationError::InvalidAnchor);
-                        }
+                    if is_winner
+                        && (setting.source_type.as_deref() != Some(key.as_str())
+                            || !found.insert(key.clone()))
+                    {
+                        return Err(PreservationError::InvalidAnchor);
                     }
                 }
             }

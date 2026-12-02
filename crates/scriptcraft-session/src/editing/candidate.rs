@@ -3,7 +3,6 @@
 use super::derived::{
     can_skip_derived_invalidation, classify_derived_invalidation, PendingDerivedInvalidation,
 };
-use super::selection::SelectionOrdering;
 use super::smart_type_learning::SmartTypeFinalization;
 use super::structure::{
     groups_touched_by_selection, remap_selection_by_identity, unwrap_dual_dialogue_groups,
@@ -263,22 +262,20 @@ impl EditingSession {
                 if let Some(finalizations) =
                     finalizations.as_ref().filter(|items| !items.is_empty())
                 {
-                    if self.history_limit > 0 {
-                        let mut augmented = project.clone();
-                        let mut safe = true;
-                        for evidence in finalizations {
-                            let report = self.learn_finalized_component(&mut augmented, evidence);
-                            if report.publication_failed {
-                                safe = false;
-                                break;
-                            }
+                    let mut augmented = project.clone();
+                    let mut safe = true;
+                    for evidence in finalizations {
+                        let report = self.learn_finalized_component(&mut augmented, evidence);
+                        if report.publication_failed {
+                            safe = false;
+                            break;
                         }
-                        if safe
-                            && validate_full_candidate(&augmented).is_ok()
-                            && validate_selection(&augmented, selection).is_ok()
-                        {
-                            project = augmented;
-                        }
+                    }
+                    if safe
+                        && validate_full_candidate(&augmented).is_ok()
+                        && validate_selection(&augmented, selection).is_ok()
+                    {
+                        project = augmented;
                     }
                 }
             }

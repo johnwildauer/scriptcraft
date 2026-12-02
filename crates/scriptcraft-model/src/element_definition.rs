@@ -191,3 +191,39 @@ fn validate_definition_string(value: &str) -> Result<(), ModelError> {
     }
     Ok(())
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParagraphBehaviorKey {
+    Return,
+    Tab,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BehaviorTargetResolution {
+    Resolved(ElementTypeKey),
+    Absent,
+    Unresolved(ElementTypeKey),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ElementSemantics<'a> {
+    definition: &'a ElementDefinition,
+}
+
+impl<'a> ElementSemantics<'a> {
+    pub(crate) fn new(definition: &'a ElementDefinition) -> Self {
+        Self { definition }
+    }
+
+    pub fn key(&self) -> &'a ElementTypeKey {
+        &self.definition.key
+    }
+
+    pub fn definition(&self) -> &'a ElementDefinition {
+        self.definition
+    }
+
+    pub fn capabilities(&self) -> SemanticCapabilities {
+        self.definition.capabilities()
+    }
+}

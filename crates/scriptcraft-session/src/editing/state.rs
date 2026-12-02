@@ -46,7 +46,6 @@ pub struct EditingSession {
     pub(super) history: Vec<super::history::Snapshot>,
     pub(super) redo: Vec<super::history::Snapshot>,
     pub(crate) generated_parentheticals: BTreeSet<String>,
-    pub(super) history_limit: usize,
     /// Transient desktop-controlled capture; never serialized or compared as
     /// semantic session state and disabled unless the development host opts in.
     pub(super) pending_derived_invalidation: PendingDerivedInvalidation,
@@ -87,7 +86,6 @@ impl PartialEq for EditingSession {
             && self.history == other.history
             && self.redo == other.redo
             && self.generated_parentheticals == other.generated_parentheticals
-            && self.history_limit == other.history_limit
             && self.pending_derived_invalidation == other.pending_derived_invalidation
             && self.deferred_derived_scenes == other.deferred_derived_scenes
             && self.failed_derived_complete == other.failed_derived_complete
@@ -102,7 +100,6 @@ impl EditingSession {
         mut project: Project,
         policy: EditPolicy,
         session_open_timestamp: String,
-        history_limit: usize,
     ) -> Result<Self, EditError> {
         validate_full_candidate(&project)?;
         if let Some(preservation) = project.preservation.as_mut() {
@@ -174,7 +171,6 @@ impl EditingSession {
             history: Vec::new(),
             redo: Vec::new(),
             generated_parentheticals: BTreeSet::new(),
-            history_limit,
             pending_derived_invalidation: PendingDerivedInvalidation::Complete,
             deferred_derived_scenes: BTreeSet::new(),
             failed_derived_complete: false,
@@ -189,7 +185,6 @@ impl EditingSession {
             project,
             policy,
             scriptcraft_fdx::current_timestamp(),
-            100,
         )
     }
 
@@ -215,12 +210,6 @@ impl EditingSession {
 
     pub(crate) fn refresh_layout_inputs_from_project(&mut self) {
         self.layout_inputs = self.project.session_layout_inputs();
-    }
-
-    /// Changes runtime policy without altering document contents, revision,
-    /// history, or clean/dirty state.
-    pub fn set_policy(&mut self, policy: EditPolicy) {
-        self.policy = policy;
     }
 
     pub fn selection(&self) -> Selection {
@@ -285,11 +274,6 @@ impl EditingSession {
     /// saturate on a content edit.
     pub const fn mutation_token(&self) -> u64 {
         self.mutation_token
-    }
-
-    /// Monotonic document-settings invalidation hint for continuation consumers.
-    pub const fn dialogue_continuation_generation(&self) -> u64 {
-        self.dialogue_continuation_generation
     }
 
     pub(crate) fn mark_mutated(&mut self) {

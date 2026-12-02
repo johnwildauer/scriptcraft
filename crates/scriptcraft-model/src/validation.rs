@@ -22,7 +22,7 @@ use crate::{
         ReferencePolicy,
     },
     project::Project,
-    script_notes::{ScriptNoteIdentity, ScriptNotes},
+    script_notes::ScriptNotes,
     story_map::{
         StoryMap, StoryMapPlacement, MAX_STORY_MAP_LANES, MAX_STORY_MAP_STRING_BYTES,
         MAX_STORY_MAP_TARGET_PAGES,
@@ -537,43 +537,22 @@ impl Project {
                     .checked_add(alternatives.total_count())
                     .filter(|count| *count <= MAX_DIALOGUE_ALT_VARIANTS_PER_PROJECT)
                     .ok_or(ModelError::TooManyElements)?;
-                dialogue_alt_text_bytes = dialogue_alt_text_bytes
-                    .checked_add(item.text.len())
-                    .filter(|count| *count <= MAX_DIALOGUE_ALT_TEXT_BYTES_PER_PROJECT)
-                    .ok_or(ModelError::TextTooLong)?;
-                dialogue_alt_run_values = dialogue_alt_run_values
-                    .checked_add(item.runs.len())
-                    .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
-                    .ok_or(ModelError::TooManyRuns)?;
-                let active_attribute_count = item
-                    .runs
-                    .iter()
-                    .try_fold(0usize, |count, run| count.checked_add(run.attributes.len()))
-                    .ok_or(ModelError::TooManyRunAttributes)?;
-                dialogue_alt_run_values = dialogue_alt_run_values
-                    .checked_add(active_attribute_count)
-                    .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
-                    .ok_or(ModelError::TooManyRunAttributes)?;
-                for run in &item.runs {
-                    for attribute in &run.attributes {
-                        dialogue_alt_attribute_bytes = dialogue_alt_attribute_bytes
-                            .checked_add(attribute.name.len())
-                            .and_then(|count| count.checked_add(attribute.value.len()))
-                            .filter(|count| *count <= MAX_DIALOGUE_ALT_ATTRIBUTE_BYTES_PER_PROJECT)
-                            .ok_or(ModelError::StringTooLong)?;
-                    }
-                }
-                for alternative in &alternatives.inactive {
+                let variants = std::iter::once((&item.text, &item.runs)).chain(
+                    alternatives
+                        .inactive
+                        .iter()
+                        .map(|alternative| (&alternative.text, &alternative.runs)),
+                );
+                for (text, runs) in variants {
                     dialogue_alt_text_bytes = dialogue_alt_text_bytes
-                        .checked_add(alternative.text.len())
+                        .checked_add(text.len())
                         .filter(|count| *count <= MAX_DIALOGUE_ALT_TEXT_BYTES_PER_PROJECT)
                         .ok_or(ModelError::TextTooLong)?;
                     dialogue_alt_run_values = dialogue_alt_run_values
-                        .checked_add(alternative.runs.len())
+                        .checked_add(runs.len())
                         .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
                         .ok_or(ModelError::TooManyRuns)?;
-                    let attribute_count = alternative
-                        .runs
+                    let attribute_count = runs
                         .iter()
                         .try_fold(0usize, |count, run| count.checked_add(run.attributes.len()))
                         .ok_or(ModelError::TooManyRunAttributes)?;
@@ -581,7 +560,7 @@ impl Project {
                         .checked_add(attribute_count)
                         .filter(|count| *count <= MAX_DIALOGUE_ALT_RUN_VALUES_PER_PROJECT)
                         .ok_or(ModelError::TooManyRunAttributes)?;
-                    for run in &alternative.runs {
+                    for run in runs {
                         for attribute in &run.attributes {
                             dialogue_alt_attribute_bytes = dialogue_alt_attribute_bytes
                                 .checked_add(attribute.name.len())

@@ -1,6 +1,6 @@
-use super::error::PreservationError;
 use super::tree::SourceOwnership;
 use super::tree::{MAX_SOURCE_EVENTS, MAX_SOURCE_NAME_OR_VALUE_BYTES};
+use super::PreservationError;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SourceAnchorId(String);

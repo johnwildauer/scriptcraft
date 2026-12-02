@@ -387,7 +387,7 @@ fn selected_paragraphs(project: &Project, selection: Selection, title_surface: b
     } else {
         project.elements.len()
     };
-    let (start, end) = ordered_positions(selection);
+    let (start, end) = selection.ordered();
     if start.element >= len || end.element >= len || start.element > end.element {
         return Vec::new();
     }
@@ -531,7 +531,7 @@ fn selected_run_values(
     selection: Selection,
     title_surface: bool,
 ) -> Vec<RunValues> {
-    let (start, end) = ordered_positions(selection);
+    let (start, end) = selection.ordered();
     let paragraph_count = if title_surface {
         project.title_page.len()
     } else {
@@ -779,14 +779,5 @@ fn inline_font_name(value: InlineFontValue) -> Option<&'static str> {
         InlineFontValue::CourierPrime => Some("Courier Prime"),
         InlineFontValue::Arial => Some("Arial"),
         InlineFontValue::TimesNewRoman => Some("Times New Roman"),
-    }
-}
-
-pub(super) fn ordered_positions(selection: Selection) -> (Position, Position) {
-    let key = |position: Position| (position.element, position.offset);
-    if key(selection.anchor) <= key(selection.focus) {
-        (selection.anchor, selection.focus)
-    } else {
-        (selection.focus, selection.anchor)
     }
 }

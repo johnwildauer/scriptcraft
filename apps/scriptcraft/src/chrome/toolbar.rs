@@ -1,4 +1,3 @@
-use super::formatting_menu::ordered_positions;
 use super::toolbar_items::{
     EnablementPolicy, IconSpec, ToolbarBehavior, ToolbarGraphic, ToolbarItemSpec,
     ToolbarLayoutPolicy, ViewsAction, ViewsChoiceSpec, ALIGNMENT_GROUP_ICONS, STYLE_GROUP_ICONS,
@@ -564,7 +563,7 @@ impl ScriptCraftApp {
             EditorSurface::Body => self.session.body_typing_style(),
             EditorSurface::TitlePage => self.session.title_typing_style(),
         };
-        let (start, end) = ordered_positions(selection);
+        let (start, end) = selection.ordered();
         let style = if start == end {
             let paragraph = match surface {
                 EditorSurface::Body => project

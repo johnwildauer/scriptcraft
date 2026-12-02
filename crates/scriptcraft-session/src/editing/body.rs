@@ -2,7 +2,6 @@
 
 use super::candidate::MutationValidationScope;
 use super::policy::is_delimiter_only_parenthetical;
-use super::selection::SelectionOrdering;
 use super::structure::{join_at, remove_body_owner, update_preserved_type};
 use super::text::{
     canonicalize_action_intro_token, next_boundary, previous_boundary, replace_range,

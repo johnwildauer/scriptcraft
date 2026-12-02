@@ -69,7 +69,7 @@ pub fn parse_cue_identity(
         let continuation = extension.eq_ignore_ascii_case("(CONT'D)") || extension == "(CONT’D)";
         extensions.push((extension.to_lowercase(), continuation));
     }
-    extensions.sort_by(|left, right| right.0.len().cmp(&left.0.len()));
+    extensions.sort_by_key(|extension| std::cmp::Reverse(extension.0.len()));
     extensions.dedup_by(|left, right| left.0 == right.0);
     for (extension, continuation) in &mut extensions {
         if extension.as_str() == "(cont'd)" || extension.as_str() == "(cont’d)" {
@@ -246,7 +246,7 @@ pub fn parse_scene_heading_with_values(
         }
         intro_matches.push((intro_end, separator_end));
     }
-    intro_matches.sort_by(|left, right| right.0.cmp(&left.0));
+    intro_matches.sort_by_key(|intro| std::cmp::Reverse(intro.0));
     intro_matches.dedup();
 
     let mut time_matches = Vec::new();
@@ -294,7 +294,7 @@ pub fn parse_scene_heading_with_values(
             }
         }
     }
-    time_matches.sort_by(|left, right| right.1.cmp(&left.1));
+    time_matches.sort_by_key(|time| std::cmp::Reverse(time.1));
     time_matches.dedup();
     let selected_time = time_matches.first().copied();
     let ambiguous_time = time_matches

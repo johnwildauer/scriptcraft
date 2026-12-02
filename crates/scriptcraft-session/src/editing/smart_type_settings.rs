@@ -128,9 +128,6 @@ impl EditingSession {
         if expected.same_projection_as(&updated) {
             return Ok(());
         }
-        if self.history_limit == 0 {
-            return Err(rejected());
-        }
 
         let snapshot = self.snapshot_of(self.project.clone());
 

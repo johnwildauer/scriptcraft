@@ -46,13 +46,14 @@ impl DocumentPageLayout {
     /// Produces the complete layout snapshot used by existing consumers,
     /// replacing only the five effective document page fields.
     pub fn session_layout_inputs(&self) -> LayoutInputs {
-        let mut inputs = LayoutInputs::default();
-        inputs.paper_width = self.paper_width;
-        inputs.paper_height = self.paper_height;
-        inputs.margin_top = self.margin_top;
-        inputs.margin_bottom = self.margin_bottom;
-        inputs.document_leading = self.document_leading;
-        inputs
+        LayoutInputs {
+            paper_width: self.paper_width,
+            paper_height: self.paper_height,
+            margin_top: self.margin_top,
+            margin_bottom: self.margin_bottom,
+            document_leading: self.document_leading,
+            ..LayoutInputs::default()
+        }
     }
 }
 

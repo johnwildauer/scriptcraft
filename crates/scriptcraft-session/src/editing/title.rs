@@ -1,7 +1,7 @@
 //! Title Page text and structure operations.
 
 use super::rich_paragraph::{attributes_at, effective_runs};
-use super::selection::{validate_title_position, validate_title_selection, SelectionOrdering};
+use super::selection::{validate_title_position, validate_title_selection};
 use super::text::{
     apply_typing_styles, next_boundary, normalize_run_sequence, previous_boundary, push_run,
     slice_runs,

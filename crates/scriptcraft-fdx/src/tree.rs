@@ -2,6 +2,7 @@
 
 use crate::diagnostics::FdxError;
 use crate::reader::{attribute, RawAttribute, RawElement, RawNode};
+pub(crate) use scriptcraft_model::preservation::plain_source_name;
 use scriptcraft_model::preservation::SharedVec;
 use scriptcraft_model::preservation::{
     DependencyConfidence, PreservedAttribute, PreservedElement, PreservedNode, SourceName,
@@ -40,14 +41,6 @@ pub(crate) fn new_lineage_element(
         dependency_confidence: DependencyConfidence::Unknown,
         anchor: None,
         children: SharedVec::default(),
-    }
-}
-
-pub(crate) fn plain_source_name(local_name: &str) -> SourceName {
-    SourceName {
-        namespace_uri: None,
-        local_name: local_name.to_owned(),
-        qualified_name: Some(local_name.to_owned()),
     }
 }
 

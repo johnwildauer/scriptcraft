@@ -9,6 +9,8 @@ use scriptcraft_model::{
 };
 use std::collections::BTreeSet;
 
+const HISTORY_LIMIT: usize = 100;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Snapshot {
     // Project includes semantic runs and the complete preservation graph, so
@@ -63,17 +65,13 @@ impl EditingSession {
     }
 
     pub(super) fn push_history(&mut self, snapshot: Snapshot) {
-        if self.history_limit == 0 {
-            self.redo_note_selections.clear();
-            return;
-        }
         self.history.push(snapshot);
         self.history_note_selections
             .push(self.script_note_selection.clone());
         // All non-redo publishers clear the matching Project redo stack after
         // publishing; clear its parallel selection payload at the same boundary.
         self.redo_note_selections.clear();
-        if self.history.len() > self.history_limit {
+        if self.history.len() > HISTORY_LIMIT {
             self.history.remove(0);
             self.history_note_selections.remove(0);
         }

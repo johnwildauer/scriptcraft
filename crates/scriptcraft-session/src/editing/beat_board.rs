@@ -1,7 +1,7 @@
 //! Beat edits publish semantic board and identity graph together; XML is projected on save.
 use super::rich_paragraph::{
-    attributes_at, effective_runs, merged_formatting, next_boundary, ordered, paragraph_span,
-    previous_boundary, slice_runs, styled_attributes,
+    attributes_at, effective_runs, next_boundary, ordered, paragraph_span, previous_boundary,
+    slice_runs, styled_attributes,
 };
 use super::{EditError, EditingSession};
 use scriptcraft_model::formatted_text::{
@@ -690,7 +690,7 @@ impl EditingSession {
             return Err(EditError::InvalidSelection);
         };
         if anchor == focus {
-            let next = merged_formatting(self.beat_typing_formatting, patch);
+            let next = self.beat_typing_formatting.merged(patch);
             if next != self.beat_typing_formatting {
                 self.beat_typing_formatting = next;
                 self.mark_mutated();

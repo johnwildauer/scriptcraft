@@ -34,7 +34,6 @@ use scriptcraft_layout::{
     ScreenplayLayout,
 };
 use scriptcraft_model::ScriptNoteRange;
-use scriptcraft_session::editing::{Position, Selection};
 use std::ops::Range;
 
 const PAGE_BORDER_WIDTH: f32 = 2.5;
@@ -110,7 +109,7 @@ impl ScriptCraftApp {
             EditorSurface::Body => self.session.selection(),
             EditorSurface::TitlePage => self.session.title_selection(),
         };
-        let (start, end) = ordered_selection(selection);
+        let (start, end) = selection.ordered();
         if start.element > element || end.element < element {
             return None;
         }
@@ -1095,14 +1094,4 @@ fn dotted_boundary_segments(
         x = next + gap;
     }
     segments
-}
-
-pub(super) fn ordered_selection(selection: Selection) -> (Position, Position) {
-    if (selection.anchor.element, selection.anchor.offset)
-        <= (selection.focus.element, selection.focus.offset)
-    {
-        (selection.anchor, selection.focus)
-    } else {
-        (selection.focus, selection.anchor)
-    }
 }

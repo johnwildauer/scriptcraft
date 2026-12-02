@@ -1,6 +1,6 @@
 use super::*;
 use crate::formatting::FixedPoint;
-use crate::{BodyOwner, ScreenplayElement, SourceProvenance, SourceSection};
+use crate::{ScreenplayElement, SourceProvenance, SourceSection};
 use crate::{SourceFormat, StableId};
 use std::collections::BTreeSet;
 
@@ -9,7 +9,7 @@ use super::reconciliation::{
     clear_stale_anchor_bindings, managed_child_index, paragraph_foreign_id,
     paragraph_id_attribute_count, paragraph_template, plain_source_name, ManagedParagraphTemplate,
 };
-use super::text::{semantic_text_runs, source_name_from_qname};
+use super::text::source_name_from_qname;
 
 pub(super) fn is_exact_dual_dialogue_member_location(
     sections: &[PreservedSection],
@@ -635,7 +635,7 @@ impl PreservationState {
             anchor: Some(anchor_id.clone()),
             children: SharedVec::default(),
         };
-        for run in semantic_text_runs(semantic) {
+        for run in crate::formatted_text::runs_or_plain(&semantic.text, &semantic.runs) {
             paragraph
                 .children
                 .push(PreservedNode::Element(PreservedElement {

@@ -1,6 +1,6 @@
 //! Script View Body navigation selection geometry.
 
-use super::{paint::ordered_selection, ScriptCraftApp};
+use super::ScriptCraftApp;
 use crate::presentation::geometry as presentation_geometry;
 use scriptcraft_commands::{HorizontalDirection, LineEdge, VerticalDirection};
 use scriptcraft_session::editing::{EditError, Position, Selection};
@@ -33,9 +33,9 @@ impl ScriptCraftApp {
         let selection = self.session.selection();
         if selection.anchor != selection.focus && !extend {
             let position = if direction == HorizontalDirection::Right {
-                ordered_selection(selection).1
+                selection.ordered().1
             } else {
-                ordered_selection(selection).0
+                selection.ordered().0
             };
             return Selection::caret(position);
         }

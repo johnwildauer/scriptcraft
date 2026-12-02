@@ -13,7 +13,6 @@ pub mod dual_dialogue;
 pub mod element;
 pub mod element_definition;
 pub mod element_definitions;
-pub mod element_semantics;
 pub mod element_type;
 pub mod error;
 pub mod formatted_text;
@@ -45,9 +44,7 @@ pub use body_offsets::{
     selection_to_flat_offsets,
 };
 pub use cue_heading_parser::{
-    parse_cue_identity, parse_scene_heading, parse_scene_heading_with_values, CueIdentity,
-    ParserLimit, SceneHeadingComponents, SceneHeadingParse, MAX_PARSER_INPUT_BYTES,
-    MAX_PARSER_LIST_BYTES, MAX_PARSER_LIST_ENTRIES,
+    parse_cue_identity, CueIdentity, ParserLimit, MAX_PARSER_INPUT_BYTES,
 };
 pub use dialogue_alts::{
     DialogueAltAddIds, DialogueAltDirection, DialogueAltEdit, DialogueAltError, DialogueAltId,
@@ -64,11 +61,11 @@ pub use element::{
     TextRun,
 };
 pub use element_definition::{
-    ElementBehavior, ElementDefinition, ElementFontSpec, ElementOutline, ElementParagraphSpec,
-    SemanticCapabilities, MAX_ELEMENT_DEFINITION_STRING_BYTES,
+    BehaviorTargetResolution, ElementBehavior, ElementDefinition, ElementFontSpec, ElementOutline,
+    ElementParagraphSpec, ElementSemantics, ParagraphBehaviorKey, SemanticCapabilities,
+    MAX_ELEMENT_DEFINITION_STRING_BYTES,
 };
 pub use element_definitions::{DocumentElementDefinitions, MAX_DOCUMENT_ELEMENT_DEFINITIONS};
-pub use element_semantics::{BehaviorTargetResolution, ElementSemantics, ParagraphBehaviorKey};
 pub use element_type::{ElementTypeKey, MAX_ELEMENT_TYPE_KEY_BYTES};
 pub use error::ModelError;
 pub use formatting::{ParagraphFormattingPatch, ParagraphLeading, ParagraphSpacing};
@@ -85,7 +82,7 @@ pub use smart_type::{
     SmartTypeSuppression, SmartTypeSuppressionAvailability, MAX_SMARTTYPE_ENTRIES_PER_CATEGORY,
     MAX_SMARTTYPE_ENTRY_BYTES, MAX_SMARTTYPE_IDENTITY_BYTES, MAX_SMARTTYPE_SEPARATOR_BYTES,
     MAX_SMARTTYPE_SUPPRESSED_IDENTITIES_PER_CATEGORY, MAX_SMARTTYPE_SUPPRESSION_TEXT_BYTES,
-    MAX_SMARTTYPE_TEXT_BYTES, SMARTTYPE_CATEGORY_COUNT,
+    MAX_SMARTTYPE_TEXT_BYTES,
 };
 pub use smart_type_components::{
     classify_smart_type_heading, smart_type_completion_component, smart_type_location_candidate,
@@ -97,9 +94,9 @@ pub use speech_relationship::{
     SpeechGroup, SpeechRelationshipProjection, SpeechRelationshipProjectionError,
 };
 pub use spelling::{
-    spelling_token_ranges, validate_added_ignored_word, validate_imported_ignored_word,
-    IgnoredWordIdentity, IgnoredWords, IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES,
-    MAX_IGNORED_WORD_IDENTITIES, MAX_IGNORED_WORD_TOTAL_BYTES,
+    spelling_token_ranges, validate_added_ignored_word, IgnoredWordIdentity, IgnoredWords,
+    IgnoredWordsAvailability, MAX_IGNORED_WORD_BYTES, MAX_IGNORED_WORD_IDENTITIES,
+    MAX_IGNORED_WORD_TOTAL_BYTES,
 };
 pub use story_map::{
     StoryMap, StoryMapLane, StoryMapPlacement, DEFAULT_STORY_MAP_TARGET_PAGES, MAX_STORY_MAP_LANES,

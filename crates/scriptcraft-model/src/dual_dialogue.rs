@@ -1,8 +1,7 @@
 use std::ops::Range;
 
 use crate::{
-    ModelError, Position, Project, Selection, SemanticCapabilities, SourceProvenance, StableId,
-    MAX_ELEMENTS,
+    ModelError, Project, Selection, SemanticCapabilities, SourceProvenance, StableId, MAX_ELEMENTS,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,10 +296,6 @@ pub fn group_at_element_index(project: &Project, index: usize) -> Option<&DualDi
         .and_then(|element| group_at_element_id(project, &element.id))
 }
 
-pub fn group_order(project: &Project) -> impl Iterator<Item = &DualDialogueGroup> {
-    project.dual_dialogue_groups.iter()
-}
-
 /// Maps a transient group identity across a validated save/re-read pair.
 /// Wrapper UUIDs are preferred; when the source had no wrapper UUID, the
 /// ordered member identities must map as a complete group before a candidate
@@ -576,52 +571,6 @@ pub fn last_member(project: &Project, group: &DualDialogueGroup) -> Option<usize
         .position(|element| element.id == *group.last_member())
 }
 
-pub fn left_flat_range(project: &Project, group: &DualDialogueGroup) -> Option<Range<usize>> {
-    side_flat_range(
-        project,
-        &active_dual_dialogue_projection(project, group)?.left,
-    )
-}
-
-pub fn right_flat_range(project: &Project, group: &DualDialogueGroup) -> Option<Range<usize>> {
-    side_flat_range(
-        project,
-        &active_dual_dialogue_projection(project, group)?.right,
-    )
-}
-
-fn side_flat_range(project: &Project, side: &DualDialogueSide) -> Option<Range<usize>> {
-    let start = project
-        .elements
-        .iter()
-        .position(|element| element.id == side.character)?;
-    let end = match side.paragraphs.last() {
-        Some(end_id) => project
-            .elements
-            .iter()
-            .position(|element| &element.id == end_id)?,
-        None => start,
-    };
-    (end >= start).then_some(start..end + 1)
-}
-
-pub fn side_at_element_index(project: &Project, index: usize) -> Option<DualDialogueSideKind> {
-    let id = &project.elements.get(index)?.id;
-    let group = group_at_element_id(project, id)?;
-    let projection = active_dual_dialogue_projection(project, group)?;
-    if projection.left.member_ids().any(|member| member == id) {
-        Some(DualDialogueSideKind::Left)
-    } else {
-        Some(DualDialogueSideKind::Right)
-    }
-}
-
-pub fn caret_side(project: &Project, position: Position) -> Option<DualDialogueSideKind> {
-    let element = project.elements.get(position.element)?;
-    element.validate_boundary(position.offset).ok()?;
-    side_at_element_index(project, position.element)
-}
-
 /// Adds a newly-created member at a flat insertion point when that point is
 /// inside the exact member sequence of the anchored group. The caller inserts
 /// the semantic element at the same index immediately after this metadata
@@ -682,15 +631,6 @@ pub fn prune_removed_group_paragraphs(before: &Project, after: &mut Project) {
             .members
             .retain(|id| !prior.contains(id) || retained.contains(id));
     }
-}
-
-/// Recognize a complete candidate beginning at `start`; this never mutates or repairs the project.
-pub fn recognize_candidate(
-    project: &Project,
-    start: usize,
-) -> Result<Option<CandidatePattern>, ModelError> {
-    project.validate()?;
-    recognize_candidate_unchecked(project, start)
 }
 
 fn recognize_candidate_unchecked(
@@ -786,16 +726,6 @@ fn has_capability(
 
 fn is_dual_body_member(capabilities: SemanticCapabilities) -> bool {
     capabilities.dialogue || capabilities.parenthetical
-}
-
-/// Resolve a valid toggle target for a collapsed Body caret. TitlePage and ranged selections are ineligible.
-pub fn resolve_toggle_target(
-    project: &Project,
-    surface: SelectionSurface,
-    selection: Selection,
-) -> Result<Option<ToggleTarget>, ModelError> {
-    project.validate()?;
-    resolve_toggle_target_for_validated_session(project, surface, selection)
 }
 
 /// Post-validation entry point for the scriptcraft-session editing-session consumer.

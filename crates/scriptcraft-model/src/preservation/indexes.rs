@@ -1,6 +1,6 @@
 use super::*;
 use crate::StableId;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct SourceIdentityUseIndex {
@@ -398,9 +398,14 @@ impl PreservationState {
     /// complete source walk retains the established managed-location behavior,
     /// raw-ID reservation, lexical-use detection, and source byte accounting.
     fn rebuild_source_identity_use_index(&mut self) {
+        let index = self.build_source_identity_use_index();
+        self.source_identity_use_index = Some(index);
+    }
+
+    fn build_source_identity_use_index(&mut self) -> SourceIdentityUseIndex {
         let mut managed_index = BTreeMap::new();
         let mut text_bytes = 0usize;
-        let (source_index, visited) = SourceIdentityUseIndex::build(
+        let (source_index, _) = SourceIdentityUseIndex::build(
             &self.sections,
             &self.identities,
             &self.references,
@@ -411,7 +416,15 @@ impl PreservationState {
         );
         self.managed_paragraph_index = Some(managed_index);
         self.source_text_bytes = text_bytes;
-        self.source_identity_use_index = Some(source_index);
+        source_index
+    }
+
+    fn current_source_identity_use_index(&mut self) -> &SourceIdentityUseIndex {
+        let index = match self.source_identity_use_index.take() {
+            Some(index) => index,
+            None => self.build_source_identity_use_index(),
+        };
+        self.source_identity_use_index.insert(index)
     }
 
     pub(super) fn invalidate_source_identity_use_index(&mut self) {
@@ -428,10 +441,7 @@ impl PreservationState {
     /// index. Mutable managed-source access invalidates that index, so this
     /// method never interprets absence as permission to remove an identity.
     pub fn paragraph_identity_safely_removable(&mut self, id: &str) -> bool {
-        self.ensure_source_identity_use_index();
-        self.source_identity_use_index
-            .as_ref()
-            .expect("identity-use ensure installs a current index")
+        self.current_source_identity_use_index()
             .paragraph_is_safely_removable(id)
     }
 
@@ -439,20 +449,14 @@ impl PreservationState {
     /// unique identity registry. This is used after an owner-local structural
     /// removal to decide whether a shared foreign-ID registration still exists.
     pub(super) fn paragraph_source_identity_occurrences(&mut self, id: &str) -> usize {
-        self.ensure_source_identity_use_index();
-        self.source_identity_use_index
-            .as_ref()
-            .expect("identity-use ensure installs a current index")
+        self.current_source_identity_use_index()
             .paragraph_source_occurrences(id)
     }
 
     /// Returns raw source IDs only after refreshing collision-reservation state.
     /// An absent index is never equivalent to an empty reservation set.
     pub fn indexed_source_id_values(&mut self) -> BTreeSet<String> {
-        self.ensure_source_identity_use_index();
-        self.source_identity_use_index
-            .as_ref()
-            .expect("identity-use ensure installs a current index")
+        self.current_source_identity_use_index()
             .source_id_values
             .clone()
     }

@@ -79,11 +79,6 @@ impl CurrentSmartTypeList {
         &self.entries
     }
 
-    /// Number of distinct entries excluded by bounds, capped at the per-category limit.
-    pub const fn overflow_count(&self) -> usize {
-        self.overflow_count
-    }
-
     /// Whether both the native list and complete suppression projection are supported.
     pub const fn is_available(&self) -> bool {
         self.available

@@ -1,7 +1,7 @@
 //! Surface-aware run formatting and paragraph-alignment operations.
 
 use super::candidate::MutationValidationScope;
-use super::selection::{validate_selection, validate_title_selection, SelectionOrdering};
+use super::selection::{validate_selection, validate_title_selection};
 use super::{EditError, EditingSession, Selection};
 use scriptcraft_model::formatted_text::{
     clear_paragraph_run_styles, project_style_at_caret, set_paragraph_alignments,
@@ -28,7 +28,7 @@ impl EditingSession {
                 .elements
                 .get(position.element)
                 .ok_or(EditError::InvalidElement)?;
-            let next = super::rich_paragraph::merged_formatting(self.body_typing_formatting, patch);
+            let next = self.body_typing_formatting.merged(patch);
             if next != self.body_typing_formatting {
                 self.body_typing_formatting = next;
                 self.mark_mutated();

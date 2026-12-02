@@ -2,8 +2,8 @@
 
 use super::{EditError, EditingSession};
 use crate::editing::rich_paragraph::{
-    attributes_at, compose_replacement_chunks, effective_runs, merged_formatting, next_boundary,
-    ordered, paragraph_span, previous_boundary, set_normalized_text, slice_runs, styled_attributes,
+    attributes_at, compose_replacement_chunks, effective_runs, next_boundary, ordered,
+    paragraph_span, previous_boundary, set_normalized_text, slice_runs, styled_attributes,
 };
 use scriptcraft_model::body_offsets::selection_to_flat_offsets;
 use scriptcraft_model::formatted_text::InlineColor;
@@ -612,7 +612,7 @@ impl EditingSession {
             return Err(EditError::InvalidSelection);
         }
         if anchor == focus {
-            let next = merged_formatting(self.script_note_typing_formatting, patch);
+            let next = self.script_note_typing_formatting.merged(patch);
             if next != self.script_note_typing_formatting {
                 self.script_note_typing_formatting = next;
                 self.mark_mutated();

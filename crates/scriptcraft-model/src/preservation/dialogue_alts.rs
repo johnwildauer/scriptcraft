@@ -1,9 +1,8 @@
-use super::error::PreservationError;
-use super::state::PreservationState;
 use super::tree::{
     DependencyConfidence, PreservedAttribute, PreservedElement, PreservedNode, SourceName,
     SourceOwnership,
 };
+use super::{PreservationError, PreservationState};
 use crate::dialogue_alts::{DialogueAltId, DialogueAlternatives};
 use crate::StableId;
 

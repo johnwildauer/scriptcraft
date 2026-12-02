@@ -23,22 +23,13 @@ impl ParagraphIdAllocator {
     }
 
     pub fn allocate(&mut self) -> Result<String, ParagraphIdAllocationError> {
-        self.allocate_with(|| {
+        for _ in 0..MAX_ALLOCATION_ATTEMPTS {
             let mut bytes = [0; 16];
             getrandom::fill(&mut bytes)
                 .map_err(|_| ParagraphIdAllocationError::EntropyUnavailable)?;
             bytes[6] = (bytes[6] & 0x0f) | 0x40;
             bytes[8] = (bytes[8] & 0x3f) | 0x80;
-            Ok(uuid::Uuid::from_bytes(bytes).hyphenated().to_string())
-        })
-    }
-
-    fn allocate_with(
-        &mut self,
-        mut generate: impl FnMut() -> Result<String, ParagraphIdAllocationError>,
-    ) -> Result<String, ParagraphIdAllocationError> {
-        for _ in 0..MAX_ALLOCATION_ATTEMPTS {
-            let candidate = generate()?;
+            let candidate = uuid::Uuid::from_bytes(bytes).hyphenated().to_string();
             if self.reserved.insert(candidate.clone()) {
                 return Ok(candidate);
             }

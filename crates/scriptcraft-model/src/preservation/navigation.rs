@@ -183,52 +183,6 @@ impl PreservationState {
         }
         maximum
     }
-
-    /// Returns the source anchor for the winning retained settings node of an
-    /// exact document element key, if one is currently present.
-    pub fn element_definition_anchor(
-        &self,
-        key: &crate::element_type::ElementTypeKey,
-    ) -> Option<&SourceAnchorId> {
-        self.anchors.iter().find_map(|anchor| {
-            matches!(&anchor.target, AnchorTarget::ElementDefinition(target) if target == key)
-                .then_some(&anchor.id)
-        })
-    }
-
-    /// Resolves an exact definition key through its winning anchor to the
-    /// direct-root retained ElementSettings node. Inert duplicate settings are
-    /// intentionally not considered by this derived lookup.
-    pub fn element_definition_settings(
-        &self,
-        key: &crate::element_type::ElementTypeKey,
-    ) -> Option<&PreservedElement> {
-        let anchor = self.element_definition_anchor(key)?;
-        fn find_direct_root<'a>(
-            sections: &'a [PreservedSection],
-            anchor: &SourceAnchorId,
-        ) -> Option<&'a PreservedElement> {
-            for section in sections {
-                for node in &section.children {
-                    let PreservedNode::Element(root) = node else {
-                        continue;
-                    };
-                    for child in &root.children {
-                        let PreservedNode::Element(setting) = child else {
-                            continue;
-                        };
-                        if setting.name.local_name == "ElementSettings"
-                            && setting.anchor.as_ref() == Some(anchor)
-                        {
-                            return Some(setting);
-                        }
-                    }
-                }
-            }
-            None
-        }
-        find_direct_root(&self.sections, anchor)
-    }
 }
 
 pub(super) fn same_sections_except_managed_location(

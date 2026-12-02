@@ -1,17 +1,18 @@
 //! Source-safe paragraph alignment and formatted-project run mutations.
 
 use super::runs::{
-    clear_supported_styles_over_ranges, toggle_style_for_range, toggle_style_over_ranges,
-    FormattedTextError, RunStyle, RunStyleEdit, RunStyleFlags, RunStyleRange,
+    clear_supported_styles_over_ranges, toggle_style_over_ranges, FormattedTextError, RunStyle,
+    RunStyleEdit, RunStyleFlags, RunStyleRange,
 };
 use crate::{
-    element::BodyOwner,
+    element::{BodyOwner, TextRun},
     formatting::{
         FixedPoint, ParagraphAlignment, ParagraphFormattingPatch, ParagraphLeading,
         ParagraphSpacing, SourceParagraphOverrides, SourceParagraphSpec,
     },
     preservation::PreservationError,
     project::Project,
+    StableId,
 };
 use std::ops::Range;
 
@@ -401,92 +402,13 @@ pub fn project_paragraph_alignment(
 ) -> ParagraphAlignmentProjection {
     let first = alignments.first().copied().flatten();
     let uniform = first.filter(|first| {
-        alignments.len() > 0
+        !alignments.is_empty()
             && alignments
                 .iter()
                 .all(|alignment| *alignment == Some(*first))
     });
     ParagraphAlignmentProjection { alignment: uniform }
 }
-/// Mutate one semantic paragraph's run projection after checking preservation
-/// source topology. A non-Text source child between Text runs is an explicit
-/// safe-stop: this model has no run boundary with which to preserve its position.
-pub fn toggle_paragraph_run_style(
-    project: &mut Project,
-    target: ParagraphTarget,
-    range: Range<usize>,
-    active_style: RunStyleFlags,
-    style: RunStyle,
-) -> Result<RunStyleEdit, FormattedTextError> {
-    let mut candidate = project.clone();
-    let (id, text, runs) = match target {
-        ParagraphTarget::Body(index) => {
-            let element = candidate
-                .elements
-                .get(index)
-                .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-            (
-                element.id.clone(),
-                element.text.clone(),
-                element.runs.clone(),
-            )
-        }
-        ParagraphTarget::TitlePage(index) => {
-            let paragraph = candidate
-                .title_page
-                .get(index)
-                .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-            (
-                paragraph.id.clone(),
-                paragraph.text.clone(),
-                paragraph.runs.clone(),
-            )
-        }
-    };
-    if !range.is_empty() {
-        if let Some(preservation) = candidate.preservation.as_ref() {
-            preservation.ensure_run_range_is_contiguous(&id, range.clone())?;
-        }
-    }
-    let edit = toggle_style_for_range(&text, &runs, range, active_style, style)?;
-    if edit.changed {
-        match target {
-            ParagraphTarget::Body(index) => {
-                BodyOwner::update(&mut candidate.elements[index], |element| {
-                    element.runs = edit.runs.clone();
-                    element.text = text.clone();
-                });
-            }
-            ParagraphTarget::TitlePage(index) => {
-                candidate.title_page[index].runs = edit.runs.clone();
-                candidate.title_page[index].text = text.clone();
-            }
-        }
-        if let Some(preservation) = candidate.preservation.as_mut() {
-            let (id, has_provenance) = match target {
-                ParagraphTarget::Body(index) => {
-                    let element = &candidate.elements[index];
-                    (element.id.clone(), element.source_provenance.is_some())
-                }
-                ParagraphTarget::TitlePage(index) => {
-                    let paragraph = &candidate.title_page[index];
-                    (paragraph.id.clone(), paragraph.source_provenance.is_some())
-                }
-            };
-            if preservation.has_managed_element(&id) {
-                preservation.sync_managed_text_runs(&id, &text, &edit.runs)?;
-            } else if has_provenance {
-                return Err(FormattedTextError::Preservation(
-                    PreservationError::ManagedAnchorMissing,
-                ));
-            }
-        }
-        candidate.validate()?;
-        *project = candidate;
-    }
-    Ok(edit)
-}
-
 /// Project-wide style toggle for one range per affected body/title paragraph.
 /// Opaque source barriers are checked for every target before any candidate is
 /// changed; duplicate targets reject rather than apply ambiguous ranges twice.
@@ -496,99 +418,9 @@ pub fn toggle_paragraph_run_styles(
     active_style: RunStyleFlags,
     style: RunStyle,
 ) -> Result<Vec<RunStyleEdit>, FormattedTextError> {
-    if selections.is_empty() {
-        return Err(FormattedTextError::EmptyParagraphSelection);
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    if selections.iter().any(|(target, _)| !seen.insert(*target)) {
-        return Err(FormattedTextError::DuplicateParagraphTarget);
-    }
-    let mut candidate = project.clone();
-    let mut snapshots = Vec::with_capacity(selections.len());
-    for (target, range) in selections {
-        let (id, text, runs) = match *target {
-            ParagraphTarget::Body(index) => {
-                let element = candidate
-                    .elements
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    element.id.clone(),
-                    element.text.clone(),
-                    element.runs.clone(),
-                )
-            }
-            ParagraphTarget::TitlePage(index) => {
-                let paragraph = candidate
-                    .title_page
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    paragraph.id.clone(),
-                    paragraph.text.clone(),
-                    paragraph.runs.clone(),
-                )
-            }
-        };
-        if !range.is_empty() {
-            if let Some(preservation) = candidate.preservation.as_ref() {
-                preservation.ensure_run_range_is_contiguous(&id, range.clone())?;
-            }
-        }
-        snapshots.push((*target, text, runs, range.clone()));
-    }
-    let ranges = snapshots
-        .iter()
-        .map(|(_, text, runs, range)| RunStyleRange {
-            canonical_text: text,
-            runs,
-            range: range.clone(),
-        })
-        .collect::<Vec<_>>();
-    let edits = toggle_style_over_ranges(&ranges, active_style, style)?;
-    let mut changed = false;
-    for ((target, text, _, _), edit) in snapshots.iter().zip(&edits) {
-        if !edit.changed {
-            continue;
-        }
-        changed = true;
-        match *target {
-            ParagraphTarget::Body(index) => {
-                BodyOwner::update(&mut candidate.elements[index], |element| {
-                    element.text = text.clone();
-                    element.runs = edit.runs.clone();
-                });
-            }
-            ParagraphTarget::TitlePage(index) => {
-                candidate.title_page[index].text = text.clone();
-                candidate.title_page[index].runs = edit.runs.clone();
-            }
-        }
-        if let Some(preservation) = candidate.preservation.as_mut() {
-            let (id, has_provenance) = match *target {
-                ParagraphTarget::Body(index) => {
-                    let element = &candidate.elements[index];
-                    (element.id.clone(), element.source_provenance.is_some())
-                }
-                ParagraphTarget::TitlePage(index) => {
-                    let paragraph = &candidate.title_page[index];
-                    (paragraph.id.clone(), paragraph.source_provenance.is_some())
-                }
-            };
-            if preservation.has_managed_element(&id) {
-                preservation.sync_managed_text_runs(&id, text, &edit.runs)?;
-            } else if has_provenance {
-                return Err(FormattedTextError::Preservation(
-                    PreservationError::ManagedAnchorMissing,
-                ));
-            }
-        }
-    }
-    if changed {
-        candidate.validate()?;
-        *project = candidate;
-    }
-    Ok(edits)
+    edit_paragraph_run_styles(project, selections, |ranges| {
+        toggle_style_over_ranges(ranges, active_style, style)
+    })
 }
 
 /// Transactionally clears supported run styles across Body/Title Page targets.
@@ -596,6 +428,14 @@ pub fn toggle_paragraph_run_styles(
 pub fn clear_paragraph_run_styles(
     project: &mut Project,
     selections: &[(ParagraphTarget, Range<usize>)],
+) -> Result<Vec<RunStyleEdit>, FormattedTextError> {
+    edit_paragraph_run_styles(project, selections, clear_supported_styles_over_ranges)
+}
+
+fn edit_paragraph_run_styles(
+    project: &mut Project,
+    selections: &[(ParagraphTarget, Range<usize>)],
+    edit: impl FnOnce(&[RunStyleRange<'_>]) -> Result<Vec<RunStyleEdit>, FormattedTextError>,
 ) -> Result<Vec<RunStyleEdit>, FormattedTextError> {
     if selections.is_empty() {
         return Err(FormattedTextError::EmptyParagraphSelection);
@@ -607,30 +447,7 @@ pub fn clear_paragraph_run_styles(
     let mut candidate = project.clone();
     let mut snapshots = Vec::with_capacity(selections.len());
     for (target, range) in selections {
-        let (id, text, runs) = match *target {
-            ParagraphTarget::Body(index) => {
-                let element = candidate
-                    .elements
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    element.id.clone(),
-                    element.text.clone(),
-                    element.runs.clone(),
-                )
-            }
-            ParagraphTarget::TitlePage(index) => {
-                let paragraph = candidate
-                    .title_page
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    paragraph.id.clone(),
-                    paragraph.text.clone(),
-                    paragraph.runs.clone(),
-                )
-            }
-        };
+        let (id, text, runs) = paragraph_snapshot(&candidate, *target)?;
         if !range.is_empty() {
             if let Some(preservation) = candidate.preservation.as_ref() {
                 preservation.ensure_run_range_is_contiguous(&id, range.clone())?;
@@ -646,48 +463,125 @@ pub fn clear_paragraph_run_styles(
             range: range.clone(),
         })
         .collect::<Vec<_>>();
-    let edits = clear_supported_styles_over_ranges(&ranges)?;
+    let edits = edit(&ranges)?;
     let mut changed = false;
     for ((target, text, _, _), edit) in snapshots.iter().zip(&edits) {
         if !edit.changed {
             continue;
         }
         changed = true;
-        match *target {
-            ParagraphTarget::Body(index) => {
-                BodyOwner::update(&mut candidate.elements[index], |element| {
-                    element.text = text.clone();
-                    element.runs = edit.runs.clone();
-                });
-            }
-            ParagraphTarget::TitlePage(index) => {
-                candidate.title_page[index].text = text.clone();
-                candidate.title_page[index].runs = edit.runs.clone();
-            }
-        }
-        if let Some(preservation) = candidate.preservation.as_mut() {
-            let (id, has_provenance) = match *target {
-                ParagraphTarget::Body(index) => {
-                    let element = &candidate.elements[index];
-                    (element.id.clone(), element.source_provenance.is_some())
-                }
-                ParagraphTarget::TitlePage(index) => {
-                    let paragraph = &candidate.title_page[index];
-                    (paragraph.id.clone(), paragraph.source_provenance.is_some())
-                }
-            };
-            if preservation.has_managed_element(&id) {
-                preservation.sync_managed_text_runs(&id, text, &edit.runs)?;
-            } else if has_provenance {
-                return Err(FormattedTextError::Preservation(
-                    PreservationError::ManagedAnchorMissing,
-                ));
-            }
-        }
+        publish_paragraph_runs(&mut candidate, *target, text, &edit.runs)?;
     }
     if changed {
         candidate.validate()?;
         *project = candidate;
     }
     Ok(edits)
+}
+
+pub(super) fn paragraph_snapshot(
+    project: &Project,
+    target: ParagraphTarget,
+) -> Result<(StableId, String, Vec<TextRun>), FormattedTextError> {
+    match target {
+        ParagraphTarget::Body(index) => {
+            let element = project
+                .elements
+                .get(index)
+                .ok_or(FormattedTextError::ParagraphOutOfRange)?;
+            Ok((
+                element.id.clone(),
+                element.text.clone(),
+                element.runs.clone(),
+            ))
+        }
+        ParagraphTarget::TitlePage(index) => {
+            let paragraph = project
+                .title_page
+                .get(index)
+                .ok_or(FormattedTextError::ParagraphOutOfRange)?;
+            Ok((
+                paragraph.id.clone(),
+                paragraph.text.clone(),
+                paragraph.runs.clone(),
+            ))
+        }
+    }
+}
+
+pub(super) fn publish_paragraph_runs(
+    candidate: &mut Project,
+    target: ParagraphTarget,
+    text: &str,
+    runs: &[TextRun],
+) -> Result<(), FormattedTextError> {
+    let (id, has_provenance) = match target {
+        ParagraphTarget::Body(index) => {
+            BodyOwner::update(&mut candidate.elements[index], |element| {
+                element.text = text.to_owned();
+                element.runs = runs.to_vec();
+            });
+            let element = &candidate.elements[index];
+            (element.id.clone(), element.source_provenance.is_some())
+        }
+        ParagraphTarget::TitlePage(index) => {
+            let paragraph = &mut candidate.title_page[index];
+            paragraph.text = text.to_owned();
+            paragraph.runs = runs.to_vec();
+            (paragraph.id.clone(), paragraph.source_provenance.is_some())
+        }
+    };
+    if let Some(preservation) = candidate.preservation.as_mut() {
+        if preservation.has_managed_element(&id) {
+            preservation.sync_managed_text_runs(&id, text, runs)?;
+        } else if has_provenance {
+            return Err(FormattedTextError::Preservation(
+                PreservationError::ManagedAnchorMissing,
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl ParagraphAlignment {
+    pub const fn fdx_value(self) -> &'static str {
+        match self {
+            Self::Left => "Left",
+            Self::Right => "Right",
+            Self::Center => "Center",
+            Self::Justified => "Full",
+        }
+    }
+
+    pub fn from_fdx(value: &str) -> Option<Self> {
+        match value {
+            "Left" => Some(Self::Left),
+            "Right" => Some(Self::Right),
+            "Center" => Some(Self::Center),
+            "Full" => Some(Self::Justified),
+            _ => None,
+        }
+    }
+}
+
+impl From<ParagraphAlignment> for crate::title_page::TitlePageAlignment {
+    fn from(value: ParagraphAlignment) -> Self {
+        match value {
+            ParagraphAlignment::Left => Self::Left,
+            ParagraphAlignment::Right => Self::Right,
+            ParagraphAlignment::Center => Self::Center,
+            ParagraphAlignment::Justified => Self::Justified,
+        }
+    }
+}
+
+impl From<crate::title_page::TitlePageAlignment> for ParagraphAlignment {
+    fn from(value: crate::title_page::TitlePageAlignment) -> Self {
+        match value {
+            crate::title_page::TitlePageAlignment::Left => Self::Left,
+            crate::title_page::TitlePageAlignment::Right => Self::Right,
+            crate::title_page::TitlePageAlignment::Center => Self::Center,
+            crate::title_page::TitlePageAlignment::Justified => Self::Justified,
+        }
+    }
 }

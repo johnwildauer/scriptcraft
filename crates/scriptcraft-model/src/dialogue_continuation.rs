@@ -23,7 +23,7 @@ pub enum DialogueContinuationSourceSupport {
 /// Read-only marker typography projection. `None` for an individual field means
 /// that imported field was unusable and consumers should use the owning Character
 /// style; source spelling remains in the preservation tree.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DialogueMarkerTypography {
     font_family: Option<String>,
     size: Option<u8>,
@@ -78,17 +78,6 @@ impl DialogueMarkerTypography {
             return Err(ModelError::InvalidDialogueContinuationValue);
         }
         Ok(())
-    }
-}
-
-impl Default for DialogueMarkerTypography {
-    fn default() -> Self {
-        Self {
-            font_family: None,
-            size: None,
-            style: None,
-            adornment_style: None,
-        }
     }
 }
 

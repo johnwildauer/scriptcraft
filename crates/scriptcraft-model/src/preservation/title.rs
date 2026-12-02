@@ -8,25 +8,9 @@ use super::text::{
 };
 use super::*;
 use crate::{
-    ElementTypeKey, SourceFormat, SourceProvenance, SourceSection, StableId, TextRun,
-    TitlePageParagraph,
+    ElementTypeKey, SourceFormat, SourceProvenance, SourceSection, TextRun, TitlePageParagraph,
 };
 use std::collections::BTreeSet;
-pub(super) fn title_effective_runs(semantic: &TitlePageParagraph) -> Vec<TextRun> {
-    if semantic.runs.is_empty() {
-        if semantic.text.is_empty() {
-            Vec::new()
-        } else {
-            vec![TextRun {
-                text: semantic.text.clone(),
-                attributes: Vec::new(),
-            }]
-        }
-    } else {
-        semantic.runs.clone()
-    }
-}
-
 pub(super) fn title_text_templates(
     paragraph: &PreservedElement,
 ) -> Result<Vec<PreservedElement>, PreservationError> {
@@ -64,9 +48,11 @@ pub(super) fn validate_title_text_shape(
     if source_text != semantic.text {
         return Err(PreservationError::UnsupportedTextMapping);
     }
-    let semantic_runs =
-        crate::formatted_text::normalize_runs(&semantic.text, &title_effective_runs(semantic))
-            .map_err(|_| PreservationError::UnsupportedTextMapping)?;
+    let semantic_runs = crate::formatted_text::normalize_runs(
+        &semantic.text,
+        &crate::formatted_text::runs_or_plain(&semantic.text, &semantic.runs),
+    )
+    .map_err(|_| PreservationError::UnsupportedTextMapping)?;
     let source_runs = templates
         .iter()
         .filter_map(|template| {
@@ -142,7 +128,7 @@ pub(super) fn partition_title_children(
         return Err(PreservationError::UnsupportedTextMapping);
     }
     validate_title_text_shape(source, original)?;
-    let source_runs = title_effective_runs(original);
+    let source_runs = crate::formatted_text::runs_or_plain(&original.text, &original.runs);
     let mut left_children = Vec::new();
     let mut right_children = Vec::new();
     let mut cursor = 0usize;
@@ -188,7 +174,7 @@ pub(super) fn partition_title_children(
                 }
                 cursor = end;
             }
-            PreservedNode::Element(element) if !is_text_element(element, &source) => {
+            PreservedNode::Element(element) if !is_text_element(element, source) => {
                 // Split ownership is left-biased: opaque source data remains
                 // attached only to the original title paragraph.
                 left_children.push(child.clone());
@@ -308,9 +294,11 @@ pub(super) fn title_text_children_from_templates(
     recipient_template_count: usize,
     semantic: &TitlePageParagraph,
 ) -> Result<Vec<PreservedNode>, PreservationError> {
-    let runs =
-        crate::formatted_text::normalize_runs(&semantic.text, &title_effective_runs(semantic))
-            .map_err(|_| PreservationError::UnsupportedTextMapping)?;
+    let runs = crate::formatted_text::normalize_runs(
+        &semantic.text,
+        &crate::formatted_text::runs_or_plain(&semantic.text, &semantic.runs),
+    )
+    .map_err(|_| PreservationError::UnsupportedTextMapping)?;
     if super::text::has_conflicting_expanded_run_attributes(&templates.iter().collect::<Vec<_>>()) {
         return Err(PreservationError::UnsupportedTextMapping);
     }
@@ -453,19 +441,6 @@ pub(super) fn title_text_children_from_templates(
         return Err(PreservationError::UnsupportedTextMapping);
     }
     Ok(rebuilt)
-}
-
-pub(super) fn source_attribute_matches_run(
-    attribute: &PreservedAttribute,
-    run: &crate::RunAttribute,
-) -> bool {
-    attribute
-        .name
-        .qualified_name
-        .as_deref()
-        .unwrap_or(attribute.name.local_name.as_str())
-        == run.name
-        && attribute.value == run.value
 }
 
 impl PreservationState {

@@ -8,8 +8,8 @@ use crate::{
     dialogue_continuation::DialogueContinuationSettings,
     dual_dialogue::DualDialogueGroup,
     element::{body_owners_equal, BodyOwner},
+    element_definition::{BehaviorTargetResolution, ElementSemantics, ParagraphBehaviorKey},
     element_definitions::DocumentElementDefinitions,
-    element_semantics::{BehaviorTargetResolution, ElementSemantics, ParagraphBehaviorKey},
     formatting::SourceParagraphOverrides,
     identity::{StableId, StableIdAllocator},
     layout_inputs::DocumentPageLayout,
@@ -20,7 +20,7 @@ use crate::{
     story_map::StoryMap,
     title_page::TitlePageParagraph,
     validation::validate_document_page_layout,
-    ElementTypeKey, ModelError,
+    ModelError,
 };
 
 #[derive(Debug, Clone)]
@@ -82,13 +82,6 @@ impl PartialEq for Project {
 impl Eq for Project {}
 
 impl Project {
-    /// Creates an empty semantic projection with the standard effective page
-    /// layout. Import installs its complete ordered registry before publishing;
-    /// callers must populate and validate their own content explicitly.
-    pub fn empty_projection() -> Result<Self, ModelError> {
-        Self::empty_projection_with_page_layout(DocumentPageLayout::default())
-    }
-
     /// Creates a fresh semantic projection with a validated effective page
     /// layout. This is a construction boundary, not an existing-document setter.
     pub fn empty_projection_with_page_layout(

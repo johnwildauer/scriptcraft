@@ -32,56 +32,12 @@ pub struct CastListCorrection {
     pub changed: bool,
     /// Whether any scene or formatted Cast List was safely left untouched.
     pub deferred: bool,
-    /// Number of scenes in the requested complete or affected-scene scope.
-    pub requested_scenes: u64,
-    /// Requested scenes whose projection/managed-heading scope was visited.
-    pub attempted_scenes: u64,
-    /// Attempted scenes with at least one derived value changed.
-    pub changed_scenes: u64,
-    /// Attempted scenes with no derived value changed and no deferral.
-    pub unchanged_scenes: u64,
-    /// Requested scenes safely left pending for a later relevant revision.
-    pub deferred_scenes: u64,
-    /// Detached whole-project candidates created by this correction call.
-    pub project_candidate_clones: u64,
-    /// Managed-heading candidates cloned for scene-safe reconciliation.
-    pub scene_candidate_clones: u64,
-    /// Complete preservation-state clones beyond the top-level candidate.
-    pub redundant_preservation_clones: u64,
 }
 
 impl From<ModelError> for CastListError {
     fn from(error: ModelError) -> Self {
         Self::Model(error)
     }
-}
-
-/// Recomputes every Cast List paragraph within a headed scene range.
-///
-/// The bounded default is Unicode lowercase-key ordering (Rust's locale-free
-/// Unicode lowercase mapping), with outer Unicode whitespace trimmed, empty
-/// cues ignored, and case-insensitive duplicates represented by their first
-/// encountered spelling. Every Cast List paragraph in a scene receives the
-/// same parenthesized list. Lists before the first heading and documents with
-/// no heading are left unchanged; no list paragraph is synthesized.
-///
-/// Unsupported scene metadata and formatted Cast Lists are preserved while
-/// independent, safely representable derived updates continue.
-pub fn correct_cast_lists(project: &mut Project) -> Result<bool, CastListError> {
-    correct_cast_lists_with_outcome(project).map(|outcome| outcome.changed)
-}
-
-/// Recomputes derived cast/scene data and reports whether bounded safe-stop
-/// behavior deferred any part of the correction. Deferred scene identity is
-/// intentionally not exposed by this value-free result.
-pub fn correct_cast_lists_with_outcome(
-    project: &mut Project,
-) -> Result<CastListCorrection, CastListError> {
-    let (candidate, outcome) = corrected_cast_list_candidate(project)?;
-    if outcome.changed {
-        *project = candidate;
-    }
-    Ok(outcome)
 }
 
 fn corrected_cast_list_candidate(
@@ -105,10 +61,8 @@ pub fn corrected_cast_list_candidate_with_scope(
     CastListError,
 > {
     let mut candidate = project.clone();
-    let (mut outcome, deferred_scenes, completed_scenes) =
+    let (outcome, deferred_scenes, completed_scenes) =
         correct_cast_lists_candidate(&mut candidate, requested_scenes)?;
-    outcome.project_candidate_clones = 1;
-    outcome.redundant_preservation_clones = 0;
     Ok((candidate, outcome, deferred_scenes, completed_scenes))
 }
 
@@ -157,7 +111,6 @@ fn correct_cast_lists_candidate(
     deferred_scenes.extend(reconciliation.deferred_scenes.iter().cloned());
     deferred_scenes.extend(scope.difference(&all_scenes).cloned());
     let mut changed = reconciliation.changed;
-    let mut changed_scenes = reconciliation.changed_scenes.clone();
     let mut updates = Vec::new();
     let mut scene_start: Option<usize> = None;
     let mut attempted_scenes = BTreeSet::new();
@@ -210,7 +163,6 @@ fn correct_cast_lists_candidate(
         match replace_cast_list_text(candidate, element_index, &replacement) {
             Ok(()) => {
                 changed = true;
-                changed_scenes.insert(heading_id);
             }
             Err(CastListError::UnsupportedFormattedCastList) => {
                 deferred_scenes.insert(heading_id);
@@ -226,21 +178,9 @@ fn correct_cast_lists_candidate(
         .difference(&deferred_scenes)
         .cloned()
         .collect::<BTreeSet<_>>();
-    let unchanged_scenes = attempted_scenes
-        .difference(&changed_scenes)
-        .filter(|scene| !deferred_scenes.contains(*scene))
-        .count();
     let outcome = CastListCorrection {
         changed,
         deferred: !deferred_scenes.is_empty(),
-        requested_scenes: scope.len() as u64,
-        attempted_scenes: attempted_scenes.len() as u64,
-        changed_scenes: changed_scenes.len() as u64,
-        unchanged_scenes: unchanged_scenes as u64,
-        deferred_scenes: deferred_scenes.len() as u64,
-        project_candidate_clones: 0,
-        scene_candidate_clones: reconciliation.scene_candidates,
-        redundant_preservation_clones: reconciliation.preservation_state_clones,
     };
     Ok((outcome, deferred_scenes, completed_scenes))
 }

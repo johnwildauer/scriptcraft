@@ -72,37 +72,12 @@ impl BodyTextReplacement {
         }
     }
 
-    pub const fn insertion(
-        position: usize,
-        inserted_utf16_len: usize,
-        pre_edit_document_len: usize,
-    ) -> Option<Self> {
-        Self::new(
-            position,
-            position,
-            inserted_utf16_len,
-            pre_edit_document_len,
-        )
-    }
-
-    pub const fn deletion(start: usize, end: usize, pre_edit_document_len: usize) -> Option<Self> {
-        Self::new(start, end, 0, pre_edit_document_len)
-    }
-
     pub const fn start(self) -> usize {
         self.start
     }
 
     pub const fn end(self) -> usize {
         self.end
-    }
-
-    pub const fn inserted_utf16_len(self) -> usize {
-        self.inserted_utf16_len
-    }
-
-    pub const fn pre_edit_document_len(self) -> usize {
-        self.pre_edit_document_len
     }
 
     pub fn post_edit_document_len(self) -> Option<usize> {
@@ -236,10 +211,6 @@ impl ScriptNotes {
 
     pub fn get(&self, id: &StableId) -> Option<&ScriptNote> {
         self.notes.iter().find(|note| &note.id == id)
-    }
-
-    pub(crate) fn as_slice(&self) -> &[ScriptNote] {
-        &self.notes
     }
 
     /// Returns a complete cloned collection with ranges replaced by stable note identity.

@@ -4,20 +4,6 @@ use super::{EditError, EditingSession, Position, Selection};
 use scriptcraft_model::formatted_text::{project_style_at_caret, RunBoundaryAffinity};
 use scriptcraft_model::Project;
 
-pub(super) trait SelectionOrdering {
-    fn ordered(self) -> (Position, Position);
-}
-
-impl SelectionOrdering for Selection {
-    fn ordered(self) -> (Position, Position) {
-        if (self.anchor.element, self.anchor.offset) <= (self.focus.element, self.focus.offset) {
-            (self.anchor, self.focus)
-        } else {
-            (self.focus, self.anchor)
-        }
-    }
-}
-
 impl EditingSession {
     pub fn set_selection(&mut self, selection: Selection) -> Result<(), EditError> {
         validate_selection(&self.project, selection)?;

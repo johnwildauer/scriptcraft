@@ -3,9 +3,9 @@
 use super::normalize::{
     canonical_style_value, canonicalize_run_attributes, insert_run_attribute, normalize_runs,
 };
-use super::paragraphs::ParagraphTarget;
+use super::paragraphs::{paragraph_snapshot, publish_paragraph_runs, ParagraphTarget};
 use crate::{
-    element::{BodyOwner, RunAttribute, TextRun},
+    element::{RunAttribute, TextRun},
     error::ModelError,
     preservation::PreservationError,
     project::Project,
@@ -306,6 +306,14 @@ impl InlineRunFormattingPatch {
             && self.color.is_none()
             && self.background.is_none()
     }
+
+    pub fn merged(mut self, patch: Self) -> Self {
+        self.font = patch.font.or(self.font);
+        self.size = patch.size.or(self.size);
+        self.color = patch.color.or(self.color);
+        self.background = patch.background.or(self.background);
+        self
+    }
 }
 /// Parse source `Style` tokens without normalizing unknown token spellings.
 pub fn parse_style_attribute(
@@ -345,15 +353,9 @@ pub fn parse_style_attribute(
 }
 
 fn supported_style(token: &str) -> Option<RunStyle> {
-    [
-        RunStyle::Bold,
-        RunStyle::Italics,
-        RunStyle::Underline,
-        RunStyle::AllCaps,
-        RunStyle::Strikethrough,
-    ]
-    .into_iter()
-    .find(|style| style.matches_token(token))
+    SUPPORTED_STYLES
+        .into_iter()
+        .find(|style| style.matches_token(token))
 }
 
 fn update_run_style(
@@ -389,20 +391,10 @@ pub(super) fn effective_runs(
     text: &str,
     runs: &[TextRun],
 ) -> Result<Vec<TextRun>, FormattedTextError> {
-    if runs.is_empty() {
-        return Ok(if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![TextRun {
-                text: text.to_owned(),
-                attributes: Vec::new(),
-            }]
-        });
-    }
-    if runs.iter().map(|run| run.text.as_str()).collect::<String>() != text {
+    if !runs.is_empty() && runs.iter().map(|run| run.text.as_str()).collect::<String>() != text {
         return Err(FormattedTextError::InvalidRunProjection);
     }
-    Ok(runs.to_vec())
+    Ok(runs_or_plain(text, runs))
 }
 
 fn push_run_fragment(runs: &mut Vec<TextRun>, text: &str, attributes: &[RunAttribute]) {
@@ -421,13 +413,7 @@ fn any_or_all_selected_style(
     range: &Range<usize>,
     style: RunStyle,
 ) -> Result<(bool, bool), FormattedTextError> {
-    if range.start > range.end
-        || range.end > text.len()
-        || !text.is_char_boundary(range.start)
-        || !text.is_char_boundary(range.end)
-    {
-        return Err(FormattedTextError::InvalidUtf8Boundary);
-    }
+    validate_range(text, range)?;
     if range.start == range.end {
         return Ok((false, false));
     }
@@ -448,39 +434,6 @@ fn any_or_all_selected_style(
         cursor = run_end;
     }
     Ok((any, all))
-}
-
-/// Apply the uniform toggle policy over a canonical UTF-8 byte range. A
-/// collapsed range changes only transient active typing style. For a selection,
-/// the style is removed iff every selected character has it; otherwise it is
-/// added. Adjacent output runs merge only when the shared semantic normalizer
-/// considers their canonical Style, Size, and retained attributes equivalent.
-pub fn toggle_style_for_range(
-    canonical_text: &str,
-    runs: &[TextRun],
-    range: Range<usize>,
-    active_style: RunStyleFlags,
-    style: RunStyle,
-) -> Result<RunStyleEdit, FormattedTextError> {
-    let source_runs = effective_runs(canonical_text, runs)?;
-    validate_range(canonical_text, &range)?;
-    if range.is_empty() {
-        return Ok(RunStyleEdit {
-            runs: source_runs,
-            active_style: active_style.toggled(style),
-            changed: false,
-        });
-    }
-    let (_, every_selected_character_has_style) =
-        any_or_all_selected_style(canonical_text, &source_runs, &range, style)?;
-    transform_style_range(
-        canonical_text,
-        &source_runs,
-        range,
-        active_style,
-        style,
-        !every_selected_character_has_style,
-    )
 }
 
 fn validate_range(text: &str, range: &Range<usize>) -> Result<(), FormattedTextError> {
@@ -509,34 +462,14 @@ fn transform_style_range(
             changed: false,
         });
     }
-    let mut transformed = Vec::with_capacity(source_runs.len().saturating_add(2));
-    let mut global_start = 0usize;
-    for run in source_runs {
-        let global_end = global_start.saturating_add(run.text.len());
-        let local_start = range.start.max(global_start).min(global_end) - global_start;
-        let local_end = range.end.max(global_start).min(global_end) - global_start;
-        if local_start == local_end {
-            push_run_fragment(&mut transformed, &run.text, &run.attributes);
+    let transformed = map_range_attributes(source_runs, &range, |attributes| {
+        if parse_style_attribute(attributes)?.flags.contains(style) == enabled {
+            Ok(attributes.to_vec())
         } else {
-            push_run_fragment(&mut transformed, &run.text[..local_start], &run.attributes);
-            let current_has_style = parse_style_attribute(&run.attributes)?
-                .flags
-                .contains(style);
-            let updated = if current_has_style == enabled {
-                run.attributes.clone()
-            } else {
-                update_run_style(&run.attributes, style, enabled)?
-            };
-            push_run_fragment(
-                &mut transformed,
-                &run.text[local_start..local_end],
-                &updated,
-            );
-            push_run_fragment(&mut transformed, &run.text[local_end..], &run.attributes);
+            update_run_style(attributes, style, enabled)
         }
-        global_start = global_end;
-    }
-    transformed = normalize_runs(canonical_text, &transformed)?;
+    })?;
+    let transformed = normalize_runs(canonical_text, &transformed)?;
     Ok(RunStyleEdit {
         runs: transformed,
         active_style,
@@ -623,43 +556,18 @@ pub fn set_paragraph_run_formatting(
     let mut candidate = project.clone();
     let mut snapshots = Vec::with_capacity(selections.len());
     for (target, range) in selections {
-        let (id, text, runs, has_provenance) = match *target {
-            ParagraphTarget::Body(index) => {
-                let element = candidate
-                    .elements
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    element.id.clone(),
-                    element.text.clone(),
-                    element.runs.clone(),
-                    element.source_provenance.is_some(),
-                )
-            }
-            ParagraphTarget::TitlePage(index) => {
-                let paragraph = candidate
-                    .title_page
-                    .get(index)
-                    .ok_or(FormattedTextError::ParagraphOutOfRange)?;
-                (
-                    paragraph.id.clone(),
-                    paragraph.text.clone(),
-                    paragraph.runs.clone(),
-                    paragraph.source_provenance.is_some(),
-                )
-            }
-        };
+        let (id, text, runs) = paragraph_snapshot(&candidate, *target)?;
         validate_range(&text, range)?;
         if !range.is_empty() {
             if let Some(preservation) = candidate.preservation.as_ref() {
                 preservation.ensure_run_range_is_contiguous(&id, range.clone())?;
             }
         }
-        snapshots.push((*target, id, text, runs, range.clone(), has_provenance));
+        snapshots.push((*target, text, runs, range.clone()));
     }
 
     let mut changed = false;
-    for (target, id, text, runs, range, has_provenance) in snapshots {
+    for (target, text, runs, range) in snapshots {
         if range.is_empty() {
             continue;
         }
@@ -669,27 +577,7 @@ pub fn set_paragraph_run_formatting(
             continue;
         }
         changed = true;
-        match target {
-            ParagraphTarget::Body(index) => {
-                BodyOwner::update(&mut candidate.elements[index], |element| {
-                    element.text = text.clone();
-                    element.runs = transformed.clone();
-                })
-            }
-            ParagraphTarget::TitlePage(index) => {
-                candidate.title_page[index].text = text.clone();
-                candidate.title_page[index].runs = transformed.clone();
-            }
-        }
-        if let Some(preservation) = candidate.preservation.as_mut() {
-            if preservation.has_managed_element(&id) {
-                preservation.sync_managed_text_runs(&id, &text, &transformed)?;
-            } else if has_provenance {
-                return Err(FormattedTextError::Preservation(
-                    PreservationError::ManagedAnchorMissing,
-                ));
-            }
-        }
+        publish_paragraph_runs(&mut candidate, target, &text, &transformed)?;
     }
     if changed {
         candidate.validate()?;
@@ -785,26 +673,9 @@ pub fn set_inline_run_formatting_for_range(
     if range.is_empty() || patch.is_empty() {
         return Ok(source_runs);
     }
-    let mut transformed = Vec::with_capacity(source_runs.len().saturating_add(2));
-    let mut global_start = 0usize;
-    for run in &source_runs {
-        let global_end = global_start.saturating_add(run.text.len());
-        let local_start = range.start.max(global_start).min(global_end) - global_start;
-        let local_end = range.end.max(global_start).min(global_end) - global_start;
-        if local_start == local_end {
-            push_run_fragment(&mut transformed, &run.text, &run.attributes);
-        } else {
-            push_run_fragment(&mut transformed, &run.text[..local_start], &run.attributes);
-            let attributes = patch_inline_attributes(&run.attributes, patch)?;
-            push_run_fragment(
-                &mut transformed,
-                &run.text[local_start..local_end],
-                &attributes,
-            );
-            push_run_fragment(&mut transformed, &run.text[local_end..], &run.attributes);
-        }
-        global_start = global_end;
-    }
+    let transformed = map_range_attributes(&source_runs, &range, |attributes| {
+        patch_inline_attributes(attributes, patch)
+    })?;
     normalize_runs(canonical_text, &transformed)
 }
 
@@ -825,36 +696,14 @@ pub fn clear_supported_styles_for_range(
         });
     }
 
-    let mut transformed = Vec::with_capacity(source_runs.len().saturating_add(2));
-    let mut global_start = 0usize;
-    for run in &source_runs {
-        let global_end = global_start.saturating_add(run.text.len());
-        let local_start = range.start.max(global_start).min(global_end) - global_start;
-        let local_end = range.end.max(global_start).min(global_end) - global_start;
-        if local_start == local_end {
-            push_run_fragment(&mut transformed, &run.text, &run.attributes);
-        } else {
-            push_run_fragment(&mut transformed, &run.text[..local_start], &run.attributes);
-            let mut attributes = run.attributes.clone();
-            for style in [
-                RunStyle::Bold,
-                RunStyle::Italics,
-                RunStyle::Underline,
-                RunStyle::AllCaps,
-                RunStyle::Strikethrough,
-            ] {
-                attributes = update_run_style(&attributes, style, false)?;
-            }
-            push_run_fragment(
-                &mut transformed,
-                &run.text[local_start..local_end],
-                &attributes,
-            );
-            push_run_fragment(&mut transformed, &run.text[local_end..], &run.attributes);
+    let transformed = map_range_attributes(&source_runs, &range, |attributes| {
+        let mut current = attributes.to_vec();
+        for style in SUPPORTED_STYLES {
+            current = update_run_style(&current, style, false)?;
         }
-        global_start = global_end;
-    }
-    transformed = normalize_runs(canonical_text, &transformed)?;
+        Ok(current)
+    })?;
+    let transformed = normalize_runs(canonical_text, &transformed)?;
     let changed = transformed != source_runs;
     Ok(RunStyleEdit {
         runs: transformed,
@@ -892,13 +741,7 @@ pub fn project_lit_styles(
     active_style: RunStyleFlags,
 ) -> Result<RunStyleFlags, FormattedTextError> {
     let source_runs = effective_runs(canonical_text, runs)?;
-    if range.start > range.end
-        || range.end > canonical_text.len()
-        || !canonical_text.is_char_boundary(range.start)
-        || !canonical_text.is_char_boundary(range.end)
-    {
-        return Err(FormattedTextError::InvalidUtf8Boundary);
-    }
+    validate_range(canonical_text, &range)?;
     if range.is_empty() {
         return Ok(active_style);
     }
@@ -908,13 +751,7 @@ pub fn project_lit_styles(
         let end = cursor.saturating_add(run.text.len());
         if cursor < range.end && end > range.start {
             let flags = parse_style_attribute(&run.attributes)?.flags;
-            for style in [
-                RunStyle::Bold,
-                RunStyle::Italics,
-                RunStyle::Underline,
-                RunStyle::AllCaps,
-                RunStyle::Strikethrough,
-            ] {
+            for style in SUPPORTED_STYLES {
                 if flags.contains(style) {
                     result.set(style, true);
                 }
@@ -966,36 +803,51 @@ pub fn project_style_at_caret(
     .unwrap_or(active_typing_style))
 }
 
-/// Union-style projection across a cross-paragraph selection. Collapsed ranges
-/// defer to active typing style only when no range selects characters.
-pub fn project_lit_styles_over_ranges(
-    selections: &[RunStyleRange<'_>],
-    active_style: RunStyleFlags,
-) -> Result<RunStyleFlags, FormattedTextError> {
-    if selections.is_empty() {
-        return Ok(active_style);
-    }
-    let mut result = RunStyleFlags::default();
-    let mut has_selected_characters = false;
-    for selection in selections {
-        let projected = project_lit_styles(
-            selection.canonical_text,
-            selection.runs,
-            selection.range.clone(),
-            active_style,
-        )?;
-        if !selection.range.is_empty() {
-            has_selected_characters = true;
-            result.bold |= projected.bold;
-            result.italics |= projected.italics;
-            result.underline |= projected.underline;
-            result.all_caps |= projected.all_caps;
-            result.strikethrough |= projected.strikethrough;
+const SUPPORTED_STYLES: [RunStyle; 5] = [
+    RunStyle::Bold,
+    RunStyle::Italics,
+    RunStyle::Underline,
+    RunStyle::AllCaps,
+    RunStyle::Strikethrough,
+];
+
+fn map_range_attributes(
+    source_runs: &[TextRun],
+    range: &Range<usize>,
+    mut update: impl FnMut(&[RunAttribute]) -> Result<Vec<RunAttribute>, FormattedTextError>,
+) -> Result<Vec<TextRun>, FormattedTextError> {
+    let mut transformed = Vec::with_capacity(source_runs.len().saturating_add(2));
+    let mut global_start = 0usize;
+    for run in source_runs {
+        let global_end = global_start.saturating_add(run.text.len());
+        let local_start = range.start.max(global_start).min(global_end) - global_start;
+        let local_end = range.end.max(global_start).min(global_end) - global_start;
+        if local_start == local_end {
+            push_run_fragment(&mut transformed, &run.text, &run.attributes);
+        } else {
+            push_run_fragment(&mut transformed, &run.text[..local_start], &run.attributes);
+            let updated = update(&run.attributes)?;
+            push_run_fragment(
+                &mut transformed,
+                &run.text[local_start..local_end],
+                &updated,
+            );
+            push_run_fragment(&mut transformed, &run.text[local_end..], &run.attributes);
         }
+        global_start = global_end;
     }
-    Ok(if has_selected_characters {
-        result
-    } else {
-        active_style
-    })
+    Ok(transformed)
+}
+
+pub fn runs_or_plain(text: &str, runs: &[TextRun]) -> Vec<TextRun> {
+    if !runs.is_empty() {
+        return runs.to_vec();
+    }
+    if text.is_empty() {
+        return Vec::new();
+    }
+    vec![TextRun {
+        text: text.to_owned(),
+        attributes: Vec::new(),
+    }]
 }

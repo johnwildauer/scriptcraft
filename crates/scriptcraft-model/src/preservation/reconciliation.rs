@@ -1,7 +1,7 @@
 use super::dual_dialogue::is_exact_dual_dialogue_member_location;
 use super::navigation::element_at_path_mut;
 use super::text::is_text_element;
-use super::text::{semantic_text_runs, source_name_from_qname};
+use super::text::source_name_from_qname;
 use super::*;
 use crate::paragraph_id::{ParagraphIdAllocationError, ParagraphIdAllocator};
 use crate::{
@@ -269,7 +269,7 @@ impl PreservationState {
         };
         let foreign_id = self.fresh_foreign_paragraph_id()?;
         let anchor_id = self.fresh_anchor_id()?;
-        let text_runs = semantic_text_runs(semantic);
+        let text_runs = crate::formatted_text::runs_or_plain(&semantic.text, &semantic.runs);
         let type_label = semantic.element_type();
         // Managed Type and provenance projections follow the exact key facade;
         // static-role checks above remain transitional formatting policy only.
@@ -534,7 +534,7 @@ impl PreservationState {
     }
 }
 
-pub(super) fn plain_source_name(name: &str) -> SourceName {
+pub fn plain_source_name(name: &str) -> SourceName {
     SourceName {
         namespace_uri: None,
         local_name: name.to_owned(),

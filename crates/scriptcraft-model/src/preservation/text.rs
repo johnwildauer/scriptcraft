@@ -5,12 +5,10 @@ use super::reconciliation::plain_source_name;
 use super::title::is_title_content_location;
 use super::*;
 use crate::formatted_text::normalize_runs;
-use crate::formatting::ParagraphAlignment;
 use crate::{
-    element::{RunAttribute, ScreenplayElement, TextRun},
+    element::{ScreenplayElement, TextRun},
     element_type::ElementTypeKey,
     identity::StableId,
-    title_page::TitlePageParagraph,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -492,15 +490,6 @@ impl PreservationState {
         Ok(())
     }
 
-    pub fn set_direct_paragraph_alignment(&mut self, id: &StableId, alignment: ParagraphAlignment) {
-        let overrides = self
-            .source_layout_settings
-            .direct_paragraph_overrides
-            .entry(id.clone())
-            .or_default();
-        overrides.paragraph.alignment = Some(alignment);
-    }
-
     /// Reconciles a join or cross-paragraph deletion while retaining the
     /// surviving owner's Alts in place. The left source is trimmed through its
     /// mapped Text runs, and only the retained suffix Text runs of the final
@@ -893,8 +882,11 @@ impl PreservationState {
         }) {
             return Err(PreservationError::UnsupportedTextMapping);
         }
-        let runs = normalize_runs(&semantic.text, &semantic_text_runs(semantic))
-            .map_err(|_| PreservationError::UnsupportedTextMapping)?;
+        let runs = normalize_runs(
+            &semantic.text,
+            &crate::formatted_text::runs_or_plain(&semantic.text, &semantic.runs),
+        )
+        .map_err(|_| PreservationError::UnsupportedTextMapping)?;
         if runs.iter().any(|run| {
             let mut names = BTreeSet::new();
             run.attributes.iter().any(|attribute| {
@@ -1168,19 +1160,6 @@ pub(super) fn source_name_from_qname(name: &str) -> SourceName {
         namespace_uri: None,
         local_name,
         qualified_name: Some(name.to_owned()),
-    }
-}
-
-pub(super) fn semantic_text_runs(element: &ScreenplayElement) -> Vec<TextRun> {
-    if !element.runs.is_empty() {
-        element.runs.clone()
-    } else if element.text.is_empty() {
-        Vec::new()
-    } else {
-        vec![TextRun {
-            text: element.text.clone(),
-            attributes: Vec::new(),
-        }]
     }
 }
 
@@ -1543,41 +1522,6 @@ pub(super) fn new_plain_text_element(
     }
     element.children = vec![PreservedNode::Text(run.text.clone().into())].into();
     Ok(element)
-}
-
-fn slice_text_runs(
-    runs: &[TextRun],
-    range: std::ops::Range<usize>,
-) -> Result<Vec<TextRun>, PreservationError> {
-    let total = runs.iter().map(|run| run.text.len()).sum::<usize>();
-    if range.start > range.end || range.end > total {
-        return Err(PreservationError::UnsupportedTextMapping);
-    }
-    let mut result = Vec::new();
-    let mut offset = 0usize;
-    for run in runs {
-        let end = offset.saturating_add(run.text.len());
-        let start = range.start.max(offset);
-        let finish = range.end.min(end);
-        if start < finish {
-            let from = start - offset;
-            let to = finish - offset;
-            if !run.text.is_char_boundary(from) || !run.text.is_char_boundary(to) {
-                return Err(PreservationError::UnsupportedTextMapping);
-            }
-            result.push(TextRun {
-                text: run.text[from..to].to_owned(),
-                attributes: run.attributes.clone(),
-            });
-        }
-        offset = end;
-    }
-    if range.is_empty() && total == 0 {
-        if let Some(run) = runs.first() {
-            result.push(run.clone());
-        }
-    }
-    Ok(result)
 }
 
 pub(super) fn text_element_for_run(template: &PreservedElement, run: &TextRun) -> PreservedElement {
@@ -1970,38 +1914,6 @@ fn paragraph_text_name(paragraph: &PreservedElement) -> (SourceName, Vec<Namespa
         },
         paragraph.namespace_bindings.clone(),
     )
-}
-
-fn replace_text_element_content(
-    element: &mut PreservedElement,
-    replacement: &str,
-) -> Result<(), PreservationError> {
-    if element
-        .children
-        .iter()
-        .any(|child| !matches!(child, PreservedNode::Text(_) | PreservedNode::CData(_)))
-    {
-        return Err(PreservationError::UnsupportedTextMapping);
-    }
-    if let Some(first) = element.children.first_mut() {
-        match first {
-            PreservedNode::Text(text) | PreservedNode::CData(text) => {
-                *text = replacement.to_owned().into();
-            }
-            _ => return Err(PreservationError::UnsupportedTextMapping),
-        }
-        for child in element.children.iter_mut().skip(1) {
-            match child {
-                PreservedNode::Text(text) | PreservedNode::CData(text) => text.clear(),
-                _ => return Err(PreservationError::UnsupportedTextMapping),
-            }
-        }
-    } else if !replacement.is_empty() {
-        element
-            .children
-            .push(PreservedNode::Text(replacement.to_owned().into()));
-    }
-    Ok(())
 }
 
 fn direct_text_child_indexes(element: &PreservedElement) -> Vec<usize> {

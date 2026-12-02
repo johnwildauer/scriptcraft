@@ -1,6 +1,5 @@
 //! Bounded detached SmartType list actions and explicit learning work.
 
-use super::selection::SelectionOrdering;
 use super::smart_type_settings::{
     stage_smart_type_settings, SmartTypeSettingsBaseline, SmartTypeSettingsRequest,
 };

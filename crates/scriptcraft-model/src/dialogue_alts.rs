@@ -117,7 +117,7 @@ impl DialogueAlternatives {
     }
 
     pub fn total_count(&self) -> usize {
-        self.inactive.len().checked_add(1).unwrap_or(usize::MAX)
+        self.inactive.len().saturating_add(1)
     }
 
     /// One-based position of Current in the numerically sorted full ID set.
@@ -126,18 +126,13 @@ impl DialogueAlternatives {
             .iter()
             .filter(|alternative| alternative.id < self.current)
             .count()
-            .checked_add(1)
-            .unwrap_or(usize::MAX)
+            .saturating_add(1)
     }
 
     pub fn variant(&self, id: DialogueAltId) -> Option<&DialogueAlternative> {
         self.inactive
             .iter()
             .find(|alternative| alternative.id == id)
-    }
-
-    pub fn has_inactive_variants(&self) -> bool {
-        !self.inactive.is_empty()
     }
 
     pub fn can_navigate(&self) -> bool {

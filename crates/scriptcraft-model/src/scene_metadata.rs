@@ -15,9 +15,6 @@ use std::sync::Arc;
 pub struct ReconcileOutcome {
     pub changed: bool,
     pub deferred_scenes: BTreeSet<String>,
-    pub changed_scenes: BTreeSet<String>,
-    pub scene_candidates: u64,
-    pub preservation_state_clones: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,9 +88,7 @@ pub fn reconcile_project_candidate_with_scope(
         .map(|identity| identity.value.clone())
         .collect::<BTreeSet<_>>();
     let mut deferred_scenes = BTreeSet::new();
-    let mut changed_scenes = BTreeSet::new();
     let mut changed = false;
-    let mut scene_candidates = 0u64;
     for (heading_id, names) in scenes {
         let Some(original_heading) = state
             .managed_element(&heading_id)
@@ -104,7 +99,6 @@ pub fn reconcile_project_candidate_with_scope(
             ));
         };
         let mut scene_candidate = original_heading.clone();
-        scene_candidates = scene_candidates.saturating_add(1);
         let (heading_depth, inherited_space_preserve) = state
             .managed_element_context(&heading_id)
             .map_err(SceneMetadataError::Preservation)?
@@ -139,7 +133,6 @@ pub fn reconcile_project_candidate_with_scope(
                         );
                     }
                     changed = true;
-                    changed_scenes.insert(heading_id.as_str().to_owned());
                 }
             }
             Err(SceneMetadataError::UnsupportedSceneMetadata) => {
@@ -154,207 +147,6 @@ pub fn reconcile_project_candidate_with_scope(
     Ok(ReconcileOutcome {
         changed,
         deferred_scenes,
-        changed_scenes,
-        scene_candidates,
-        preservation_state_clones: 0,
-    })
-}
-
-/// Reads the recognized CharacterArcBeat projection for a managed heading.
-/// Callers reconcile first so this is the single preserved source for all
-/// scene-cast presentation derived from an imported or saved project.
-pub fn scene_arc_names(
-    project: &Project,
-    heading_id: &StableId,
-) -> Result<Vec<String>, SceneMetadataError> {
-    let heading_is_scene = project
-        .elements
-        .iter()
-        .find(|element| &element.id == heading_id)
-        .and_then(|element| project.element_semantics(&element.element_type()))
-        .is_some_and(|semantics| semantics.capabilities().scene_boundary);
-    if !heading_is_scene {
-        return Err(SceneMetadataError::UnsupportedSceneMetadata);
-    }
-    let state = project
-        .preservation
-        .as_ref()
-        .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
-    let heading = state
-        .managed_element(heading_id)
-        .map_err(SceneMetadataError::Preservation)?
-        .ok_or(SceneMetadataError::Preservation(
-            PreservationError::ManagedAnchorMissing,
-        ))?;
-    let extension_presets = project
-        .smart_type()
-        .list(crate::SmartTypeCategory::Extensions)
-        .entries();
-    let namespace = heading.name.namespace_uri.clone();
-    let mut properties = heading.children.iter().filter_map(|node| match node {
-        PreservedNode::Element(element)
-            if element.name.local_name == "SceneProperties"
-                && element.name.namespace_uri == namespace =>
-        {
-            Some(element)
-        }
-        _ => None,
-    });
-    let properties = properties
-        .next()
-        .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
-    if properties.name.namespace_uri != namespace
-        || properties.children.iter().any(|node| {
-            !matches!(node,
-            PreservedNode::Element(element)
-                if element.name.local_name == "SceneArcBeats"
-                    && element.name.namespace_uri == namespace)
-                && !matches!(node,
-                PreservedNode::Text(text) | PreservedNode::CData(text) if text.trim().is_empty())
-        })
-    {
-        return Err(SceneMetadataError::UnsupportedSceneMetadata);
-    }
-    let mut arcs = properties.children.iter().filter_map(|node| match node {
-        PreservedNode::Element(element) if element.name.local_name == "SceneArcBeats" => {
-            Some(element)
-        }
-        _ => None,
-    });
-    let arcs = arcs
-        .next()
-        .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
-    if arcs.name.namespace_uri != namespace {
-        return Err(SceneMetadataError::UnsupportedSceneMetadata);
-    }
-    let mut names = Vec::new();
-    for child in &arcs.children {
-        match child {
-            PreservedNode::Element(beat) if beat.name.local_name == "CharacterArcBeat" => {
-                let (_, name, _) =
-                    recognized_beat_with_extensions(beat, &namespace, extension_presets)
-                        .ok_or(SceneMetadataError::UnsupportedSceneMetadata)?;
-                names.push(name);
-            }
-            PreservedNode::Text(text) | PreservedNode::CData(text) if text.trim().is_empty() => {}
-            _ => return Err(SceneMetadataError::UnsupportedSceneMetadata),
-        }
-    }
-    Ok(names)
-}
-
-/// Recognizes only the generated SceneProperties/SceneArcBeats shape that this
-/// module emits and reconciles. The heading's direct Text runs are validated as
-/// managed paragraph content; every other child must be formatting whitespace
-/// or the one generated container. Returned IDs are the nested arc Paragraphs
-/// whose complete subtrees are app-owned by the supported arc contract.
-pub fn recognized_generated_scene_heading_subtree(
-    heading: &PreservedElement,
-) -> Option<Vec<String>> {
-    if heading.name.local_name != "Paragraph" {
-        return None;
-    }
-    let namespace = heading.name.namespace_uri.clone();
-    let mut properties = None;
-    for (index, child) in heading.children.iter().enumerate() {
-        match child {
-            PreservedNode::Element(element) if element.name.local_name == "SceneProperties" => {
-                if element.name.namespace_uri != namespace || properties.replace(index).is_some() {
-                    return None;
-                }
-            }
-            PreservedNode::Element(element)
-                if element.name.local_name == "Text"
-                    && element.name.namespace_uri == namespace
-                    && element.children.iter().all(|node| {
-                        matches!(node, PreservedNode::Text(_) | PreservedNode::CData(_))
-                    }) => {}
-            PreservedNode::Text(text) | PreservedNode::CData(text)
-                if text.chars().all(char::is_whitespace) => {}
-            PreservedNode::Element(_)
-            | PreservedNode::Comment(_)
-            | PreservedNode::ProcessingInstruction { .. } => {}
-            _ => return None,
-        }
-    }
-    let properties_index = properties?;
-    let PreservedNode::Element(properties) = &heading.children[properties_index] else {
-        return None;
-    };
-    let generated = generated_scene_properties(&heading.name);
-    if !generated_scene_properties_attributes(properties, &generated) {
-        return None;
-    }
-    let generated_arcs = generated.children.iter().find_map(|node| match node {
-        PreservedNode::Element(element) if element.name.local_name == "SceneArcBeats" => {
-            Some(element)
-        }
-        _ => None,
-    })?;
-
-    let mut arcs = None;
-    for (index, child) in properties.children.iter().enumerate() {
-        match child {
-            PreservedNode::Element(element) if element.name.local_name == "SceneArcBeats" => {
-                if element.name.local_name != generated_arcs.name.local_name
-                    || element.name.namespace_uri != generated_arcs.name.namespace_uri
-                    || arcs.replace(index).is_some()
-                {
-                    return None;
-                }
-            }
-            PreservedNode::Text(text) | PreservedNode::CData(text)
-                if text.chars().all(char::is_whitespace) => {}
-            _ => return None,
-        }
-    }
-    let arcs_index = arcs?;
-    let PreservedNode::Element(arcs) = &properties.children[arcs_index] else {
-        return None;
-    };
-    if !arcs.attributes.is_empty() {
-        return None;
-    }
-
-    let mut association_keys = BTreeSet::new();
-    let mut paragraph_ids = BTreeSet::new();
-    let mut ids = Vec::new();
-    for child in &arcs.children {
-        match child {
-            PreservedNode::Element(beat) if beat.name.local_name == "CharacterArcBeat" => {
-                let (key, _, id) = recognized_beat(beat, &namespace)?;
-                if !association_keys.insert(key) || !paragraph_ids.insert(id.clone()) {
-                    return None;
-                }
-                ids.push(id);
-            }
-            PreservedNode::Text(text) | PreservedNode::CData(text)
-                if text.chars().all(char::is_whitespace) => {}
-            _ => return None,
-        }
-    }
-    Some(ids)
-}
-
-fn generated_scene_properties_attributes(
-    properties: &PreservedElement,
-    generated: &PreservedElement,
-) -> bool {
-    if properties.name.local_name != generated.name.local_name
-        || properties.name.namespace_uri != generated.name.namespace_uri
-        || properties.attributes.len() != generated.attributes.len()
-    {
-        return false;
-    }
-    generated.attributes.iter().all(|expected| {
-        let mut matching = properties.attributes.iter().filter(|attribute| {
-            attribute.name.namespace_uri == expected.name.namespace_uri
-                && attribute.name.local_name == expected.name.local_name
-        });
-        matching
-            .next()
-            .is_some_and(|attribute| attribute.value == expected.value)
-            && matching.next().is_none()
     })
 }
 
@@ -921,13 +713,6 @@ fn character_arc_element(name: &str, id: String, parent: Option<&SourceName>) ->
     paragraph.attributes.push(attribute("id", &id));
     beat.children.push(PreservedNode::Element(paragraph));
     beat
-}
-
-fn recognized_beat(
-    beat: &PreservedElement,
-    parent_namespace: &Option<String>,
-) -> Option<(String, String, String)> {
-    recognized_beat_with_extensions(beat, parent_namespace, &[])
 }
 
 fn recognized_beat_with_extensions(

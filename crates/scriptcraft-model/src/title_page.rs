@@ -2,7 +2,7 @@
 
 use crate::{
     element::{
-        RunAttribute, SourceProvenance, TextRun, MAX_PROVENANCE_STRING_BYTES, MAX_RUNS_PER_ELEMENT,
+        SourceProvenance, TextRun, MAX_PROVENANCE_STRING_BYTES, MAX_RUNS_PER_ELEMENT,
         MAX_RUN_ATTRIBUTES, MAX_RUN_ATTRIBUTE_BYTES,
     },
     element_type::ElementTypeKey,

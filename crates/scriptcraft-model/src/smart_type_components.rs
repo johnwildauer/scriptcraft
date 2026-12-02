@@ -2,10 +2,12 @@
 
 use std::ops::Range;
 
+use crate::cue_heading_parser::{
+    parse_scene_heading, SceneHeadingParse, MAX_PARSER_LIST_BYTES, MAX_PARSER_LIST_ENTRIES,
+};
 use crate::{
-    parse_cue_identity, parse_scene_heading, ParserLimit, SceneHeadingParse, SemanticCapabilities,
-    SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
-    MAX_PARSER_INPUT_BYTES, MAX_PARSER_LIST_BYTES, MAX_PARSER_LIST_ENTRIES,
+    parse_cue_identity, ParserLimit, SemanticCapabilities, SmartTypeAvailability,
+    SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings, MAX_PARSER_INPUT_BYTES,
 };
 
 const MAX_COMPONENT_WORK_BYTES: usize = 1_048_576;
@@ -257,7 +259,7 @@ pub fn classify_smart_type_heading(
 fn classify_heading_with_budget(
     text: &str,
     settings: &SmartTypeSettings,
-    mut budget: &mut WorkBudget,
+    budget: &mut WorkBudget,
 ) -> Result<SmartTypeHeadingContext, SmartTypeComponentError> {
     validate_heading_input(text)?;
     settings_within_parser_bounds(settings)?;
@@ -308,7 +310,7 @@ fn classify_heading_with_budget(
                     let suffix = text.get(suffix_start..trimmed.end).unwrap_or_default();
                     let mut is_time_prefix = false;
                     for time in time_values {
-                        if proper_casefold_prefix(suffix, time, &mut budget)? {
+                        if proper_casefold_prefix(suffix, time, budget)? {
                             is_time_prefix = true;
                             break;
                         }
@@ -338,7 +340,7 @@ fn classify_heading_with_budget(
             result.time_separator = components.time_separator;
             if result.time.is_none() {
                 if let Some(separator_range) =
-                    trailing_complete_separator(text, settings.time_separator(), &mut budget)?
+                    trailing_complete_separator(text, settings.time_separator(), budget)?
                 {
                     let location = result.location.clone().unwrap_or(trimmed.clone());
                     let candidate = trim_range(text, location.start..separator_range.start)?;
@@ -351,7 +353,7 @@ fn classify_heading_with_budget(
                     }
                 }
                 if let Some(progress) =
-                    separator_progress(text, trimmed.end, settings.time_separator(), &mut budget)?
+                    separator_progress(text, trimmed.end, settings.time_separator(), budget)?
                 {
                     if progress_would_remove_meaningful_text(text, &progress) {
                         return Ok(context(SmartTypeHeadingKind::Ambiguous));
@@ -384,7 +386,7 @@ fn classify_heading_with_budget(
                     if lower_eq(
                         text.get(trimmed.start..end).unwrap_or_default(),
                         intro,
-                        &mut budget,
+                        budget,
                     )? {
                         let separator = settings.scene_intro_separator();
                         budget.charge(separator.len())?;
@@ -429,20 +431,16 @@ fn classify_heading_with_budget(
                     }
                 }
                 let prefix = text.get(trimmed.start..trimmed.end).unwrap_or_default();
-                if proper_casefold_prefix(prefix, intro, &mut budget)? {
+                if proper_casefold_prefix(prefix, intro, budget)? {
                     intro_prefix = true;
                     intro_prefix_range = Some(trimmed.start..trimmed.end);
                 }
             }
             if let Some((intro, separator)) = intro_exact {
                 let separator_text = text.get(separator.clone()).unwrap_or_default();
-                let progress = separator_progress(
-                    text,
-                    text.len(),
-                    settings.scene_intro_separator(),
-                    &mut budget,
-                )?
-                .filter(|progress| progress.range.start >= intro.end);
+                let progress =
+                    separator_progress(text, text.len(), settings.scene_intro_separator(), budget)?
+                        .filter(|progress| progress.range.start >= intro.end);
                 let mut result = context(if separator_text.is_empty() && progress.is_none() {
                     SmartTypeHeadingKind::IntroOnly
                 } else {
@@ -470,7 +468,7 @@ fn classify_heading_with_budget(
 
             let mut candidate_range = range;
             if let Some(separator_range) =
-                trailing_complete_separator(text, settings.time_separator(), &mut budget)?
+                trailing_complete_separator(text, settings.time_separator(), budget)?
             {
                 if separator_range.start > candidate_range.start {
                     let mut result = context(SmartTypeHeadingKind::DanglingTimeSeparator);
@@ -484,7 +482,7 @@ fn classify_heading_with_budget(
                 }
             }
             if let Some(progress) =
-                separator_progress(text, trimmed.end, settings.time_separator(), &mut budget)?
+                separator_progress(text, trimmed.end, settings.time_separator(), budget)?
             {
                 if progress.range.start > candidate_range.start {
                     if progress_would_remove_meaningful_text(text, &progress) {

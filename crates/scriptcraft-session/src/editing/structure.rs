@@ -2,7 +2,6 @@
 
 use super::candidate::MutationValidationScope;
 use super::policy::{resolve_enter, resolve_tab, EnterAction, TabAction};
-use super::selection::SelectionOrdering;
 use super::smart_type_learning::finalizations_for_owner;
 use super::text::{body_change, effective_runs, normalize_run_sequence, replace_range, slice_runs};
 use super::{
