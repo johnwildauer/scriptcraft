@@ -116,6 +116,8 @@ pub enum CommandId {
     ViewCommandPaletteToggle,
     ApplicationPreferencesToggle,
     ViewNavigatorToggle,
+    EditFindOpen,
+    EditorFindReplace,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -357,6 +359,11 @@ pub enum Command {
     ViewCommandPaletteToggle,
     ApplicationPreferencesToggle,
     ViewNavigatorToggle,
+    EditFindOpen,
+    EditorFindReplace {
+        ranges: Vec<Selection>,
+        replacement: String,
+    },
 }
 
 impl Command {
@@ -467,6 +474,8 @@ impl Command {
             Self::ViewCommandPaletteToggle => CommandId::ViewCommandPaletteToggle,
             Self::ApplicationPreferencesToggle => CommandId::ApplicationPreferencesToggle,
             Self::ViewNavigatorToggle => CommandId::ViewNavigatorToggle,
+            Self::EditFindOpen => CommandId::EditFindOpen,
+            Self::EditorFindReplace { .. } => CommandId::EditorFindReplace,
         }
     }
 }

@@ -222,6 +222,13 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     {
         crate::chrome::navigator::show(app, ui);
     }
+    if app.find.open {
+        if app.root_document_view == RootDocumentView::Script {
+            crate::chrome::find_bar::show(app, ui);
+        } else {
+            app.close_find_bar(&ctx);
+        }
+    }
     // Claim Escape before the active root editor sees it; modal owners retain
     // priority through the shared Story Map input gate.
     if app.story_map_preview.is_open()
@@ -810,6 +817,7 @@ impl eframe::App for ScriptCraftApp {
                 dialog_availability.is_enabled(CommandId::ApplicationQuit);
             let mut retained_events = Vec::with_capacity(raw_input.events.len());
             let palette_open = self.command_palette.open;
+            let find_field_focused = self.find.open && self.find.field_focused;
             for event in std::mem::take(&mut raw_input.events) {
                 let activation = menu::command_for_pressed_key_event(
                     &event,
@@ -818,6 +826,17 @@ impl eframe::App for ScriptCraftApp {
                 if let Some(activation) = activation.filter(|activation| match activation {
                     menu::MenuActivation::Command(command) => {
                         (!palette_open || command.id() == CommandId::ViewCommandPaletteToggle)
+                            && !(find_field_focused
+                                && matches!(
+                                    command.id(),
+                                    CommandId::EditUndo
+                                        | CommandId::EditRedo
+                                        | CommandId::EditCut
+                                        | CommandId::EditCopy
+                                        | CommandId::EditPaste
+                                        | CommandId::EditDelete
+                                        | CommandId::EditSelectAll
+                                ))
                             && (!element_dialog_open
                                 || element_dialog_shortcut_allowed(
                                     command.id(),

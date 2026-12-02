@@ -42,6 +42,8 @@ pub use story_map::{
     StoryMapTargetRejection,
 };
 mod candidate;
+mod find;
+pub use find::{find_body_matches, FindOptions};
 mod dialogue_alts;
 pub use dialogue_alts::DialogueAltTarget;
 mod apply_template;

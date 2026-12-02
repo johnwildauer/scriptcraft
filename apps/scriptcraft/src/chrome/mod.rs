@@ -3,6 +3,7 @@
 pub(crate) mod command_palette;
 pub(crate) mod dynamic_controls;
 pub(crate) mod element_shortcuts;
+pub(crate) mod find_bar;
 pub(crate) mod focus_mode;
 pub(crate) mod formatting_menu;
 pub(crate) mod gallery;

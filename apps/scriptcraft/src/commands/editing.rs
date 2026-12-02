@@ -356,6 +356,9 @@ impl ScriptCraftApp {
                 RevealIntent::Conditional,
                 ctx,
             ),
+            command @ Command::EditorFindReplace { .. } => {
+                self.execute_editor(&command, RevealIntent::Conditional, ctx)
+            }
             other => {
                 DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
             }

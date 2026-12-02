@@ -15,6 +15,7 @@
 - `crates/scriptcraft-session/src/editing/definitions.rs` — definition-registry replacement with explicit key remap. `editing/derived.rs` — derived invalidation and safe-stop refresh.
 - `crates/scriptcraft-session/src/editing/completion.rs` — evidence-bound completion acceptance and Tab preparation.
 - Feature projections hosted here, rules in the feature blueprints: `editing/beat_board.rs`, `editing/beat_rebase.rs`, `editing/dialogue_alts.rs`, `editing/dual_dialogue.rs`, `editing/script_notes.rs`, `editing/script_note_rebase.rs`, `editing/story_map.rs`, `editing/smart_type.rs`, `editing/smart_type_learning.rs`, `editing/smart_type_ranking.rs`, `editing/smart_type_settings.rs`, `editing/ignored_words.rs`, `editing/dialogue_continuation_settings.rs`, `editing/speech_relationships.rs`.
+- `crates/scriptcraft-session/src/editing/find.rs` — `find_body_matches`, `FindOptions`, `EditingSession::replace_body_matches`; pure Body search and one-transaction replace ([Find and replace](../features/find-replace.md)).
 - Native save/rebase and storage live in `crates/scriptcraft-session/src/storage/save.rs`.
 
 ## Contracts

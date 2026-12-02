@@ -12,6 +12,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - `apps/scriptcraft/src/chrome/command_palette.rs` — command palette ([requirements](../../requirements/features/command-palette.md)): flattened menu catalog, filter, modal overlay
 - `apps/scriptcraft/src/chrome/preferences.rs` — Preferences overlay: projects [User settings](../components/user-settings.md) and writes through commands or store setters
 - `apps/scriptcraft/src/chrome/navigator.rs` — Navigator panel ([requirements](../../requirements/features/navigator.md)): scene list over the Story Map scene projection, jump by selection command
+- `apps/scriptcraft/src/chrome/find_bar.rs` — find bar ([Find and replace](find-replace.md))
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors
 - `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar and overflow rendering, Show/Hide and Views dropdowns
 - `apps/scriptcraft/src/chrome/toolbar_layout.rs` — toolbar metrics, allocation, icon paint, formatting-group geometry

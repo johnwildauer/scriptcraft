@@ -10,6 +10,7 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) story_map_context_menu_open: bool,
     pub(crate) command_palette_open: bool,
     pub(crate) preferences_open: bool,
+    pub(crate) find_field_focused: bool,
     pub(crate) invisibles_visible: bool,
     pub(crate) ruler_visible: bool,
     pub(crate) story_map_visible: bool,
@@ -100,6 +101,7 @@ struct AppCommandProjectionKey {
     story_map_context_menu_open: bool,
     command_palette_open: bool,
     preferences_open: bool,
+    find_field_focused: bool,
     script_note_open: bool,
     element_inspector_open: bool,
     template_selector_open: bool,
@@ -192,6 +194,7 @@ impl ScriptCraftApp {
             story_map_context_menu_open: self.story_map_context_menu.open,
             command_palette_open: self.command_palette.open,
             preferences_open: self.preferences.open,
+            find_field_focused: self.find.open && self.find.field_focused,
             script_note_open: self.script_note_workspace.open_note.is_some(),
             element_inspector_open: self.element_windows.elements_open(),
             template_selector_open: self.element_windows.selector_open(),
@@ -574,6 +577,7 @@ impl ScriptCraftApp {
             story_map_context_menu_open: self.story_map_context_menu.open,
             command_palette_open: self.command_palette.open,
             preferences_open: self.preferences.open,
+            find_field_focused: self.find.open && self.find.field_focused,
             invisibles_visible: self.active_surface_invisibles_visible(),
             ruler_visible: self.settings_store.ruler_visible(),
             story_map_visible: self.settings_store.story_map_visible(),
@@ -875,6 +879,20 @@ impl AppCommandAvailability {
                 _ => false,
             };
         }
+        if self.find_field_focused
+            && matches!(
+                command,
+                CommandId::EditUndo
+                    | CommandId::EditRedo
+                    | CommandId::EditCut
+                    | CommandId::EditCopy
+                    | CommandId::EditPaste
+                    | CommandId::EditDelete
+                    | CommandId::EditSelectAll
+            )
+        {
+            return false;
+        }
         match command {
             CommandId::BeatBoardCardCreate
             | CommandId::BeatBoardCardActivate
@@ -928,6 +946,7 @@ impl AppCommandAvailability {
             CommandId::EditCopy => self.copy,
             CommandId::EditPaste => self.paste,
             CommandId::EditorElementChange => self.element_change,
+            CommandId::EditFindOpen | CommandId::EditorFindReplace => self.body_only,
             CommandId::EditorRunFormattingSet => {
                 if self.note_text_focus {
                     self.note_formatting

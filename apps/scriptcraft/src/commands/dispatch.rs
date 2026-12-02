@@ -139,6 +139,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         },
         CommandId::ViewCommandPaletteToggle => Command::ViewCommandPaletteToggle,
         CommandId::ApplicationPreferencesToggle => Command::ApplicationPreferencesToggle,
+        CommandId::EditFindOpen => Command::EditFindOpen,
         _ => return None,
     })
 }
@@ -240,6 +241,7 @@ impl ScriptCraftApp {
                 Command::EditUndo
                     | Command::EditRedo
                     | Command::EditorElementChange { .. }
+                    | Command::EditorFindReplace { .. }
                     | Command::EditorDialogueAltNavigate { .. }
                     | Command::ScriptNoteCreate { .. }
                     | Command::ScriptNoteDelete { .. }
@@ -600,6 +602,7 @@ impl ScriptCraftApp {
             | Command::EditSelectAll
             | Command::EditorElementChange { .. }
             | Command::EditorSelectionSet { .. }
+            | Command::EditorFindReplace { .. }
             | Command::BeatBoardCardCreate { .. }
             | Command::BeatBoardCardActivate { .. }
             | Command::BeatBoardCardGeometrySet { .. }
@@ -674,6 +677,10 @@ impl ScriptCraftApp {
             | Command::ToolsSprintTimerEnd) => self.dispatch_timer_command(command, ctx),
             command @ (Command::EditCopy | Command::EditCut | Command::EditPaste) => {
                 self.dispatch_clipboard_command(command, ctx)
+            }
+            Command::EditFindOpen => {
+                self.open_find_bar(ctx);
+                DesktopCommandOutcome::EffectDispatched
             }
             other => {
                 DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))

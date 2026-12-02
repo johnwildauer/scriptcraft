@@ -596,6 +596,31 @@ pub fn execute_editor_command_on_surface(
             }
             session.set_body_paragraph_formatting(patch.as_core())
         }
+        Command::EditorFindReplace {
+            ranges,
+            replacement,
+        } => {
+            if active_surface != EditorSurface::Body {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
+            let mut matches = Vec::with_capacity(ranges.len());
+            for range in ranges {
+                if let Err(error) =
+                    range.validate_for_surface(session.project(), EditorSurface::Body)
+                {
+                    return CommandOutcome::Rejected(CommandRejection::InvalidSelection(error));
+                }
+                match range.to_core() {
+                    Ok(selection) => matches.push(selection),
+                    Err(error) => {
+                        return CommandOutcome::Rejected(CommandRejection::PositionOutOfRange(
+                            error,
+                        ));
+                    }
+                }
+            }
+            session.replace_body_matches(&matches, replacement)
+        }
         other => return rejected(other),
     };
 

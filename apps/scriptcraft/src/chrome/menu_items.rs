@@ -675,12 +675,14 @@ const EDIT_ENTRIES: &[MenuEntrySpec] = &[
         None,
     ),
     SEP,
-    placeholder(
+    command_item(
         "edit.find",
         "Find...",
-        "Find (disabled placeholder)",
-        ITEM,
+        "Find and replace",
+        None,
         Some(primary_shortcut(ShortcutKey::F, false)),
+        None,
+        CommandId::EditFindOpen,
     ),
     placeholder(
         "edit.go-to",
