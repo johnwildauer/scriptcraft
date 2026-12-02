@@ -115,6 +115,7 @@ pub enum CommandId {
     SpellCheckingEnabledSet,
     ViewCommandPaletteToggle,
     ApplicationPreferencesToggle,
+    ViewNavigatorToggle,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -355,6 +356,7 @@ pub enum Command {
     },
     ViewCommandPaletteToggle,
     ApplicationPreferencesToggle,
+    ViewNavigatorToggle,
 }
 
 impl Command {
@@ -464,6 +466,7 @@ impl Command {
             Self::SpellCheckingEnabledSet { .. } => CommandId::SpellCheckingEnabledSet,
             Self::ViewCommandPaletteToggle => CommandId::ViewCommandPaletteToggle,
             Self::ApplicationPreferencesToggle => CommandId::ApplicationPreferencesToggle,
+            Self::ViewNavigatorToggle => CommandId::ViewNavigatorToggle,
         }
     }
 }

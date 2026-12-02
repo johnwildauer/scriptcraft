@@ -218,6 +218,10 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             }
         });
     status_bar::paint_panel_top_border(ui, status_panel.response.rect, app.theme_palette.status);
+    if app.settings_store.navigator_visible() && app.root_document_view == RootDocumentView::Script
+    {
+        crate::chrome::navigator::show(app, ui);
+    }
     // Claim Escape before the active root editor sees it; modal owners retain
     // priority through the shared Story Map input gate.
     if app.story_map_preview.is_open()

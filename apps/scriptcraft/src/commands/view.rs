@@ -50,6 +50,13 @@ impl ScriptCraftApp {
                 }
                 DesktopCommandOutcome::EffectDispatched
             }
+            Command::ViewNavigatorToggle => {
+                let visible = !self.settings_store.navigator_visible();
+                if self.settings_store.set_navigator_visible(visible) {
+                    ctx.request_repaint();
+                }
+                DesktopCommandOutcome::EffectDispatched
+            }
             Command::WindowTitlePageOpen => {
                 self.open_title_page_window(ctx);
                 DesktopCommandOutcome::EffectDispatched

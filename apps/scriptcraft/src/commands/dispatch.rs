@@ -48,6 +48,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::ViewInvisiblesToggle => Command::ViewInvisiblesToggle,
         CommandId::ViewRulerToggle => Command::ViewRulerToggle,
         CommandId::ViewOutlineEditorToggle => Command::ViewOutlineEditorToggle,
+        CommandId::ViewNavigatorToggle => Command::ViewNavigatorToggle,
         CommandId::ViewBeatBoardShow => Command::ViewBeatBoardShow,
         CommandId::FilePrint => Command::FilePrint,
         CommandId::ApplicationQuit => Command::ApplicationQuit,
@@ -567,7 +568,8 @@ impl ScriptCraftApp {
             | Command::WindowTitlePageClose
             | Command::ViewInvisiblesToggle
             | Command::ViewRulerToggle
-            | Command::ViewOutlineEditorToggle) => self.dispatch_view_command(command, ctx),
+            | Command::ViewOutlineEditorToggle
+            | Command::ViewNavigatorToggle) => self.dispatch_view_command(command, ctx),
             command @ (Command::FormatElementsOpen
             | Command::FormatElementsClose
             | Command::FormatTemplateSelectorOpen

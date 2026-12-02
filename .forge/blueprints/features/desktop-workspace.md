@@ -11,6 +11,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - `apps/scriptcraft/src/chrome/menu.rs`, `apps/scriptcraft/src/chrome/menu_items.rs` — shared menu catalog, in-window renderer, check projection, pending command queue
 - `apps/scriptcraft/src/chrome/command_palette.rs` — command palette ([requirements](../../requirements/features/command-palette.md)): flattened menu catalog, filter, modal overlay
 - `apps/scriptcraft/src/chrome/preferences.rs` — Preferences overlay: projects [User settings](../components/user-settings.md) and writes through commands or store setters
+- `apps/scriptcraft/src/chrome/navigator.rs` — Navigator panel ([requirements](../../requirements/features/navigator.md)): scene list over the Story Map scene projection, jump by selection command
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors
 - `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar and overflow rendering, Show/Hide and Views dropdowns
 - `apps/scriptcraft/src/chrome/toolbar_layout.rs` — toolbar metrics, allocation, icon paint, formatting-group geometry
@@ -72,6 +73,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - Elements and selector state is cleared on document activation and authorized root close.
 - The command palette runs only menu-catalog activations: it snapshots labels and availability when it opens, and on run it closes, restores editor focus, then enqueues the activation in `PendingDesktopCommands`.
 - While the palette is open `AppCommandAvailability::command_palette_open` disables every command except its toggle, File Close and Quit, and the in-window accelerator pass consumes only the toggle.
+- The Navigator is a left `egui::Panel` shown before the central panel in the Script root only; it reads scenes from `StoryMapProjectionState::snapshot` and navigates with `Command::EditorSelectionSet`.
 - The Preferences overlay holds no draft: it diffs one frame's control values against the store and applies each difference through its existing command or setter. While it is open `AppCommandAvailability::preferences_open` leaves only its toggle, the commands it issues, File Close and Quit enabled.
 - Diagnostics exist only under `--dev`, show timings only, and never gate behavior.
 

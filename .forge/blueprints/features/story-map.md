@@ -32,6 +32,7 @@ Requirements: [features/story-map.md](../../requirements/features/story-map.md)
 - Whole-card deletion removes its placement; no independent placement deletion exists.
 - Single drag owner: a valid Story Map release claims the candidate and emits one placement operation; the Beat Board adapter cancels its local gesture. Invalid drops cancel without fallback.
 - Scene projection is a lightweight immutable derivation of canonical Body `ScreenplayLayout`, not a second paginator; zoom, scroll, height, and Beat-only actions do not rebuild it.
+- The scene projection is scheduled while the Outline Editor or the Navigator is visible; the Navigator reads the same snapshot.
 - Failed refresh keeps the last valid same-document snapshot; document identity prevents cross-document reuse.
 - The scene preview is read-only: no editing, selection, caret, clipboard, IME, or native viewport.
 - Selection, focus, and text editing never migrate from the Beat card to the strip.

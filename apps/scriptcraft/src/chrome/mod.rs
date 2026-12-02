@@ -9,6 +9,7 @@ pub(crate) mod gallery;
 pub(crate) mod kit;
 pub(crate) mod menu;
 pub(crate) mod menu_items;
+pub(crate) mod navigator;
 pub(crate) mod preferences;
 pub(crate) mod shortcuts;
 pub(crate) mod status_bar;

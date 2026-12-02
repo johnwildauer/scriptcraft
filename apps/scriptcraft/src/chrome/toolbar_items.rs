@@ -483,17 +483,12 @@ const STATS_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     layout: ToolbarLayoutPolicy::Measured,
     presentation: ItemPresentationOverrides::NONE,
 };
-const NAVIGATOR_ITEM: ToolbarItemSpec = ToolbarItemSpec {
-    id: "navigator",
-    label: "Navigator",
-    accessibility_name: "Navigator",
-    caption_visible: true,
-    graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_TABLE)),
-    behavior: ToolbarBehavior::None,
-    enablement: EnablementPolicy::Disabled,
-    layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
-};
+const NAVIGATOR_ITEM: ToolbarItemSpec = action(
+    "navigator",
+    "Navigator",
+    ICON_TABLE,
+    CommandId::ViewNavigatorToggle,
+);
 const EXPORT_PDF_ITEM: ToolbarItemSpec = action(
     "export-pdf",
     "Export PDF",

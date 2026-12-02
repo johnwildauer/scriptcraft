@@ -134,8 +134,13 @@ impl ScriptCraftApp {
         self.story_map_navigation.auto_scroll_publication = None;
         self.release_beat_board_drag_outside_beat_board();
         let visible = self.app_command_projection().story_map_visible;
-        self.observe_story_map_projection(visible);
+        let navigator_wants_scenes = self.settings_store.navigator_visible()
+            && self.root_document_view == crate::app::RootDocumentView::Script;
+        self.observe_story_map_projection(visible || navigator_wants_scenes);
         if !visible {
+            if navigator_wants_scenes {
+                self.refresh_story_map_projection(ui);
+            }
             return self.hide_story_map(ui);
         }
 

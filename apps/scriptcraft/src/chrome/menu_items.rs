@@ -1614,12 +1614,14 @@ const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
         ITEM,
         None,
     ),
-    placeholder(
+    command_item(
         "tools.navigator",
-        "Show Navigator",
-        "Show Navigator (disabled placeholder)",
-        ITEM,
+        "Navigator",
+        "Show or hide the Navigator",
         None,
+        None,
+        None,
+        CommandId::ViewNavigatorToggle,
     ),
     placeholder(
         "tools.collaboration",

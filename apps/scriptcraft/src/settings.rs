@@ -68,6 +68,7 @@ pub(crate) struct Settings {
     pub(crate) scroll_sensitivity: ScrollSensitivity,
     pub(crate) show_ruler: bool,
     pub(crate) show_story_map: bool,
+    pub(crate) show_navigator: bool,
     pub(crate) smart_type_scene_matching: bool,
     pub(crate) smart_type_transition_matching: bool,
     pub(crate) smart_type_character_matching: bool,
@@ -89,6 +90,7 @@ impl Default for Settings {
             scroll_sensitivity: ScrollSensitivity::default(),
             show_ruler: true,
             show_story_map: false,
+            show_navigator: false,
             smart_type_scene_matching: true,
             smart_type_transition_matching: true,
             smart_type_character_matching: true,
@@ -277,6 +279,10 @@ impl SettingsStore {
         self.settings.show_story_map
     }
 
+    pub(crate) fn navigator_visible(&self) -> bool {
+        self.settings.show_navigator
+    }
+
     pub(crate) fn spell_checking_enabled(&self) -> bool {
         self.settings.spell_checking_enabled
     }
@@ -335,6 +341,10 @@ impl SettingsStore {
     /// Updates global Outline Editor visibility and publishes only a real change.
     pub(crate) fn set_story_map_visible(&mut self, visible: bool) -> bool {
         self.update(visible, |s| &mut s.show_story_map)
+    }
+
+    pub(crate) fn set_navigator_visible(&mut self, visible: bool) -> bool {
+        self.update(visible, |s| &mut s.show_navigator)
     }
 
     pub(crate) fn set_scroll_sensitivity(&mut self, sensitivity: f32) -> bool {
