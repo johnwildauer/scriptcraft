@@ -1,9 +1,12 @@
 use super::theme::ResolvedAppearance;
 use crate::presentation::material_font::MaterialIconWeight;
-use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily, VariationCoords};
-use eframe::egui::{self, Color32, FontFamily, FontId, Shadow};
+use eframe::egui::epaint::text::VariationCoords;
+use eframe::egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, Shadow};
+use std::sync::Arc;
 
 const INTER_TTF: &[u8] = include_bytes!("../../../../fonts/Inter/InterVariable.ttf");
+const INTER_REGULAR: &str = "scriptcraft-inter-regular";
+const INTER_STRONG: &str = "scriptcraft-inter-strong";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Typeface {
@@ -120,48 +123,37 @@ pub(crate) struct Tokens {
 }
 
 impl Typeface {
-    pub(crate) fn egui_default() -> Self {
+    pub(crate) fn chrome() -> Self {
         Self {
             regular: FontFamily::Proportional,
-            strong: FontFamily::Proportional,
+            strong: FontFamily::Name(INTER_STRONG.into()),
         }
     }
 
-    pub(crate) fn inter(ctx: &egui::Context, hinting: bool, subpixel: bool) -> Self {
-        let face = |name: &str, weight: f32| {
-            let key = format!(
-                "scriptcraft-inter-{name}-h{}-s{}",
-                u8::from(hinting),
-                u8::from(subpixel)
-            );
-            let mut data = egui::FontData::from_static(INTER_TTF);
-            data.tweak.hinting = Some(hinting);
-            data.tweak.subpixel_binning = Some(subpixel);
+    pub(crate) fn register(definitions: &mut FontDefinitions) {
+        let fallbacks = definitions
+            .families
+            .get(&FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default();
+        for (key, weight) in [(INTER_REGULAR, 400.0), (INTER_STRONG, 600.0)] {
+            let mut data = FontData::from_static(INTER_TTF);
+            data.tweak.hinting = Some(cfg!(target_os = "windows"));
+            data.tweak.subpixel_binning = Some(true);
             data.tweak.coords = VariationCoords::new([(b"wght", weight)]);
-            let family = FontFamily::Name(key.as_str().into());
-            ctx.add_font(FontInsert::new(
-                &key,
-                data,
-                vec![InsertFontFamily {
-                    family: family.clone(),
-                    priority: FontPriority::Highest,
-                }],
-            ));
-            family
-        };
-        Self {
-            regular: face("regular", 400.0),
-            strong: face("strong", 600.0),
+            definitions.font_data.insert(key.to_owned(), Arc::new(data));
         }
-    }
-
-    pub(crate) fn is_ready(&self, ctx: &egui::Context) -> bool {
-        ctx.fonts(|fonts| {
-            [&self.regular, &self.strong].into_iter().all(|family| {
-                *family == FontFamily::Proportional
-                    || fonts.definitions().families.contains_key(family)
-            })
-        })
+        definitions
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, INTER_REGULAR.to_owned());
+        definitions.families.insert(
+            FontFamily::Name(INTER_STRONG.into()),
+            std::iter::once(INTER_STRONG.to_owned())
+                .chain(fallbacks)
+                .collect(),
+        );
     }
 }
 

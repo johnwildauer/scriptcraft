@@ -77,6 +77,7 @@ check_sources() {
         "$REPO_ROOT/fonts/CourierPrime/LICENSE/OFL.txt" \
         "$REPO_ROOT/fonts/CourierPrime/LICENSE/OFL-FAQ.txt" \
         "$REPO_ROOT/fonts/CourierPrime/Read me.txt" \
+        "$REPO_ROOT/fonts/Inter/LICENSE.txt" \
         "$REPO_ROOT/fonts/MaterialSymbols/LICENSE" \
         "$REPO_ROOT/fonts/MaterialSymbols/README.md"; do
         require_file "$source"
@@ -137,6 +138,7 @@ check_bundle_layout() {
     [[ -s "$APP_PATH/Contents/Resources/AppIcon.icns" ]] || fail "assembled app icon resource is missing"
     [[ -s "$APP_PATH/Contents/Resources/Licenses/CourierPrime/OFL.txt" ]] || fail "Courier Prime license record is missing"
     [[ -s "$APP_PATH/Contents/Resources/Licenses/CourierPrime/Attribution.txt" ]] || fail "Courier Prime attribution is missing"
+    [[ -s "$APP_PATH/Contents/Resources/Licenses/Inter/OFL.txt" ]] || fail "Inter license record is missing"
     [[ -s "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols/LICENSE" ]] || fail "Material Symbols license record is missing"
     [[ -s "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols/Asset-Attribution.md" ]] || fail "Material Symbols attribution is missing"
     plutil -lint "$plist" >/dev/null || fail "generated Info.plist is invalid"
@@ -209,7 +211,7 @@ readonly BUILT_EXECUTABLE="$REPO_ROOT/target/$TARGET_TRIPLE/release/scriptcraft"
 # Remove only fixed, package-owned intermediate paths. Existing outputs for other
 # manifest versions and all unrelated target/ contents are left untouched.
 rm -rf "$APP_PATH" "$ICONSET_DIR" "$DMG_STAGE" "$TEMP_DMG" "$TEMP_CHECKSUM" "$LINKAGE_REPORT" "$SIGNATURE_REPORT"
-mkdir -p "$APP_PATH/Contents/MacOS" "$APP_PATH/Contents/Resources/Licenses/CourierPrime" "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols"
+mkdir -p "$APP_PATH/Contents/MacOS" "$APP_PATH/Contents/Resources/Licenses/CourierPrime" "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols" "$APP_PATH/Contents/Resources/Licenses/Inter"
 cp "$BUILT_EXECUTABLE" "$APP_PATH/$EXECUTABLE_RELATIVE"
 chmod 755 "$APP_PATH/$EXECUTABLE_RELATIVE"
 
@@ -218,6 +220,7 @@ sed "s/@APP_VERSION@/$APP_VERSION/g" "$PLIST_TEMPLATE" > "$APP_PATH/Contents/Inf
 cp "$REPO_ROOT/fonts/CourierPrime/LICENSE/OFL.txt" "$APP_PATH/Contents/Resources/Licenses/CourierPrime/OFL.txt"
 cp "$REPO_ROOT/fonts/CourierPrime/LICENSE/OFL-FAQ.txt" "$APP_PATH/Contents/Resources/Licenses/CourierPrime/OFL-FAQ.txt"
 cp "$REPO_ROOT/fonts/CourierPrime/Read me.txt" "$APP_PATH/Contents/Resources/Licenses/CourierPrime/Attribution.txt"
+cp "$REPO_ROOT/fonts/Inter/LICENSE.txt" "$APP_PATH/Contents/Resources/Licenses/Inter/OFL.txt"
 cp "$REPO_ROOT/fonts/MaterialSymbols/LICENSE" "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols/LICENSE"
 cp "$REPO_ROOT/fonts/MaterialSymbols/README.md" "$APP_PATH/Contents/Resources/Licenses/MaterialSymbols/Asset-Attribution.md"
 
@@ -237,6 +240,7 @@ IMAGE_MOUNTED=1
 [[ -d "$MOUNT_PATH/$BUNDLE_NAME/Contents" && -x "$MOUNT_PATH/$BUNDLE_NAME/$EXECUTABLE_RELATIVE" ]] || fail "mounted DMG does not contain the expected app bundle"
 [[ -s "$MOUNT_PATH/$BUNDLE_NAME/Contents/Info.plist" && -s "$MOUNT_PATH/$BUNDLE_NAME/Contents/Resources/AppIcon.icns" ]] || fail "mounted DMG app is missing its property list or icon resource"
 [[ -s "$MOUNT_PATH/$BUNDLE_NAME/Contents/Resources/Licenses/CourierPrime/OFL.txt" ]] || fail "mounted DMG app is missing the Courier Prime license"
+[[ -s "$MOUNT_PATH/$BUNDLE_NAME/Contents/Resources/Licenses/Inter/OFL.txt" ]] || fail "mounted DMG app is missing the Inter license"
 [[ -s "$MOUNT_PATH/$BUNDLE_NAME/Contents/Resources/Licenses/MaterialSymbols/LICENSE" ]] || fail "mounted DMG app is missing the Material Symbols license"
 [[ -L "$MOUNT_PATH/Applications" ]] || fail "mounted DMG is missing its Applications symbolic link"
 [[ "$(readlink "$MOUNT_PATH/Applications")" == /Applications ]] || fail "DMG Applications symbolic link does not target /Applications"

@@ -15,10 +15,6 @@ pub(crate) struct GalleryState {
     field_filled: String,
     view_index: usize,
     align_index: usize,
-    face_index: usize,
-    hinting_index: usize,
-    subpixel_index: usize,
-    typeface: Typeface,
     show_ruler: bool,
     show_invisibles: bool,
     toolbar_segmented_width: f32,
@@ -41,10 +37,6 @@ impl GalleryState {
             field_filled: "INT. KITCHEN — NIGHT".to_owned(),
             view_index: 0,
             align_index: 0,
-            face_index: 0,
-            hinting_index: 0,
-            subpixel_index: 0,
-            typeface: Typeface::egui_default(),
             show_ruler: true,
             show_invisibles: false,
             toolbar_segmented_width: 220.0,
@@ -78,48 +70,6 @@ pub(crate) fn show_if_open(gallery: &mut Option<GalleryState>, root_ctx: &egui::
     if close {
         *gallery = None;
     }
-}
-
-fn resolve_typeface(ctx: &egui::Context, state: &mut GalleryState) {
-    let wanted = if state.face_index == 1 {
-        Typeface::egui_default()
-    } else {
-        Typeface::inter(ctx, state.hinting_index == 0, state.subpixel_index == 0)
-    };
-    if wanted.is_ready(ctx) {
-        state.typeface = wanted;
-    } else {
-        ctx.request_repaint();
-    }
-}
-
-fn typeface_bar(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
-    ui.horizontal(|ui| {
-        kit::segmented(
-            ui,
-            t,
-            "Typeface",
-            &["Inter", "Ubuntu Light (today)"],
-            &mut state.face_index,
-        );
-        kit::segmented(
-            ui,
-            t,
-            "Hinting",
-            &["Hinted", "Unhinted"],
-            &mut state.hinting_index,
-        );
-        kit::segmented(
-            ui,
-            t,
-            "Sub-pixel",
-            &["Sub-pixel", "Whole-pixel"],
-            &mut state.subpixel_index,
-        );
-        if state.face_index == 1 {
-            caption(ui, t, "Hinting and sub-pixel toggles apply to Inter only.");
-        }
-    });
 }
 
 fn text_panel(ui: &mut egui::Ui, t: &Tokens) {
@@ -175,8 +125,7 @@ fn text_panel(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn show_contents(ui: &mut egui::Ui, state: &mut GalleryState) {
-    resolve_typeface(ui.ctx(), state);
-    let tokens = Tokens::new(state.appearance, state.typeface.clone());
+    let tokens = Tokens::new(state.appearance, Typeface::chrome());
     *ui.visuals_mut() = if tokens.is_dark() {
         egui::Visuals::dark()
     } else {
@@ -218,7 +167,6 @@ fn show_contents(ui: &mut egui::Ui, state: &mut GalleryState) {
                     ui.ctx().request_repaint();
                 }
             });
-            typeface_bar(ui, &tokens, state);
         });
 
     egui::CentralPanel::default()

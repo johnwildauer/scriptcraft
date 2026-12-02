@@ -536,9 +536,8 @@ impl ScriptCraftApp {
             script_view_mode,
             appearance_mode,
             appearance_applications: theme::AppearanceApplications::default(),
-            theme_palette: theme::ApplicationPalette::from_visuals(
+            theme_palette: theme::ApplicationPalette::for_appearance(
                 theme::ResolvedAppearance::Day,
-                &egui::Visuals::light(),
             ),
             gallery: None,
             layout_cache: LayoutCache::default(),

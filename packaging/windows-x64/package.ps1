@@ -132,6 +132,7 @@ try {
         'Licenses\CourierPrime\OFL.txt' = Join-Path $RepositoryRoot 'fonts\CourierPrime\LICENSE\OFL.txt'
         'Licenses\CourierPrime\OFL-FAQ.txt' = Join-Path $RepositoryRoot 'fonts\CourierPrime\LICENSE\OFL-FAQ.txt'
         'Licenses\CourierPrime\Attribution.txt' = Join-Path $RepositoryRoot 'fonts\CourierPrime\Read me.txt'
+        'Licenses\Inter\OFL.txt' = Join-Path $RepositoryRoot 'fonts\Inter\LICENSE.txt'
         'Licenses\MaterialSymbols\LICENSE' = Join-Path $RepositoryRoot 'fonts\MaterialSymbols\LICENSE'
         'Licenses\MaterialSymbols\Asset-Attribution.md' = Join-Path $RepositoryRoot 'fonts\MaterialSymbols\README.md'
     }
@@ -208,6 +209,7 @@ try {
     Remove-OwnedPath $tempZipPath 'current-version temporary ZIP'
     Remove-OwnedPath $tempChecksumFullPath 'current-version temporary checksum'
     $null = New-Item -ItemType Directory -Path (Join-Path $stagePath 'Licenses\CourierPrime') -Force
+    $null = New-Item -ItemType Directory -Path (Join-Path $stagePath 'Licenses\Inter') -Force
     $null = New-Item -ItemType Directory -Path (Join-Path $stagePath 'Licenses\MaterialSymbols') -Force
     Copy-Item -LiteralPath $builtExecutable -Destination (Join-Path $stagePath 'ScriptCraft.exe')
     Copy-Item -LiteralPath $IconSource -Destination (Join-Path $stagePath 'AppIcon.png')
@@ -231,7 +233,7 @@ The release application uses the Windows GUI subsystem and does not open a compa
 
 This package is unsigned. Windows may display an unknown-publisher or SmartScreen warning; no signing or Microsoft trust approval is claimed. Run it only if you trust its source.
 
-This is a portable package with no installer. The application embeds Courier Prime, Material Symbols, and built-in FDXT template bytes in the executable. It does not need a repository working directory or runtime template-resource directory, install fonts, modify the registry, or create FDX/FDXT file associations.
+This is a portable package with no installer. The application embeds Courier Prime, Inter, Material Symbols, and built-in FDXT template bytes in the executable. It does not need a repository working directory or runtime template-resource directory, install fonts, modify the registry, or create FDX/FDXT file associations.
 "@
     [System.IO.File]::WriteAllText((Join-Path $stagePath 'README.txt'), $recipientReadme.Trim() + "`r`n", [System.Text.Encoding]::ASCII)
     foreach ($relativePath in $licenseSources.Keys) {
@@ -247,6 +249,7 @@ This is a portable package with no installer. The application embeds Courier Pri
         "$stageName/Licenses/CourierPrime/OFL.txt",
         "$stageName/Licenses/CourierPrime/OFL-FAQ.txt",
         "$stageName/Licenses/CourierPrime/Attribution.txt",
+        "$stageName/Licenses/Inter/OFL.txt",
         "$stageName/Licenses/MaterialSymbols/LICENSE",
         "$stageName/Licenses/MaterialSymbols/Asset-Attribution.md"
     )

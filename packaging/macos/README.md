@@ -15,7 +15,7 @@ Install or select these prerequisites yourself before packaging; `package.sh` do
 - Rust and Cargo, with the `aarch64-apple-darwin` standard-library target installed. If needed, add it with `rustup target add aarch64-apple-darwin`.
 - Xcode Command Line Tools selected for the active developer directory. `xcode-select -p` should identify the selected tools.
 - The macOS command-line tools `sips`, `iconutil`, `plutil`, `codesign`, `hdiutil`, `lipo`, `otool`, and `shasum`, plus the ordinary shell/file utilities used by the script.
-- No third-party notice-generation tool is required for this local package. The app bundle includes the repository-provided Courier Prime and Material Symbols license/attribution records.
+- No third-party notice-generation tool is required for this local package. The app bundle includes the repository-provided Courier Prime, Inter and Material Symbols license/attribution records.
 
 Rust dependency license/notice review is deferred to a separate distribution-preparation decision and is not a gate for this local app/DMG. This deferral does not establish that later distribution has no dependency-notice obligations. The earlier cargo-about scans and their observed license identifiers are recorded in the initiative history, not treated as a completed legal review or an approved license inventory. Font license and attribution records are copied from the repository without copying font binaries into the bundle. The app's font bytes are already embedded in the executable at build time.
 
@@ -57,6 +57,7 @@ target/macos-package/ScriptCraft.app/
     CourierPrime/OFL.txt
     CourierPrime/OFL-FAQ.txt
     CourierPrime/Attribution.txt
+    Inter/OFL.txt
     MaterialSymbols/LICENSE
     MaterialSymbols/Asset-Attribution.md
 target/macos-package/ScriptCraft-<version>-arm64.dmg
@@ -117,7 +118,7 @@ Perform these scenarios as user-owned acceptance on a newly packaged, copied `.a
 Keep OS-originated opens distinct from the existing in-app replacement and close contracts. In-app Open continues to use the WO-002 acknowledged replacement behavior; the following scenarios do not redefine it:
 
 1. Mount the DMG in Finder. Confirm it contains the displayed ScriptCraft app and an Applications shortcut, then copy the app to a separate local folder and launch it through Finder rather than Cargo or a terminal.
-2. Inspect the Finder/bundle icon and macOS Dock icon. Confirm the packaged ScriptCraft icon persists after startup and after opening a project; macOS windows do not have separate window icons. Exercise native menu items and shortcuts, toolbar controls, embedded Courier Prime screenplay faces, and Material Symbols icons.
+2. Inspect the Finder/bundle icon and macOS Dock icon. Confirm the packaged ScriptCraft icon persists after startup and after opening a project; macOS windows do not have separate window icons. Exercise native menu items and shortcuts, toolbar controls, embedded Courier Prime screenplay faces, Inter interface text, and Material Symbols icons.
 3. Exercise in-app New and Open separately. Confirm New launches an independent blank instance using the app-bundle executable. For Open, test picker Cancel (no prompt or child), clean selection (no dirty prompt), and dirty Save / Don’t Save / Cancel: Cancel launches nothing; Save proceeds only after a successful Save or Save As leaves the session clean; exercise Save As picker cancellation, save failure, and Saved-but-still-dirty defense and confirm each launches no child; Don’t Save proceeds without writing or reverting the source. Compare a user-owned before/after hash or byte copy of a previously saved source around Don’t Save, including a delayed replacement and a failed replacement. Confirm the parent remains open and locked while acknowledgement is pending, and closes only after the selected document is active in the child. A child process start alone is not success.
 4. In that Open matrix, cover non-Version-6 migration pending, Continue followed by successful activation, Cancel, and conversion failure. Also exercise launch/read/version/import/activation failure, early child exit with zero and nonzero status, malformed/closed acknowledgement, timeout, and a late Opened after timeout. Confirm every non-Opened result resumes the original parent session/title and leaves its in-memory edits available; timeout does not kill the child. Repeat relevant cases with Title Page focused and selected paths containing spaces and Unicode. Confirm New remains independent.
 5. Create/edit a document; exercise undo/redo, FDX Save and Save As, close/reopen, title changes, and PDF export. Include Unicode content and an existing-destination overwrite decision. Confirm the native FDX remains the source of truth and preserve current product behavior.

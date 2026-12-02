@@ -8,7 +8,7 @@ Every desktop view, widget and feature projection consumes it. Its state is tran
 - `apps/scriptcraft/src/main.rs` — process entry, module root.
 - `apps/scriptcraft/src/app/` — `ScriptCraftApp` state, startup, update loop, window, surface/render, schedule, errors, responsiveness.
 - `apps/scriptcraft/src/commands/` — availability and command families; `dispatch.rs` is the single dispatcher.
-- `apps/scriptcraft/src/chrome/` — menu, toolbar, status bar, shortcuts, dynamic controls, theme, focus mode.
+- `apps/scriptcraft/src/chrome/` — menu, toolbar, status bar, shortcuts, dynamic controls, focus mode. Tokens, theme, kit and gallery: [Chrome Design System](chrome-design-system.md).
 - `apps/scriptcraft/src/presentation/` — document fonts, host catalog, renderer registration, span paint, geometry, wheel zoom, icons.
 - `apps/scriptcraft/src/views/script/` — Script View frame, paint, pointer, keyboard/IME, caret/reveal, zoom/scroll, ruler, context menu.
 - `apps/scriptcraft/src/views/title_page/` — Title Page native viewport.
@@ -30,13 +30,14 @@ Every desktop view, widget and feature projection consumes it. Its state is tran
 - A real mode change captures the old center anchor before invalidating geometry; same-mode selection invalidates nothing. Presentation rules: [Page Layout](../features/page-layout.md).
 - **Transient state:** zoom, scroll, mode, appearance, focus mode, timer, menu, toolbar and status state never enter screenplay data, layout cache or exports.
 - **Scrollbars:** Body and Title Page central regions use one wrapper that saves/restores scroll style and paints the sole handle from `EditorScrollbarPalette`; the editor hit rect excludes the strip only on overflow.
-- **Fonts:** `DocumentFontStore` in `document_font.rs` is the facade and owns bundled startup install; exact preparation and renderer registration live in `document_font_preparation.rs` and `renderer_font_registration.rs` under `apps/scriptcraft/src/presentation/`.
+- **Fonts:** `DocumentFontStore` in `document_font.rs` is the facade and owns bundled startup install, which also registers the chrome typeface (`apps/scriptcraft/src/chrome/tokens.rs::Typeface::register`); exact preparation and renderer registration live in `document_font_preparation.rs` and `renderer_font_registration.rs` under `apps/scriptcraft/src/presentation/`.
 - `apps/scriptcraft/src/presentation/host_font_catalog.rs` is the single bounded host-discovery authority. Host paths and document text never enter identities or diagnostics.
 - Declared families are document data; resolved faces, metrics and renderer bindings are transient. One resolved identity feeds layout and paint; the environment changes only on family, scalar or catalog-generation change.
 - Fallback order: sans Arial, Helvetica, Liberation Sans, Segoe UI; serif Times New Roman, Times, Liberation Serif, Georgia; Courier names and unavailable styles resolve to matching bundled Courier Prime.
 - Malformed, oversized or metric-invalid host fonts fail over to the next candidate, then Courier; a defect in bundled Courier Prime fails preparation.
 - Paint, selection, caret, pointer, decorations and IME use canonical display-boundary offsets; the galley supplies glyph rasterization only and never changes wrapping, pagination or geometry. `apps/scriptcraft/src/presentation/geometry.rs::singleline_galley` lays out one character per layout section, so the shaper cannot substitute, kern, or reorder across characters.
 - `apps/scriptcraft/src/presentation/span_paint.rs` paints from the resolved style on each positioned span; caret/IME fonts use the span style, with the neutral prepared font as last fallback.
+- Document text uses named document families only; egui's proportional family belongs to chrome.
 - Decoration metrics come from the exact selected face bytes; rectangles use the canonical baseline and span advance and widen only broad-phase culling. Absent color follows the theme; unsupported color falls back with a value-free diagnostic.
 - Shared finite, snap and clamp geometry helpers live in `apps/scriptcraft/src/presentation/geometry.rs`; views and widgets import them rather than defining local copies.
 - PDF and print receive the environment prepared once by `output_layout_environment`; workers never discover fonts. Pipeline: [Exports and Print](../features/exports-and-print.md).

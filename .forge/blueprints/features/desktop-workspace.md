@@ -6,6 +6,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - [Command contract](../components/command-contract.md) — typed activations, stable IDs, headless execution behind every action
 - [Desktop adapters](../components/desktop-adapters.md) — typed dispatch bridge, menu presentation policy, input ownership and modal routing, native menus
 - [User settings](../components/user-settings.md) — persisted toolbar arrays, theme, ruler flag, default template
+- [Chrome design system](../components/chrome-design-system.md) — tokens, palettes, appearance application, kit
 - [Editing session](../components/editing-session.md) — the one session all chrome projects and mutates only through commands
 - `apps/scriptcraft/src/chrome/menu.rs`, `apps/scriptcraft/src/chrome/menu_items.rs` — shared menu catalog, in-window renderer, check projection, pending command queue
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors

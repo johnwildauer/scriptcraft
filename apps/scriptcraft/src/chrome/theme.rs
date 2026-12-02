@@ -1,7 +1,6 @@
-//! Central desktop appearance ownership. Neutral RGB values are visual estimates
-//! from the 2026-11-05 reference images and require user side-by-side calibration.
-
 use eframe::egui::{self, Color32};
+
+use super::tokens::{Tokens, Typeface};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum AppearanceMode {
@@ -256,8 +255,14 @@ pub(crate) struct ApplicationPalette {
 }
 
 impl ApplicationPalette {
-    pub(crate) fn from_visuals(appearance: ResolvedAppearance, visuals: &egui::Visuals) -> Self {
-        let widgets = &visuals.widgets;
+    pub(crate) fn for_appearance(appearance: ResolvedAppearance) -> Self {
+        Self::from_tokens(&Tokens::new(appearance, Typeface::chrome()))
+    }
+
+    fn from_tokens(t: &Tokens) -> Self {
+        let c = t.colors;
+        let appearance = t.appearance;
+        let dark = t.is_dark();
         let page = match appearance {
             ResolvedAppearance::Day => PagePalette {
                 paper: Color32::WHITE,
@@ -322,64 +327,6 @@ impl ApplicationPalette {
                 unselected_card_border: Color32::from_rgb(80, 80, 80),
             },
         };
-        let hovered_foreground = widgets.hovered.text_color();
-        let (toolbar_background, toolbar_border, toolbar_foreground, workspace_background) =
-            match appearance {
-                ResolvedAppearance::Day => (
-                    Color32::from_rgb(236, 236, 236),
-                    Color32::from_rgb(208, 208, 208),
-                    Color32::from_rgb(90, 90, 90),
-                    Color32::from_rgb(239, 239, 239),
-                ),
-                ResolvedAppearance::Night => (
-                    Color32::from_rgb(54, 54, 54),
-                    Color32::from_rgb(10, 10, 10),
-                    Color32::from_rgb(180, 180, 180),
-                    Color32::from_rgb(35, 35, 35),
-                ),
-                ResolvedAppearance::Midnight => (
-                    Color32::from_rgb(54, 54, 54),
-                    Color32::from_rgb(10, 10, 10),
-                    Color32::from_rgb(180, 180, 180),
-                    Color32::from_rgb(17, 17, 17),
-                ),
-            };
-        let formatting_separator = match appearance {
-            ResolvedAppearance::Day => Color32::from_rgb(220, 220, 220),
-            ResolvedAppearance::Night => Color32::from_rgb(72, 72, 72),
-            ResolvedAppearance::Midnight => Color32::from_rgb(68, 68, 68),
-        };
-        let toolbar_selected_fill = match appearance {
-            ResolvedAppearance::Day => Color32::from_rgb(214, 214, 214),
-            ResolvedAppearance::Night => Color32::from_rgb(80, 80, 80),
-            ResolvedAppearance::Midnight => Color32::from_rgb(76, 76, 76),
-        };
-        let (status_background, status_border, status_foreground, center_foreground) =
-            match appearance {
-                ResolvedAppearance::Day => (
-                    Color32::from_rgb(246, 246, 246),
-                    Color32::from_rgb(208, 208, 208),
-                    Color32::from_rgb(90, 90, 90),
-                    Color32::from_rgb(48, 48, 48),
-                ),
-                ResolvedAppearance::Night => (
-                    Color32::from_rgb(33, 33, 33),
-                    Color32::from_rgb(35, 35, 35),
-                    Color32::from_rgb(180, 180, 180),
-                    Color32::from_rgb(230, 230, 230),
-                ),
-                ResolvedAppearance::Midnight => (
-                    Color32::from_rgb(33, 33, 33),
-                    Color32::from_rgb(35, 35, 35),
-                    Color32::from_rgb(180, 180, 180),
-                    Color32::from_rgb(230, 230, 230),
-                ),
-            };
-        let slider_rail = match appearance {
-            ResolvedAppearance::Day => Color32::from_rgb(215, 215, 215),
-            ResolvedAppearance::Night => Color32::from_rgb(70, 70, 70),
-            ResolvedAppearance::Midnight => Color32::from_rgb(60, 60, 60),
-        };
         let (story_map_lane_background, story_map_separator) = match appearance {
             ResolvedAppearance::Day => (
                 Color32::from_rgb(245, 245, 245),
@@ -392,26 +339,27 @@ impl ApplicationPalette {
                 (Color32::from_rgb(20, 20, 20), Color32::from_rgb(23, 23, 23))
             }
         };
+        let open_fill = if dark { c.surface_raised } else { c.fill_hover };
         let feedback = FeedbackPalette {
-            warning: visuals.warn_fg_color,
-            error: visuals.error_fg_color,
+            warning: c.warning,
+            error: c.danger,
         };
 
         Self {
             toolbar: ToolbarPalette {
-                background: toolbar_background,
-                border: toolbar_border,
-                formatting_separator,
-                foreground: toolbar_foreground,
-                disabled_foreground: alpha_color(toolbar_foreground, 0.45),
-                hover_fill: widgets.hovered.bg_fill,
-                selected_fill: toolbar_selected_fill,
-                hover_foreground: hovered_foreground,
-                pressed_fill: widgets.active.bg_fill,
-                open_fill: widgets.open.bg_fill,
+                background: c.bar,
+                border: c.bar_border,
+                formatting_separator: c.separator,
+                foreground: c.text_secondary,
+                disabled_foreground: c.text_disabled,
+                hover_fill: c.fill_hover,
+                selected_fill: c.fill_selected,
+                hover_foreground: c.text,
+                pressed_fill: c.fill_pressed,
+                open_fill,
             },
             script_workspace: ScriptWorkspacePalette {
-                background: workspace_background,
+                background: c.workspace,
                 page,
                 beat,
                 editor_scrollbar: EditorScrollbarPalette {
@@ -422,9 +370,9 @@ impl ApplicationPalette {
                 },
             },
             story_map: StoryMapPalette {
-                strip_background: workspace_background,
+                strip_background: c.workspace,
                 lane_background: story_map_lane_background,
-                label_background: workspace_background,
+                label_background: c.workspace,
                 label_foreground: page.text,
                 text_foreground: page.text,
                 separator: story_map_separator,
@@ -462,53 +410,53 @@ impl ApplicationPalette {
                 scene_preview_text: page.text,
             },
             status: StatusPalette {
-                background: status_background,
-                border: status_border,
-                foreground: status_foreground,
-                center_foreground,
-                hover_fill: widgets.hovered.bg_fill,
-                hover_foreground: hovered_foreground,
-                slider_rail,
-                slider_trailing_fill: visuals.selection.bg_fill,
-                slider_knob: status_foreground,
-                slider_knob_hover: hovered_foreground,
+                background: c.surface_sunken,
+                border: if dark { c.surface_sunken } else { c.bar_border },
+                foreground: c.text_secondary,
+                center_foreground: c.text,
+                hover_fill: c.fill_hover,
+                hover_foreground: c.text,
+                slider_rail: c.separator,
+                slider_trailing_fill: c.accent,
+                slider_knob: c.text_secondary,
+                slider_knob_hover: c.text,
             },
             controls: ControlPalette {
-                noninteractive_fill: widgets.noninteractive.bg_fill,
-                noninteractive_weak_fill: widgets.noninteractive.weak_bg_fill,
-                noninteractive_foreground: widgets.noninteractive.text_color(),
-                noninteractive_border: widgets.noninteractive.bg_stroke.color,
-                inactive_fill: widgets.inactive.bg_fill,
-                inactive_weak_fill: widgets.inactive.weak_bg_fill,
-                inactive_foreground: widgets.inactive.text_color(),
-                inactive_border: widgets.inactive.bg_stroke.color,
-                hovered_fill: widgets.hovered.bg_fill,
-                hovered_weak_fill: widgets.hovered.weak_bg_fill,
-                hovered_foreground,
-                hovered_border: widgets.hovered.bg_stroke.color,
-                active_fill: widgets.active.bg_fill,
-                active_weak_fill: widgets.active.weak_bg_fill,
-                active_foreground: widgets.active.text_color(),
-                active_border: widgets.active.bg_stroke.color,
-                open_fill: widgets.open.bg_fill,
-                open_weak_fill: widgets.open.weak_bg_fill,
-                open_foreground: widgets.open.text_color(),
-                open_border: widgets.open.bg_stroke.color,
-                selection_fill: visuals.selection.bg_fill,
-                selection_foreground: visuals.selection.stroke.color,
-                text_cursor: visuals.text_cursor.stroke.color,
-                weak_foreground: visuals.weak_text_color(),
-                hyperlink: visuals.hyperlink_color,
-                faint_background: visuals.faint_bg_color,
-                extreme_background: visuals.extreme_bg_color,
-                text_edit_background: visuals.text_edit_bg_color(),
-                code_background: visuals.code.bg_color,
+                noninteractive_fill: c.surface,
+                noninteractive_weak_fill: c.surface,
+                noninteractive_foreground: if dark { c.text_weak } else { c.text_secondary },
+                noninteractive_border: c.border,
+                inactive_fill: c.fill,
+                inactive_weak_fill: c.fill,
+                inactive_foreground: c.text,
+                inactive_border: c.border,
+                hovered_fill: c.fill_hover,
+                hovered_weak_fill: c.fill_hover,
+                hovered_foreground: c.text,
+                hovered_border: c.border_hover,
+                active_fill: c.fill_pressed,
+                active_weak_fill: c.fill_pressed,
+                active_foreground: c.text,
+                active_border: c.text,
+                open_fill,
+                open_weak_fill: open_fill,
+                open_foreground: c.text,
+                open_border: c.border,
+                selection_fill: c.accent,
+                selection_foreground: c.text_on_accent,
+                text_cursor: c.text,
+                weak_foreground: c.text_weak,
+                hyperlink: c.focus,
+                faint_background: c.workspace,
+                extreme_background: t.neutral[0],
+                text_edit_background: c.field,
+                code_background: c.fill,
             },
             overlays: OverlayPalette {
-                window_background: visuals.window_fill,
-                window_border: visuals.window_stroke.color,
-                window_shadow: visuals.window_shadow.color,
-                popup_shadow: visuals.popup_shadow.color,
+                window_background: c.surface_raised,
+                window_border: c.border,
+                window_shadow: c.shadow,
+                popup_shadow: c.shadow,
             },
             feedback,
         }
@@ -569,83 +517,8 @@ fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
         ResolvedAppearance::Day => egui::Visuals::light(),
         ResolvedAppearance::Night | ResolvedAppearance::Midnight => egui::Visuals::dark(),
     };
-    let widgets = &mut visuals.widgets;
-    match appearance {
-        ResolvedAppearance::Day => {
-            visuals.panel_fill = Color32::from_rgb(248, 248, 248);
-            visuals.window_fill = Color32::from_rgb(248, 248, 248);
-            visuals.window_stroke.color = Color32::from_rgb(190, 190, 190);
-            visuals.faint_bg_color = Color32::from_rgb(245, 245, 245);
-            visuals.extreme_bg_color = Color32::WHITE;
-            visuals.text_edit_bg_color = Some(Color32::WHITE);
-            visuals.code.bg_color = Color32::from_rgb(230, 230, 230);
-            visuals.weak_text_color = Some(Color32::from_gray(140));
-            widgets.noninteractive.bg_fill = Color32::from_rgb(248, 248, 248);
-            widgets.noninteractive.weak_bg_fill = Color32::from_rgb(248, 248, 248);
-            widgets.noninteractive.bg_stroke.color = Color32::from_rgb(190, 190, 190);
-            widgets.inactive.bg_fill = Color32::from_rgb(230, 230, 230);
-            widgets.inactive.weak_bg_fill = Color32::from_rgb(230, 230, 230);
-            widgets.hovered.bg_fill = Color32::from_rgb(220, 220, 220);
-            widgets.hovered.weak_bg_fill = Color32::from_rgb(220, 220, 220);
-            widgets.hovered.bg_stroke.color = Color32::from_rgb(105, 105, 105);
-            widgets.active.bg_fill = Color32::from_rgb(165, 165, 165);
-            widgets.active.weak_bg_fill = Color32::from_rgb(165, 165, 165);
-            widgets.open.bg_fill = Color32::from_rgb(220, 220, 220);
-            widgets.open.weak_bg_fill = Color32::from_rgb(220, 220, 220);
-            widgets.open.bg_stroke.color = Color32::from_rgb(160, 160, 160);
-        }
-        ResolvedAppearance::Night => {
-            visuals.panel_fill = Color32::from_rgb(44, 44, 44);
-            visuals.window_fill = Color32::from_rgb(48, 48, 48);
-            visuals.window_stroke.color = Color32::from_rgb(60, 60, 60);
-            visuals.faint_bg_color = Color32::from_rgb(40, 40, 40);
-            visuals.extreme_bg_color = Color32::from_rgb(10, 10, 10);
-            visuals.text_edit_bg_color = Some(Color32::from_rgb(32, 32, 32));
-            visuals.code.bg_color = Color32::from_rgb(64, 64, 64);
-            visuals.weak_text_color = Some(Color32::from_gray(140));
-            widgets.noninteractive.bg_fill = Color32::from_rgb(44, 44, 44);
-            widgets.noninteractive.weak_bg_fill = Color32::from_rgb(44, 44, 44);
-            widgets.noninteractive.bg_stroke.color = Color32::from_rgb(60, 60, 60);
-            widgets.inactive.bg_fill = Color32::from_rgb(60, 60, 60);
-            widgets.inactive.weak_bg_fill = Color32::from_rgb(60, 60, 60);
-            widgets.hovered.bg_fill = Color32::from_rgb(72, 72, 72);
-            widgets.hovered.weak_bg_fill = Color32::from_rgb(72, 72, 72);
-            widgets.hovered.bg_stroke.color = Color32::from_rgb(150, 150, 150);
-            widgets.active.bg_fill = Color32::from_rgb(55, 55, 55);
-            widgets.active.weak_bg_fill = Color32::from_rgb(55, 55, 55);
-            widgets.open.bg_fill = Color32::from_rgb(48, 48, 48);
-            widgets.open.weak_bg_fill = Color32::from_rgb(48, 48, 48);
-            widgets.open.bg_stroke.color = Color32::from_rgb(60, 60, 60);
-        }
-        ResolvedAppearance::Midnight => {
-            visuals.panel_fill = Color32::from_rgb(40, 40, 40);
-            visuals.window_fill = Color32::from_rgb(40, 40, 40);
-            visuals.window_stroke.color = Color32::from_rgb(55, 55, 55);
-            visuals.faint_bg_color = Color32::from_rgb(22, 22, 22);
-            visuals.extreme_bg_color = Color32::from_rgb(8, 8, 8);
-            visuals.text_edit_bg_color = Some(Color32::from_rgb(24, 24, 24));
-            visuals.code.bg_color = Color32::from_rgb(54, 54, 54);
-            visuals.weak_text_color = Some(Color32::from_gray(140));
-            widgets.noninteractive.bg_fill = Color32::from_rgb(40, 40, 40);
-            widgets.noninteractive.weak_bg_fill = Color32::from_rgb(40, 40, 40);
-            widgets.noninteractive.bg_stroke.color = Color32::from_rgb(55, 55, 55);
-            widgets.inactive.bg_fill = Color32::from_rgb(56, 56, 56);
-            widgets.inactive.weak_bg_fill = Color32::from_rgb(56, 56, 56);
-            widgets.hovered.bg_fill = Color32::from_rgb(68, 68, 68);
-            widgets.hovered.weak_bg_fill = Color32::from_rgb(68, 68, 68);
-            widgets.hovered.bg_stroke.color = Color32::from_rgb(145, 145, 145);
-            widgets.active.bg_fill = Color32::from_rgb(50, 50, 50);
-            widgets.active.weak_bg_fill = Color32::from_rgb(50, 50, 50);
-            widgets.open.bg_fill = Color32::from_rgb(44, 44, 44);
-            widgets.open.weak_bg_fill = Color32::from_rgb(44, 44, 44);
-            widgets.open.bg_stroke.color = Color32::from_rgb(55, 55, 55);
-        }
-    }
+    ApplicationPalette::for_appearance(appearance).apply_to_visuals(&mut visuals);
     visuals
-}
-
-fn dark_visuals(appearance: ResolvedAppearance) -> egui::Visuals {
-    visuals_for_appearance(appearance)
 }
 
 fn resolved_appearance(mode: AppearanceMode, theme: egui::Theme) -> ResolvedAppearance {
@@ -686,28 +559,19 @@ fn configure_appearance_for_theme(
     };
     let applied = Some((mode, resolved_theme));
     let appearance = resolved_appearance(mode, resolved_theme);
-    let mut light = visuals_for_appearance(ResolvedAppearance::Day);
-    let mut dark = dark_visuals(if mode == AppearanceMode::Midnight {
-        ResolvedAppearance::Midnight
-    } else {
-        ResolvedAppearance::Night
-    });
-
-    let mut active_visuals = match resolved_theme {
-        egui::Theme::Light => light.clone(),
-        egui::Theme::Dark => dark.clone(),
-    };
-    let palette = ApplicationPalette::from_visuals(appearance, &active_visuals);
-    palette.apply_to_visuals(&mut active_visuals);
-    match resolved_theme {
-        egui::Theme::Light => light = active_visuals,
-        egui::Theme::Dark => dark = active_visuals,
-    }
-
+    let palette = ApplicationPalette::for_appearance(appearance);
     let installed = currently_applied != applied;
     if installed {
-        ctx.set_visuals_of(egui::Theme::Light, light.clone());
-        ctx.set_visuals_of(egui::Theme::Dark, dark.clone());
+        let dark_appearance = if mode == AppearanceMode::Midnight {
+            ResolvedAppearance::Midnight
+        } else {
+            ResolvedAppearance::Night
+        };
+        ctx.set_visuals_of(
+            egui::Theme::Light,
+            visuals_for_appearance(ResolvedAppearance::Day),
+        );
+        ctx.set_visuals_of(egui::Theme::Dark, visuals_for_appearance(dark_appearance));
         ctx.set_theme(mode.theme_preference());
     }
 

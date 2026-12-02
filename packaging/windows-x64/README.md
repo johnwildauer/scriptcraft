@@ -6,7 +6,7 @@ This source-owned packaging path builds the `scriptcraft` desktop package for `x
 
 The first artifact is **unsigned**. No Authenticode signing, timestamping, SmartScreen reputation, or other Microsoft trust approval is claimed. Windows may show a SmartScreen or unknown-publisher warning for a downloaded executable; only a recipient who trusts the source should choose whether to run it. Do not describe this package as signed or security-approved.
 
-The application embeds its Courier Prime and Material Symbols font bytes at compile time. The package therefore carries the corresponding license and attribution records, not a requirement to install the fonts system-wide. Rust dependency license/notice review remains a separate distribution-preparation task, as it is for the macOS flow.
+The application embeds its Courier Prime, Inter and Material Symbols font bytes at compile time. The package therefore carries the corresponding license and attribution records, not a requirement to install the fonts system-wide. Rust dependency license/notice review remains a separate distribution-preparation task, as it is for the macOS flow.
 
 The release executable uses the Windows GUI subsystem and does not open a companion console window. Debug builds retain the console subsystem for diagnostics. This describes the executable subsystem only; it does not mean the application is headless or claim that GUI launch or functional testing has been performed.
 
@@ -86,6 +86,8 @@ target/windows-x64-package/
         OFL.txt
         OFL-FAQ.txt
         Attribution.txt
+      Inter/
+        OFL.txt
       MaterialSymbols/
         LICENSE
         Asset-Attribution.md
@@ -122,7 +124,7 @@ The checksum sidecar uses the format `<lowercase-sha256>  <zip-filename>`. Recal
 Perform these user-owned checks on a suitable Windows x64 machine after extracting the ZIP to a fresh local folder outside the repository:
 
 1. Launch `ScriptCraft.exe` by double-clicking it, not through Cargo. Confirm the window opens and the ScriptCraft artwork appears where the current runtime supports it.
-2. Exercise the in-window Windows menu and Ctrl-based shortcuts, toolbar controls, embedded Courier Prime screenplay faces, and Material Symbols icons.
+2. Exercise the in-window Windows menu and Ctrl-based shortcuts, toolbar controls, embedded Courier Prime screenplay faces, Inter interface text, and Material Symbols icons.
 3. Create and edit a document; exercise undo/redo, FDX Save and Save As, close/reopen, Unicode text, title changes, and PDF export. Confirm the native FDX remains the source of truth.
 4. With a clean Body session, close the root window and confirm no unsaved-changes prompt appears. With dirty Body content, exercise File > Close and the root window Close control; inspect the native Task Dialog and try Save, Don’t Save, and Cancel. Cancel must leave the root open; Save must close only after a successful save leaves the session clean; cancellation/failure during Save must leave the document open with its unsaved changes preserved.
 5. With a previously saved FDX, make an edit and choose Don’t Save. Reopen that exact file through the app and confirm the on-disk file still contains the last saved version. With Title Page focused, File > Close should close only that child window and leave the root document open.

@@ -58,6 +58,7 @@ Internal dependency direction (production edges, acyclic):
 - Change editing or history → `crates/scriptcraft-session/src/editing/`; native storage → `crates/scriptcraft-session/src/storage/`.
 - Settings → `apps/scriptcraft/src/settings.rs`.
 - Platform work → `apps/scriptcraft/src/platform/`.
+- Change a chrome colour, scale or typeface → `apps/scriptcraft/src/chrome/tokens.rs`; add a chrome control → `apps/scriptcraft/src/chrome/kit.rs`, shown in `apps/scriptcraft/src/chrome/gallery.rs`.
 - Alt dialogue, dual dialogue → [alt-dialogue](features/alt-dialogue.md), [dual-dialogue](features/dual-dialogue.md).
 - Beat board, story map → [beat-board](features/beat-board.md), [story-map](features/story-map.md).
 - Script notes, spelling → [script-notes](features/script-notes.md), [spelling](features/spelling.md).

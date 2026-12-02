@@ -36,6 +36,7 @@ pub(crate) fn install(context: &egui::Context) -> DocumentFontStore {
             .families
             .insert(FontFamily::Name(family.into()), vec![key.to_owned()]);
     }
+    crate::chrome::tokens::Typeface::register(&mut definitions);
     context.set_fonts(definitions);
     DocumentFontStore::default()
 }
