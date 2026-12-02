@@ -23,6 +23,7 @@ In: pagination, Body view modes, leading, ruler, page indicator and zoom, appear
 - **REQ-LAYOUT-011:** Replacing definitions (Apply Template) invalidates all derived layout; reused output equals fresh layout. Apply does not correct content to make layout fit.
 - **REQ-LAYOUT-012:** A retained dual-dialogue container whose members do not form an active two-sided projection stays valid and lays out its members once each, in sequential body order.
 - **REQ-LAYOUT-013:** An edit that cannot be shown to preserve the document and its imported source content is checked fully or rejected. A rejected edit leaves document, selection, history, save state, and layout unchanged.
+- **REQ-LAYOUT-046:** Text is positioned one character at a time from the resolved font's advance widths, in the editor and in every output. There is no kerning, no ligature substitution, and no bidirectional reordering; right-to-left characters render unjoined in logical order and never disappear.
 
 ### Leading, spacing, and inline size
 - **REQ-LAYOUT-014:** Document Leading offers Normal, Loose, Tight, and Very Tight. Paragraph Leading offers Very Tight, Tight, Regular, and Loose; Very Tight is written to FDX as `Very Tight`.

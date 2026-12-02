@@ -51,6 +51,6 @@
 - **Must not:** depend on export or app crates; call XML, filesystem, painting, PDF, or plain-text code; own host font discovery or zoom; include viewport, palette, native scale, or galley data in any cache identity.
 
 ## Decisions
-- Document-point geometry with explicit resolved-font metrics is authoritative; desktop rasterization may vary glyphs but not advances, wrapping, alignment, or page geometry ([desktop-adapters](desktop-adapters.md)).
+- Document-point geometry with explicit resolved-font metrics is authoritative; desktop rasterization supplies glyph images only and cannot change glyph count, order, advances, wrapping, alignment, or page geometry ([desktop-adapters](desktop-adapters.md)).
 - No incremental pagination; only complete-layout reuse and owner-local prepared reuse — keeps reuse provably equal to fresh layout.
 - Card text (Beat, Script Note) reuses wrapping without screenplay pagination and stays out of Print ([beat-board](../features/beat-board.md), [script-notes](../features/script-notes.md)).
