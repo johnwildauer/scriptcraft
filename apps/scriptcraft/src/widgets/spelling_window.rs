@@ -131,9 +131,9 @@ fn show_window(
         let ime_event_this_frame = !ime_events.2.is_empty();
         for event in ime_events.2 {
             match event {
-                egui::ImeEvent::Preedit(text) => window.ime_preedit_active = !text.is_empty(),
-                egui::ImeEvent::Commit(_) | egui::ImeEvent::Disabled => window.ime_preedit_active = false,
-                egui::ImeEvent::Enabled => {}
+                egui::ImeEvent::Preedit { text, .. } => window.ime_preedit_active = !text.is_empty(),
+                egui::ImeEvent::Commit(_) => window.ime_preedit_active = false,
+                _ => {}
             }
         }
 

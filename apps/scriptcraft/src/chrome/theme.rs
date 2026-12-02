@@ -502,7 +502,7 @@ impl ApplicationPalette {
                 faint_background: visuals.faint_bg_color,
                 extreme_background: visuals.extreme_bg_color,
                 text_edit_background: visuals.text_edit_bg_color(),
-                code_background: visuals.code_bg_color,
+                code_background: visuals.code.bg_color,
             },
             overlays: OverlayPalette {
                 window_background: visuals.window_fill,
@@ -545,7 +545,7 @@ impl ApplicationPalette {
         visuals.faint_bg_color = controls.faint_background;
         visuals.extreme_bg_color = controls.extreme_background;
         visuals.text_edit_bg_color = Some(controls.text_edit_background);
-        visuals.code_bg_color = controls.code_background;
+        visuals.code.bg_color = controls.code_background;
         visuals.window_fill = self.overlays.window_background;
         visuals.window_stroke.color = self.overlays.window_border;
         visuals.window_shadow.color = self.overlays.window_shadow;
@@ -578,7 +578,7 @@ fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
             visuals.faint_bg_color = Color32::from_rgb(245, 245, 245);
             visuals.extreme_bg_color = Color32::WHITE;
             visuals.text_edit_bg_color = Some(Color32::WHITE);
-            visuals.code_bg_color = Color32::from_rgb(230, 230, 230);
+            visuals.code.bg_color = Color32::from_rgb(230, 230, 230);
             visuals.weak_text_color = Some(Color32::from_gray(140));
             widgets.noninteractive.bg_fill = Color32::from_rgb(248, 248, 248);
             widgets.noninteractive.weak_bg_fill = Color32::from_rgb(248, 248, 248);
@@ -601,7 +601,7 @@ fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
             visuals.faint_bg_color = Color32::from_rgb(40, 40, 40);
             visuals.extreme_bg_color = Color32::from_rgb(10, 10, 10);
             visuals.text_edit_bg_color = Some(Color32::from_rgb(32, 32, 32));
-            visuals.code_bg_color = Color32::from_rgb(64, 64, 64);
+            visuals.code.bg_color = Color32::from_rgb(64, 64, 64);
             visuals.weak_text_color = Some(Color32::from_gray(140));
             widgets.noninteractive.bg_fill = Color32::from_rgb(44, 44, 44);
             widgets.noninteractive.weak_bg_fill = Color32::from_rgb(44, 44, 44);
@@ -624,7 +624,7 @@ fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
             visuals.faint_bg_color = Color32::from_rgb(22, 22, 22);
             visuals.extreme_bg_color = Color32::from_rgb(8, 8, 8);
             visuals.text_edit_bg_color = Some(Color32::from_rgb(24, 24, 24));
-            visuals.code_bg_color = Color32::from_rgb(54, 54, 54);
+            visuals.code.bg_color = Color32::from_rgb(54, 54, 54);
             visuals.weak_text_color = Some(Color32::from_gray(140));
             widgets.noninteractive.bg_fill = Color32::from_rgb(40, 40, 40);
             widgets.noninteractive.weak_bg_fill = Color32::from_rgb(40, 40, 40);

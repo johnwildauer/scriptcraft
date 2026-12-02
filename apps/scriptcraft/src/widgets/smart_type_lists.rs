@@ -119,19 +119,15 @@ pub(crate) fn show_window(
         }
         for event in ime_events {
             match event {
-                egui::ImeEvent::Enabled => draft.ime_active = true,
-                egui::ImeEvent::Preedit(text) => {
-                    draft.ime_active = true;
+                egui::ImeEvent::Preedit { text, .. } => {
+                    draft.ime_active = !text.is_empty();
                     draft.ime_preedit_active = !text.is_empty();
                 }
                 egui::ImeEvent::Commit(_) => {
                     draft.ime_active = false;
                     draft.ime_preedit_active = false;
                 }
-                egui::ImeEvent::Disabled => {
-                    draft.ime_active = false;
-                    draft.ime_preedit_active = false;
-                }
+                _ => {}
             }
         }
 
@@ -795,7 +791,7 @@ fn selectable_row(
     ui: &mut egui::Ui,
     label: &str,
     selected: bool,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
 ) -> egui::Response {
     ui.push_id(id, |row| {
         selectable_row_with_width(row, label, selected, row.available_width(), false)

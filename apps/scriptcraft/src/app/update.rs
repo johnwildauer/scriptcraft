@@ -389,10 +389,20 @@ impl eframe::App for ScriptCraftApp {
         if !root_viewport {
             self.reset_body_auto_scroll();
         }
+        let status_modifiers = raw_input.events.iter().fold(
+            self.last_status_modifiers,
+            |current, event| match event {
+                egui::Event::ModifiersChanged(modifiers) => *modifiers,
+                egui::Event::WindowFocused(false) => egui::Modifiers::NONE,
+                _ => current,
+            },
+        );
         let target_dialog_open = self.story_map_target_dialog.owns_input();
         let story_map_context_open = self.story_map_context_menu.open;
         if root_viewport && target_dialog_open {
-            raw_input.events.clear();
+            raw_input
+                .events
+                .retain(|event| matches!(event, egui::Event::ModifiersChanged(_)));
         } else if root_viewport && story_map_context_open {
             let popup_rect = self.story_map_context_menu.popup_rect();
             let popup_contains =
@@ -423,6 +433,7 @@ impl eframe::App for ScriptCraftApp {
             raw_input.events.retain(|event| match event {
                 egui::Event::PointerMoved(_)
                 | egui::Event::PointerGone
+                | egui::Event::ModifiersChanged(_)
                 | egui::Event::WindowFocused(_) => true,
                 egui::Event::PointerButton { pos, .. } => !outside_press && popup_contains(*pos),
                 egui::Event::Key {
@@ -436,8 +447,8 @@ impl eframe::App for ScriptCraftApp {
         if !target_dialog_open && !story_map_context_open {
             self.forward_story_map_body_activity(ctx, raw_input);
         }
-        if status_modifiers_changed(self.last_status_modifiers, raw_input.modifiers) {
-            self.last_status_modifiers = raw_input.modifiers;
+        if status_modifiers_changed(self.last_status_modifiers, status_modifiers) {
+            self.last_status_modifiers = status_modifiers;
             // Modifier-only transitions may not produce a semantic editor
             // command or a key event; keep the live status projection current.
             self.request_repaint(ctx);
@@ -1269,7 +1280,9 @@ impl ScriptCraftApp {
                         )
                 }
                 egui::Event::Text(text) | egui::Event::Paste(text) => !text.is_empty(),
-                egui::Event::Ime(egui::ImeEvent::Preedit(_) | egui::ImeEvent::Commit(_)) => true,
+                egui::Event::Ime(egui::ImeEvent::Preedit { .. } | egui::ImeEvent::Commit(_)) => {
+                    true
+                }
                 _ => false,
             })
         {

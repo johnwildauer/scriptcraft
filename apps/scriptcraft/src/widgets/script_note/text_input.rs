@@ -144,13 +144,8 @@ pub(crate) fn handle(
         .any(|event| matches!(event, egui::Event::Ime(_)));
     for (index, event) in events.iter().enumerate() {
         match event {
-            egui::Event::Ime(egui::ImeEvent::Enabled) => state.ime_active = true,
-            egui::Event::Ime(egui::ImeEvent::Disabled) => {
-                state.ime_active = false;
-                state.ime_preedit.clear();
-            }
-            egui::Event::Ime(egui::ImeEvent::Preedit(text)) => {
-                state.ime_active = true;
+            egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
+                state.ime_active = !text.is_empty();
                 state.ime_preedit.clone_from(text);
                 ctx.request_repaint();
             }

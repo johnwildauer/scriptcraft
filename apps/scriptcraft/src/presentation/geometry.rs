@@ -1,7 +1,7 @@
 //! Desktop projection of canonical layout geometry and display boundaries.
 
 use eframe::egui::{self, Color32, FontId};
-use egui::epaint::text::{Galley, LayoutJob};
+use egui::epaint::text::{ByteIndex, Galley, LayoutJob, LayoutSection, TextFormat};
 use scriptcraft_layout::{
     Caret, LayoutLine, MeasuredStyledSpan, MeasuredTextLine, PositionedStyledSpan,
 };
@@ -676,7 +676,19 @@ fn singleline_galley(
         return Err(CanonicalGalleyError::InvalidVerticalGeometry);
     }
 
-    let job = LayoutJob::simple_singleline(text.to_owned(), font.clone(), ordinary_color);
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font.clone(), ordinary_color);
+    if count > 1 {
+        let format = TextFormat::simple(font.clone(), ordinary_color);
+        job.sections = text
+            .char_indices()
+            .map(|(start, character)| {
+                LayoutSection::new(
+                    ByteIndex(start)..ByteIndex(start + character.len_utf8()),
+                    format.clone(),
+                )
+            })
+            .collect();
+    }
     let mut galley = painter.layout_job(job).as_ref().clone();
     let fail = |reason| Err(reason);
     if galley.elided {

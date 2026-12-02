@@ -319,7 +319,7 @@ fn show_color_viewport(
                         projection == ScriptNoteColorProjection::ThemeDefault,
                     );
                     let mut none_swatch = egui::Atom::custom(
-                        egui::Id::new("script-note-color-no-color-swatch-slot"),
+                        egui::IdSalt::new("script-note-color-no-color-swatch-slot"),
                         Vec2::new(18.0, COLOR_ROW_HEIGHT),
                     );
                     none_swatch.size = Some(Vec2::new(18.0, COLOR_ROW_HEIGHT));
@@ -349,7 +349,7 @@ fn show_color_viewport(
                         let checked = projection == ScriptNoteColorProjection::Explicit(color);
                         let check = crate::chrome::menu::menu_check_atom(checked);
                         let mut swatch = egui::Atom::custom(
-                            egui::Id::new(("script-note-color-swatch-slot", color.label())),
+                            egui::IdSalt::new(("script-note-color-swatch-slot", color.label())),
                             Vec2::new(18.0, COLOR_ROW_HEIGHT),
                         );
                         swatch.size = Some(Vec2::new(18.0, COLOR_ROW_HEIGHT));

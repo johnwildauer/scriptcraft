@@ -75,8 +75,8 @@ impl ScriptCraftApp {
                     ));
                     None
                 }
-                egui::Event::Ime(egui::ImeEvent::Preedit(text)) => {
-                    self.view.ime_active = true;
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
+                    self.view.ime_active = !text.is_empty();
                     self.view.ime_preedit.clone_from(text);
                     self.view.rendered_revision = None;
                     self.reconcile_smart_type_popup_ownership(ctx);
@@ -95,17 +95,6 @@ impl ScriptCraftApp {
                             CommandOrigin::ImeCommit,
                         ));
                     }
-                    None
-                }
-                egui::Event::Ime(egui::ImeEvent::Enabled) => {
-                    self.view.ime_active = true;
-                    self.reconcile_smart_type_popup_ownership(ctx);
-                    None
-                }
-                egui::Event::Ime(egui::ImeEvent::Disabled) => {
-                    self.view.ime_active = false;
-                    self.view.ime_preedit.clear();
-                    self.reconcile_smart_type_popup_ownership(ctx);
                     None
                 }
                 egui::Event::Key {

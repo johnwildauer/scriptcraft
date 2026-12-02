@@ -626,7 +626,7 @@ fn render_submenu_button(
             let button_width = nonnegative_finite_dimension(natural_content_width - leading_width);
             egui::containers::menu::SubMenuButton::from_button(
                 egui::Button::new(label)
-                    .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW)
+                    .right_text("⏵")
                     .min_size(egui::vec2(button_width, metrics.row_height)),
             )
             .ui(ui, add_contents);
@@ -988,14 +988,14 @@ fn render_menu_entries(
                 let button = match (icon_atom, item.swatch.is_some()) {
                     (Some(icon_atom), true) => {
                         let swatch_slot = egui::Atom::custom(
-                            egui::Id::new(("menu-swatch-slot", item.id)),
+                            egui::IdSalt::new(("menu-swatch-slot", item.id)),
                             egui::vec2(18.0, metrics.row_height),
                         );
                         egui::Button::new((icon_atom, swatch_slot, label_atom))
                     }
                     (None, true) => {
                         let swatch_slot = egui::Atom::custom(
-                            egui::Id::new(("menu-swatch-slot", item.id)),
+                            egui::IdSalt::new(("menu-swatch-slot", item.id)),
                             egui::vec2(18.0, metrics.row_height),
                         );
                         egui::Button::new((swatch_slot, label_atom))
@@ -1337,7 +1337,7 @@ fn menu_icon_atom(
             atom.size = Some(slot_size);
             atom
         }
-        None => egui::Atom::custom(egui::Id::new(("menu-icon-slot", item.id)), slot_size),
+        None => egui::Atom::custom(egui::IdSalt::new(("menu-icon-slot", item.id)), slot_size),
     })
 }
 

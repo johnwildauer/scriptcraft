@@ -209,7 +209,7 @@ fn paint_editor_scrollbar_handle<R>(
     let inner_rect = scroll_output.inner_rect;
     let content_size = scroll_output.content_size;
     let max_offset = content_size - inner_rect.size();
-    let scroll_offset = scroll_output.state.offset;
+    let scroll_offset = scroll_output.state.unclamped_offset();
     let scroll_style = ui.style().spacing.scroll;
 
     for axis in 0..2 {
@@ -1145,7 +1145,7 @@ impl ScriptCraftApp {
             popup_hit_rect,
         } = outputs;
         let actual = BodyScrollSnapshot {
-            offset: scroll_output.state.offset,
+            offset: scroll_output.state.unclamped_offset(),
             inner_rect: scroll_output.inner_rect,
             content_size: scroll_output.content_size,
         };
@@ -1186,7 +1186,7 @@ impl ScriptCraftApp {
         }
         ui.style_mut().spacing.scroll.fade = *scroll_fade;
         let scale = rendered_scale;
-        let published_scroll_offset = scroll_output.state.offset;
+        let published_scroll_offset = scroll_output.state.unclamped_offset();
         self.reveal_intent_after_frame(zoom_compensation_queued);
 
         let actual_clip = scroll_output.inner_rect.intersect(ui.clip_rect());

@@ -118,7 +118,7 @@ fn show_mode_selector(
         });
     switch.widget_info(|| {
         WidgetInfo::selected(
-            WidgetType::Checkbox,
+            WidgetType::CheckBox,
             enabled,
             rendered.accessibility.switch_checked,
             rendered.accessibility.switch_name.to_owned(),
@@ -281,7 +281,7 @@ pub(super) fn show_popup_contents(
                 );
                 response.widget_info(|| {
                     WidgetInfo::labeled(
-                        WidgetType::TextEdit,
+                        WidgetType::TextInput,
                         true,
                         "Sprint duration in minutes".to_owned(),
                     )
