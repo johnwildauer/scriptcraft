@@ -263,7 +263,8 @@ fn show_color_viewport(
     projection: ScriptNoteColorProjection,
     action: &mut Option<PropertyMenuAction>,
 ) {
-    let (horizontal_margin, vertical_margin) = popup_total_margins(root_ctx.style().as_ref());
+    let (horizontal_margin, vertical_margin) =
+        popup_total_margins(root_ctx.global_style().as_ref());
     let desired_width = menu_metrics(
         root_ctx,
         std::iter::once("None".to_owned())
@@ -438,15 +439,16 @@ fn show_type_viewport(
     types: &[String],
     action: &mut Option<PropertyMenuAction>,
 ) {
-    let (horizontal_margin, vertical_margin) = popup_total_margins(root_ctx.style().as_ref());
+    let (horizontal_margin, vertical_margin) =
+        popup_total_margins(root_ctx.global_style().as_ref());
     let labels = std::iter::once("None".to_owned())
         .chain(types.iter().cloned())
         .chain(std::iter::once("New Type...".to_owned()));
     let desired_width = menu_metrics(root_ctx, labels, 13.0, 34.0, horizontal_margin);
     let row_count = types.len() + 2;
-    let row_gap = root_ctx.style().spacing.item_spacing.y;
+    let row_gap = root_ctx.global_style().spacing.item_spacing.y;
     let separator_height = root_ctx
-        .style()
+        .global_style()
         .visuals
         .widgets
         .noninteractive

@@ -217,8 +217,8 @@ pub(super) fn paint_popup_notch(
     let left_base = placement.notch.left_top();
     let right_base = placement.notch.right_top();
     let tip = placement.notch_tip;
-    let fill = ctx.style().visuals.window_fill;
-    let border = ctx.style().visuals.window_stroke;
+    let fill = ctx.global_style().visuals.window_fill;
+    let border = ctx.global_style().visuals.window_stroke;
     let triangle = [left_base, right_base, tip];
 
     painter.add(egui::Shape::convex_polygon(

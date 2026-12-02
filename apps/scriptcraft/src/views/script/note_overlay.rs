@@ -186,7 +186,7 @@ pub(super) fn paint_markers(
             MARKER_SIZE * scale
         };
         let right = marker.marker_right;
-        let icon = egui_material_icons::icons::ICON_CHAT_BUBBLE.filled();
+        let icon = crate::presentation::material_font::icons::ICON_CHAT_BUBBLE.filled();
         let font = FontId::new(size, icon.font_family());
         let color =
             crate::widgets::script_note::properties::resolve_color(marker.color, page_text).color;

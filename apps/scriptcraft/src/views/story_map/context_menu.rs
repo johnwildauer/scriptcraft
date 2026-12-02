@@ -70,7 +70,7 @@ pub(crate) fn show(
         STORY_MAP_CONTEXT_MENU_WIDTH,
         STORY_MAP_CONTEXT_MENU_ROW_HEIGHT * 2.0,
     );
-    let margin = ctx.style().spacing.menu_margin;
+    let margin = ctx.global_style().spacing.menu_margin;
     let size = row_size
         + Vec2::new(
             f32::from(margin.left) + f32::from(margin.right),

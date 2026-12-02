@@ -191,14 +191,14 @@ pub(crate) fn paint(
     paint_icon_sized(
         &card,
         delete_glyph_rect,
-        egui_material_icons::icons::ICON_DELETE,
+        crate::presentation::material_font::icons::ICON_DELETE,
         delete_color,
         super::geometry::DELETE_SIZE,
     );
     paint_icon(
         &card,
         regions.previous,
-        egui_material_icons::icons::ICON_CHEVRON_LEFT,
+        crate::presentation::material_font::icons::ICON_CHEVRON_LEFT,
         if previous_enabled {
             palette.text
         } else {
@@ -208,7 +208,7 @@ pub(crate) fn paint(
     paint_icon(
         &card,
         regions.next,
-        egui_material_icons::icons::ICON_CHEVRON_RIGHT,
+        crate::presentation::material_font::icons::ICON_CHEVRON_RIGHT,
         if next_enabled {
             palette.text
         } else {
@@ -366,7 +366,7 @@ fn paint_type_group(painter: &Painter, region: Rect, text: &str, color: Color32)
         return;
     }
     let font = FontId::new(12.0, FontFamily::Proportional);
-    let icon = egui_material_icons::icons::ICON_UNFOLD_MORE.outlined();
+    let icon = crate::presentation::material_font::icons::ICON_UNFOLD_MORE.outlined();
     let icon_font = FontId::new(18.0, icon.font_family());
     let icon_galley = painter.layout_no_wrap(icon.codepoint.to_owned(), icon_font, color);
     let gap = 4.0;
@@ -417,7 +417,7 @@ fn paint_type_group(painter: &Painter, region: Rect, text: &str, color: Color32)
 fn paint_icon(
     painter: &Painter,
     rect: Rect,
-    icon: egui_material_icons::MaterialIcon,
+    icon: crate::presentation::material_font::MaterialIcon,
     color: Color32,
 ) {
     paint_icon_sized(painter, rect, icon, color, 16.0);
@@ -426,7 +426,7 @@ fn paint_icon(
 fn paint_icon_sized(
     painter: &Painter,
     rect: Rect,
-    icon: egui_material_icons::MaterialIcon,
+    icon: crate::presentation::material_font::MaterialIcon,
     color: Color32,
     size: f32,
 ) {

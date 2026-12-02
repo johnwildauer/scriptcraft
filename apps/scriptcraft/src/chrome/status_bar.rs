@@ -6,14 +6,14 @@ use crate::chrome::shortcuts::{
 };
 use crate::chrome::theme::{AppearanceMode, StatusPalette};
 use crate::chrome::toolbar_layout::{toolbar_cursor_icon, toolbar_icon_hover_rect};
+use crate::presentation::material_font::{
+    icons::{ICON_LOCATION_SEARCHING, ICON_MODE_NIGHT, ICON_TIMER},
+    MaterialIcon,
+};
 use crate::views::script::zoom_scroll::{VisiblePage, ZoomPolicy, MAX_ZOOM_PERCENT, ZOOM_PRESETS};
 use eframe::egui::{
     self, Align, Color32, Direction, FontSelection, Rect, Sense, Vec2, WidgetInfo, WidgetText,
     WidgetType,
-};
-use egui_material_icons::{
-    icons::{ICON_LOCATION_SEARCHING, ICON_MODE_NIGHT, ICON_TIMER},
-    MaterialIcon,
 };
 use scriptcraft_commands::{Appearance, Command, ZoomPercent};
 use scriptcraft_session::editing::{EditingSession, ParagraphKeyTarget};

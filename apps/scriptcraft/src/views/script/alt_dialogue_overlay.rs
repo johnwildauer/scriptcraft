@@ -294,8 +294,8 @@ fn rest_color(color: Color32) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
 }
 
-fn glyph(glyph: AltGlyph) -> egui_material_icons::MaterialIcon {
-    use egui_material_icons::icons;
+fn glyph(glyph: AltGlyph) -> crate::presentation::material_font::MaterialIcon {
+    use crate::presentation::material_font::icons;
     match glyph {
         AltGlyph::Add => icons::ICON_ADD_CIRCLE,
         AltGlyph::Delete => icons::ICON_DO_NOT_DISTURB_ON,

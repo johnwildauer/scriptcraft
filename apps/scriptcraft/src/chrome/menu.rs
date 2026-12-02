@@ -1346,7 +1346,7 @@ pub(crate) fn menu_check_atom(checked: bool) -> egui::Atom<'static> {
     let mut atom = if checked {
         egui::Atom::from(
             crate::presentation::material_font::rich_text(
-                egui_material_icons::icons::ICON_CHECK,
+                crate::presentation::material_font::icons::ICON_CHECK,
                 None,
             )
             .size(MENU_PRESENTATION.icon_size),
@@ -1362,8 +1362,8 @@ pub(crate) fn menu_check_atom(checked: bool) -> egui::Atom<'static> {
     atom
 }
 
-fn material_icon(icon: SemanticIcon) -> egui_material_icons::MaterialIcon {
-    use egui_material_icons::icons;
+fn material_icon(icon: SemanticIcon) -> crate::presentation::material_font::MaterialIcon {
+    use crate::presentation::material_font::icons;
 
     match icon {
         SemanticIcon::DocumentNew => icons::ICON_ADD,

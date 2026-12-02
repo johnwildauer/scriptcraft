@@ -484,7 +484,7 @@ pub(crate) fn paint_target_length_button(
                 rect,
                 egui::Button::new(
                     crate::presentation::material_font::rich_text(
-                        egui_material_icons::icons::ICON_STRAIGHTEN.outlined(),
+                        crate::presentation::material_font::icons::ICON_STRAIGHTEN.outlined(),
                         None,
                     )
                     .size(STORY_MAP_TARGET_ICON_SIZE),

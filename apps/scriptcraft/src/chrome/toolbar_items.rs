@@ -1,17 +1,17 @@
-use crate::presentation::material_font::{MaterialIconAxes, MaterialIconAxisOverrides};
-use crate::settings::Settings;
-use eframe::egui::Color32;
-use egui_material_icons::{
+use crate::presentation::material_font::{
     icons::{
         ICON_ARTICLE, ICON_BOOK_5, ICON_CANCEL, ICON_DASHBOARD, ICON_DOUBLE_ARROW, ICON_DRAFT,
         ICON_FILE_OPEN, ICON_FORMAT_ALIGN_LEFT, ICON_FORMAT_BOLD, ICON_FORMAT_ITALIC,
         ICON_FORMAT_STRIKETHROUGH, ICON_FORMAT_UNDERLINED, ICON_GRID_VIEW,
-        ICON_KEYBOARD_ARROW_DOWN, ICON_LEADERBOARD, ICON_NOTES, ICON_PICTURE_AS_PDF, ICON_SAVE,
-        ICON_SAVE_AS, ICON_TABLE, ICON_TEXT_FIELDS, ICON_UPLOAD_FILE, ICON_VIEW_LIST,
+        ICON_KEYBOARD_ARROW_DOWN, ICON_LEADERBOARD, ICON_LIST_2, ICON_NOTES, ICON_PICTURE_AS_PDF,
+        ICON_SAVE, ICON_SAVE_AS, ICON_TABLE, ICON_TEXT_FIELDS, ICON_UPLOAD_FILE, ICON_VIEW_LIST,
         ICON_VISIBILITY, ICON_WEB_ASSET,
     },
     MaterialIcon,
 };
+use crate::presentation::material_font::{MaterialIconAxes, MaterialIconAxisOverrides};
+use crate::settings::Settings;
+use eframe::egui::Color32;
 use scriptcraft_commands::{Command, CommandId, ScriptViewMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,9 +29,6 @@ const VIEWS_GRAPHIC: ToolbarGraphic = ToolbarGraphic::IconDisclosure {
     primary: IconSpec::new(ICON_WEB_ASSET),
     disclosure: IconSpec::new(ICON_KEYBOARD_ARROW_DOWN),
 };
-
-// Material Symbols List 2 (U+FFECA), from the pinned inventory in fonts/MaterialSymbols/README.md.
-const ICON_LIST_2: MaterialIcon = MaterialIcon::new("\u{FFECA}");
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct IconSpec {
@@ -356,9 +353,9 @@ pub(super) const STYLE_GROUP_ICONS: [IconSpec; 5] = [
 
 pub(super) const ALIGNMENT_GROUP_ICONS: [IconSpec; 4] = [
     IconSpec::new(ICON_FORMAT_ALIGN_LEFT),
-    IconSpec::new(egui_material_icons::icons::ICON_FORMAT_ALIGN_CENTER),
-    IconSpec::new(egui_material_icons::icons::ICON_FORMAT_ALIGN_RIGHT),
-    IconSpec::new(egui_material_icons::icons::ICON_FORMAT_ALIGN_JUSTIFY),
+    IconSpec::new(crate::presentation::material_font::icons::ICON_FORMAT_ALIGN_CENTER),
+    IconSpec::new(crate::presentation::material_font::icons::ICON_FORMAT_ALIGN_RIGHT),
+    IconSpec::new(crate::presentation::material_font::icons::ICON_FORMAT_ALIGN_JUSTIFY),
 ];
 
 const STYLE_INLINE_GROUP_ITEM: ToolbarItemSpec = ToolbarItemSpec {

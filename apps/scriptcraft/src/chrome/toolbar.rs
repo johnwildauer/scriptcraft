@@ -8,8 +8,8 @@ use crate::app::ScriptCraftApp;
 use crate::chrome::dynamic_controls::{focused_body_element_type_key, ElementChoice};
 use crate::commands::AppCommandAvailability;
 use crate::commands::{command_for_id, CommandInvocation};
+use crate::presentation::material_font::icons::ICON_CHECK;
 use eframe::egui::{self, *};
-use egui_material_icons::icons::ICON_CHECK;
 use scriptcraft_commands::{
     Command, CommandOrigin, EditorSurface, ElementTypeValue, ParagraphAlignmentValue,
     TitleTextStyle,
@@ -925,7 +925,7 @@ impl ScriptCraftApp {
                     // but replace its triangle with the outlined up/down Material glyph.
                     .icon(|ui, icon_rect, visuals, _is_open| {
                         let icon_text = crate::presentation::material_font::rich_text(
-                            egui_material_icons::icons::ICON_UNFOLD_MORE.outlined(),
+                            crate::presentation::material_font::icons::ICON_UNFOLD_MORE.outlined(),
                             None,
                         )
                         .size(icon_rect.height());
