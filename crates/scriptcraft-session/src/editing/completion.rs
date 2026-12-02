@@ -7,6 +7,7 @@ use super::smart_type::{
 };
 use super::smart_type_learning::{
     build_smart_type_recognition, finalization_for_category, finalizations_for_owner,
+    packaged_defaults,
 };
 use super::text::{replace_range, synchronize_body_typing_style};
 use super::{EditError, EditingSession, Position, Selection};
@@ -168,7 +169,7 @@ impl EditingSession {
         let semantics = project.element_semantics(&owner.element_type())?;
         let capabilities = semantics.capabilities();
         let projection = self.current_smart_type_projection();
-        let work_generation = self.smart_type_projection_work_summary().generation;
+        let work_generation = self.smart_type_projection_generation();
         if !projection.belongs_to(project) || projection.generation() != work_generation {
             return None;
         }
@@ -349,7 +350,7 @@ impl EditingSession {
         {
             return None;
         }
-        let defaults = scriptcraft_fdx::builtin_smart_type_defaults().ok()?;
+        let defaults = packaged_defaults().ok()?;
         let recognition = build_smart_type_recognition(configured, &defaults).ok()?;
         let heading = classify_smart_type_heading(&owner.text, &recognition).ok()?;
         if matches!(
@@ -500,7 +501,7 @@ impl EditingSession {
         if !capabilities.character_cue {
             return None;
         }
-        let defaults = scriptcraft_fdx::builtin_smart_type_defaults().ok()?;
+        let defaults = packaged_defaults().ok()?;
         let recognition = build_smart_type_recognition(project.smart_type(), &defaults).ok()?;
         let extensions = recognition.list(SmartTypeCategory::Extensions).entries();
         let existing_component =
@@ -693,8 +694,7 @@ impl EditingSession {
         let projection = self.current_smart_type_projection();
         if !projection.belongs_to(project)
             || projection.generation() != request.expected_projection_generation
-            || self.smart_type_projection_work_summary().generation
-                != request.expected_projection_generation
+            || self.smart_type_projection_generation() != request.expected_projection_generation
         {
             return Err(EditError::SmartTypeCompletionRejected);
         }

@@ -1,4 +1,6 @@
-use scriptcraft_fdx::FdxDocument;
+use super::error::{io_error, FdxStorageError, StorageOperation};
+use super::filesystem::FdxStorageFileSystem;
+use scriptcraft_fdx::MAX_SOURCE_BYTES;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -21,19 +23,9 @@ impl fmt::Debug for FdxBaseline {
 }
 
 impl FdxBaseline {
-    pub fn byte_count(&self) -> usize {
-        self.bytes.len()
-    }
-
     pub fn path(&self) -> &Path {
         &self.path
     }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct OpenedFdx {
-    pub document: FdxDocument,
-    pub baseline: FdxBaseline,
 }
 
 /// Bounded source bytes retained for staged version preflight and import. The
@@ -58,16 +50,6 @@ impl OpenedFdxSource {
     /// Returns the bounded source for secure content and version inspection.
     pub fn bytes(&self) -> &[u8] {
         &self.baseline.bytes
-    }
-}
-
-impl fmt::Debug for OpenedFdx {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("OpenedFdx")
-            .field("document", &"<validated FDX document>")
-            .field("baseline", &self.baseline)
-            .finish()
     }
 }
 
@@ -132,4 +114,19 @@ pub enum FdxSaveMode {
     Save,
     SaveAs(PathBuf),
     SaveAsOverwrite(PathBuf),
+}
+
+pub fn open_source<F: FdxStorageFileSystem>(
+    fs: &F,
+    path: &Path,
+) -> Result<OpenedFdxSource, FdxStorageError> {
+    fs.inspect_destination(path)?
+        .ok_or_else(|| io_error(StorageOperation::Read))?;
+    let bytes = fs.read_bounded(path, MAX_SOURCE_BYTES)?;
+    Ok(OpenedFdxSource {
+        baseline: FdxBaseline {
+            path: path.to_owned(),
+            bytes,
+        },
+    })
 }

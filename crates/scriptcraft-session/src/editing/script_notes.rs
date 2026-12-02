@@ -1,16 +1,17 @@
 //! Transactional ScriptNote editing over detached Project candidates.
 
-use super::{history::Snapshot, EditError, EditingSession};
+use super::{EditError, EditingSession};
 use crate::editing::rich_paragraph::{
-    attributes_at, compose_replacement_chunks, effective_runs, next_boundary, previous_boundary,
-    set_normalized_text, slice_runs,
+    attributes_at, compose_replacement_chunks, effective_runs, merged_formatting, next_boundary,
+    ordered, paragraph_span, previous_boundary, set_normalized_text, slice_runs, styled_attributes,
 };
 use scriptcraft_model::body_offsets::selection_to_flat_offsets;
 use scriptcraft_model::formatted_text::InlineColor;
 use scriptcraft_model::formatted_text::{
-    clear_supported_styles_over_ranges, parse_style_attribute, project_style_at_caret,
-    set_inline_run_formatting_for_range, toggle_style_over_ranges, InlineRunFormattingPatch,
-    RunBoundaryAffinity, RunStyle, RunStyleFlags, RunStyleRange,
+    clear_supported_styles_over_ranges, project_style_at_caret,
+    set_inline_run_formatting_for_range, toggle_style_over_ranges, FormattedTextError,
+    InlineRunFormattingPatch, RunBoundaryAffinity, RunStyle, RunStyleEdit, RunStyleFlags,
+    RunStyleRange,
 };
 use scriptcraft_model::formatting::{
     FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing, SourceParagraphOverrides,
@@ -20,7 +21,7 @@ use scriptcraft_model::preservation::{
     AnchorTarget, ForeignIdDomain, ForeignIdentity, ReferencePolicy,
 };
 use scriptcraft_model::{
-    Project, RunAttribute, ScriptNote, ScriptNoteParagraph, ScriptNoteRange, ScriptNotes, StableId,
+    Project, ScriptNote, ScriptNoteParagraph, ScriptNoteRange, ScriptNotes, StableId,
     DEFAULT_SCRIPT_NOTE_COLOR_RAW, MAX_TEXT_BYTES,
 };
 use std::collections::BTreeSet;
@@ -399,26 +400,13 @@ impl EditingSession {
         }
         let previous_selection = self.script_note_selection.clone();
         if semantic_change {
-            self.push_history(Snapshot {
-                project: self.project.clone(),
-                selection: self.selection,
-                title_selection: self.title_selection,
-                beat_selection: self.beat_selection.clone(),
-                beat_typing_style: self.beat_typing_style,
-                beat_typing_formatting: self.beat_typing_formatting,
-                script_note_typing_style: self.script_note_typing_style,
-                script_note_typing_formatting: self.script_note_typing_formatting,
-                title_typing_style: self.title_typing_style,
-                body_typing_style: self.body_typing_style,
-                body_typing_formatting: self.body_typing_formatting,
-                generated_parentheticals: self.generated_parentheticals.clone(),
-            });
+            let snapshot = self.snapshot_of(self.project.clone());
+            self.push_history(snapshot);
             self.project = candidate;
             self.redo.clear();
             self.redo_note_selections.clear();
             self.revision = self.revision.saturating_add(1);
             self.dirty = self.project != self.clean_project;
-            self.validated_baseline = true;
         }
         self.script_note_selection = selection;
         self.mark_mutated();
@@ -510,58 +498,11 @@ impl EditingSession {
             self.mark_mutated();
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
-        let source = self
-            .project
-            .script_notes()
-            .get(&note_id)
-            .ok_or(EditError::InvalidSelection)?;
-        if end.paragraph >= source.paragraphs.len() {
-            return Err(EditError::InvalidSelection);
-        }
-        let ranges = (start.paragraph..=end.paragraph)
-            .map(|index| {
-                let paragraph = &source.paragraphs[index];
-                RunStyleRange {
-                    canonical_text: &paragraph.text,
-                    runs: &paragraph.runs,
-                    range: (if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    })..(if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    }),
-                }
-            })
-            .collect::<Vec<_>>();
-        let edits = toggle_style_over_ranges(&ranges, self.script_note_typing_style, style)
-            .map_err(EditError::FormattedText)?;
-        let mut candidate = self.project.clone();
-        let mut notes = candidate.script_notes().iter().cloned().collect::<Vec<_>>();
-        let note = notes
-            .iter_mut()
-            .find(|note| note.id == note_id)
-            .ok_or(EditError::InvalidSelection)?;
-        let mut changed = false;
-        for (offset, edit) in edits.into_iter().enumerate() {
-            let paragraph = &mut note.paragraphs[start.paragraph + offset];
-            let normalized = effective_runs(&paragraph.text, &edit.runs);
-            changed |= normalized != effective_runs(&paragraph.text, &paragraph.runs);
-            paragraph.runs = normalized;
-        }
-        if !changed {
-            return Ok(());
-        }
-        note.date_modified = timestamp;
-        candidate.replace_script_notes(ScriptNotes::new(notes))?;
-        self.publish_script_note(candidate, self.script_note_selection.clone())
+        let (start, end) = ordered(anchor, focus);
+        let typing = self.script_note_typing_style;
+        self.restyle_script_note_body_range(&note_id, start, end, timestamp, |ranges| {
+            toggle_style_over_ranges(ranges, typing, style)
+        })
     }
 
     /// Clear supported run styles while preserving unknown tokens and attributes.
@@ -585,15 +526,28 @@ impl EditingSession {
             }
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (start, end) = ordered(anchor, focus);
+        self.restyle_script_note_body_range(
+            &note_id,
+            start,
+            end,
+            timestamp,
+            clear_supported_styles_over_ranges,
+        )
+    }
+
+    fn restyle_script_note_body_range(
+        &mut self,
+        note_id: &StableId,
+        start: ScriptNoteTextPosition,
+        end: ScriptNoteTextPosition,
+        timestamp: String,
+        edit: impl FnOnce(&[RunStyleRange<'_>]) -> Result<Vec<RunStyleEdit>, FormattedTextError>,
+    ) -> Result<(), EditError> {
         let source = self
             .project
             .script_notes()
-            .get(&note_id)
+            .get(note_id)
             .ok_or(EditError::InvalidSelection)?;
         if end.paragraph >= source.paragraphs.len() {
             return Err(EditError::InvalidSelection);
@@ -604,25 +558,21 @@ impl EditingSession {
                 RunStyleRange {
                     canonical_text: &paragraph.text,
                     runs: &paragraph.runs,
-                    range: (if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    })..(if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    }),
+                    range: paragraph_span(
+                        index,
+                        (start.paragraph, start.offset),
+                        (end.paragraph, end.offset),
+                        paragraph.text.len(),
+                    ),
                 }
             })
             .collect::<Vec<_>>();
-        let edits =
-            clear_supported_styles_over_ranges(&ranges).map_err(EditError::FormattedText)?;
+        let edits = edit(&ranges).map_err(EditError::FormattedText)?;
         let mut candidate = self.project.clone();
         let mut notes = candidate.script_notes().iter().cloned().collect::<Vec<_>>();
         let note = notes
             .iter_mut()
-            .find(|note| note.id == note_id)
+            .find(|note| &note.id == note_id)
             .ok_or(EditError::InvalidSelection)?;
         let mut changed = false;
         for (offset, edit) in edits.into_iter().enumerate() {
@@ -662,30 +612,14 @@ impl EditingSession {
             return Err(EditError::InvalidSelection);
         }
         if anchor == focus {
-            let mut next = self.script_note_typing_formatting;
-            if let Some(value) = patch.font {
-                next.font = Some(value);
-            }
-            if let Some(value) = patch.size {
-                next.size = Some(value);
-            }
-            if let Some(value) = patch.color {
-                next.color = Some(value);
-            }
-            if let Some(value) = patch.background {
-                next.background = Some(value);
-            }
+            let next = merged_formatting(self.script_note_typing_formatting, patch);
             if next != self.script_note_typing_formatting {
                 self.script_note_typing_formatting = next;
                 self.mark_mutated();
             }
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (start, end) = ordered(anchor, focus);
         let source = self
             .project
             .script_notes()
@@ -703,15 +637,12 @@ impl EditingSession {
         let mut changed = false;
         for index in start.paragraph..=end.paragraph {
             let paragraph = &mut note.paragraphs[index];
-            let range = (if index == start.paragraph {
-                start.offset
-            } else {
-                0
-            })..(if index == end.paragraph {
-                end.offset
-            } else {
-                paragraph.text.len()
-            });
+            let range = paragraph_span(
+                index,
+                (start.paragraph, start.offset),
+                (end.paragraph, end.offset),
+                paragraph.text.len(),
+            );
             if range.start > range.end
                 || range.end > paragraph.text.len()
                 || !paragraph.text.is_char_boundary(range.start)
@@ -869,11 +800,7 @@ impl EditingSession {
             .script_notes()
             .get(note)
             .ok_or(EditError::InvalidSelection)?;
-        let (start, end) = if anchor <= focus {
-            (*anchor, *focus)
-        } else {
-            (*focus, *anchor)
-        };
+        let (start, end) = ordered(*anchor, *focus);
         match field {
             ScriptNoteField::Title => Ok(Some(note.title[start.offset..end.offset].to_owned())),
             ScriptNoteField::Body => {
@@ -886,62 +813,17 @@ impl EditingSession {
                         .paragraphs
                         .get(index)
                         .ok_or(EditError::InvalidSelection)?;
-                    let from = if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    };
-                    let to = if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    };
-                    selected.push_str(&paragraph.text[from..to]);
+                    let span = paragraph_span(
+                        index,
+                        (start.paragraph, start.offset),
+                        (end.paragraph, end.offset),
+                        paragraph.text.len(),
+                    );
+                    selected.push_str(&paragraph.text[span]);
                 }
                 Ok(Some(selected))
             }
         }
-    }
-
-    pub fn select_all_script_note_text(&mut self, field: ScriptNoteField) -> Result<(), EditError> {
-        let (note_id, note) = match &self.script_note_selection {
-            ScriptNoteSelection::Text { note, .. } => {
-                (note.clone(), self.project.script_notes().get(note))
-            }
-            ScriptNoteSelection::None => return Err(EditError::InvalidSelection),
-        };
-        let note = note.ok_or(EditError::InvalidSelection)?;
-        let (anchor, focus) = match field {
-            ScriptNoteField::Title => (
-                ScriptNoteTextPosition {
-                    paragraph: 0,
-                    offset: 0,
-                },
-                ScriptNoteTextPosition {
-                    paragraph: 0,
-                    offset: note.title.len(),
-                },
-            ),
-            ScriptNoteField::Body => {
-                let last = note.paragraphs.last().ok_or(EditError::InvalidSelection)?;
-                (
-                    ScriptNoteTextPosition {
-                        paragraph: 0,
-                        offset: 0,
-                    },
-                    ScriptNoteTextPosition {
-                        paragraph: note.paragraphs.len() - 1,
-                        offset: last.text.len(),
-                    },
-                )
-            }
-        };
-        self.set_script_note_selection(ScriptNoteSelection::Text {
-            note: note_id,
-            field,
-            anchor,
-            focus,
-        })
     }
 
     pub fn edit_script_note_text(
@@ -958,11 +840,7 @@ impl EditingSession {
         else {
             return Err(EditError::InvalidSelection);
         };
-        let (mut start, mut end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (mut start, mut end) = ordered(anchor, focus);
         let typing_style = self.script_note_typing_style;
         let typing_formatting = self.script_note_typing_formatting;
         if operation == ScriptNoteTextEditOperation::Enter && field == ScriptNoteField::Title {
@@ -1105,11 +983,7 @@ impl EditingSession {
                 }
             }
         };
-        if field == ScriptNoteField::Title {
-            note.date_modified = timestamp;
-        } else {
-            note.date_modified = timestamp;
-        }
+        note.date_modified = timestamp;
         notes[note_index] = note;
         candidate.replace_script_notes(ScriptNotes::new(notes))?;
         self.publish_script_note(
@@ -1150,11 +1024,7 @@ impl EditingSession {
         else {
             return Err(EditError::InvalidSelection);
         };
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (start, end) = ordered(anchor, focus);
         let mut target = focus;
         if !extend && anchor != focus {
             target = if direction == ScriptNoteHorizontalDirection::Left {
@@ -1281,7 +1151,7 @@ fn replace_note_body_range(
     }
     let left_runs = effective_runs(&left.text, &left.runs);
     let right_runs = effective_runs(&right.text, &right.runs);
-    let insertion_attributes = styled_note_attributes(
+    let insertion_attributes = styled_attributes(
         attributes_at(&left_runs, start.offset, left.text.len()),
         typing,
         patch,
@@ -1343,82 +1213,6 @@ fn replace_note_body_range(
         paragraph: start.paragraph + chunks.len() - 1,
         offset,
     })
-}
-
-fn styled_note_attributes(
-    mut attributes: Vec<RunAttribute>,
-    style: RunStyleFlags,
-    patch: InlineRunFormattingPatch,
-    apply_typing: bool,
-) -> Result<Vec<RunAttribute>, EditError> {
-    if apply_typing {
-        let parsed = parse_style_attribute(&attributes).map_err(EditError::FormattedText)?;
-        let supported = [
-            (RunStyle::Bold, "Bold"),
-            (RunStyle::Italics, "Italic"),
-            (RunStyle::Underline, "Underline"),
-            (RunStyle::Strikethrough, "Strikeout"),
-            (RunStyle::AllCaps, "AllCaps"),
-        ];
-        let mut tokens = supported
-            .iter()
-            .filter_map(|(flag, token)| style.contains(*flag).then_some(*token))
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        tokens.extend(parsed.unknown_tokens);
-        set_note_attribute(
-            &mut attributes,
-            "Style",
-            (!tokens.is_empty()).then(|| tokens.join("+")),
-        );
-    }
-    if let Some(value) = patch.font {
-        set_note_attribute(
-            &mut attributes,
-            "Font",
-            value.map(|font| font.fdx_value().to_owned()),
-        );
-    }
-    if let Some(value) = patch.size {
-        set_note_attribute(
-            &mut attributes,
-            "Size",
-            value.map(|size| size.points().to_string()),
-        );
-    }
-    if let Some(value) = patch.color {
-        set_note_attribute(
-            &mut attributes,
-            "Color",
-            value.map(|color| color.fdx_value().to_owned()),
-        );
-    }
-    if let Some(value) = patch.background {
-        set_note_attribute(
-            &mut attributes,
-            "Background",
-            value.map(|color| color.fdx_value().to_owned()),
-        );
-    }
-    Ok(attributes)
-}
-
-fn set_note_attribute(attributes: &mut Vec<RunAttribute>, name: &str, value: Option<String>) {
-    if let Some(index) = attributes
-        .iter()
-        .position(|attribute| attribute.name == name)
-    {
-        if let Some(value) = value {
-            attributes[index].value = value;
-        } else {
-            attributes.remove(index);
-        }
-    } else if let Some(value) = value {
-        attributes.push(RunAttribute {
-            name: name.to_owned(),
-            value,
-        });
-    }
 }
 
 fn split_note_paragraph(

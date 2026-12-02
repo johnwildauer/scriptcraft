@@ -47,7 +47,6 @@ pub struct EditingSession {
     pub(super) redo: Vec<super::history::Snapshot>,
     pub(crate) generated_parentheticals: BTreeSet<String>,
     pub(super) history_limit: usize,
-    pub(super) validated_baseline: bool,
     /// Transient desktop-controlled capture; never serialized or compared as
     /// semantic session state and disabled unless the development host opts in.
     pub(super) pending_derived_invalidation: PendingDerivedInvalidation,
@@ -89,7 +88,6 @@ impl PartialEq for EditingSession {
             && self.redo == other.redo
             && self.generated_parentheticals == other.generated_parentheticals
             && self.history_limit == other.history_limit
-            && self.validated_baseline == other.validated_baseline
             && self.pending_derived_invalidation == other.pending_derived_invalidation
             && self.deferred_derived_scenes == other.deferred_derived_scenes
             && self.failed_derived_complete == other.failed_derived_complete
@@ -177,7 +175,6 @@ impl EditingSession {
             redo: Vec::new(),
             generated_parentheticals: BTreeSet::new(),
             history_limit,
-            validated_baseline: true,
             pending_derived_invalidation: PendingDerivedInvalidation::Complete,
             deferred_derived_scenes: BTreeSet::new(),
             failed_derived_complete: false,
@@ -185,6 +182,15 @@ impl EditingSession {
             smart_type_projection,
             speech_relationship_projection,
         })
+    }
+
+    pub fn with_policy(project: Project, policy: EditPolicy) -> Result<Self, EditError> {
+        Self::with_policy_layout_and_session_timestamp(
+            project,
+            policy,
+            scriptcraft_fdx::current_timestamp(),
+            100,
+        )
     }
 
     pub fn project(&self) -> &Project {
@@ -300,22 +306,5 @@ impl EditingSession {
             &self.project,
             &self.script_note_selection,
         )
-    }
-
-    pub fn mark_saved(&mut self) {
-        self.clean_project = self.project.clone();
-        self.dirty = false;
-    }
-
-    pub fn replace_with_saved(&mut self, project: Project) -> Result<(), EditError> {
-        let mut replacement = Self::with_policy_layout_and_session_timestamp(
-            project,
-            self.policy,
-            self.session_open_timestamp.clone(),
-            100,
-        )?;
-        replacement.session_open_timestamp = self.session_open_timestamp.clone();
-        *self = replacement;
-        Ok(())
     }
 }

@@ -89,9 +89,7 @@ impl CurrentSmartTypeList {
         self.available
     }
 
-    /// Prefix query independent of clocks/widgets. The current incomplete owner
-    /// is excluded only when it is the sole live contributor to a name.
-    pub fn matching_prefix(&self, prefix: &str, _current_owner: Option<&str>) -> Vec<String> {
+    pub fn matching_prefix(&self, prefix: &str) -> Vec<String> {
         if prefix.len() > MAX_SMARTTYPE_ENTRY_BYTES {
             return Vec::new();
         }
@@ -99,9 +97,7 @@ impl CurrentSmartTypeList {
         self.component_keys
             .iter()
             .zip(&self.entries)
-            .filter_map(|(key, entry)| {
-                smart_type_component_key_starts_with(key, &folded_prefix).then_some(entry.clone())
-            })
+            .filter_map(|(key, entry)| key.starts_with(&folded_prefix).then_some(entry.clone()))
             .take(MAX_QUERY_RESULTS)
             .collect()
     }
@@ -171,8 +167,6 @@ pub(super) struct SmartTypeProjectionState {
     pub(super) learning_permission_epoch: u64,
     stored_snapshot_stale: bool,
     generation: u64,
-    dirty: bool,
-    failed_generation: Option<u64>,
 }
 
 impl SmartTypeProjectionState {
@@ -186,8 +180,6 @@ impl SmartTypeProjectionState {
             learning_permission_epoch: 0,
             stored_snapshot_stale: false,
             generation: 0,
-            dirty: false,
-            failed_generation: None,
         }
     }
 
@@ -231,8 +223,6 @@ impl SmartTypeProjectionState {
             return;
         }
         self.generation = self.generation.wrapping_add(1);
-        self.dirty = false;
-        self.failed_generation = None;
         let mut snapshot = CurrentSmartTypeProjection::empty(after);
         snapshot.generation = self.generation;
         self.snapshot = Arc::new(snapshot);
@@ -244,23 +234,6 @@ impl SmartTypeProjectionState {
         let mut snapshot = (*self.snapshot).clone();
         snapshot.generation = self.generation;
         self.snapshot = Arc::new(snapshot);
-    }
-
-    fn refresh(&mut self, project: &Project) -> SmartTypeRefreshOutcome {
-        let _ = project;
-        self.dirty = false;
-        self.failed_generation = None;
-        SmartTypeRefreshOutcome::default()
-    }
-
-    fn work_summary(&self) -> SmartTypeProjectionWorkSummary {
-        let failed = self.failed_generation == Some(self.generation);
-        SmartTypeProjectionWorkSummary {
-            generation: self.generation,
-            pending: self.dirty || failed,
-            retryable: self.dirty && !failed,
-            failed,
-        }
     }
 
     fn nonretryable(summary: SmartTypeProjectionWorkSummary) -> SmartTypeProjectionWorkSummary {
@@ -293,20 +266,13 @@ fn smart_type_component_key(category: SmartTypeCategory, value: &str) -> String 
     component.to_lowercase()
 }
 
-fn smart_type_component_key_starts_with(key: &str, folded_prefix: &str) -> bool {
-    key.starts_with(folded_prefix)
-}
-
 pub(super) fn smart_type_component_matches_prefix(
     category: SmartTypeCategory,
     value: &str,
     prefix: &str,
 ) -> bool {
     prefix.len() <= MAX_SMARTTYPE_ENTRY_BYTES
-        && smart_type_component_key_starts_with(
-            &smart_type_component_key(category, value),
-            &prefix.to_lowercase(),
-        )
+        && smart_type_component_key(category, value).starts_with(&prefix.to_lowercase())
 }
 
 fn effective_smart_type_row_identity(
@@ -378,7 +344,7 @@ fn cached_smart_type_suggestions(list: &CurrentSmartTypeList, prefix: &str) -> V
     if !list.is_available() {
         return Vec::new();
     }
-    list.matching_prefix(prefix, None)
+    list.matching_prefix(prefix)
 }
 
 impl EditingSession {
@@ -417,8 +383,7 @@ impl EditingSession {
                         .filter_map(|index| {
                             let key = list.component_keys.get(*index)?;
                             let entry = list.entries.get(*index)?;
-                            smart_type_component_key_starts_with(key, &folded)
-                                .then(|| entry.clone())
+                            key.starts_with(&folded).then(|| entry.clone())
                         })
                         .take(MAX_QUERY_RESULTS)
                         .collect()
@@ -453,23 +418,8 @@ impl EditingSession {
             })
     }
 
-    /// Value-free quiet-refresh state for the desktop scheduler.
-    pub fn smart_type_projection_work_summary(&self) -> SmartTypeProjectionWorkSummary {
-        let summary = self.smart_type_projection.work_summary();
-        if !self.smart_type_runtime_policy().enabled {
-            SmartTypeProjectionState::nonretryable(summary)
-        } else {
-            summary
-        }
-    }
-
-    /// Refreshes one due generation without touching Project equality, history,
-    /// dirty state, canonical source, or cast-list revision behavior.
-    pub fn refresh_smart_type_projection(&mut self) -> SmartTypeRefreshOutcome {
-        if !self.smart_type_runtime_policy().enabled {
-            return SmartTypeRefreshOutcome::default();
-        }
-        self.smart_type_projection.refresh(&self.project)
+    pub fn smart_type_projection_generation(&self) -> u64 {
+        self.smart_type_projection.generation
     }
 
     /// Returns the current transient app policy in constant time.
@@ -587,23 +537,4 @@ pub(super) fn effective_smart_type_selected_entry<'a>(
         }
     }
     None
-}
-
-/// Bounded compatibility query over effective persistent-list membership.
-pub(super) fn fresh_smart_type_suggestions(
-    project: &Project,
-    category: SmartTypeCategory,
-    prefix: &str,
-    current_owner: Option<&str>,
-) -> Option<Vec<String>> {
-    let _ = current_owner;
-    let list = effective_stored_lists(project).into_iter().nth(
-        SmartTypeCategory::ALL
-            .iter()
-            .position(|value| *value == category)?,
-    )?;
-    if !list.is_available() {
-        return None;
-    }
-    Some(cached_smart_type_suggestions(&list, prefix))
 }

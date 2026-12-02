@@ -19,7 +19,7 @@ Requirements: [features/native-document-lifecycle.md](../../requirements/feature
 - `apps/scriptcraft/src/platform/macos/macos_open_documents.rs` — Open Documents Apple-event target.
 - `apps/scriptcraft/src/platform/macos/macos_document_open.rs` — bounded inbox and initial-slot allocation.
 - `apps/scriptcraft/src/platform/macos/macos_lifecycle.rs` — native Quit handler.
-- `crates/scriptcraft-session/src/storage/save.rs::save_session` — detached candidate, reread compare, publication, rebase.
+- `crates/scriptcraft-session/src/storage/save.rs::save_session_with_view_state` — detached candidate, reread compare, publication, rebase.
 
 ## Flow
 

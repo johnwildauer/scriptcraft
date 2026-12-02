@@ -365,26 +365,6 @@ impl EditingSession {
         )
     }
 
-    /// Joins adjacent same-role paragraphs while retaining the left source
-    /// identity. The removed owner's source subtree is discarded transactionally.
-    pub fn join_with_next(&mut self) -> Result<(), EditError> {
-        self.mutate_structural(
-            MutationValidationScope::Complete,
-            |project, selection, _generated, _policy| {
-                let (start, end) = selection.ordered();
-                if start != end || start.offset != project.elements[start.element].text.len() {
-                    return Err(EditError::InvalidSelection);
-                }
-                let offset = project.elements[start.element].text.len();
-                join_at(project, start.element)?;
-                Ok(Selection::caret(Position {
-                    element: start.element,
-                    offset,
-                }))
-            },
-        )
-    }
-
     /// Changes the selected body paragraph to an exact document-owned type.
     /// A real key change resets direct paragraph formatting but retains inline
     /// runs, text, identity, attachments, and dual-dialogue membership.

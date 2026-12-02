@@ -177,10 +177,6 @@ impl ScriptNoteIdentityRebase {
         self.notes.get(candidate_id)
     }
 
-    pub fn paragraph_id(&self, candidate_id: &StableId) -> Option<&StableId> {
-        self.paragraphs.get(candidate_id)
-    }
-
     /// Rebase active text selection through durable note/paragraph identity.
     /// Paragraphs lacking durable IDs are matched only by unique exact content
     /// within their already-mapped note; no vector-position fallback is used.

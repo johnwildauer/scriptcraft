@@ -284,7 +284,7 @@ impl EditingSession {
         let generation = state.generation;
         let document_identity = Arc::clone(self.project.layout_identity());
         let result = (|| {
-            let defaults = scriptcraft_fdx::builtin_smart_type_defaults().map_err(|_| ())?;
+            let defaults = super::smart_type_learning::packaged_defaults().map_err(|_| ())?;
             let grammar = build_smart_type_recognition(self.project.smart_type(), &defaults)
                 .map_err(|_| ())?;
             let counts = if self.smart_type_projection.ranking.counts_dirty {
@@ -344,13 +344,5 @@ impl EditingSession {
             self.smart_type_projection.bump_generation();
         }
         outcome
-    }
-
-    /// Clears presentation ordering while retaining a valid disposable count map.
-    pub fn clear_smart_type_ranking_overlay(&mut self) {
-        let had_overlay = self.smart_type_projection.ranking.clear_overlay();
-        if had_overlay {
-            self.smart_type_projection.bump_generation();
-        }
     }
 }

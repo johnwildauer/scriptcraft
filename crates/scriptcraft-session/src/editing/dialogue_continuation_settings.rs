@@ -1,6 +1,5 @@
 //! Atomic edits for the document-owned dialogue continuation settings.
 
-use super::history::Snapshot;
 use super::{validate_full_candidate, EditError, EditingSession};
 use scriptcraft_model::{DialogueContinuationSettings, DialogueMarkerTypography, ModelError};
 use std::sync::Arc;
@@ -153,20 +152,8 @@ impl EditingSession {
             &self.script_note_selection,
         )?;
 
-        self.push_history(Snapshot {
-            project: self.project.clone(),
-            selection: self.selection,
-            title_selection: self.title_selection,
-            beat_selection: self.beat_selection.clone(),
-            beat_typing_style: self.beat_typing_style,
-            beat_typing_formatting: self.beat_typing_formatting,
-            script_note_typing_style: self.script_note_typing_style,
-            script_note_typing_formatting: self.script_note_typing_formatting,
-            title_typing_style: self.title_typing_style,
-            body_typing_style: self.body_typing_style,
-            body_typing_formatting: self.body_typing_formatting,
-            generated_parentheticals: self.generated_parentheticals.clone(),
-        });
+        let snapshot = self.snapshot_of(self.project.clone());
+        self.push_history(snapshot);
         self.speech_relationship_projection
             .note_project_change(&self.project, &candidate);
         self.project = candidate;
@@ -175,7 +162,6 @@ impl EditingSession {
         self.dialogue_continuation_generation =
             self.dialogue_continuation_generation.wrapping_add(1);
         self.dirty = self.project != self.clean_project;
-        self.validated_baseline = true;
         self.mark_mutated();
         Ok(())
     }

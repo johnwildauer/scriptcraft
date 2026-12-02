@@ -10,12 +10,12 @@
 - `crates/scriptcraft-session/src/editing/mod.rs::EditError` — public editing API and error type.
 - `crates/scriptcraft-session/src/editing/candidate.rs` — detached candidate construction, scoped/full validation, publication.
 - `crates/scriptcraft-session/src/editing/history.rs` — `Snapshot`, undo/redo. `editing/selection.rs` — selection validation/remap.
-- `crates/scriptcraft-session/src/editing/body.rs`, `text.rs`, `body_change.rs`, `formatting.rs`, `title.rs` — text, run, and formatting edits per surface.
+- `crates/scriptcraft-session/src/editing/body.rs`, `text.rs`, `rich_paragraph.rs`, `formatting.rs`, `title.rs` — text, run, and formatting edits per surface.
 - `crates/scriptcraft-session/src/editing/structure.rs` — split, join, delete, exact-key Type change. `editing/policy.rs` — Enter/Tab Behavior decisions, generated Parentheticals.
 - `crates/scriptcraft-session/src/editing/definitions.rs` — definition-registry replacement with explicit key remap. `editing/derived.rs` — derived invalidation and safe-stop refresh.
 - `crates/scriptcraft-session/src/editing/completion.rs` — evidence-bound completion acceptance and Tab preparation.
 - Feature projections hosted here, rules in the feature blueprints: `editing/beat_board.rs`, `editing/beat_rebase.rs`, `editing/dialogue_alts.rs`, `editing/dual_dialogue.rs`, `editing/script_notes.rs`, `editing/script_note_rebase.rs`, `editing/story_map.rs`, `editing/smart_type.rs`, `editing/smart_type_learning.rs`, `editing/smart_type_ranking.rs`, `editing/smart_type_settings.rs`, `editing/ignored_words.rs`, `editing/dialogue_continuation_settings.rs`, `editing/speech_relationships.rs`.
-- Native save/rebase and storage live in `crates/scriptcraft-session/src/storage/native_session.rs` and `crates/scriptcraft-session/src/storage/save.rs`.
+- Native save/rebase and storage live in `crates/scriptcraft-session/src/storage/save.rs`.
 
 ## Contracts
 - **Invariants:**

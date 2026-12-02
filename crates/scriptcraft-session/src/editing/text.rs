@@ -1,8 +1,6 @@
-use super::selection::{validate_position, validate_title_position};
+use super::selection::validate_position;
 use super::structure::remove_body_owner_raw;
 use super::{EditError, Position};
-#[path = "body_change.rs"]
-pub(super) mod body_change;
 use scriptcraft_model::formatted_text::{
     canonical_style_value, canonicalize_run_attributes, insert_run_attribute, normalize_runs,
     parse_style_attribute, project_style_at_caret, toggle_paragraph_run_styles, ParagraphTarget,
@@ -10,40 +8,10 @@ use scriptcraft_model::formatted_text::{
 };
 use scriptcraft_model::preservation::PreservationError;
 use scriptcraft_model::{
-    BodyOwner, Project, RunAttribute, ScreenplayElement, TextRun, TitlePageParagraph,
-    MAX_TEXT_BYTES,
+    BodyOwner, Project, RunAttribute, ScreenplayElement, TextRun, MAX_TEXT_BYTES,
 };
 
-pub(super) fn effective_title_runs(paragraph: &TitlePageParagraph) -> Vec<TextRun> {
-    if paragraph.runs.is_empty() {
-        if paragraph.text.is_empty() {
-            Vec::new()
-        } else {
-            vec![TextRun {
-                text: paragraph.text.clone(),
-                attributes: Vec::new(),
-            }]
-        }
-    } else {
-        paragraph.runs.clone()
-    }
-}
-
-pub(super) fn title_run_attributes_at(
-    runs: &[TextRun],
-    offset: usize,
-    total: usize,
-) -> Vec<RunAttribute> {
-    let mut cursor = 0usize;
-    for run in runs {
-        let limit = cursor.saturating_add(run.text.len());
-        if offset < limit || (offset == total && limit == total) {
-            return run.attributes.clone();
-        }
-        cursor = limit;
-    }
-    Vec::new()
-}
+pub(super) use super::rich_paragraph::{next_boundary, previous_boundary, slice_runs};
 
 pub(super) fn apply_typing_styles(
     mut attributes: Vec<RunAttribute>,
@@ -369,7 +337,11 @@ fn replace_cross_element_runs(
     let left_runs = effective_runs(left);
     let right_runs = effective_runs(right);
     let mut result = slice_runs(&left_runs, 0, start.offset);
-    let insertion_attributes = run_attributes_at(&left_runs, start.offset);
+    let insertion_attributes = super::rich_paragraph::attributes_at(
+        &left_runs,
+        start.offset,
+        left_runs.iter().map(|run| run.text.len()).sum(),
+    );
     push_run(&mut result, inserted, insertion_attributes);
     let suffix_runs = if start.element == end.element {
         slice_runs(&left_runs, end.offset, left.text.len())
@@ -401,39 +373,6 @@ pub(super) fn effective_runs(element: &ScreenplayElement) -> Vec<TextRun> {
     }
 }
 
-pub(super) fn slice_runs(runs: &[TextRun], start: usize, end: usize) -> Vec<TextRun> {
-    let mut result = Vec::new();
-    let mut base = 0usize;
-    for run in runs {
-        let limit = base.saturating_add(run.text.len());
-        let from = start.saturating_sub(base).min(run.text.len());
-        let to = end.saturating_sub(base).min(run.text.len());
-        if from < to {
-            result.push(TextRun {
-                text: run.text[from..to].to_owned(),
-                attributes: run.attributes.clone(),
-            });
-        }
-        base = limit;
-        if base >= end {
-            break;
-        }
-    }
-    result
-}
-
-pub(super) fn run_attributes_at(runs: &[TextRun], offset: usize) -> Vec<RunAttribute> {
-    let mut base = 0usize;
-    for run in runs {
-        let limit = base.saturating_add(run.text.len());
-        if offset < limit || (offset == limit && limit == runs.iter().map(|r| r.text.len()).sum()) {
-            return run.attributes.clone();
-        }
-        base = limit;
-    }
-    Vec::new()
-}
-
 pub(super) fn push_run(runs: &mut Vec<TextRun>, text: &str, attributes: Vec<RunAttribute>) {
     if text.is_empty() {
         return;
@@ -444,20 +383,40 @@ pub(super) fn push_run(runs: &mut Vec<TextRun>, text: &str, attributes: Vec<RunA
     });
 }
 
-pub(super) fn coalesce_runs(runs: &mut Vec<TextRun>, text: &str) -> Result<(), EditError> {
-    normalize_run_sequence(text, runs)
-}
+pub(super) mod body_change {
+    use super::{EditError, Position};
+    use scriptcraft_model::{
+        flat_document_len, position_to_flat_offset, script_notes::BodyTextReplacement, Project,
+    };
 
-pub(super) fn previous_boundary(text: &str, offset: usize) -> usize {
-    text[..offset]
-        .char_indices()
-        .next_back()
-        .map_or(0, |(index, _)| index)
-}
+    pub(crate) fn text_replacement(
+        project: &Project,
+        start: Position,
+        end: Position,
+        inserted: &str,
+    ) -> Result<BodyTextReplacement, EditError> {
+        let start = position_to_flat_offset(project, start).ok_or(EditError::InvalidSelection)?;
+        let end = position_to_flat_offset(project, end).ok_or(EditError::InvalidSelection)?;
+        flat_replacement(project, start, end, inserted.encode_utf16().count())
+    }
 
-pub(super) fn next_boundary(text: &str, offset: usize) -> usize {
-    text[offset..]
-        .chars()
-        .next()
-        .map_or(offset, |character| offset + character.len_utf8())
+    pub(crate) fn flat_replacement(
+        project: &Project,
+        start: usize,
+        end: usize,
+        inserted_utf16_len: usize,
+    ) -> Result<BodyTextReplacement, EditError> {
+        let document_len = flat_document_len(project).ok_or(EditError::InvalidSelection)?;
+        BodyTextReplacement::new(start, end, inserted_utf16_len, document_len)
+            .ok_or(EditError::InvalidSelection)
+    }
+
+    pub(crate) fn apply(
+        project: &mut Project,
+        replacement: BodyTextReplacement,
+    ) -> Result<(), EditError> {
+        project
+            .apply_body_text_replacement(replacement)
+            .map_err(EditError::Model)
+    }
 }

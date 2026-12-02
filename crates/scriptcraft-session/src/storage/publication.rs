@@ -1,10 +1,10 @@
-use super::candidate::PreparedFdx;
-use super::error::{io_error, FdxStorageError, FdxStorageErrorKind, StorageOperation};
+use super::error::{invalid_fdx, io_error, FdxStorageError, FdxStorageErrorKind, StorageOperation};
 use super::filesystem::FdxStorageFileSystem;
 use super::target::{FdxBaseline, FdxSaveReceipt};
-use scriptcraft_fdx::MAX_SOURCE_BYTES;
+use scriptcraft_fdx::{self as fdx, MAX_SOURCE_BYTES};
+use std::fmt;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Publish a prepared candidate to an existing file only if the file still
 /// exactly matches the baseline obtained from [`open`] (or a prior receipt).
@@ -148,4 +148,28 @@ pub(super) fn nonempty_parent(path: &Path) -> &Path {
     path.parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."))
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct PreparedFdx {
+    pub(super) bytes: Vec<u8>,
+}
+
+impl fmt::Debug for PreparedFdx {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PreparedFdx")
+            .field("byte_count", &self.bytes.len())
+            .finish()
+    }
+}
+
+impl PreparedFdx {
+    pub(super) fn from_validated_bytes(bytes: Vec<u8>) -> Result<Self, FdxStorageError> {
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(FdxStorageError::new(FdxStorageErrorKind::SourceTooLarge));
+        }
+        fdx::read_v6(&bytes).map_err(invalid_fdx)?;
+        Ok(Self { bytes })
+    }
 }

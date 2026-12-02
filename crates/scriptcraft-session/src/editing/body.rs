@@ -168,9 +168,11 @@ impl EditingSession {
         } else {
             BTreeSet::new()
         };
-        self.mutate_structural_with_scene_heading_deletions(
+        self.mutate_with_finalization(
             MutationValidationScope::SingleParagraph,
             generated_scene_heading_deletions,
+            true,
+            None,
             |project, selection, generated, _policy| {
                 let (start, end) = selection.ordered();
                 if start != end {
@@ -277,9 +279,11 @@ impl EditingSession {
         } else {
             BTreeSet::new()
         };
-        self.mutate_structural_with_scene_heading_deletions(
+        self.mutate_with_finalization(
             MutationValidationScope::SingleParagraph,
             generated_scene_heading_deletions,
+            true,
+            None,
             |project, selection, _generated, _policy| {
                 let (start, end) = selection.ordered();
                 if start != end {

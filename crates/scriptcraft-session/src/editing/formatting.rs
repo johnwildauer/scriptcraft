@@ -28,19 +28,7 @@ impl EditingSession {
                 .elements
                 .get(position.element)
                 .ok_or(EditError::InvalidElement)?;
-            let mut next = self.body_typing_formatting;
-            if let Some(font) = patch.font {
-                next.font = Some(font);
-            }
-            if let Some(size) = patch.size {
-                next.size = Some(size);
-            }
-            if let Some(color) = patch.color {
-                next.color = Some(color);
-            }
-            if let Some(background) = patch.background {
-                next.background = Some(background);
-            }
+            let next = super::rich_paragraph::merged_formatting(self.body_typing_formatting, patch);
             if next != self.body_typing_formatting {
                 self.body_typing_formatting = next;
                 self.mark_mutated();

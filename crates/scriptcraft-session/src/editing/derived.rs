@@ -147,14 +147,6 @@ impl EditingSession {
             .extend(deferred_scenes.iter().cloned());
     }
 
-    /// Refreshes derived cast lists without adding a separate undo entry.
-    /// Selection is unchanged; dirty state and revision follow the corrected
-    /// project so cached layout and the clean baseline remain accurate.
-    pub fn refresh_cast_lists(&mut self) -> Result<bool, EditError> {
-        self.refresh_cast_lists_with_outcome()
-            .map(|outcome| outcome.changed)
-    }
-
     /// Refreshes derived data and reports safe-stop deferrals without exposing
     /// document-owned identities or content to the caller.
     pub fn refresh_cast_lists_with_outcome(&mut self) -> Result<CastListCorrection, EditError> {

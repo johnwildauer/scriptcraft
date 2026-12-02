@@ -8,7 +8,7 @@ use scriptcraft_commands::PdfExportOptions;
 use scriptcraft_export as exports;
 use scriptcraft_layout::LayoutEnvironment;
 use scriptcraft_model::typography::ResolvedFontSourceKind;
-use scriptcraft_session::persistence::{FileSystem, StdFileSystem};
+use scriptcraft_session::persistence;
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "windows")]
@@ -75,9 +75,8 @@ enum FountainExportFailure {
     Write,
 }
 
-fn export_pdf_to_selected_path<F: FileSystem>(
+fn export_pdf_to_selected_path(
     picker_result: PdfExportPickerResult,
-    filesystem: &F,
     build_pdf: impl FnOnce(
         scriptcraft_commands::PdfExportOptions,
     ) -> Result<exports::PdfExport, exports::ExportError>,
@@ -96,9 +95,7 @@ fn export_pdf_to_selected_path<F: FileSystem>(
         return Err(PdfExportAdapterError::Path);
     }
     let export = build_pdf(options).map_err(PdfExportAdapterError::Export)?;
-    filesystem
-        .write(&path, &export.bytes)
-        .map_err(PdfExportAdapterError::Write)?;
+    persistence::write(&path, &export.bytes).map_err(PdfExportAdapterError::Write)?;
     Ok(Some(export.typography))
 }
 
@@ -138,8 +135,7 @@ impl ScriptCraftApp {
             let result = exports::export_fountain(self.session.project())
                 .map_err(FountainExportFailure::Export)
                 .and_then(|text| {
-                    StdFileSystem
-                        .write(&destination, text.as_bytes())
+                    persistence::write(&destination, text.as_bytes())
                         .map_err(|_| FountainExportFailure::Write)
                 });
             self.finish_fountain_export(result);
@@ -155,8 +151,7 @@ impl ScriptCraftApp {
         let result = exports::export_fountain(self.session.project())
             .map_err(FountainExportFailure::Export)
             .and_then(|text| {
-                StdFileSystem
-                    .write(&destination, text.as_bytes())
+                persistence::write(&destination, text.as_bytes())
                     .map_err(|_| FountainExportFailure::Write)
             });
         self.finish_fountain_export(result);
@@ -315,11 +310,9 @@ impl ScriptCraftApp {
         picker_result: PdfExportPickerResult,
         snapshot: Option<print::PrintCompositionSnapshot>,
     ) {
-        match export_pdf_to_selected_path(picker_result, &StdFileSystem, |selected_options| {
-            match snapshot {
-                Some(snapshot) => snapshot.build_pdf_export(selected_options),
-                None => self.build_pdf_with_options(selected_options),
-            }
+        match export_pdf_to_selected_path(picker_result, |selected_options| match snapshot {
+            Some(snapshot) => snapshot.build_pdf_export(selected_options),
+            None => self.build_pdf_with_options(selected_options),
         }) {
             Ok(None) => {}
             Ok(Some(report)) if report.is_empty() => self.clear_error(),

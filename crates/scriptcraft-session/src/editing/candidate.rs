@@ -3,7 +3,6 @@
 use super::derived::{
     can_skip_derived_invalidation, classify_derived_invalidation, PendingDerivedInvalidation,
 };
-use super::history::Snapshot;
 use super::selection::SelectionOrdering;
 use super::smart_type_learning::SmartTypeFinalization;
 use super::structure::{
@@ -36,7 +35,7 @@ impl EditingSession {
             &EditPolicy,
         ) -> Result<Selection, EditError>,
     {
-        self.mutate_with_scene_heading_deletions(requested_scope, BTreeSet::new(), false, operation)
+        self.mutate_with_finalization(requested_scope, BTreeSet::new(), false, None, operation)
     }
 
     pub(super) fn mutate_structural<F>(
@@ -52,53 +51,7 @@ impl EditingSession {
             &EditPolicy,
         ) -> Result<Selection, EditError>,
     {
-        self.mutate_with_scene_heading_deletions(requested_scope, BTreeSet::new(), true, operation)
-    }
-
-    pub(super) fn mutate_structural_with_scene_heading_deletions<F>(
-        &mut self,
-        requested_scope: MutationValidationScope,
-        generated_scene_heading_deletions: BTreeSet<StableId>,
-        operation: F,
-    ) -> Result<(), EditError>
-    where
-        F: FnMut(
-            &mut Project,
-            &Selection,
-            &mut BTreeSet<String>,
-            &EditPolicy,
-        ) -> Result<Selection, EditError>,
-    {
-        self.mutate_with_scene_heading_deletions(
-            requested_scope,
-            generated_scene_heading_deletions,
-            true,
-            operation,
-        )
-    }
-
-    pub(super) fn mutate_with_scene_heading_deletions<F>(
-        &mut self,
-        requested_scope: MutationValidationScope,
-        generated_scene_heading_deletions: BTreeSet<StableId>,
-        structural: bool,
-        mut operation: F,
-    ) -> Result<(), EditError>
-    where
-        F: FnMut(
-            &mut Project,
-            &Selection,
-            &mut BTreeSet<String>,
-            &EditPolicy,
-        ) -> Result<Selection, EditError>,
-    {
-        self.mutate_with_finalization(
-            requested_scope,
-            generated_scene_heading_deletions,
-            structural,
-            None,
-            operation,
-        )
+        self.mutate_with_finalization(requested_scope, BTreeSet::new(), true, None, operation)
     }
 
     pub(super) fn mutate_with_smart_type_finalization<F>(
@@ -125,7 +78,7 @@ impl EditingSession {
         )
     }
 
-    fn mutate_with_finalization<F>(
+    pub(super) fn mutate_with_finalization<F>(
         &mut self,
         requested_scope: MutationValidationScope,
         generated_scene_heading_deletions: BTreeSet<StableId>,
@@ -163,12 +116,29 @@ impl EditingSession {
                 &mut first_generated,
                 &self.policy,
             );
+            let mut retry_unwrapped = |unwrap_ids: &[StableId]| -> Result<
+                (Project, BTreeSet<String>, Selection),
+                EditError,
+            > {
+                let mut retry_project = baseline.clone();
+                unwrap_dual_dialogue_groups(&mut retry_project, unwrap_ids)?;
+                let retry_selection =
+                    remap_selection_by_identity(baseline, &retry_project, self.selection)?;
+                let mut retry_generated = baseline_generated.clone();
+                let selection = operation(
+                    &mut retry_project,
+                    &retry_selection,
+                    &mut retry_generated,
+                    &self.policy,
+                )?;
+                Ok((retry_project, retry_generated, selection))
+            };
             let (mut project, mut generated, selection) = match first_result {
                 Ok(selection) => {
-                    dual_dialogue::prune_removed_group_paragraphs(&baseline, &mut first_project);
+                    dual_dialogue::prune_removed_group_paragraphs(baseline, &mut first_project);
                     let plan = if structural {
                         dual_dialogue::classify_structural_result(
-                            &baseline,
+                            baseline,
                             self.selection,
                             &first_project,
                         )
@@ -189,56 +159,16 @@ impl EditingSession {
                     if unwrap_ids.is_empty() {
                         (first_project, first_generated, selection)
                     } else {
-                        let retry_result =
-                            (|| -> Result<(Project, BTreeSet<String>, Selection), EditError> {
-                                let mut retry_project = baseline.clone();
-                                unwrap_dual_dialogue_groups(&mut retry_project, &unwrap_ids)?;
-                                let retry_selection = remap_selection_by_identity(
-                                    &baseline,
-                                    &retry_project,
-                                    self.selection,
-                                )?;
-                                let mut retry_generated = baseline_generated.clone();
-                                let selection_result = operation(
-                                    &mut retry_project,
-                                    &retry_selection,
-                                    &mut retry_generated,
-                                    &self.policy,
-                                );
-                                let selection = selection_result?;
-                                Ok((retry_project, retry_generated, selection))
-                            })();
-                        let (retry_project, retry_generated, selection) = retry_result?;
-                        (retry_project, retry_generated, selection)
+                        retry_unwrapped(&unwrap_ids)?
                     }
                 }
                 Err(error @ EditError::InlineAltsRoleChange) => return Err(error),
                 Err(first_error) if structural => {
-                    let unwrap_ids = groups_touched_by_selection(&baseline, self.selection);
+                    let unwrap_ids = groups_touched_by_selection(baseline, self.selection);
                     if unwrap_ids.is_empty() {
                         return Err(first_error);
                     }
-                    let retry_result =
-                        (|| -> Result<(Project, BTreeSet<String>, Selection), EditError> {
-                            let mut retry_project = baseline.clone();
-                            unwrap_dual_dialogue_groups(&mut retry_project, &unwrap_ids)?;
-                            let retry_selection = remap_selection_by_identity(
-                                &baseline,
-                                &retry_project,
-                                self.selection,
-                            )?;
-                            let mut retry_generated = baseline_generated.clone();
-                            let selection_result = operation(
-                                &mut retry_project,
-                                &retry_selection,
-                                &mut retry_generated,
-                                &self.policy,
-                            );
-                            let selection = selection_result?;
-                            Ok((retry_project, retry_generated, selection))
-                        })();
-                    let (retry_project, retry_generated, selection) = retry_result?;
-                    (retry_project, retry_generated, selection)
+                    retry_unwrapped(&unwrap_ids)?
                 }
                 Err(error) => return Err(error),
             };
@@ -262,7 +192,6 @@ impl EditingSession {
                 })
             });
             let scoped_preconditions = !structural
-                && self.validated_baseline
                 && requested_element.as_ref().is_some_and(|id| {
                     project.elements.len() == self.project.elements.len()
                         && project
@@ -395,26 +324,13 @@ impl EditingSession {
             self.speech_relationship_projection
                 .note_project_change(&self.project, &project);
             let replaced_project = std::mem::replace(&mut self.project, project);
-            self.push_history(Snapshot {
-                project: replaced_project,
-                selection: self.selection,
-                title_selection: self.title_selection,
-                beat_selection: self.beat_selection.clone(),
-                beat_typing_style: self.beat_typing_style,
-                beat_typing_formatting: self.beat_typing_formatting,
-                script_note_typing_style: self.script_note_typing_style,
-                script_note_typing_formatting: self.script_note_typing_formatting,
-                title_typing_style: self.title_typing_style,
-                body_typing_style: self.body_typing_style,
-                body_typing_formatting: self.body_typing_formatting,
-                generated_parentheticals: self.generated_parentheticals.clone(),
-            });
+            let snapshot = self.snapshot_of(replaced_project);
+            self.push_history(snapshot);
             self.selection = selection;
             self.generated_parentheticals = generated;
             self.redo.clear();
             self.revision = self.revision.saturating_add(1);
             self.dirty = self.project != self.clean_project;
-            self.validated_baseline = true;
             self.pending_derived_invalidation
                 .merge(derived_invalidation);
             self.mark_mutated();

@@ -160,10 +160,8 @@ pub(crate) struct TitlePageViewState {
 #[derive(Default)]
 pub(crate) struct SmartTypeScheduler {
     pub(crate) document_identity: Option<std::sync::Arc<()>>,
-    pub(crate) observed_projection_generation: u64,
     pub(crate) observed_learning_generation: u64,
     pub(crate) observed_ranking_generation: u64,
-    pub(crate) projection_deadline: Option<Instant>,
     pub(crate) learning_deadline: Option<Instant>,
     pub(crate) ranking_deadline: Option<Instant>,
 }
@@ -181,9 +179,6 @@ impl SmartTypeScheduler {
         let due = now
             .checked_add(CAST_LIST_REFRESH_QUIET_DELAY)
             .unwrap_or(now);
-        let projection = session.smart_type_projection_work_summary();
-        scheduler.observed_projection_generation = projection.generation;
-        scheduler.projection_deadline = projection.retryable.then_some(due);
         let learning = session.smart_type_learning_work_summary();
         scheduler.observed_learning_generation = learning.generation;
         scheduler.learning_deadline = learning.retryable.then_some(due);

@@ -97,14 +97,6 @@ impl ScriptCraftApp {
             };
         }
 
-        let projection = self.session.smart_type_projection_work_summary();
-        reconcile_smart_type_job(
-            &mut self.smart_type_scheduler.observed_projection_generation,
-            &mut self.smart_type_scheduler.projection_deadline,
-            projection.generation,
-            projection.retryable,
-            now,
-        );
         if self.session.smart_type_learning_allowed() {
             let learning = self.session.smart_type_learning_work_summary();
             reconcile_smart_type_job(
@@ -210,18 +202,6 @@ impl ScriptCraftApp {
         self.synchronize_smart_type_scheduler(now);
 
         let mut visible_changed = false;
-        let projection = self.session.smart_type_projection_work_summary();
-        if projection.retryable
-            && projection.generation == self.smart_type_scheduler.observed_projection_generation
-            && self
-                .smart_type_scheduler
-                .projection_deadline
-                .is_some_and(|deadline| now >= deadline)
-        {
-            self.smart_type_scheduler.projection_deadline = None;
-            visible_changed |= self.session.refresh_smart_type_projection().changed;
-        }
-
         if learning_allowed {
             let learning = self.session.smart_type_learning_work_summary();
             if learning.retryable
@@ -282,7 +262,6 @@ impl ScriptCraftApp {
         if visible_changed {
             self.request_repaint(ctx);
         } else if let Some(deadline) = [
-            self.smart_type_scheduler.projection_deadline,
             self.smart_type_scheduler.learning_deadline,
             self.smart_type_scheduler.ranking_deadline,
         ]

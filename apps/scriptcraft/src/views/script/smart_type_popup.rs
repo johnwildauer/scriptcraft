@@ -323,7 +323,7 @@ impl ScriptCraftApp {
             return None;
         }
         let prefix = owner.text.get(component.range.clone())?.to_owned();
-        let work_generation = self.session.smart_type_projection_work_summary().generation;
+        let work_generation = self.session.smart_type_projection_generation();
         let occurrence = if component.category == SmartTypeCategory::Extensions {
             component.range.start.saturating_sub(1)
         } else {

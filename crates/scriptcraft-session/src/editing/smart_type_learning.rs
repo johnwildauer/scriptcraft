@@ -401,7 +401,7 @@ pub fn build_smart_type_recognition(
     .map_err(|_| SmartTypeListActionError::RecognitionUnavailable)
 }
 
-fn packaged_defaults() -> Result<SmartTypeSettings, SmartTypeListActionError> {
+pub(super) fn packaged_defaults() -> Result<SmartTypeSettings, SmartTypeListActionError> {
     static DEFAULTS: OnceLock<Option<SmartTypeSettings>> = OnceLock::new();
     DEFAULTS
         .get_or_init(|| scriptcraft_fdx::builtin_smart_type_defaults().ok())
@@ -873,11 +873,6 @@ impl EditingSession {
             work_generation: self.smart_type_projection.learning.generation(),
             learning_permission_epoch: self.smart_type_learning_permission_epoch(),
         }
-    }
-
-    /// Marks one later bounded learning generation dirty without doing work.
-    pub fn invalidate_smart_type_learning(&mut self) {
-        self.smart_type_projection.learning.invalidate();
     }
 
     /// Performs one explicitly requested, stale-guarded, bounded catch-up.

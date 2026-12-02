@@ -273,10 +273,11 @@ impl EditingSession {
     /// Returns `false` without publishing when the target is ineligible.
     pub fn add_dialogue_alt(&mut self) -> Result<bool, EditError> {
         let mut applied = false;
-        self.mutate_with_scene_heading_deletions(
+        self.mutate_with_finalization(
             MutationValidationScope::Complete,
             BTreeSet::new(),
             false,
+            None,
             |project, selection, _, _| {
                 let Some(selected) = selected_dialogue(project, *selection) else {
                     return Ok(*selection);
@@ -308,10 +309,11 @@ impl EditingSession {
         direction: DialogueAltDirection,
     ) -> Result<bool, EditError> {
         let mut applied = false;
-        self.mutate_with_scene_heading_deletions(
+        self.mutate_with_finalization(
             MutationValidationScope::Complete,
             BTreeSet::new(),
             false,
+            None,
             |project, selection, _, _| {
                 let Some(selected) = selected_dialogue(project, *selection) else {
                     return Ok(*selection);
@@ -346,10 +348,11 @@ impl EditingSession {
     /// Returns `false` without publishing when ineligible.
     pub fn delete_dialogue_alt(&mut self) -> Result<bool, EditError> {
         let mut applied = false;
-        self.mutate_with_scene_heading_deletions(
+        self.mutate_with_finalization(
             MutationValidationScope::Complete,
             BTreeSet::new(),
             false,
+            None,
             |project, selection, _, _| {
                 let Some(selected) = selected_dialogue(project, *selection) else {
                     return Ok(*selection);

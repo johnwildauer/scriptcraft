@@ -1,7 +1,6 @@
 //! Transactional replacement of document definitions and explicit type keys.
 
 use super::derived::PendingDerivedInvalidation;
-use super::history::Snapshot;
 use super::selection::{validate_selection, validate_title_selection};
 use super::{validate_full_candidate, EditError, EditingSession};
 use scriptcraft_fdx::{reconcile_project_element_settings, replace_project_element_settings};
@@ -32,17 +31,6 @@ pub struct ElementDefinitionCandidate {
     /// Optional ordered direct-root ElementSettings nodes, reserved for a
     /// caller that intentionally supplies a retained source projection.
     pub retained_settings_replacement: Option<Vec<PreservedElement>>,
-}
-
-impl ElementDefinitionCandidate {
-    pub fn new(definitions: Vec<ElementDefinition>) -> Self {
-        Self {
-            definitions,
-            body_remappings: Vec::new(),
-            title_remappings: Vec::new(),
-            retained_settings_replacement: None,
-        }
-    }
 }
 
 impl EditingSession {
@@ -170,20 +158,8 @@ impl EditingSession {
             return Ok(());
         }
 
-        self.push_history(Snapshot {
-            project: self.project.clone(),
-            selection: self.selection,
-            title_selection: self.title_selection,
-            beat_selection: self.beat_selection.clone(),
-            beat_typing_style: self.beat_typing_style,
-            beat_typing_formatting: self.beat_typing_formatting,
-            script_note_typing_style: self.script_note_typing_style,
-            script_note_typing_formatting: self.script_note_typing_formatting,
-            title_typing_style: self.title_typing_style,
-            body_typing_style: self.body_typing_style,
-            body_typing_formatting: self.body_typing_formatting,
-            generated_parentheticals: self.generated_parentheticals.clone(),
-        });
+        let snapshot = self.snapshot_of(self.project.clone());
+        self.push_history(snapshot);
         self.smart_type_projection
             .note_project_change(&self.project, &project, None);
         self.speech_relationship_projection
@@ -193,7 +169,6 @@ impl EditingSession {
         self.redo.clear();
         self.revision = self.revision.saturating_add(1);
         self.dirty = self.project != self.clean_project;
-        self.validated_baseline = true;
         self.pending_derived_invalidation = PendingDerivedInvalidation::Complete;
         self.deferred_derived_scenes.clear();
         self.failed_derived_complete = false;

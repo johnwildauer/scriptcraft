@@ -19,7 +19,7 @@
 - `crates/scriptcraft-fdx/src/document.rs`, `crates/scriptcraft-fdx/src/context.rs`, `crates/scriptcraft-fdx/src/diagnostics.rs` — `FdxDocument`, `SaveContext`, error and Save diagnostic types.
 - Feature projections hosted here (rules in the feature blueprints): `crates/scriptcraft-fdx/src/beat_board*.rs`, `crates/scriptcraft-fdx/src/story_map*.rs`, `crates/scriptcraft-fdx/src/script_notes*.rs`, `crates/scriptcraft-fdx/src/dialogue_alts*.rs`, `crates/scriptcraft-fdx/src/smart_type*.rs`, `crates/scriptcraft-fdx/src/ignored_words.rs`, `crates/scriptcraft-fdx/src/dialogue_continuation_output.rs`, `crates/scriptcraft-fdx/src/mores_and_continueds.rs`.
 - `crates/scriptcraft-model/src/project.rs`, `crates/scriptcraft-model/src/preservation/tree.rs`, `crates/scriptcraft-model/src/preservation/identity.rs`, `crates/scriptcraft-model/src/preservation/reconciliation.rs` — retained state, identities, managed-source projection (FDX interprets and emits; it does not own them).
-- `crates/scriptcraft-session/src/storage/` — `open.rs`, `filesystem.rs`, `candidate.rs`, `publication.rs`, `save.rs`, `target.rs`, `native_session.rs`.
+- `crates/scriptcraft-session/src/storage/` — `filesystem.rs`, `publication.rs`, `save.rs`, `target.rs`.
 - Entry points: `read_v6`, `write_v6_for_transactional_save`, `FdxDocument`, `SaveContext`, `save_session_with_view_state`, `PreparedFdx`, `FdxSaveTarget`, `FdxBaseline`.
 
 ## Contracts

@@ -1,4 +1,4 @@
-use super::super::error::{FdxStorageError, FdxStorageErrorKind};
+use super::super::error::FdxStorageError;
 use std::fs::OpenOptions;
 use std::os::unix::fs::OpenOptionsExt;
 

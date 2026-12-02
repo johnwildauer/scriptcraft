@@ -3,7 +3,7 @@
 use super::EditingSession;
 use scriptcraft_model::{
     derive_speech_relationships, unchanged_speech_scenes, Project, SmartTypeCategory,
-    SpeechRelationshipProjection, SpeechRelationshipProjectionError,
+    SpeechRelationshipProjection,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -252,11 +252,5 @@ impl EditingSession {
 
     pub fn refresh_speech_relationship_projection(&mut self) -> SpeechRelationshipRefreshOutcome {
         self.speech_relationship_projection.refresh(&self.project)
-    }
-
-    pub fn derive_speech_relationships_fresh(
-        &self,
-    ) -> Result<SpeechRelationshipProjection, SpeechRelationshipProjectionError> {
-        derive_speech_relationships(&self.project)
     }
 }

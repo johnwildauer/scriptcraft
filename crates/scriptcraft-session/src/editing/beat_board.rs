@@ -1,9 +1,14 @@
 //! Beat edits publish semantic board and identity graph together; XML is projected on save.
-use super::{history::Snapshot, EditError, EditingSession};
+use super::rich_paragraph::{
+    attributes_at, effective_runs, merged_formatting, next_boundary, ordered, paragraph_span,
+    previous_boundary, slice_runs, styled_attributes,
+};
+use super::{EditError, EditingSession};
 use scriptcraft_model::formatted_text::{
-    clear_supported_styles_over_ranges, parse_style_attribute, project_style_at_caret,
-    set_inline_run_formatting_for_range, toggle_style_over_ranges, InlineRunFormattingPatch,
-    RunBoundaryAffinity, RunStyle, RunStyleFlags, RunStyleRange,
+    clear_supported_styles_over_ranges, project_style_at_caret,
+    set_inline_run_formatting_for_range, toggle_style_over_ranges, FormattedTextError,
+    InlineRunFormattingPatch, RunBoundaryAffinity, RunStyle, RunStyleEdit, RunStyleFlags,
+    RunStyleRange,
 };
 use scriptcraft_model::formatting::{
     FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing, SourceParagraphOverrides,
@@ -18,7 +23,7 @@ use scriptcraft_model::{
     DEFAULT_CARD_HEIGHT, DEFAULT_CARD_WIDTH, MAX_CARD_HEIGHT, MAX_CARD_WIDTH, MIN_CARD_HEIGHT,
     MIN_CARD_WIDTH,
 };
-use scriptcraft_model::{RunAttribute, TextRun, MAX_TEXT_BYTES};
+use scriptcraft_model::{TextRun, MAX_TEXT_BYTES};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,12 +104,7 @@ pub(super) fn validate_beat_selection(
             anchor,
             focus,
         } => {
-            let card = project
-                .beat_board()
-                .cards
-                .iter()
-                .find(|c| &c.id == card)
-                .ok_or(EditError::InvalidSelection)?;
+            let card = beat_card(project, card)?;
             let valid = |position: BeatTextPosition| {
                 let text = match field {
                     BeatTextField::Title if position.paragraph == 0 => Some(card.title.as_str()),
@@ -320,98 +320,6 @@ fn paragraph_defaults() -> SourceParagraphOverrides {
     settings
 }
 
-fn effective_beat_runs(paragraph: &BeatParagraph) -> Vec<TextRun> {
-    super::rich_paragraph::effective_runs(&paragraph.text, &paragraph.runs)
-}
-
-fn slice_beat_runs(runs: &[TextRun], start: usize, end: usize) -> Vec<TextRun> {
-    super::rich_paragraph::slice_runs(runs, start, end)
-}
-
-fn attributes_at(runs: &[TextRun], offset: usize, total: usize) -> Vec<RunAttribute> {
-    super::rich_paragraph::attributes_at(runs, offset, total)
-}
-
-fn insert_attribute(attributes: &mut Vec<RunAttribute>, name: &str, value: Option<String>) {
-    if let Some(index) = attributes
-        .iter()
-        .position(|attribute| attribute.name == name)
-    {
-        if let Some(value) = value {
-            attributes[index].value = value;
-        } else {
-            attributes.remove(index);
-        }
-    } else if let Some(value) = value {
-        attributes.push(RunAttribute {
-            name: name.to_owned(),
-            value,
-        });
-    }
-}
-
-fn styled_attributes(
-    mut attributes: Vec<RunAttribute>,
-    style: RunStyleFlags,
-    patch: InlineRunFormattingPatch,
-    apply_typing: bool,
-) -> Result<Vec<RunAttribute>, EditError> {
-    if apply_typing {
-        let projection = parse_style_attribute(&attributes).map_err(EditError::FormattedText)?;
-        let tokens = [
-            (RunStyle::Bold, "Bold"),
-            (RunStyle::Italics, "Italic"),
-            (RunStyle::Underline, "Underline"),
-            (RunStyle::Strikethrough, "Strikeout"),
-            (RunStyle::AllCaps, "AllCaps"),
-        ];
-        let mut style_values = tokens
-            .iter()
-            .filter_map(|(key, token)| style.contains(*key).then_some(*token).map(str::to_owned))
-            .collect::<Vec<_>>();
-        style_values.extend(projection.unknown_tokens);
-        let style_value = (!style_values.is_empty()).then(|| style_values.join("+"));
-        insert_attribute(&mut attributes, "Style", style_value);
-    }
-    if let Some(value) = patch.font {
-        insert_attribute(
-            &mut attributes,
-            "Font",
-            value.map(|v| v.fdx_value().to_owned()),
-        );
-    }
-    if let Some(value) = patch.size {
-        insert_attribute(
-            &mut attributes,
-            "Size",
-            value.map(|v| v.points().to_string()),
-        );
-    }
-    if let Some(value) = patch.color {
-        insert_attribute(
-            &mut attributes,
-            "Color",
-            value.map(|v| v.fdx_value().to_owned()),
-        );
-    }
-    if let Some(value) = patch.background {
-        insert_attribute(
-            &mut attributes,
-            "Background",
-            value.map(|v| v.fdx_value().to_owned()),
-        );
-    }
-    Ok(attributes)
-}
-
-fn previous_boundary(text: &str, offset: usize) -> usize {
-    super::rich_paragraph::previous_boundary(text, offset)
-}
-
-fn next_boundary(text: &str, offset: usize) -> usize {
-    super::rich_paragraph::next_boundary(text, offset)
-}
-
 fn register_paragraph(project: &mut Project, id: &str) -> Result<(), EditError> {
     if let Some(state) = project.preservation.as_mut() {
         let identity = ForeignIdentity::new(ForeignIdDomain::Paragraph, id)
@@ -565,6 +473,15 @@ impl BeatParagraphIdAllocators {
     }
 }
 
+fn beat_card<'a>(project: &'a Project, card: &StableId) -> Result<&'a BeatCard, EditError> {
+    project
+        .beat_board()
+        .cards
+        .iter()
+        .find(|item| &item.id == card)
+        .ok_or(EditError::InvalidSelection)
+}
+
 fn set_paragraph_text(
     paragraph: &mut BeatParagraph,
     text: String,
@@ -595,13 +512,9 @@ impl EditingSession {
                 anchor,
                 focus,
             } if anchor == focus => {
-                let paragraph = self
-                    .project
-                    .beat_board()
-                    .cards
-                    .iter()
-                    .find(|item| &item.id == card)
-                    .and_then(|item| item.paragraphs.get(focus.paragraph))
+                let paragraph = beat_card(&self.project, card)?
+                    .paragraphs
+                    .get(focus.paragraph)
                     .ok_or(EditError::InvalidSelection)?;
                 project_style_at_caret(
                     &paragraph.text,
@@ -640,20 +553,7 @@ impl EditingSession {
             return Ok(());
         }
         if changed {
-            let snapshot = Snapshot {
-                project: self.project.clone(),
-                selection: self.selection,
-                title_selection: self.title_selection,
-                beat_selection: self.beat_selection.clone(),
-                title_typing_style: self.title_typing_style,
-                body_typing_style: self.body_typing_style,
-                body_typing_formatting: self.body_typing_formatting,
-                beat_typing_style: self.beat_typing_style,
-                beat_typing_formatting: self.beat_typing_formatting,
-                script_note_typing_style: self.script_note_typing_style,
-                script_note_typing_formatting: self.script_note_typing_formatting,
-                generated_parentheticals: self.generated_parentheticals.clone(),
-            };
+            let snapshot = self.snapshot_of(self.project.clone());
             self.push_history(snapshot);
             self.project = project;
             self.redo.clear();
@@ -684,13 +584,9 @@ impl EditingSession {
             return Err(EditError::InvalidSelection);
         };
         if anchor == focus {
-            let paragraph = self
-                .project
-                .beat_board()
-                .cards
-                .iter()
-                .find(|item| item.id == card)
-                .and_then(|item| item.paragraphs.get(focus.paragraph))
+            let paragraph = beat_card(&self.project, &card)?
+                .paragraphs
+                .get(focus.paragraph)
                 .ok_or(EditError::InvalidSelection)?;
             let current = project_style_at_caret(
                 &paragraph.text,
@@ -704,18 +600,21 @@ impl EditingSession {
             self.mark_mutated();
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
-        let source = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
+        let (start, end) = ordered(anchor, focus);
+        let typing = self.beat_typing_style;
+        self.restyle_beat_body_range(&card, start, end, |ranges| {
+            toggle_style_over_ranges(ranges, typing, style)
+        })
+    }
+
+    fn restyle_beat_body_range(
+        &mut self,
+        card: &StableId,
+        start: BeatTextPosition,
+        end: BeatTextPosition,
+        edit: impl FnOnce(&[RunStyleRange<'_>]) -> Result<Vec<RunStyleEdit>, FormattedTextError>,
+    ) -> Result<(), EditError> {
+        let source = beat_card(&self.project, card)?;
         if end.paragraph >= source.paragraphs.len() {
             return Err(EditError::InvalidSelection);
         }
@@ -725,26 +624,22 @@ impl EditingSession {
                 RunStyleRange {
                     canonical_text: &paragraph.text,
                     runs: &paragraph.runs,
-                    range: (if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    })..(if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    }),
+                    range: paragraph_span(
+                        index,
+                        (start.paragraph, start.offset),
+                        (end.paragraph, end.offset),
+                        paragraph.text.len(),
+                    ),
                 }
             })
             .collect::<Vec<_>>();
-        let edits = toggle_style_over_ranges(&ranges, self.beat_typing_style, style)
-            .map_err(EditError::FormattedText)?;
+        let edits = edit(&ranges).map_err(EditError::FormattedText)?;
         let mut candidate = self.project.clone();
         let mut board = candidate.beat_board().clone();
         let card_index = board
             .cards
             .iter()
-            .position(|item| item.id == card)
+            .position(|item| &item.id == card)
             .ok_or(EditError::InvalidSelection)?;
         for (offset, edit) in edits.into_iter().enumerate() {
             board.cards[card_index].paragraphs[start.paragraph + offset].runs = edit.runs;
@@ -772,53 +667,8 @@ impl EditingSession {
             }
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
-        let source = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
-        if end.paragraph >= source.paragraphs.len() {
-            return Err(EditError::InvalidSelection);
-        }
-        let ranges = (start.paragraph..=end.paragraph)
-            .map(|index| {
-                let paragraph = &source.paragraphs[index];
-                RunStyleRange {
-                    canonical_text: &paragraph.text,
-                    runs: &paragraph.runs,
-                    range: (if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    })..(if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    }),
-                }
-            })
-            .collect::<Vec<_>>();
-        let edits =
-            clear_supported_styles_over_ranges(&ranges).map_err(EditError::FormattedText)?;
-        let mut candidate = self.project.clone();
-        let mut board = candidate.beat_board().clone();
-        let card_index = board
-            .cards
-            .iter()
-            .position(|item| item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
-        for (offset, edit) in edits.into_iter().enumerate() {
-            board.cards[card_index].paragraphs[start.paragraph + offset].runs = edit.runs;
-        }
-        candidate.replace_beat_board(board)?;
-        self.publish_beat(candidate, self.beat_selection.clone())
+        let (start, end) = ordered(anchor, focus);
+        self.restyle_beat_body_range(&card, start, end, clear_supported_styles_over_ranges)
     }
 
     /// Set bounded Font/Size/Color/Highlight fields on the active Beat Body
@@ -840,37 +690,15 @@ impl EditingSession {
             return Err(EditError::InvalidSelection);
         };
         if anchor == focus {
-            let mut next = self.beat_typing_formatting;
-            if let Some(value) = patch.font {
-                next.font = Some(value);
-            }
-            if let Some(value) = patch.size {
-                next.size = Some(value);
-            }
-            if let Some(value) = patch.color {
-                next.color = Some(value);
-            }
-            if let Some(value) = patch.background {
-                next.background = Some(value);
-            }
+            let next = merged_formatting(self.beat_typing_formatting, patch);
             if next != self.beat_typing_formatting {
                 self.beat_typing_formatting = next;
                 self.mark_mutated();
             }
             return Ok(());
         }
-        let (start, end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
-        let source = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
+        let (start, end) = ordered(anchor, focus);
+        let source = beat_card(&self.project, &card)?;
         if end.paragraph >= source.paragraphs.len() {
             return Err(EditError::InvalidSelection);
         }
@@ -884,15 +712,12 @@ impl EditingSession {
         let mut changed = false;
         for index in start.paragraph..=end.paragraph {
             let paragraph = &mut board.cards[card_index].paragraphs[index];
-            let range = (if index == start.paragraph {
-                start.offset
-            } else {
-                0
-            })..(if index == end.paragraph {
-                end.offset
-            } else {
-                paragraph.text.len()
-            });
+            let range = paragraph_span(
+                index,
+                (start.paragraph, start.offset),
+                (end.paragraph, end.offset),
+                paragraph.text.len(),
+            );
             if range.start > range.end
                 || range.end > paragraph.text.len()
                 || !paragraph.text.is_char_boundary(range.start)
@@ -903,7 +728,7 @@ impl EditingSession {
             if range.is_empty() {
                 continue;
             }
-            let source_runs = effective_beat_runs(paragraph);
+            let source_runs = effective_runs(&paragraph.text, &paragraph.runs);
             let normalized =
                 set_inline_run_formatting_for_range(&paragraph.text, &source_runs, range, patch)
                     .map_err(EditError::FormattedText)?;
@@ -1046,18 +871,8 @@ impl EditingSession {
         else {
             return Ok(None);
         };
-        let card = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| &item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
-        let (start, end) = if anchor <= focus {
-            (*anchor, *focus)
-        } else {
-            (*focus, *anchor)
-        };
+        let card = beat_card(&self.project, card)?;
+        let (start, end) = ordered(*anchor, *focus);
         match field {
             BeatTextField::Title => Ok(Some(card.title[start.offset..end.offset].to_owned())),
             BeatTextField::Body => {
@@ -1070,67 +885,17 @@ impl EditingSession {
                         .paragraphs
                         .get(index)
                         .ok_or(EditError::InvalidSelection)?;
-                    let from = if index == start.paragraph {
-                        start.offset
-                    } else {
-                        0
-                    };
-                    let to = if index == end.paragraph {
-                        end.offset
-                    } else {
-                        paragraph.text.len()
-                    };
-                    value.push_str(&paragraph.text[from..to]);
+                    let span = paragraph_span(
+                        index,
+                        (start.paragraph, start.offset),
+                        (end.paragraph, end.offset),
+                        paragraph.text.len(),
+                    );
+                    value.push_str(&paragraph.text[span]);
                 }
                 Ok(Some(value))
             }
         }
-    }
-
-    /// Select the complete title or ordered body for the currently selected card.
-    pub fn select_all_beat_text(&mut self, field: BeatTextField) -> Result<(), EditError> {
-        let card_id = match &self.beat_selection {
-            BeatSelection::Card { card } | BeatSelection::Text { card, .. } => card.clone(),
-            BeatSelection::None => return Err(EditError::InvalidSelection),
-        };
-        let card = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| item.id == card_id)
-            .ok_or(EditError::InvalidSelection)?;
-        let (anchor, focus) = match field {
-            BeatTextField::Title => (
-                BeatTextPosition {
-                    paragraph: 0,
-                    offset: 0,
-                },
-                BeatTextPosition {
-                    paragraph: 0,
-                    offset: card.title.len(),
-                },
-            ),
-            BeatTextField::Body => (
-                BeatTextPosition {
-                    paragraph: 0,
-                    offset: 0,
-                },
-                {
-                    let last = card.paragraphs.last().ok_or(EditError::InvalidSelection)?;
-                    BeatTextPosition {
-                        paragraph: card.paragraphs.len() - 1,
-                        offset: last.text.len(),
-                    }
-                },
-            ),
-        };
-        self.set_beat_selection(BeatSelection::Text {
-            card: card_id,
-            field,
-            anchor,
-            focus,
-        })
     }
 
     /// Execute one model-authoritative Beat edit against the active Text selection.
@@ -1144,11 +909,7 @@ impl EditingSession {
         else {
             return Err(EditError::InvalidSelection);
         };
-        let (mut start, mut end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (mut start, mut end) = ordered(anchor, focus);
         if operation == BeatTextEditOperation::Enter && field == BeatTextField::Title {
             return self.set_beat_selection(BeatSelection::Text {
                 card,
@@ -1163,7 +924,7 @@ impl EditingSession {
                 },
             });
         }
-        let mut text = match &operation {
+        let text = match &operation {
             BeatTextEditOperation::Insert { text } => {
                 if text.contains('\r') || text.contains('\n') {
                     return Err(EditError::InvalidSelection);
@@ -1310,11 +1071,7 @@ impl EditingSession {
         else {
             return Err(EditError::InvalidSelection);
         };
-        let (ordered_start, ordered_end) = if anchor <= focus {
-            (anchor, focus)
-        } else {
-            (focus, anchor)
-        };
+        let (ordered_start, ordered_end) = ordered(anchor, focus);
         let mut target = focus;
         if !extend && anchor != focus {
             target = match direction {
@@ -1337,15 +1094,7 @@ impl EditingSession {
                     target.offset = self.beat_text_at(&card, field, target.paragraph)?.len();
                 }
                 BeatHorizontalDirection::Right if field == BeatTextField::Body => {
-                    let count = self
-                        .project
-                        .beat_board()
-                        .cards
-                        .iter()
-                        .find(|item| item.id == card)
-                        .ok_or(EditError::InvalidSelection)?
-                        .paragraphs
-                        .len();
+                    let count = beat_card(&self.project, &card)?.paragraphs.len();
                     if target.paragraph + 1 < count {
                         target.paragraph += 1;
                         target.offset = 0;
@@ -1400,13 +1149,7 @@ impl EditingSession {
         field: BeatTextField,
         paragraph: usize,
     ) -> Result<&str, EditError> {
-        let card = self
-            .project
-            .beat_board()
-            .cards
-            .iter()
-            .find(|item| &item.id == card)
-            .ok_or(EditError::InvalidSelection)?;
+        let card = beat_card(&self.project, card)?;
         match field {
             BeatTextField::Title if paragraph == 0 => Ok(&card.title),
             BeatTextField::Body => card
@@ -1446,8 +1189,8 @@ fn replace_beat_body_range(
     {
         return Err(EditError::InvalidUtf8Boundary);
     }
-    let left_runs = effective_beat_runs(&left);
-    let right_runs = effective_beat_runs(&right);
+    let left_runs = effective_runs(&left.text, &left.runs);
+    let right_runs = effective_runs(&right.text, &right.runs);
     let attrs = styled_attributes(
         attributes_at(&left_runs, start.offset, left.text.len()),
         typing,
@@ -1537,7 +1280,7 @@ fn split_beat_paragraph(
         return Err(EditError::InvalidUtf8Boundary);
     }
     let (id, foreign_id) = BeatParagraphIdAllocators::new(project)?.allocate()?;
-    let runs = effective_beat_runs(&source);
+    let runs = effective_runs(&source.text, &source.runs);
     let mut left = source.clone();
     let mut right = BeatParagraph {
         id,
@@ -1550,12 +1293,12 @@ fn split_beat_paragraph(
     set_paragraph_text(
         &mut left,
         source.text[..position.offset].to_owned(),
-        slice_beat_runs(&runs, 0, position.offset),
+        slice_runs(&runs, 0, position.offset),
     )?;
     set_paragraph_text(
         &mut right,
         source.text[position.offset..].to_owned(),
-        slice_beat_runs(&runs, position.offset, source.text.len()),
+        slice_runs(&runs, position.offset, source.text.len()),
     )?;
     board.cards[card_index].paragraphs[position.paragraph] = left;
     board.cards[card_index]

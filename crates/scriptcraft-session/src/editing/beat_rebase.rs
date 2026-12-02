@@ -46,8 +46,6 @@ fn index_board(board: &BeatBoard) -> Result<(Cards<'_>, Paragraphs<'_>), EditErr
 /// only after the caller's semantic and source verification gates have passed.
 /// Missing, duplicate, cross-card, and changed durable identities are rejected.
 pub struct BeatIdentityRebase<'a> {
-    cards: Cards<'a>,
-    paragraphs: Paragraphs<'a>,
     candidate_cards: BTreeMap<StableId, &'a BeatCard>,
     candidate_paragraphs: BTreeMap<StableId, (&'a BeatCard, &'a BeatParagraph)>,
 }
@@ -99,23 +97,9 @@ impl<'a> BeatIdentityRebase<'a> {
             }
         }
         Ok(Self {
-            cards,
-            paragraphs,
             candidate_cards,
             candidate_paragraphs,
         })
-    }
-
-    /// Resolve a candidate ListItem identity to its reread card.
-    pub fn card(&self, durable_id: &str) -> Option<&'a BeatCard> {
-        self.cards.get(durable_id).copied()
-    }
-
-    /// Resolve a candidate Paragraph identity only within its durable card.
-    pub fn paragraph(&self, card_id: &str, paragraph_id: &str) -> Option<&'a BeatParagraph> {
-        self.paragraphs
-            .get(paragraph_id)
-            .and_then(|(owner, paragraph)| (*owner == card_id).then_some(*paragraph))
     }
 
     /// Resolve a candidate-local card key via the candidate's durable identity.

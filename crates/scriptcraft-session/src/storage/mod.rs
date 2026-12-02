@@ -18,26 +18,18 @@
 //! External modifications are checked immediately before replacement; a
 //! non-cooperating writer can still race that final comparison and rename.
 
-mod candidate;
 mod error;
 mod filesystem;
-mod native_session;
-mod open;
 mod platform;
 mod publication;
 mod save;
 mod target;
 
-pub use candidate::PreparedFdx;
 pub use error::{
     FdxStorageError, FdxStorageErrorKind, StorageOperation, TransactionalSaveError,
     TransactionalSaveOutcome,
 };
 pub use filesystem::FdxStorageFileSystem;
-pub use open::{open, open_source};
 pub use platform::StdFdxStorageFileSystem;
-pub use publication::{replace, save_as, save_as_overwrite};
-pub use save::{save_session, save_session_with_view_state, save_session_with_window_state};
-pub use target::{
-    FdxBaseline, FdxSaveMode, FdxSaveReceipt, FdxSaveTarget, OpenedFdx, OpenedFdxSource,
-};
+pub use save::save_session_with_view_state;
+pub use target::{open_source, FdxBaseline, FdxSaveMode, FdxSaveTarget, OpenedFdxSource};

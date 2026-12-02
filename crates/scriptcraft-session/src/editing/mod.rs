@@ -15,12 +15,14 @@ pub use scriptcraft_model::position::{Position, Selection};
 mod state;
 pub use state::EditingSession;
 mod selection;
+use selection::validate_selection;
 pub(crate) use selection::{map_selection_to_project, map_title_selection_to_project};
-use selection::{validate_position, validate_selection};
 mod beat_rebase;
-pub use beat_rebase::{clamp_beat_text_offset, map_idless_beat_paragraph, BeatIdentityRebase};
+pub(crate) use beat_rebase::{
+    clamp_beat_text_offset, map_idless_beat_paragraph, BeatIdentityRebase,
+};
 mod script_note_rebase;
-pub use script_note_rebase::ScriptNoteIdentityRebase;
+pub(crate) use script_note_rebase::ScriptNoteIdentityRebase;
 mod script_notes;
 pub use script_notes::{
     ScriptNoteColorUpdate, ScriptNoteCreationInput, ScriptNoteField, ScriptNoteHorizontalDirection,
@@ -45,7 +47,6 @@ pub use dialogue_alts::DialogueAltTarget;
 mod apply_template;
 pub use apply_template::{ApplyTemplateError, ApplyTemplateOutcome};
 mod derived;
-mod template_plan;
 pub use derived::DerivedWorkSummary;
 mod smart_type;
 pub use smart_type::{
@@ -54,9 +55,9 @@ pub use smart_type::{
 };
 mod smart_type_learning;
 pub use smart_type_learning::{
-    alphabetize_smart_type_category, build_smart_type_recognition, delete_smart_type_entry,
-    new_smart_type_entry, SmartTypeCatchUpRequest, SmartTypeLearningReport,
-    SmartTypeListActionError, SmartTypeListChange,
+    alphabetize_smart_type_category, delete_smart_type_entry, new_smart_type_entry,
+    SmartTypeCatchUpRequest, SmartTypeLearningReport, SmartTypeListActionError,
+    SmartTypeListChange,
 };
 mod smart_type_ranking;
 mod speech_relationships;

@@ -1,9 +1,8 @@
 //! Transactional native save preparation, verification, publication, and rebase.
 
-use super::candidate::PreparedFdx;
 use super::error::{FdxStorageErrorKind, TransactionalSaveError, TransactionalSaveOutcome};
 use super::filesystem::FdxStorageFileSystem;
-use super::publication::{replace, save_as, save_as_overwrite};
+use super::publication::{replace, save_as, save_as_overwrite, PreparedFdx};
 use super::target::{FdxSaveMode, FdxSaveTarget};
 use crate::editing::{
     map_selection_to_project, map_title_selection_to_project, BeatIdentityRebase, EditError,
@@ -13,62 +12,7 @@ use scriptcraft_fdx::{
     self as fdx, same_dual_dialogue_projection, write_v6_for_transactional_save, FdxError,
 };
 use scriptcraft_model::formatted_text::{normalize_project_runs, FormattedTextError};
-use scriptcraft_model::{
-    cast_list, BodyOwner, ElementTypeKey, Project, StableId, TitlePageParagraph,
-};
-
-/// Save against the session's opened/saved target, or create a new target using
-/// the mode's Save As policy. Session and target state change only after publish.
-pub fn save_session<F: FdxStorageFileSystem>(
-    fs: &F,
-    session: &mut EditingSession,
-    target: &mut FdxSaveTarget,
-    mode: FdxSaveMode,
-) -> Result<TransactionalSaveOutcome, TransactionalSaveError> {
-    let text_state = fdx::TextState {
-        scaling: 100,
-        selection: session.selection(),
-    };
-    save_session_with_view_state(
-        fs,
-        session,
-        target,
-        mode,
-        fdx::WindowState::DEFAULT,
-        text_state,
-        fdx::InvisiblesState::default(),
-        fdx::ScriptPanelDisplayMode::Page,
-        fdx::BeatBoardViewState::default(),
-        fdx::StoryMapViewState::default(),
-    )
-}
-
-/// Save using the latest desktop-reported logical native geometry. Geometry is
-/// save-scoped disposable FDX view state and never enters the editing session.
-pub fn save_session_with_window_state<F: FdxStorageFileSystem>(
-    fs: &F,
-    session: &mut EditingSession,
-    target: &mut FdxSaveTarget,
-    mode: FdxSaveMode,
-    window_state: fdx::WindowState,
-) -> Result<TransactionalSaveOutcome, TransactionalSaveError> {
-    let text_state = fdx::TextState {
-        scaling: 100,
-        selection: session.selection(),
-    };
-    save_session_with_view_state(
-        fs,
-        session,
-        target,
-        mode,
-        window_state,
-        text_state,
-        fdx::InvisiblesState::default(),
-        fdx::ScriptPanelDisplayMode::Page,
-        fdx::BeatBoardViewState::default(),
-        fdx::StoryMapViewState::default(),
-    )
-}
+use scriptcraft_model::{cast_list, BodyOwner, Project, StableId, TitlePageParagraph};
 
 /// Save with the editor selection and persisted whole-percent page zoom. Both
 /// values are captured in the detached save candidate only.
@@ -84,75 +28,11 @@ pub fn save_session_with_view_state<F: FdxStorageFileSystem>(
     beat_board_view_state: fdx::BeatBoardViewState,
     story_map_view_state: fdx::StoryMapViewState,
 ) -> Result<TransactionalSaveOutcome, TransactionalSaveError> {
-    save_session_with_codec_and_view_state(
-        fs,
-        session,
-        target,
-        mode,
-        &NativeSaveCandidateCodec,
-        window_state,
-        text_state,
-        invisibles_state,
-        display_mode,
-        beat_board_view_state,
-        story_map_view_state,
-    )
-}
-
-trait SaveCandidateCodec {
-    fn serialize(
-        &self,
-        project: &Project,
-        context: &mut fdx::SaveContext,
-    ) -> Result<PreparedFdx, TransactionalSaveError>;
-    fn reread(&self, bytes: &[u8]) -> Result<Project, FdxError>;
-}
-
-struct NativeSaveCandidateCodec;
-
-impl SaveCandidateCodec for NativeSaveCandidateCodec {
-    fn serialize(
-        &self,
-        project: &Project,
-        context: &mut fdx::SaveContext,
-    ) -> Result<PreparedFdx, TransactionalSaveError> {
-        let bytes = write_v6_for_transactional_save(project, context)
-            .map_err(TransactionalSaveError::Codec)?;
-        PreparedFdx::from_validated_bytes(bytes).map_err(|error| match &error.kind {
-            FdxStorageErrorKind::InvalidFdx(codec_error) => {
-                TransactionalSaveError::Codec(codec_error.clone())
-            }
-            _ => TransactionalSaveError::Storage(error),
-        })
-    }
-
-    fn reread(&self, bytes: &[u8]) -> Result<Project, FdxError> {
-        fdx::read_v6(bytes)
-            .map(|document| document.project)
-            .map_err(|error| {
-                fdx::save_diagnostic_at(error, fdx::SaveDiagnosticCode::StorageRereadPropagation)
-            })
-    }
-}
-
-fn save_session_with_codec_and_view_state<F: FdxStorageFileSystem, C: SaveCandidateCodec>(
-    fs: &F,
-    session: &mut EditingSession,
-    target: &mut FdxSaveTarget,
-    mode: FdxSaveMode,
-    codec: &C,
-    window_state: fdx::WindowState,
-    text_state: fdx::TextState,
-    invisibles_state: fdx::InvisiblesState,
-    display_mode: fdx::ScriptPanelDisplayMode,
-    beat_board_view_state: fdx::BeatBoardViewState,
-    story_map_view_state: fdx::StoryMapViewState,
-) -> Result<TransactionalSaveOutcome, TransactionalSaveError> {
     let operation = match &mode {
         FdxSaveMode::Save => fdx::SaveOperation::Save,
         FdxSaveMode::SaveAs(_) | FdxSaveMode::SaveAsOverwrite(_) => fdx::SaveOperation::SaveAs,
     };
-    let context = fdx::SaveContext::new(operation)
+    let mut context = fdx::SaveContext::new(operation)
         .with_session_open_timestamp(session.session_open_timestamp().to_owned())
         .with_window_state(window_state)
         .with_text_state(text_state)
@@ -160,17 +40,6 @@ fn save_session_with_codec_and_view_state<F: FdxStorageFileSystem, C: SaveCandid
         .with_display_mode(display_mode)
         .with_beat_board_view_state(beat_board_view_state)
         .with_story_map_view_state(story_map_view_state);
-    save_session_with_context(fs, session, target, mode, context, codec)
-}
-
-fn save_session_with_context<F: FdxStorageFileSystem, C: SaveCandidateCodec>(
-    fs: &F,
-    session: &mut EditingSession,
-    target: &mut FdxSaveTarget,
-    mode: FdxSaveMode,
-    mut context: fdx::SaveContext,
-    codec: &C,
-) -> Result<TransactionalSaveOutcome, TransactionalSaveError> {
     let (destination, existing_baseline, overwrite_consent) = match mode {
         FdxSaveMode::Save => {
             let path = target
@@ -199,10 +68,9 @@ fn save_session_with_context<F: FdxStorageFileSystem, C: SaveCandidateCodec>(
         fdx::finalize_script_notes_candidate(&normalized).map_err(TransactionalSaveError::Codec)?;
     let normalized =
         fdx::finalize_story_map_candidate(&normalized).map_err(TransactionalSaveError::Codec)?;
-    let prepared = codec.serialize(&normalized, &mut context)?;
-    let rebased_project = codec
-        .reread(&prepared.bytes)
-        .map_err(TransactionalSaveError::Codec)?;
+    let prepared = serialize_candidate(&normalized, &mut context)?;
+    let rebased_project =
+        reread_candidate(&prepared.bytes).map_err(TransactionalSaveError::Codec)?;
     if !same_save_projection(&normalized, &rebased_project) {
         return Err(TransactionalSaveError::Codec(
             fdx::SaveDiagnosticCode::StorageSemanticProjectionMismatch.error(),
@@ -228,6 +96,28 @@ fn save_session_with_context<F: FdxStorageFileSystem, C: SaveCandidateCodec>(
     target.baseline = Some(receipt.baseline);
     *session = publishable_session;
     Ok(outcome)
+}
+
+fn serialize_candidate(
+    project: &Project,
+    context: &mut fdx::SaveContext,
+) -> Result<PreparedFdx, TransactionalSaveError> {
+    let bytes =
+        write_v6_for_transactional_save(project, context).map_err(TransactionalSaveError::Codec)?;
+    PreparedFdx::from_validated_bytes(bytes).map_err(|error| match &error.kind {
+        FdxStorageErrorKind::InvalidFdx(codec_error) => {
+            TransactionalSaveError::Codec(codec_error.clone())
+        }
+        _ => TransactionalSaveError::Storage(error),
+    })
+}
+
+fn reread_candidate(bytes: &[u8]) -> Result<Project, FdxError> {
+    fdx::read_v6(bytes)
+        .map(|document| document.project)
+        .map_err(|error| {
+            fdx::save_diagnostic_at(error, fdx::SaveDiagnosticCode::StorageRereadPropagation)
+        })
 }
 
 fn map_normalization_error(error: FormattedTextError) -> FdxError {

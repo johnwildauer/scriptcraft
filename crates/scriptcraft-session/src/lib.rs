@@ -6,8 +6,3 @@
 pub mod editing;
 pub mod persistence;
 pub mod storage;
-
-pub use editing::{
-    ApplyTemplateError, ApplyTemplateOutcome, DerivedWorkSummary, EditError, EditPolicy,
-    ParagraphKeyTarget, ParagraphKeyTargets, Position, Selection,
-};

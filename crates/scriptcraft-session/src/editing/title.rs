@@ -1,10 +1,10 @@
 //! Title Page text and structure operations.
 
-use super::history::Snapshot;
+use super::rich_paragraph::{attributes_at, effective_runs};
 use super::selection::{validate_title_position, validate_title_selection, SelectionOrdering};
 use super::text::{
-    apply_typing_styles, coalesce_runs, effective_title_runs, next_boundary,
-    normalize_run_sequence, previous_boundary, push_run, slice_runs, title_run_attributes_at,
+    apply_typing_styles, next_boundary, normalize_run_sequence, previous_boundary, push_run,
+    slice_runs,
 };
 use super::{validate_full_candidate, EditError, EditingSession, Position, Selection};
 use scriptcraft_model::formatted_text::{
@@ -239,7 +239,7 @@ impl EditingSession {
                 .cloned()
                 .ok_or(EditError::InvalidElement)?;
             let id = project.allocate_element_id()?;
-            let source_runs = effective_title_runs(&original);
+            let source_runs = effective_runs(&original.text, &original.runs);
             let original_len = original.text.len();
             let mut left = original.clone();
             let mut right = original;
@@ -268,25 +268,6 @@ impl EditingSession {
     /// screenplay roles.
     pub fn tab_title(&self) -> Result<(), EditError> {
         validate_title_selection(&self.project, self.title_selection)
-    }
-
-    /// Joins the title paragraph before the caret into the paragraph at the
-    /// caret, retaining the preceding stable identity. Source-backed structure
-    /// either reconciles wholly or leaves the live session unchanged.
-    pub fn join_title_with_previous(&mut self) -> Result<(), EditError> {
-        self.mutate_title(|project, selection, _typing| {
-            let (start, end) = selection.ordered();
-            if start != end || start.offset != 0 || start.element == 0 {
-                return Err(EditError::InvalidSelection);
-            }
-            let left_index = start.element - 1;
-            let offset = project.title_page[left_index].text.len();
-            join_title_at(project, left_index)?;
-            Ok(Selection::caret(Position {
-                element: left_index,
-                offset,
-            }))
-        })
     }
 
     pub(super) fn mutate_title<F>(&mut self, operation: F) -> Result<(), EditError>
@@ -340,27 +321,14 @@ impl EditingSession {
             }
             return Ok(());
         }
-        self.push_history(Snapshot {
-            project: self.project.clone(),
-            selection: self.selection,
-            title_selection: self.title_selection,
-            beat_selection: self.beat_selection.clone(),
-            beat_typing_style: self.beat_typing_style,
-            beat_typing_formatting: self.beat_typing_formatting,
-            script_note_typing_style: self.script_note_typing_style,
-            script_note_typing_formatting: self.script_note_typing_formatting,
-            title_typing_style: self.title_typing_style,
-            body_typing_style: self.body_typing_style,
-            body_typing_formatting: self.body_typing_formatting,
-            generated_parentheticals: self.generated_parentheticals.clone(),
-        });
+        let snapshot = self.snapshot_of(self.project.clone());
+        self.push_history(snapshot);
         self.project = project;
         self.title_selection = selection;
         self.title_typing_style = typing;
         self.redo.clear();
         self.revision = self.revision.saturating_add(1);
         self.dirty = self.project != self.clean_project;
-        self.validated_baseline = true;
         // Title-only edits cannot affect screenplay scene-derived attachments.
         self.mark_mutated();
         Ok(())
@@ -420,10 +388,10 @@ fn join_title_at(project: &mut Project, left_index: usize) -> Result<(), EditErr
     if left.text.len().saturating_add(right.text.len()) > MAX_TEXT_BYTES {
         return Err(EditError::TextTooLong);
     }
-    let mut runs = effective_title_runs(&left);
-    runs.extend(effective_title_runs(&right));
+    let mut runs = effective_runs(&left.text, &left.runs);
+    runs.extend(effective_runs(&right.text, &right.runs));
     left.text.push_str(&right.text);
-    coalesce_runs(&mut runs, &left.text)?;
+    normalize_run_sequence(&left.text, &mut runs)?;
     left.runs = runs;
     project.title_page[left_index] = left;
     project.title_page.remove(right_index);
@@ -521,20 +489,20 @@ fn replace_title_range(
         );
         let mut updated = old;
         if has_runs {
-            let effective = effective_title_runs(&updated);
+            let effective = effective_runs(&updated.text, &updated.runs);
             let mut runs = slice_runs(&effective, 0, start.offset);
-            let inherited = title_run_attributes_at(&effective, start.offset, updated.text.len());
+            let inherited = attributes_at(&effective, start.offset, updated.text.len());
             push_run(&mut runs, inserted, apply_typing_styles(inherited, typing)?);
             runs.extend(slice_runs(&effective, end.offset, updated.text.len()));
             updated.runs = runs;
         } else if !inserted.is_empty() && typing != RunStyleFlags::default() {
-            let effective = effective_title_runs(&updated);
+            let effective = effective_runs(&updated.text, &updated.runs);
             let mut runs = slice_runs(&effective, 0, start.offset);
             push_run(
                 &mut runs,
                 inserted,
                 apply_typing_styles(
-                    title_run_attributes_at(&effective, start.offset, updated.text.len()),
+                    attributes_at(&effective, start.offset, updated.text.len()),
                     typing,
                 )?,
             );
@@ -571,16 +539,19 @@ fn replace_title_range(
     if text.len() > MAX_TEXT_BYTES {
         return Err(EditError::TextTooLong);
     }
-    let mut runs = slice_runs(&effective_title_runs(&left), 0, start.offset);
-    let insertion_attributes =
-        title_run_attributes_at(&effective_title_runs(&left), start.offset, left.text.len());
+    let mut runs = slice_runs(&effective_runs(&left.text, &left.runs), 0, start.offset);
+    let insertion_attributes = attributes_at(
+        &effective_runs(&left.text, &left.runs),
+        start.offset,
+        left.text.len(),
+    );
     push_run(
         &mut runs,
         inserted,
         apply_typing_styles(insertion_attributes, typing)?,
     );
     runs.extend(slice_runs(
-        &effective_title_runs(&right),
+        &effective_runs(&right.text, &right.runs),
         end.offset,
         right.text.len(),
     ));
