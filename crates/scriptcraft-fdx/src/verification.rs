@@ -586,6 +586,7 @@ pub(crate) fn same_writer_semantic_projection(left: &Project, right: &Project) -
     left.page_layout() == right.page_layout()
         && left.smart_type() == right.smart_type()
         && left.ignored_words() == right.ignored_words()
+        && left.macros() == right.macros()
         && same_dialogue_continuation_projection(left, right)
         && same_semantic_element_definitions(left, right)
         && same_semantic_title_paragraphs(&left.title_page, &right.title_page)

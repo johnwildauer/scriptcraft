@@ -17,6 +17,11 @@ Requirements: [features/screenplay-editing.md](../../requirements/features/scree
 - `crates/scriptcraft-fdx/src/smart_type.rs` — import, packaged defaults, generation
 - `crates/scriptcraft-fdx/src/smart_type_output.rs` — source-aware Save reconciliation
 - `apps/scriptcraft/src/commands/smart_type.rs` — Lists/Options intents and draft submission
+- `crates/scriptcraft-model/src/macros.rs` — `MacroSettings`, `MacroSlot`, bounds
+- `crates/scriptcraft-fdx/src/macros.rs` — import, packaged defaults, retained projection, reconciliation, generation
+- `crates/scriptcraft-session/src/editing/macros.rs` — `EditingSession::insert_macro`, `EditingSession::set_macro_settings`
+- `apps/scriptcraft/src/chrome/shortcuts.rs::macro_slot_for_key_event` — fixed slot chords
+- `apps/scriptcraft/src/widgets/macros.rs` — Macros window and draft; `apps/scriptcraft/src/commands/elements.rs` — open, close, submission
 - `apps/scriptcraft/src/views/script/smart_type_popup.rs` — popup state, keys, explicit Tab, acceptance
 - `apps/scriptcraft/src/widgets/smart_type_lists.rs` — detached Lists/Options window
 - `apps/scriptcraft/src/views/script/invisibles.rs::paint_overlay` — Body/Title invisibles painter
@@ -43,6 +48,11 @@ Requirements: [features/screenplay-editing.md](../../requirements/features/scree
 4. Explicit gated Tab preparation precedes ordinary Tab and falls through when ineligible (REQ-EDIT-030).
 5. Document → SmartType edits a detached draft; OK publishes one document transaction, then one global preference batch (REQ-EDIT-033, REQ-EDIT-034).
 
+### Macros
+1. The Script body key path matches the physical digit with the slot modifiers before any other binding, issues `Command::EditorMacroInsert`, and drops the Text event of the same keypress (REQ-EDIT-035).
+2. The session applies the slot as one structural transaction built on split and Tab-owner insertion (REQ-EDIT-036).
+3. Document → Macros edits a detached draft; OK issues `Command::DocumentMacrosSet` once (REQ-EDIT-037).
+
 ### Invisibles
 The painter draws dots and pilcrows for Editor-purpose layouts on a surface whose flag is set, from canonical presentation positions (REQ-EDIT-017).
 
@@ -57,6 +67,10 @@ The painter draws dots and pilcrows for Editor-purpose layouts on a surface whos
 - FDX import reads only the first direct root-namespace SmartType container and its first supported category children. Duplicates and foreign lookalikes stay retained and inert.
 - Missing SmartType values use packaged Screenplay defaults; explicitly empty stays empty; a malformed or over-bound category is unavailable, never defaulted. Apply Template does not touch SmartType.
 - Save reconciles only explicit or learned changes on a detached candidate; it never scans Body or rebuilds lists.
+- Project owns macro slots; slot identity is `<Macro>` document order and the `Shortcut` attribute is never interpreted.
+- FDX import reads the first direct root-namespace `Macros` container and its first 20 `Macro` children. An absent container uses packaged Screenplay defaults; an existing container leaves missing slots empty. Extra entries stay retained and inert.
+- Save changes only the `Element`, `Name`, `Text` and `Transition` attributes of the slot's `Macro`; `Alias`, `Shortcut` and all other content are untouched. A missing `Macro` or `Macros` node is created from the packaged Screenplay node.
+- Macro element and transition keys are not validated against the registry; an unresolved key rejects the insertion. Apply Template and element renames do not touch macros.
 - Body and Title invisibles flags are independent FDX view state, not Project or history state; toggling changes no layout, revision, or dirty state.
 - Invisibles are paint-only: no effect on layout, selection, IME, clipboard, or Print-purpose layouts. [Exports and print](exports-and-print.md) owns output exclusion.
 - A focused hand-built editor (Script view, Title Page, Beat Board card text, script-note text) publishes its caret rectangle as the platform IME area every frame through `PlatformOutput::ime`; without it the platform input method is switched off for that window. A focused egui text field takes precedence.

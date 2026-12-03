@@ -24,6 +24,7 @@ mod element_settings_serialization;
 mod identity;
 mod ignored_words;
 mod lineage;
+mod macros;
 mod mores_and_continueds;
 mod new_document;
 mod reader;
@@ -64,6 +65,7 @@ pub use document::{
 };
 pub use element_settings::{reconcile_project_element_settings, replace_project_element_settings};
 pub use ignored_words::reconcile_ignored_words;
+pub use macros::reconcile_macros;
 pub use reader::read_v6;
 pub use script_notes_candidate::finalize_script_notes_candidate;
 pub use scriptcraft_model::preservation::MAX_SOURCE_BYTES;

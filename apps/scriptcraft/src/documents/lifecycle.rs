@@ -152,10 +152,13 @@ impl ScriptCraftApp {
                 .clear(crate::chrome::theme::AppearanceContext::DialogueContinuation);
             crate::widgets::elements::selector::send_close(ctx);
             crate::widgets::elements::inspector::send_close(ctx);
+            crate::widgets::macros::send_close(ctx);
             self.appearance_applications
                 .clear(crate::chrome::theme::AppearanceContext::Elements);
             self.appearance_applications
                 .clear(crate::chrome::theme::AppearanceContext::TemplateSelector);
+            self.appearance_applications
+                .clear(crate::chrome::theme::AppearanceContext::Macros);
             self.element_windows.reset();
             self.command_projection_cache = None;
         }

@@ -14,7 +14,7 @@
 - `crates/scriptcraft-session/src/editing/structure.rs` — split, join, delete, exact-key Type change. `editing/policy.rs` — Enter/Tab Behavior decisions, generated Parentheticals.
 - `crates/scriptcraft-session/src/editing/definitions.rs` — definition-registry replacement with explicit key remap. `editing/derived.rs` — derived invalidation and safe-stop refresh.
 - `crates/scriptcraft-session/src/editing/completion.rs` — evidence-bound completion acceptance and Tab preparation.
-- Feature projections hosted here, rules in the feature blueprints: `editing/beat_board.rs`, `editing/beat_rebase.rs`, `editing/dialogue_alts.rs`, `editing/dual_dialogue.rs`, `editing/script_notes.rs`, `editing/script_note_rebase.rs`, `editing/story_map.rs`, `editing/smart_type.rs`, `editing/smart_type_learning.rs`, `editing/smart_type_ranking.rs`, `editing/smart_type_settings.rs`, `editing/ignored_words.rs`, `editing/dialogue_continuation_settings.rs`, `editing/speech_relationships.rs`.
+- Feature projections hosted here, rules in the feature blueprints: `editing/beat_board.rs`, `editing/beat_rebase.rs`, `editing/dialogue_alts.rs`, `editing/dual_dialogue.rs`, `editing/script_notes.rs`, `editing/script_note_rebase.rs`, `editing/story_map.rs`, `editing/smart_type.rs`, `editing/smart_type_learning.rs`, `editing/smart_type_ranking.rs`, `editing/smart_type_settings.rs`, `editing/ignored_words.rs`, `editing/dialogue_continuation_settings.rs`, `editing/macros.rs`, `editing/speech_relationships.rs`.
 - `crates/scriptcraft-session/src/editing/find.rs` — `find_body_matches`, `FindOptions`, `EditingSession::replace_body_matches`; pure Body search and one-transaction replace ([Find and replace](../features/find-replace.md)).
 - Native save/rebase and storage live in `crates/scriptcraft-session/src/storage/save.rs`.
 
@@ -55,7 +55,7 @@
   - Own a parallel definition registry or history. Definitions travel with Project clones.
   - Create structural capability from Behavior targets or `PaginateAs`.
 - **Rules:**
-  - `body_fragment::insert_fragment_at` is the only typed multi-element insertion; it never removes the caret paragraph.
+  - `body_fragment::insert_fragment_at` and `macros.rs::insert_macro` are the only typed multi-element insertions. Neither removes the caret paragraph; `insert_macro` retypes it only when it is empty.
   - Direct paragraph overrides recorded for an element inserted in the same transaction are projected to its managed source paragraph after body reconciliation (`formatted_text::sync_inserted_paragraph_overrides`).
   - Write an FDXT source, template path, or save baseline.
   - Hold feature rules. Dual dialogue, Alts, Beat, ScriptNote, SmartType, and spelling rules live in [Dual Dialogue](../features/dual-dialogue.md), [Alt Dialogue](../features/alt-dialogue.md), [Beat Board](../features/beat-board.md), [Script Notes](../features/script-notes.md), and [Screenplay Editing](../features/screenplay-editing.md).

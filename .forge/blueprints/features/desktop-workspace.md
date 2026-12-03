@@ -75,6 +75,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - A successful template apply rebuilds the Elements draft from the document.
 - Each Elements draft row records its original key; renames and deletes rewrite Enter/Tab targets in the draft before submit.
 - Elements and selector windows are kit-built `CentralPanel` native immediate viewports with per-dialog appearance; unsupported viewport classes give value-free feedback and no embedded fallback.
+- The Macros window is a kit-built native immediate viewport whose draft lives in `ElementWindowState`; while it is open `ElementWindowState::owns_input` is true, and document activation discards it.
 - Elements and selector state is cleared on document activation and authorized root close.
 - The command palette runs only menu-catalog activations: it snapshots labels and availability when it opens, and on run it closes, restores editor focus, then enqueues the activation in `PendingDesktopCommands`.
 - While the palette is open `AppCommandAvailability::command_palette_open` disables every command except its toggle, File Close and Quit, and the in-window accelerator pass consumes only the toggle.

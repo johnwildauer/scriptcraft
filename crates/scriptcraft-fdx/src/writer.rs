@@ -415,6 +415,12 @@ fn write_v6_with_mode(
             &ignored_words_baseline,
             project.ignored_words(),
         )?;
+        let macros_baseline = crate::macros::project_retained_macros(&definition_projection)?;
+        crate::macros::reconcile_macros(
+            &mut definition_projection,
+            &macros_baseline,
+            project.macros(),
+        )?;
         let mut sections = definition_projection.sections;
         reconcile_project_elements(&mut sections, project)?;
         crate::dialogue_alts_output::project_source_backed(

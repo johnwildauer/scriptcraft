@@ -206,10 +206,89 @@ impl ScriptCraftApp {
                 ctx.request_repaint();
                 DesktopCommandOutcome::EffectDispatched
             }
+            Command::DocumentMacrosOpen => {
+                let draft =
+                    crate::widgets::macros::MacrosDraft::from_project(self.session.project());
+                self.element_windows
+                    .open_macros(self.active_editor_surface(), draft);
+                self.command_projection_cache = None;
+                self.transfer_focus_to_element_windows(ctx);
+                ctx.request_repaint();
+                DesktopCommandOutcome::EffectDispatched
+            }
+            Command::DocumentMacrosClose => {
+                if !self.close_macros_window(ctx) {
+                    return DesktopCommandOutcome::Unavailable(
+                        super::DesktopUnavailableReason::ModalBlocked,
+                    );
+                }
+                DesktopCommandOutcome::EffectDispatched
+            }
+            Command::DocumentMacrosSet { request } => {
+                let draft_matches = self.element_windows.macros_draft().is_some_and(|draft| {
+                    std::sync::Arc::ptr_eq(
+                        &draft.document_identity,
+                        self.session.project().layout_identity(),
+                    ) && draft.expected == *request.expected()
+                        && draft.updated().as_ref() == Some(request.updated())
+                });
+                if !draft_matches || !request.validate_for_project(self.session.project()) {
+                    if let Some(draft) = self.element_windows.macros_draft_mut() {
+                        draft.error = Some(
+                            "The document or its macros changed; these edits were not applied."
+                                .to_owned(),
+                        );
+                    }
+                    ctx.request_repaint();
+                    return DesktopCommandOutcome::Unavailable(
+                        super::DesktopUnavailableReason::Selection,
+                    );
+                }
+                let outcome = self.execute_editor(
+                    &Command::DocumentMacrosSet { request },
+                    crate::views::script::RevealIntent::None,
+                    ctx,
+                );
+                match outcome {
+                    DesktopCommandOutcome::Editor(
+                        CommandOutcome::Changed | CommandOutcome::NoOp,
+                    ) => {
+                        self.close_macros_window(ctx);
+                        outcome
+                    }
+                    DesktopCommandOutcome::Editor(CommandOutcome::Failed(_)) => {
+                        if let Some(draft) = self.element_windows.macros_draft_mut() {
+                            draft.error = Some(
+                                "The macros could not be applied. The document was not changed."
+                                    .to_owned(),
+                            );
+                        }
+                        ctx.request_repaint();
+                        DesktopCommandOutcome::Unavailable(
+                            super::DesktopUnavailableReason::Selection,
+                        )
+                    }
+                    _ => outcome,
+                }
+            }
             other => {
                 DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
             }
         }
+    }
+
+    fn close_macros_window(&mut self, ctx: &eframe::egui::Context) -> bool {
+        let return_surface = self.element_windows.focus_return_surface();
+        if !self.element_windows.close_macros() {
+            return false;
+        }
+        crate::widgets::macros::send_close(ctx);
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::Macros);
+        self.command_projection_cache = None;
+        self.schedule_focus_return_after_element_windows(return_surface);
+        ctx.request_repaint();
+        true
     }
 
     fn close_element_windows(&mut self, ctx: &eframe::egui::Context) -> bool {

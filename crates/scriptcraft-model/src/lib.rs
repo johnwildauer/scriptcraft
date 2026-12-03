@@ -19,6 +19,7 @@ pub mod formatted_text;
 pub mod formatting;
 pub mod identity;
 pub mod layout_inputs;
+pub mod macros;
 pub mod paragraph_id;
 pub mod position;
 pub mod preservation;
@@ -71,6 +72,9 @@ pub use error::ModelError;
 pub use formatting::{ParagraphFormattingPatch, ParagraphLeading, ParagraphSpacing};
 pub use identity::{StableId, StableIdAllocator};
 pub use layout_inputs::{DocumentLeading, DocumentPageLayout, LayoutInputs, PageLayoutInputs};
+pub use macros::{
+    MacroSettings, MacroSlot, MACRO_SLOT_COUNT, MAX_MACRO_NAME_BYTES, MAX_MACRO_TEXT_BYTES,
+};
 pub use position::{Position, Selection};
 pub use project::Project;
 pub use script_notes::{

@@ -57,6 +57,7 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) selector_viewport_unsupported: bool,
     pub(crate) element_inspector_open: bool,
     pub(crate) template_selector_open: bool,
+    pub(crate) macros_window_open: bool,
     pub(crate) template_apply_ready: bool,
     pub(crate) template_new_ready: bool,
     pub(crate) script_note_create: bool,
@@ -108,6 +109,7 @@ struct AppCommandProjectionKey {
     script_note_open: bool,
     element_inspector_open: bool,
     template_selector_open: bool,
+    macros_window_open: bool,
     template_apply_ready: bool,
     template_new_ready: bool,
 }
@@ -202,6 +204,7 @@ impl ScriptCraftApp {
             script_note_open: self.script_note_workspace.open_note.is_some(),
             element_inspector_open: self.element_windows.elements_open(),
             template_selector_open: self.element_windows.selector_open(),
+            macros_window_open: self.element_windows.macros_open(),
             template_apply_ready: self.element_windows.selector_apply_ready(),
             template_new_ready: self.element_windows.selector_new_ready(),
         }
@@ -773,6 +776,7 @@ impl ScriptCraftApp {
             selector_viewport_unsupported,
             element_inspector_open,
             template_selector_open,
+            macros_window_open: self.element_windows.macros_open(),
             template_apply_ready: self.element_windows.selector().is_some_and(|selector| {
                 selector.mode() == TemplateSelectorMode::ApplyToCurrent
                     && selector.selected_template().is_some()
@@ -818,6 +822,7 @@ impl AppCommandAvailability {
                 CommandId::WindowTitlePageClose => self.title_close,
                 CommandId::DocumentSmartTypeClose => self.smart_type_lists_open,
                 CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
+                CommandId::DocumentMacrosClose => self.macros_window_open,
                 CommandId::FileClose => self.title_page_only_close,
                 CommandId::ToolsSprintTimerTogglePopup
                 | CommandId::ToolsSprintTimerClosePopup
@@ -895,6 +900,17 @@ impl AppCommandAvailability {
                 CommandId::DocumentMoresContinuedsOpen => self.dialogue_continuation_open,
                 CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
                 CommandId::DocumentDialogueBreaksSet => self.dialogue_continuation_set,
+                _ => false,
+            };
+        }
+        if self.macros_window_open {
+            return match command {
+                CommandId::UiStatusSet
+                | CommandId::ApplicationQuit
+                | CommandId::DocumentMacrosOpen
+                | CommandId::DocumentMacrosClose
+                | CommandId::DocumentMacrosSet => true,
+                CommandId::FileClose => !self.title_page_only_close,
                 _ => false,
             };
         }
@@ -997,6 +1013,7 @@ impl AppCommandAvailability {
                 }
             }
             CommandId::EditorParagraphFormattingSet => self.paragraph_formatting,
+            CommandId::EditorMacroInsert => self.paragraph_formatting,
             CommandId::EditorDualDialogueToggle => self.dual_dialogue_toggle,
             CommandId::EditorDialogueAltAdd => self.dialogue_alt_add,
             CommandId::EditorDialogueAltDelete => self.dialogue_alt_delete,
@@ -1014,6 +1031,16 @@ impl AppCommandAvailability {
             CommandId::DocumentMoresContinuedsOpen => self.dialogue_continuation_open,
             CommandId::DocumentMoresContinuedsClose => self.dialogue_continuation_close,
             CommandId::DocumentDialogueBreaksSet => self.dialogue_continuation_set,
+            CommandId::DocumentMacrosOpen => {
+                self.element_windows_available
+                    && !self.element_inspector_open
+                    && !self.template_selector_open
+                    && !self.story_map_target_dialog_open
+                    && !self.story_map_context_menu_open
+            }
+            CommandId::DocumentMacrosClose | CommandId::DocumentMacrosSet => {
+                self.macros_window_open
+            }
             CommandId::DocumentIgnoredWordAdd | CommandId::DocumentIgnoredWordDelete => {
                 self.ignored_words_mutable
             }
@@ -1079,6 +1106,7 @@ impl AppCommandAvailability {
             | CommandId::EditorDialogueAltNavigate
             | CommandId::EditorRunFormattingSet
             | CommandId::EditorParagraphFormattingSet
+            | CommandId::EditorMacroInsert
             | CommandId::ScriptNoteCreate
             | CommandId::ScriptNoteDelete
             | CommandId::ScriptNotePropertiesSet

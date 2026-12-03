@@ -1,6 +1,7 @@
 //! Ephemeral visibility and pending-operation state for the Elements windows.
 
 use super::draft::ElementsDraft;
+use crate::widgets::macros::MacrosDraft;
 use scriptcraft_commands::EditorSurface;
 use scriptcraft_fdx::{BuiltinTemplateId, DEFAULT_BUILTIN_TEMPLATE_ID};
 use scriptcraft_model::ElementTypeKey;
@@ -110,9 +111,54 @@ pub(crate) struct ElementWindowState {
     selector_viewport_unsupported: bool,
     native_close_pending: bool,
     draft: Option<ElementsDraft>,
+    macros: Option<MacrosDraft>,
+    macros_focus_requested: bool,
 }
 
 impl ElementWindowState {
+    pub(crate) const fn macros_open(&self) -> bool {
+        self.macros.is_some()
+    }
+
+    pub(crate) fn macros_draft(&self) -> Option<&MacrosDraft> {
+        self.macros.as_ref()
+    }
+
+    pub(crate) fn macros_draft_mut(&mut self) -> Option<&mut MacrosDraft> {
+        self.macros.as_mut()
+    }
+
+    pub(crate) fn take_macros_focus_request(&mut self) -> bool {
+        std::mem::take(&mut self.macros_focus_requested)
+    }
+
+    pub(crate) fn open_macros(
+        &mut self,
+        return_surface: EditorSurface,
+        draft: MacrosDraft,
+    ) -> bool {
+        if self.macros.is_some() {
+            self.macros_focus_requested = true;
+            return false;
+        }
+        if self.elements_open || self.selector.is_some() {
+            return false;
+        }
+        self.cancel_pending_root_focus_return();
+        self.macros = Some(draft);
+        self.focus_return_surface = Some(return_surface);
+        self.macros_focus_requested = true;
+        true
+    }
+
+    pub(crate) fn close_macros(&mut self) -> bool {
+        if self.macros.is_none() {
+            return false;
+        }
+        self.clear_dialog_state();
+        true
+    }
+
     pub(crate) fn draft(&self) -> Option<&ElementsDraft> {
         self.draft.as_ref()
     }
@@ -162,7 +208,7 @@ impl ElementWindowState {
     /// Element windows own keyboard and pointer input while either surface is
     /// visible, independently of the migration/native-modal lock state.
     pub(crate) const fn owns_input(&self) -> bool {
-        self.elements_open || self.selector.is_some()
+        self.elements_open || self.selector.is_some() || self.macros.is_some()
     }
 
     pub(crate) const fn selector(&self) -> Option<TemplateSelectorState> {

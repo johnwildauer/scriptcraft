@@ -236,6 +236,7 @@ impl ScriptCraftApp {
                 ctx,
             ),
             command @ (Command::EditorFragmentPaste { .. }
+            | Command::EditorMacroInsert { .. }
             | Command::ScriptSendToBeatBoard
             | Command::BeatBoardSendToScript
             | Command::BeatBoardParagraphElementApply { .. }) => {

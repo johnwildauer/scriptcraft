@@ -13,6 +13,7 @@ use crate::{
     formatting::SourceParagraphOverrides,
     identity::{StableId, StableIdAllocator},
     layout_inputs::DocumentPageLayout,
+    macros::MacroSettings,
     preservation::PreservationState,
     script_notes::ScriptNotes,
     smart_type::SmartTypeSettings,
@@ -49,6 +50,7 @@ pub struct Project {
     dialogue_continuation: DialogueContinuationSettings,
     /// Ordered document-owned ignored words; source provenance stays preserved.
     ignored_words: IgnoredWords,
+    macros: MacroSettings,
     /// Ordered document-owned element settings. The backing registry is private
     /// and changes only through validated whole-registry replacement.
     element_definitions: DocumentElementDefinitions,
@@ -74,6 +76,7 @@ impl PartialEq for Project {
             && self.smart_type == other.smart_type
             && self.dialogue_continuation == other.dialogue_continuation
             && self.ignored_words == other.ignored_words
+            && self.macros == other.macros
             && self.element_definitions == other.element_definitions
             && self.page_layout == other.page_layout
     }
@@ -101,6 +104,7 @@ impl Project {
             smart_type: SmartTypeSettings::default(),
             dialogue_continuation: DialogueContinuationSettings::default(),
             ignored_words: IgnoredWords::default(),
+            macros: MacroSettings::default(),
             element_definitions: DocumentElementDefinitions::default(),
             page_layout,
             layout_identity: Arc::new(()),
@@ -190,6 +194,18 @@ impl Project {
         candidate.dialogue_continuation = settings;
         candidate.validate()?;
         self.dialogue_continuation = candidate.dialogue_continuation;
+        Ok(())
+    }
+
+    pub fn macros(&self) -> &MacroSettings {
+        &self.macros
+    }
+
+    pub fn replace_macros(&mut self, macros: MacroSettings) -> Result<(), ModelError> {
+        let mut candidate = self.clone();
+        candidate.macros = macros;
+        candidate.validate()?;
+        self.macros = candidate.macros;
         Ok(())
     }
 

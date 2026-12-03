@@ -189,6 +189,9 @@ pub fn read_v6(input: &[u8]) -> Result<FdxDocument, FdxError> {
             root_namespace,
         )?)
         .map_err(map_model_error)?;
+    project
+        .replace_macros(crate::macros::import_macros(root, root_namespace)?)
+        .map_err(map_model_error)?;
     crate::element_settings_import::complete_document_definitions(
         root,
         &imported_element_settings,

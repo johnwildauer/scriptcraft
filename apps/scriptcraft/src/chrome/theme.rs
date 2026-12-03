@@ -41,6 +41,7 @@ pub(crate) enum AppearanceContext {
     SmartTypeLists,
     Spelling,
     DialogueContinuation,
+    Macros,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -52,6 +53,7 @@ pub(crate) struct AppearanceApplications {
     smart_type_lists: AppliedAppearance,
     spelling: AppliedAppearance,
     dialogue_continuation: AppliedAppearance,
+    macros: AppliedAppearance,
 }
 
 impl AppearanceApplications {
@@ -64,6 +66,7 @@ impl AppearanceApplications {
             AppearanceContext::SmartTypeLists => self.smart_type_lists,
             AppearanceContext::Spelling => self.spelling,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation,
+            AppearanceContext::Macros => self.macros,
         }
     }
 
@@ -76,6 +79,7 @@ impl AppearanceApplications {
             AppearanceContext::SmartTypeLists => self.smart_type_lists = applied,
             AppearanceContext::Spelling => self.spelling = applied,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation = applied,
+            AppearanceContext::Macros => self.macros = applied,
         }
     }
 

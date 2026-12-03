@@ -2,7 +2,7 @@
 
 use super::element_shortcuts::ElementEditorBinding;
 use eframe::egui;
-use scriptcraft_commands::{Command, EditorSurface, ElementTypeValue};
+use scriptcraft_commands::{Command, EditorSurface, ElementTypeValue, MacroSlotValue};
 
 /// Platform is explicit so the focused editor resolver can be exercised for
 /// either supported desktop platform independently of the host OS.
@@ -404,6 +404,46 @@ pub(crate) fn editor_command_for_key_event(
         }
     }
     None
+}
+
+pub(crate) fn macro_slot_for_key_event(
+    key: egui::Key,
+    physical_key: Option<egui::Key>,
+    modifiers: egui::Modifiers,
+    platform: ShortcutPlatform,
+) -> Option<MacroSlotValue> {
+    let chord = match platform {
+        ShortcutPlatform::MacOS => modifiers.alt && !modifiers.ctrl && !modifiers.mac_cmd,
+        ShortcutPlatform::Windows | ShortcutPlatform::Other => modifiers.alt && modifiers.ctrl,
+    };
+    if !chord {
+        return None;
+    }
+    let digit = match physical_key.unwrap_or(key) {
+        egui::Key::Num1 => 0,
+        egui::Key::Num2 => 1,
+        egui::Key::Num3 => 2,
+        egui::Key::Num4 => 3,
+        egui::Key::Num5 => 4,
+        egui::Key::Num6 => 5,
+        egui::Key::Num7 => 6,
+        egui::Key::Num8 => 7,
+        egui::Key::Num9 => 8,
+        egui::Key::Num0 => 9,
+        _ => return None,
+    };
+    MacroSlotValue::new(digit + if modifiers.shift { 10 } else { 0 })
+}
+
+pub(crate) fn macro_slot_label(slot: usize, platform: ShortcutPlatform) -> String {
+    let digit = (slot % 10 + 1) % 10;
+    let shifted = slot >= 10;
+    match (platform, shifted) {
+        (ShortcutPlatform::MacOS, false) => format!("Opt-{digit}"),
+        (ShortcutPlatform::MacOS, true) => format!("Opt-Shift-{digit}"),
+        (_, false) => format!("Ctrl+Alt+{digit}"),
+        (_, true) => format!("Ctrl+Alt+Shift+{digit}"),
+    }
 }
 
 /// Egui can report US Shift+1 as logical exclamation plus physical Num1.

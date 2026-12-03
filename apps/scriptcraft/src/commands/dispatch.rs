@@ -73,6 +73,8 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::DocumentSpellingOpen => Command::DocumentSpellingOpen,
         CommandId::DocumentMoresContinuedsOpen => Command::DocumentMoresContinuedsOpen,
         CommandId::DocumentMoresContinuedsClose => Command::DocumentMoresContinuedsClose,
+        CommandId::DocumentMacrosOpen => Command::DocumentMacrosOpen,
+        CommandId::DocumentMacrosClose => Command::DocumentMacrosClose,
         CommandId::ScriptNoteCreate => Command::ScriptNoteCreate {
             input: ScriptNoteCreateValue {
                 color: None,
@@ -250,6 +252,7 @@ impl ScriptCraftApp {
                     | Command::ScriptSendToBeatBoard
                     | Command::BeatBoardSendToScript
                     | Command::EditorFragmentPaste { .. }
+                    | Command::EditorMacroInsert { .. }
                     | Command::FormatTemplateApply { .. }
                     | Command::FormatElementsSet { .. }
                     | Command::FileSave
@@ -569,7 +572,10 @@ impl ScriptCraftApp {
             | Command::FormatTemplateSelectorCancel
             | Command::FormatTemplateApply { .. }
             | Command::FileNewFromTemplateOpen
-            | Command::FileNewFromTemplate { .. }) => self.dispatch_elements_command(command, ctx),
+            | Command::FileNewFromTemplate { .. }
+            | Command::DocumentMacrosOpen
+            | Command::DocumentMacrosClose
+            | Command::DocumentMacrosSet { .. }) => self.dispatch_elements_command(command, ctx),
             command @ (Command::EditorStyleToggle { .. }
             | Command::EditorStyleClear { .. }
             | Command::EditorAlignmentSet { .. }
@@ -607,6 +613,7 @@ impl ScriptCraftApp {
             | Command::BeatBoardStyleClear
             | Command::BeatBoardRunFormattingSet { .. }
             | Command::EditorFragmentPaste { .. }
+            | Command::EditorMacroInsert { .. }
             | Command::ScriptSendToBeatBoard
             | Command::BeatBoardSendToScript
             | Command::BeatBoardParagraphElementApply { .. }) => {

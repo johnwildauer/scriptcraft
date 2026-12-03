@@ -24,9 +24,10 @@ Consumers: desktop dispatcher, menus/toolbar/shortcuts, any future non-UI caller
   - `CommandOutcome` distinguishes `Changed`, `NoOp`, `Unavailable`, `Rejected`, and failure with the original error.
   - Execution requires `editor.element.change` targets to be exact members of the current project registry; rejection details omit the supplied key and document content.
   - The executor decides `Changed` vs `NoOp` only by comparing the session's mutation token before and after; it never clones or value-compares session state or infers from revision/dirty.
-  - Host-only and presentation-only commands (status, quit, Script View mode, pickers, print, focus/window/viewport effects, timer, command palette, preferences, navigator) are rejected or unsupported by the headless executor and stay adapter-owned.
+  - Host-only and presentation-only commands (status, quit, Script View mode, pickers, print, focus/window/viewport effects, timer, command palette, preferences, navigator, Macros window open/close) are rejected or unsupported by the headless executor and stay adapter-owned.
   - Built-in template Apply maps the closed `BuiltinTemplateValue` to its catalog ID and calls `EditingSession::apply_builtin_template` once, with no second candidate. See [editing-session](editing-session.md).
   - Element definition edits, including added, renamed and deleted definitions, are one `Command::FormatElementsSet` carrying the expected and updated registries and type remappings as `ElementDefinitionsSetValue`; the executor calls `EditingSession::set_element_definitions` once.
+  - Macro insertion is `Command::EditorMacroInsert` carrying a bounded `MacroSlotValue`; the executor rejects a slot whose element or transition key is not in the registry. Macro settings edits are one `Command::DocumentMacrosSet` carrying the expected and updated `MacroSettings` as `MacroSettingsSetValue`; the executor calls `EditingSession::set_macro_settings` once.
   - `InlineFontValue::Family` holds a process-lifetime family name, bounded by `InlineFontValue::family`.
   - `PdfExportOptions` is a typed value; `include_title_page` defaults to `true`.
 - **Must not:**

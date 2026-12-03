@@ -3,10 +3,10 @@ use super::{
     BeatRectValue, BeatSelectionValue, BeatTextEditValue, BodyFragmentValue, BuiltinTemplateValue,
     DiagnosticMessage, DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface,
     ElementDefinitionsSetValue, ElementTypeValue, HorizontalDirection, IgnoredWordValue,
-    ImportResolution, InlineColorValue, LineEdge, ParagraphAlignmentValue,
-    ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase, Position,
-    RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection, SprintTimerMode,
-    StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+    ImportResolution, InlineColorValue, LineEdge, MacroSettingsSetValue, MacroSlotValue,
+    ParagraphAlignmentValue, ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase,
+    Position, RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection,
+    SprintTimerMode, StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
     StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent,
 };
 
@@ -117,6 +117,10 @@ pub enum CommandId {
     DocumentMoresContinuedsOpen,
     DocumentMoresContinuedsClose,
     DocumentDialogueBreaksSet,
+    EditorMacroInsert,
+    DocumentMacrosOpen,
+    DocumentMacrosClose,
+    DocumentMacrosSet,
     DocumentSpellingOpen,
     DocumentIgnoredWordAdd,
     DocumentIgnoredWordDelete,
@@ -374,6 +378,14 @@ pub enum Command {
     DocumentDialogueBreaksSet {
         request: DialogueContinuationSettingsSetValue,
     },
+    EditorMacroInsert {
+        slot: MacroSlotValue,
+    },
+    DocumentMacrosOpen,
+    DocumentMacrosClose,
+    DocumentMacrosSet {
+        request: Box<MacroSettingsSetValue>,
+    },
     DocumentSpellingOpen,
     DocumentIgnoredWordAdd {
         word: IgnoredWordValue,
@@ -504,6 +516,10 @@ impl Command {
             Self::DocumentMoresContinuedsOpen => CommandId::DocumentMoresContinuedsOpen,
             Self::DocumentMoresContinuedsClose => CommandId::DocumentMoresContinuedsClose,
             Self::DocumentDialogueBreaksSet { .. } => CommandId::DocumentDialogueBreaksSet,
+            Self::EditorMacroInsert { .. } => CommandId::EditorMacroInsert,
+            Self::DocumentMacrosOpen => CommandId::DocumentMacrosOpen,
+            Self::DocumentMacrosClose => CommandId::DocumentMacrosClose,
+            Self::DocumentMacrosSet { .. } => CommandId::DocumentMacrosSet,
             Self::DocumentSpellingOpen => CommandId::DocumentSpellingOpen,
             Self::DocumentIgnoredWordAdd { .. } => CommandId::DocumentIgnoredWordAdd,
             Self::DocumentIgnoredWordDelete { .. } => CommandId::DocumentIgnoredWordDelete,

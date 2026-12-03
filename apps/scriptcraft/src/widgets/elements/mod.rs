@@ -10,6 +10,13 @@ use scriptcraft_commands::{builtin_template_value, Command, CommandOrigin};
 /// Focuses the currently topmost native Elements viewport without repeatedly
 /// raising a viewport that already owns native focus.
 pub(crate) fn focus_topmost_element_viewport(app: &ScriptCraftApp, ctx: &egui::Context) {
+    if app.element_windows.macros_open() {
+        let target = crate::widgets::macros::viewport_id();
+        if ctx.input_for(target, |input| input.viewport().focused) != Some(true) {
+            ctx.send_viewport_cmd_to(target, egui::ViewportCommand::Focus);
+        }
+        return;
+    }
     focus_topmost_element_viewport_for_state(
         ctx,
         app.element_windows.selector_open(),
@@ -42,6 +49,7 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
     if app.element_windows.take_native_close_request() {
         selector::send_close(ctx);
         inspector::send_close(ctx);
+        crate::widgets::macros::send_close(ctx);
     }
 
     if !app.element_windows.elements_open() && !app.element_windows.selector_open() {

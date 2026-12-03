@@ -227,6 +227,8 @@ pub(crate) fn make_new_document_nodes(
             project.dialogue_continuation(),
         ),
     );
+    root.children
+        .push(crate::macros::generated_macros(project.macros())?);
 
     let mut title_page = preserved_element("TitlePage", Vec::new());
     title_page

@@ -379,6 +379,61 @@ impl ElementDefinitionsSetValue {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MacroSlotValue(u8);
+
+impl MacroSlotValue {
+    pub const fn new(value: u8) -> Option<Self> {
+        if (value as usize) < scriptcraft_model::MACRO_SLOT_COUNT {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> usize {
+        self.0 as usize
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MacroSettingsSetValue {
+    expected: scriptcraft_model::MacroSettings,
+    updated: scriptcraft_model::MacroSettings,
+}
+
+impl MacroSettingsSetValue {
+    pub fn new(
+        expected: scriptcraft_model::MacroSettings,
+        updated: scriptcraft_model::MacroSettings,
+    ) -> Self {
+        Self { expected, updated }
+    }
+
+    pub fn expected(&self) -> &scriptcraft_model::MacroSettings {
+        &self.expected
+    }
+
+    pub fn updated(&self) -> &scriptcraft_model::MacroSettings {
+        &self.updated
+    }
+
+    pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
+        self.expected == *project.macros()
+    }
+
+    pub fn to_session_request(
+        &self,
+        document_identity: Arc<()>,
+    ) -> scriptcraft_session::editing::MacroSettingsRequest {
+        scriptcraft_session::editing::MacroSettingsRequest::new(
+            document_identity,
+            self.expected.clone(),
+            self.updated.clone(),
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidDialogueContinuationSettingsValue;
 

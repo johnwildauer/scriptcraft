@@ -54,8 +54,20 @@ Keyboard, pointer, and menu paths produce the same canonical content. Pagination
   - Changes stay staged until OK; Cancel, Escape, or close discards them. OK applies list changes first, then options; a rejected list change keeps the draft and leaves options unapplied.
 - **REQ-EDIT-034:** Scene matching governs Scene Heading suggestions, Character matching governs names and extensions, and Transition matching governs Transitions. The master option governs all autonomous SmartType work. Persistence is in [User Settings](user-settings.md).
 
+### Macros
+- **REQ-EDIT-035:** A document owns 20 macro slots, each with a name, text, an optional element and an optional transition element. Option+1 … Option+0 insert slots 1–10 and Option+Shift+1 … Option+Shift+0 insert slots 11–20 in the Script body (Ctrl+Alt and Ctrl+Alt+Shift elsewhere). The keys are fixed and the keypress types no character.
+- **REQ-EDIT-036:** A macro insertion is one undoable edit that first replaces the selection.
+  - No element, or the caret paragraph's own element, and no transition: the text is inserted at the caret.
+  - No element, or the caret paragraph's own element, with a transition: the text is inserted at the caret, text after it moves to a following paragraph of the same element, and a new empty transition paragraph follows the caret paragraph and takes the caret.
+  - A different element: the paragraph splits at the caret and a new paragraph of that element holds the text; with a transition a new empty transition paragraph follows it and takes the caret, otherwise the caret ends after the text.
+  - No empty paragraph is left behind: an empty caret paragraph takes the macro element, a caret at paragraph start inserts above, and whitespace-only trailing text is removed.
+  - Automatic Parenthetical behavior applies as for Tab.
+  - A macro naming an element the document does not define changes nothing. An empty slot does nothing.
+- **REQ-EDIT-037:** Document → Macros opens a window listing the 20 slots by hotkey and name, with fields for the selected slot's name, text, element and transition. Changes stay staged until OK, which applies them as one undoable edit; Cancel, Escape, or close discards them. Name is at most 128 bytes and text at most 1024 bytes of single-line text.
+
 ## Non-goals
 - Full Final Draft SmartType parity.
+- No macro aliases, editable macro hotkeys, or macros outside the Script body.
 
 ## Constraints
 - Canonical text and element keys are distinct from display capitalization, typography, selection, and transient state. Keys are never trimmed or case-folded.

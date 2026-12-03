@@ -30,6 +30,7 @@ pub enum ModelError {
     InvalidSmartTypeValue,
     InvalidSpellingValue,
     InvalidDialogueContinuationValue,
+    InvalidMacroValue,
     InvalidFontMetrics,
     MissingScalarMetrics,
     InvalidFontSize,

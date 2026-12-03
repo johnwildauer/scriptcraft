@@ -81,6 +81,8 @@ pub use ignored_words::{
     AddIgnoredWordRequest, DeleteIgnoredWordRequest, IgnoredWordMutationOutcome,
     IgnoredWordsBaseline,
 };
+mod macros;
+pub use macros::MacroSettingsRequest;
 mod definitions;
 pub use definitions::{
     ElementDefinitionCandidate, ElementDefinitionsRequest, ElementTypeRemapping,

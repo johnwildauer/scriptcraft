@@ -232,6 +232,14 @@ pub fn execute_editor_command_on_surface(
         return outcome_from_edit_result(result, session.mutation_token() != before);
     }
 
+    if let Command::DocumentMacrosSet { request } = command {
+        let request =
+            request.to_session_request(std::sync::Arc::clone(session.project().layout_identity()));
+        let before = session.mutation_token();
+        let result = session.set_macro_settings(request);
+        return outcome_from_edit_result(result, session.mutation_token() != before);
+    }
+
     if let Command::DocumentIgnoredWordAdd { word } = command {
         let request = AddIgnoredWordRequest::new(session.ignored_words_baseline(), word.as_str());
         return ignored_word_outcome(session.add_ignored_word(request));
@@ -522,6 +530,21 @@ pub fn execute_editor_command_on_surface(
                 return CommandOutcome::Unavailable(UnavailableReason::Selection);
             }
             session.paste_body_fragment(fragment.as_core())
+        }
+        Command::EditorMacroInsert { slot } => {
+            if active_surface != EditorSurface::Body {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
+            let project = session.project();
+            if project.macros().slot(slot.get()).is_some_and(|entry| {
+                [entry.element(), entry.transition()]
+                    .into_iter()
+                    .flatten()
+                    .any(|key| project.element_definitions().get(key).is_none())
+            }) {
+                return CommandOutcome::Rejected(CommandRejection::InvalidElementTarget);
+            }
+            session.insert_macro(slot.get())
         }
         Command::ScriptSendToBeatBoard => session.send_selection_to_beat_board(),
         Command::BeatBoardSendToScript => session.send_beat_card_to_script(),

@@ -1491,12 +1491,14 @@ const DOCUMENT_ENTRIES: &[MenuEntrySpec] = &[
         None,
         CommandId::DocumentSmartTypeOpen,
     ),
-    placeholder(
+    command_item(
         "document.macros",
         "Macros...",
-        "Macros (disabled placeholder)",
-        ITEM,
+        "Macros",
         None,
+        None,
+        None,
+        CommandId::DocumentMacrosOpen,
     ),
     placeholder(
         "document.bookmarks",

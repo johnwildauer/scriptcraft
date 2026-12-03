@@ -508,6 +508,7 @@ impl Project {
         self.smart_type().validate()?;
         self.dialogue_continuation().validate()?;
         self.ignored_words().validate()?;
+        self.macros().validate()?;
         if self.elements.len() > MAX_ELEMENTS || self.title_page.len() > MAX_ELEMENTS {
             return Err(ModelError::TooManyElements);
         }

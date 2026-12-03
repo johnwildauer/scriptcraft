@@ -559,7 +559,8 @@ impl eframe::App for ScriptCraftApp {
         }
         let element_viewport = raw_input.viewport_id
             == crate::widgets::elements::inspector::viewport_id()
-            || raw_input.viewport_id == crate::widgets::elements::selector::viewport_id();
+            || raw_input.viewport_id == crate::widgets::elements::selector::viewport_id()
+            || raw_input.viewport_id == crate::widgets::macros::viewport_id();
         let page_viewport_active =
             !element_viewport && !independent_dialog_viewport && !type_dialog_open;
         let scale_changed = page_viewport_active
@@ -1484,6 +1485,7 @@ impl ScriptCraftApp {
                 crate::widgets::smart_type_lists::show_if_open(self, &ctx);
                 crate::widgets::spelling_window::show_if_open(self, &ctx);
                 crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
+                crate::widgets::macros::show_if_open(self, &ctx);
                 crate::chrome::gallery::show_if_open(&mut self.gallery, &ctx);
                 crate::chrome::command_palette::show_if_open(self, &ctx);
                 crate::chrome::preferences::show_if_open(self, &ctx);

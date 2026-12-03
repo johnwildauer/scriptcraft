@@ -557,7 +557,7 @@ fn insert_dialogue_below(
     }))
 }
 
-fn insert_tab_owner_below(
+pub(super) fn insert_tab_owner_below(
     project: &mut Project,
     element: usize,
     element_type: ElementTypeKey,
@@ -621,7 +621,7 @@ fn insert_tab_owner_below(
     }
 }
 
-fn repair_tab_parenthetical_in_project(
+pub(super) fn repair_tab_parenthetical_in_project(
     project: &mut Project,
     element_index: usize,
 ) -> Result<(), EditError> {

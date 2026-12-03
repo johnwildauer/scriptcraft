@@ -15,7 +15,7 @@
 - `crates/scriptcraft-model/src/dual_dialogue.rs`, `scene_metadata.rs`, `cast_list.rs` — dual groups, scene and cast derivations
 - `crates/scriptcraft-model/src/validation.rs` — project, definition-order, typed-reference, layout-input validation
 - `crates/scriptcraft-model/src/preservation/` — `PreservationState`, retained source values, validation, model-side reconciliation
-- Feature projections hosted here (rules in the feature blueprints): `beat_board.rs`, `story_map.rs`, `dialogue_alts.rs`, `script_notes.rs`, `smart_type.rs`, `smart_type_components.rs`, `spelling.rs`, `dialogue_continuation.rs`, `speech_relationship.rs`, `body_offsets.rs`, `cue_heading_parser.rs`
+- Feature projections hosted here (rules in the feature blueprints): `beat_board.rs`, `story_map.rs`, `dialogue_alts.rs`, `script_notes.rs`, `smart_type.rs`, `smart_type_components.rs`, `spelling.rs`, `dialogue_continuation.rs`, `macros.rs`, `speech_relationship.rs`, `body_offsets.rs`, `cue_heading_parser.rs`
 
 ## Contracts
 - **Invariants:** Body text is exact UTF-8; when runs exist their concatenation equals the text.

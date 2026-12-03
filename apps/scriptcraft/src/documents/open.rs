@@ -690,6 +690,8 @@ impl ScriptCraftApp {
             .clear(crate::chrome::theme::AppearanceContext::Elements);
         self.appearance_applications
             .clear(crate::chrome::theme::AppearanceContext::TemplateSelector);
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::Macros);
         self.element_windows.reset();
         self.element_windows.schedule_native_close();
         self.command_projection_cache = None;

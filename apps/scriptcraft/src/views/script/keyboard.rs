@@ -24,6 +24,7 @@ impl ScriptCraftApp {
         let ime_event_in_frame = events
             .iter()
             .any(|event| matches!(event, egui::Event::Ime(_)));
+        let mut swallow_text = false;
         for (index, event) in events.iter().enumerate() {
             let mut command = None;
             let result = match event {
@@ -37,6 +38,9 @@ impl ScriptCraftApp {
                     None
                 }
                 egui::Event::Text(text) if !text.is_empty() => {
+                    if std::mem::take(&mut swallow_text) {
+                        continue;
+                    }
                     if shortcut_input_allowed(self.view.ime_active, ime_event_in_frame)
                         && self.dynamic_shortcuts_allowed(surface)
                     {
@@ -113,12 +117,31 @@ impl ScriptCraftApp {
                     physical_key,
                     pressed: true,
                     modifiers,
+                    repeat,
                     ..
                 } => {
+                    swallow_text = false;
                     if crate::chrome::shortcuts::shortcut_input_allowed(
                         self.view.ime_active,
                         ime_event_in_frame,
                     ) {
+                        if self.dynamic_shortcuts_allowed(surface) {
+                            if let Some(slot) = crate::chrome::shortcuts::macro_slot_for_key_event(
+                                *key,
+                                *physical_key,
+                                *modifiers,
+                                ShortcutPlatform::current(),
+                            ) {
+                                swallow_text = true;
+                                if *repeat {
+                                    continue;
+                                }
+                                command = Some(CommandInvocation::new(
+                                    Command::EditorMacroInsert { slot },
+                                    CommandOrigin::Shortcut,
+                                ));
+                            }
+                        }
                         if surface == EditorSurface::TitlePage
                             && self.menu_policy.in_window_shortcuts_owned()
                         {
