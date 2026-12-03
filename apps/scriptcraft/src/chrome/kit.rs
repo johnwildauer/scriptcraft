@@ -224,12 +224,12 @@ pub(crate) fn icon_button(
     response.on_hover_text(name)
 }
 
-pub(crate) const TOOLBAR_TILE_HEIGHT: f32 = 38.0;
-pub(crate) const TOOLBAR_PADDING: f32 = 3.0;
+pub(crate) const TOOLBAR_TILE_HEIGHT: f32 = 44.0;
+pub(crate) const TOOLBAR_PADDING: f32 = 6.0;
 pub(crate) const TOOLBAR_HEIGHT: f32 = TOOLBAR_TILE_HEIGHT + 2.0 * TOOLBAR_PADDING;
 const TOOLBAR_TILE_MIN_WIDTH: f32 = 44.0;
-const TOOLBAR_ICON_CENTER: f32 = 13.0;
-const TOOLBAR_CAPTION_CENTER: f32 = 29.0;
+const TOOLBAR_ICON_CENTER: f32 = 14.5;
+const TOOLBAR_CAPTION_CENTER: f32 = 35.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ToolbarItem<'a> {
@@ -481,9 +481,9 @@ pub(crate) fn toolbar_select(
         field,
         egui::CornerRadius::same(t.radius.md),
         if look.enabled {
-            c.field
+            c.fill
         } else {
-            c.surface_sunken
+            c.fill.gamma_multiply(0.5)
         },
         egui::Stroke::new(t.stroke.thin, stroke_color),
         egui::StrokeKind::Inside,
