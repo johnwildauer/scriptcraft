@@ -69,9 +69,7 @@ impl EditingSession {
         let expected = validate_settings(&request.expected.settings).map_err(|_| rejected())?;
         let updated = validate_settings(&request.updated).map_err(|_| rejected())?;
 
-        if expected.scene_intro_separator() != updated.scene_intro_separator()
-            || expected.time_separator() != updated.time_separator()
-        {
+        if !separator_changes_allowed(&expected, &updated) {
             return Err(rejected());
         }
         for category in SmartTypeCategory::ALL {
@@ -159,8 +157,7 @@ pub(super) fn stage_smart_type_settings(
     }
     let expected = validate_settings(expected).map_err(|_| rejected())?;
     let updated = validate_settings(updated).map_err(|_| rejected())?;
-    if expected.scene_intro_separator() != updated.scene_intro_separator()
-        || expected.time_separator() != updated.time_separator()
+    if !separator_changes_allowed(&expected, &updated)
         || expected.suppression().availability() != updated.suppression().availability()
         || SmartTypeCategory::ALL.iter().any(|category| {
             expected.list(*category).availability() != updated.list(*category).availability()
@@ -177,6 +174,29 @@ pub(super) fn stage_smart_type_settings(
     validate_full_candidate(&staged).map_err(|_| rejected())?;
     *candidate = staged;
     Ok(())
+}
+
+fn separator_changes_allowed(expected: &SmartTypeSettings, updated: &SmartTypeSettings) -> bool {
+    let suppression_available = expected.suppression().availability()
+        == SmartTypeSuppressionAvailability::Available
+        && updated.suppression().availability() == SmartTypeSuppressionAvailability::Available;
+    [
+        (
+            SmartTypeCategory::SceneIntros,
+            expected.scene_intro_separator() != updated.scene_intro_separator(),
+        ),
+        (
+            SmartTypeCategory::Times,
+            expected.time_separator() != updated.time_separator(),
+        ),
+    ]
+    .into_iter()
+    .all(|(category, differs)| {
+        !differs
+            || (suppression_available
+                && expected.list(category).availability() == &SmartTypeAvailability::Available
+                && updated.list(category).availability() == &SmartTypeAvailability::Available)
+    })
 }
 
 fn validate_settings(settings: &SmartTypeSettings) -> Result<SmartTypeSettings, ()> {

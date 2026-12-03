@@ -11,7 +11,7 @@ use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_model::{
     SmartTypeAvailability, SmartTypeCategory, SmartTypeIdentity, SmartTypeSettings,
-    SmartTypeSuppressionAvailability, MAX_SMARTTYPE_ENTRY_BYTES,
+    SmartTypeSuppressionAvailability, MAX_SMARTTYPE_ENTRY_BYTES, MAX_SMARTTYPE_SEPARATOR_BYTES,
 };
 use scriptcraft_session::editing::{EditingSession, SmartTypeLearningReport};
 use std::collections::HashSet;
@@ -22,6 +22,9 @@ const MIN_WINDOW_SIZE: [f32; 2] = [520.0, 360.0];
 const CATEGORY_PANE_WIDTH: f32 = 176.0;
 const PANE_GAP: f32 = 10.0;
 const FEEDBACK_HEIGHT: f32 = 44.0;
+const PANE_HEADER_HEIGHT: f32 = 20.0;
+const FIELD_LABEL_HEIGHT: f32 = 16.0;
+const SEPARATOR_FIELD_WIDTH: f32 = 80.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ListsWindowIntent {
@@ -152,7 +155,8 @@ pub(crate) fn show_window(
                     - t.size.control
                     - FEEDBACK_HEIGHT
                     - t.size.control
-                    - t.space.md * 3.0)
+                    - t.space.md * 3.0
+                    - (2.0 * t.stroke.thin + t.space.xs))
                     .max(0.0);
                 ui.set_min_size(panel_size);
                 ui.horizontal(|outer| {
@@ -162,6 +166,7 @@ pub(crate) fn show_window(
                         egui::Layout::top_down(egui::Align::Min),
                         |content| {
                             let ui = content;
+                            ui.spacing_mut().item_spacing.y = 0.0;
 
                             ui.allocate_ui_with_layout(
                                 egui::vec2(content_width, t.size.control),
@@ -194,9 +199,19 @@ pub(crate) fn show_window(
                                     .iter()
                                     .any(|event| matches!(event, egui::Event::Ime(_)))
                             });
+                            let center_rect = egui::Rect::from_min_size(
+                                ui.cursor().min,
+                                egui::vec2(content_width, center_height),
+                            );
+                            let center = &mut ui.new_child(
+                                egui::UiBuilder::new()
+                                    .max_rect(center_rect)
+                                    .layout(egui::Layout::top_down(egui::Align::Min)),
+                            );
+                            center.set_clip_rect(center_rect.intersect(ui.clip_rect()));
                             if draft.tab == SmartTypeListsTab::Lists {
                                 render_lists_center(
-                                    ui,
+                                    center,
                                     t,
                                     draft,
                                     content_width,
@@ -212,7 +227,7 @@ pub(crate) fn show_window(
                                 );
                             } else {
                                 render_options_center(
-                                    ui,
+                                    center,
                                     t,
                                     draft,
                                     content_width,
@@ -220,6 +235,7 @@ pub(crate) fn show_window(
                                     &mut reset_clicked,
                                 );
                             }
+                            ui.allocate_rect(center_rect, egui::Sense::hover());
 
                             ui.add_space(t.space.md);
                             render_feedback(ui, t, draft, content_width, FEEDBACK_HEIGHT);
@@ -298,26 +314,21 @@ fn render_lists_center(
         egui::Layout::left_to_right(egui::Align::Min),
         |panes| {
             let window_key = Arc::as_ptr(&draft.window_instance) as usize;
-            let category_well_height = list_well_height(height, draft.category, t);
-            let left_header_height = 20.0
-                + if matches!(
-                    draft.category,
-                    SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
-                ) {
-                    16.0
-                } else {
-                    0.0
-                };
+            let category_well_height = list_well_height(height, t);
             panes.allocate_ui_with_layout(
                 egui::vec2(category_width, height),
                 egui::Layout::top_down(egui::Align::Min),
                 |left| {
-                    left.add_space(left_header_height);
+                    left.spacing_mut().item_spacing.y = 0.0;
+                    left.add_space(PANE_HEADER_HEIGHT);
                     kit::well(left, t, |well| {
+                        let inner = (category_well_height - 2.0 * t.space.xs - 2.0 * t.stroke.thin)
+                            .max(0.0);
                         well.set_min_size(egui::vec2(
                             (category_width - t.space.xs * 2.0).max(0.0),
-                            (category_well_height - t.space.xs * 2.0).max(0.0),
+                            inner,
                         ));
+                        well.set_max_height(inner);
                         egui::ScrollArea::vertical()
                             .id_salt(("smart-type-categories", window_key))
                             .auto_shrink([false, false])
@@ -352,29 +363,11 @@ fn render_lists_center(
                     right.set_min_size(egui::vec2(right_width, height));
                     right.spacing_mut().item_spacing.y = 0.0;
                     right.allocate_ui_with_layout(
-                        egui::vec2(right_width, 20.0),
+                        egui::vec2(right_width, PANE_HEADER_HEIGHT),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| kit::text(ui, t, TextKind::Strong, category_label(draft.category)),
                     );
-                    let separator_label = match draft.category {
-                        SmartTypeCategory::SceneIntros => Some(format!(
-                            "Separator: {}",
-                            literal_value(draft.updated_settings.scene_intro_separator()),
-                        )),
-                        SmartTypeCategory::Times => Some(format!(
-                            "Separator: {}",
-                            literal_value(draft.updated_settings.time_separator()),
-                        )),
-                        _ => None,
-                    };
-                    if let Some(label) = separator_label {
-                        right.allocate_ui_with_layout(
-                            egui::vec2(right_width, 16.0),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| kit::text(ui, t, TextKind::Note, &label),
-                        );
-                    }
-                    let list_height = list_well_height(height, draft.category, t);
+                    let list_height = list_well_height(height, t);
                     let state_key = (window_key, draft.category);
                     render_value_well(
                         right,
@@ -392,16 +385,98 @@ fn render_lists_center(
                     right.add_space(t.space.sm);
                     let usable = category_usable(&draft.updated_settings, draft.category);
                     let mut proposed = draft.entry.clone();
+                    let show_separator = matches!(
+                        draft.category,
+                        SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
+                    );
+                    let entry_width = right_width
+                        - 2.0 * t.space.md
+                        - if show_separator {
+                            t.space.md + SEPARATOR_FIELD_WIDTH + 2.0 * t.space.md
+                        } else {
+                            0.0
+                        };
                     let field = right
-                        .add_enabled_ui(usable, |field_ui| {
-                            kit::text_field(
-                                field_ui,
-                                t,
-                                "New entry",
-                                &mut proposed,
-                                "New entry",
-                                right_width - 2.0 * t.space.md,
-                            )
+                        .horizontal(|row| {
+                            row.spacing_mut().item_spacing.x = t.space.md;
+                            let field = row
+                                .vertical(|group| {
+                                    group.allocate_ui_with_layout(
+                                        egui::vec2(
+                                            entry_width + 2.0 * t.space.md,
+                                            FIELD_LABEL_HEIGHT,
+                                        ),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| kit::text(ui, t, TextKind::Note, "New entry"),
+                                    );
+                                    group
+                                        .add_enabled_ui(usable, |field_ui| {
+                                            kit::text_field(
+                                                field_ui,
+                                                t,
+                                                "New entry",
+                                                &mut proposed,
+                                                "New entry",
+                                                entry_width,
+                                            )
+                                        })
+                                        .inner
+                                })
+                                .inner;
+                            if show_separator {
+                                row.vertical(|group| {
+                                    group.allocate_ui_with_layout(
+                                        egui::vec2(
+                                            SEPARATOR_FIELD_WIDTH + 2.0 * t.space.md,
+                                            FIELD_LABEL_HEIGHT,
+                                        ),
+                                        egui::Layout::left_to_right(egui::Align::Center),
+                                        |ui| kit::text(ui, t, TextKind::Note, "Separator"),
+                                    );
+                                    group.push_id(draft.category, |group| {
+                                        let mut proposed = match draft.category {
+                                            SmartTypeCategory::SceneIntros => {
+                                                draft.updated_settings.scene_intro_separator()
+                                            }
+                                            _ => draft.updated_settings.time_separator(),
+                                        }
+                                        .to_owned();
+                                        let separator = group
+                                            .add_enabled_ui(usable, |ui| {
+                                                kit::text_field(
+                                                    ui,
+                                                    t,
+                                                    "Separator",
+                                                    &mut proposed,
+                                                    "",
+                                                    SEPARATOR_FIELD_WIDTH,
+                                                )
+                                            })
+                                            .inner;
+                                        if separator.changed() {
+                                            let updated = (proposed.len()
+                                                <= MAX_SMARTTYPE_SEPARATOR_BYTES
+                                                && input_is_xml_safe_single_line(&proposed))
+                                            .then(|| {
+                                                draft
+                                                    .updated_settings
+                                                    .with_separator(draft.category, proposed)
+                                                    .ok()
+                                            })
+                                            .flatten();
+                                            if let Some(settings) = updated {
+                                                draft.updated_settings = settings;
+                                                draft.error = None;
+                                                draft.report = None;
+                                            } else {
+                                                draft.error =
+                                                    Some(SmartTypeListsError::InvalidSeparator);
+                                            }
+                                        }
+                                    });
+                                });
+                            }
+                            field
                         })
                         .inner;
                     if usable && draft.focus_request == Some(SmartTypeListsFocus::Entry) {
@@ -513,10 +588,9 @@ fn render_value_well(
     let suppression_available =
         settings.suppression().availability() == SmartTypeSuppressionAvailability::Available;
     kit::well(ui, t, |well| {
-        well.set_min_size(egui::vec2(
-            (width - t.space.xs * 2.0).max(0.0),
-            (height - t.space.xs * 2.0).max(0.0),
-        ));
+        let inner = (height - 2.0 * t.space.xs - 2.0 * t.stroke.thin).max(0.0);
+        well.set_min_size(egui::vec2((width - t.space.xs * 2.0).max(0.0), inner));
+        well.set_max_height(inner);
         if !available {
             egui::ScrollArea::vertical()
                 .id_salt(("smart-type-unavailable", state_key.0, category))
@@ -717,7 +791,9 @@ fn render_options_center(
         egui::Layout::top_down(egui::Align::Min),
         |center| {
             kit::well(center, t, |frame| {
-                frame.set_min_size(egui::vec2((width - 12.0).max(0.0), (height - 12.0).max(0.0)));
+                let inner = (height - 2.0 * t.space.xs - 2.0 * t.stroke.thin).max(0.0);
+                frame.set_min_size(egui::vec2((width - 12.0).max(0.0), inner));
+                frame.set_max_height(inner);
                 egui::ScrollArea::vertical()
                     .id_salt(("smart-type-options", window_key))
                     .auto_shrink([false, false])
@@ -815,16 +891,14 @@ fn render_feedback(
     });
 }
 
-fn list_well_height(height: f32, category: SmartTypeCategory, t: &Tokens) -> f32 {
-    let separator_height = if matches!(
-        category,
-        SmartTypeCategory::SceneIntros | SmartTypeCategory::Times
-    ) {
-        16.0
-    } else {
-        0.0
-    };
-    (height - 20.0 - separator_height - t.space.sm - t.size.control - t.space.sm - t.size.control)
+fn list_well_height(height: f32, t: &Tokens) -> f32 {
+    (height
+        - PANE_HEADER_HEIGHT
+        - t.space.sm
+        - FIELD_LABEL_HEIGHT
+        - t.size.control
+        - t.space.sm
+        - t.size.control)
         .max(0.0)
 }
 
@@ -882,6 +956,7 @@ fn error_message(error: SmartTypeListsError) -> &'static str {
         SmartTypeListsError::InvalidField => "Entry must be single-line XML-safe text; the previous text was kept.",
         SmartTypeListsError::InvalidEntry => "Enter a nonempty, valid SmartType value.",
         SmartTypeListsError::Unavailable => "This category or its suppression metadata is unavailable and cannot be edited safely.",
+        SmartTypeListsError::InvalidSeparator => "Separator must be 1 to 32 bytes of single-line text and not only spaces.",
         SmartTypeListsError::Limit => "The complete SmartType settings exceed a supported limit; no draft change was applied.",
         SmartTypeListsError::RecognitionUnavailable => "SmartType recognition is unavailable; this category was not rebuilt.",
         SmartTypeListsError::RebuildIncomplete => "Rebuild completed with bounded omissions; see the value-free counts below.",
@@ -932,10 +1007,6 @@ fn category_label(category: SmartTypeCategory) -> &'static str {
         SmartTypeCategory::Times => "Times",
         SmartTypeCategory::Transitions => "Transitions",
     }
-}
-
-fn literal_value(value: &str) -> String {
-    format!("\"{value}\"")
 }
 
 /// Services the deferred native close and dispatches one returned typed action.

@@ -79,6 +79,7 @@ pub(crate) enum SmartTypeListsError {
     InvalidField,
     InvalidEntry,
     Unavailable,
+    InvalidSeparator,
     Limit,
     RecognitionUnavailable,
     RebuildIncomplete,

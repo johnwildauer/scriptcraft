@@ -553,9 +553,14 @@ fn validated_draft_settings(
         draft.updated_settings.suppression().clone(),
     )
     .map_err(|_| SmartTypeListsError::Limit)?;
+    if (baseline.scene_intro_separator() != updated.scene_intro_separator()
+        && updated.scene_intro_separator().trim().is_empty())
+        || (baseline.time_separator() != updated.time_separator()
+            && updated.time_separator().trim().is_empty())
+    {
+        return Err(SmartTypeListsError::InvalidSeparator);
+    }
     if !updated.same_projection_as(&draft.updated_settings)
-        || baseline.scene_intro_separator() != updated.scene_intro_separator()
-        || baseline.time_separator() != updated.time_separator()
         || baseline.suppression().availability() != updated.suppression().availability()
         || SmartTypeCategory::ALL.iter().any(|category| {
             baseline.list(*category).availability() != updated.list(*category).availability()

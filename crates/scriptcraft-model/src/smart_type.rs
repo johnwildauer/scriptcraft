@@ -319,6 +319,21 @@ impl SmartTypeSettings {
             && self.suppression == other.suppression
     }
 
+    pub fn with_separator(
+        &self,
+        category: SmartTypeCategory,
+        separator: String,
+    ) -> Result<Self, ModelError> {
+        let mut settings = self.clone();
+        match category {
+            SmartTypeCategory::SceneIntros => settings.scene_intro_separator = separator,
+            SmartTypeCategory::Times => settings.time_separator = separator,
+            _ => return Err(ModelError::InvalidSmartTypeValue),
+        }
+        settings.validate()?;
+        Ok(settings)
+    }
+
     pub(crate) fn validate(&self) -> Result<(), ModelError> {
         if self.scene_intro_separator.len() > MAX_SMARTTYPE_SEPARATOR_BYTES
             || self.time_separator.len() > MAX_SMARTTYPE_SEPARATOR_BYTES
