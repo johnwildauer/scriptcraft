@@ -36,6 +36,8 @@
 - The reader completes the registry: winning source definitions, then first-use managed types, then missing required bases. Out-of-bound keys fail rather than truncate. Import duplicate diagnostics are bounded and carry only ordinals.
 - Whole direct-root `ElementSettings` replacement preserves other root children and order; removing a definition removes its exact-label family only.
 - Definition strikeout round-trips as the `Strikeout` token of the FontSpec `Style` attribute.
+- Definition highlight round-trips as the FontSpec `Background` attribute, All Lowercase as the `AllLowercase` `Style` token, and Spacing as 1, 1.5 or 2.
+- FontSpec `Color` of exact 12-digit black and `Background` of exact 12-digit white import as absent and are removed from the retained winner. Color and Background are never inherited from General.
 - **Invariants — save:** Save and Save As operate on a detached candidate. Source is cloned and reconciled, serialized, then reread. The reread is compared semantically (definitions, Body/Title, dual groups), by identity set, and by normalized source tree.
 - Normalization removes only session-local ownership/anchor keys and serializer-invisible empty text; comparison failures return no bytes and leave the Project and original bytes unchanged.
 - Native output is Version 6 and marker-free: the writer projection sets root `Version` to 6 and drops the direct unqualified `Template` attribute without touching original bytes.

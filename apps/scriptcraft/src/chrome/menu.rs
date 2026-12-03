@@ -5,10 +5,10 @@ use super::element_shortcuts::ReservedElementChords;
 use super::formatting_menu::FormattingMenuProjection;
 pub(crate) use super::menu_items::MenuActivation;
 use super::menu_items::{
-    activation_for_action, menu_item_can_display_check, menu_item_label, DynamicSubmenuKind,
-    LogicalShortcut, MenuAction, MenuEntrySpec, MenuItemBehavior, MenuItemSpec, MenuSwatch,
-    PlaceholderKind, SemanticIcon, ShortcutKey, ViewMenuProjection, ZoomStepDirection,
-    MENU_CATALOG, ZOOM_STEP_ITEMS,
+    activation_for_action, command_for_action, font_menu_rows, menu_item_can_display_check,
+    menu_item_label, DynamicSubmenuKind, LogicalShortcut, MenuAction, MenuEntrySpec,
+    MenuItemBehavior, MenuItemSpec, MenuSwatch, PlaceholderKind, SemanticIcon, ShortcutKey,
+    ViewMenuProjection, ZoomStepDirection, MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use super::shortcuts::{key_letter_or_digit_label, shortcut_matches, ShortcutPlatform};
 use crate::commands::{AppCommandAvailability, CommandInvocation};
@@ -144,6 +144,7 @@ pub(crate) fn reserved_element_chords(platform: ShortcutPlatform) -> ReservedEle
                     }
                 }
                 MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::ChangeElementTo) => {}
+                MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font) => {}
                 MenuEntrySpec::Separator => {}
             }
         }
@@ -311,6 +312,7 @@ fn command_for_shortcut_event_on_platform(
                     }
                 }
                 MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::ChangeElementTo) => {}
+                MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font) => {}
                 MenuEntrySpec::Item(item) => {
                     if let Some(activation) = item_activation(item, key, modifiers, platform) {
                         return Some(activation);
@@ -866,6 +868,32 @@ fn render_menu_entries(
                     },
                 );
             }
+            MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font) => {
+                let available_inner_viewport_height =
+                    available_menu_inner_viewport_height(ui, metrics);
+                let enabled = availability.is_enabled(CommandId::EditorRunFormattingSet);
+                let response = ui.add_enabled_ui(enabled, |ui| {
+                    render_submenu_button(
+                        ui,
+                        egui::RichText::new("Font").size(metrics.item_text_size),
+                        leading_slot,
+                        natural_content_width,
+                        metrics,
+                        |ui| {
+                            render_font_menu_popup(
+                                ui,
+                                formatting,
+                                pending,
+                                metrics,
+                                available_inner_viewport_height,
+                            );
+                        },
+                    )
+                });
+                response.response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Font".to_owned())
+                });
+            }
             MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::ChangeElementTo) => {
                 let available_inner_viewport_height =
                     available_menu_inner_viewport_height(ui, metrics);
@@ -1271,6 +1299,54 @@ fn render_dynamic_element_menu_popup(
             }
         },
     );
+}
+
+fn render_font_menu_popup(
+    ui: &mut egui::Ui,
+    formatting: &FormattingMenuProjection,
+    pending: &mut PendingDesktopCommands,
+    metrics: MenuPresentationMetrics,
+    available_inner_viewport_height: f32,
+) {
+    let width_id = egui::Id::unique(("font-menu-width", metrics.item_text_size.to_bits()));
+    let cached_width = ui.ctx().data(|data| data.get_temp::<f32>(width_id));
+    let width = cached_width.unwrap_or_else(|| {
+        let width = nonnegative_finite_dimension(
+            font_menu_rows()
+                .map(|(label, _)| measured_row_width(ui, metrics, label, None))
+                .fold(0.0_f32, f32::max),
+        );
+        ui.ctx().data_mut(|data| data.insert_temp(width_id, width));
+        width
+    });
+    ui.set_min_width(width);
+    let row_count = font_menu_rows().count();
+    egui::ScrollArea::vertical()
+        .max_height(available_inner_viewport_height)
+        .show_rows(ui, metrics.row_height, row_count, |ui, range| {
+            for (label, action) in font_menu_rows().skip(range.start).take(range.len()) {
+                let checked = formatting.is_checked(action);
+                let mut label_atom =
+                    egui::Atom::from(egui::RichText::new(label).size(metrics.item_text_size));
+                label_atom.grow = true;
+                label_atom.align = egui::Align2::LEFT_CENTER;
+                let button = egui::Button::new((menu_check_atom(checked), label_atom))
+                    .min_size(egui::vec2(0.0, metrics.row_height))
+                    .corner_radius(egui::CornerRadius::same(metrics.row_corner_radius));
+                let response = ui.add(button);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, label.to_owned())
+                });
+                if response.clicked() {
+                    pending.enqueue(CommandInvocation::new(
+                        command_for_action(action, EditorSurface::Body),
+                        CommandOrigin::Menu,
+                    ));
+                    ui.close();
+                    ui.ctx().request_repaint();
+                }
+            }
+        });
 }
 
 fn menu_item_activation(item: &MenuItemSpec) -> Option<MenuActivation> {

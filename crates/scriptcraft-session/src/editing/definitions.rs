@@ -4,6 +4,9 @@ use super::derived::PendingDerivedInvalidation;
 use super::selection::{validate_selection, validate_title_selection};
 use super::{validate_full_candidate, EditError, EditingSession};
 use scriptcraft_fdx::{reconcile_project_element_settings, replace_project_element_settings};
+use scriptcraft_model::element_definition::{
+    is_default_definition_background, is_default_definition_color,
+};
 use scriptcraft_model::preservation::PreservedElement;
 use scriptcraft_model::{ElementDefinition, ElementTypeKey, Project};
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,11 +49,14 @@ pub const PAGINATION_LOCKED_ELEMENT_LABELS: [&str; 9] = [
     "Cast List",
 ];
 
+pub const MAX_NEW_ELEMENT_KEY_BYTES: usize = 128;
+
 #[derive(Debug, Clone)]
 pub struct ElementDefinitionsRequest {
     document_identity: Arc<()>,
     expected: Vec<ElementDefinition>,
     updated: Vec<ElementDefinition>,
+    remappings: Vec<ElementTypeRemapping>,
 }
 
 impl ElementDefinitionsRequest {
@@ -58,11 +64,13 @@ impl ElementDefinitionsRequest {
         document_identity: Arc<()>,
         expected: Vec<ElementDefinition>,
         updated: Vec<ElementDefinition>,
+        remappings: Vec<ElementTypeRemapping>,
     ) -> Self {
         Self {
             document_identity,
             expected,
             updated,
+            remappings,
         }
     }
 }
@@ -84,21 +92,82 @@ impl EditingSession {
         if request.expected == request.updated {
             return Ok(());
         }
-        if request.updated.len() != request.expected.len() {
+        let expected_keys = request
+            .expected
+            .iter()
+            .map(|definition| &definition.key)
+            .collect::<BTreeSet<_>>();
+        let updated_keys = request
+            .updated
+            .iter()
+            .map(|definition| &definition.key)
+            .collect::<BTreeSet<_>>();
+        let locked_kept = request
+            .expected
+            .iter()
+            .filter(|old| PAGINATION_LOCKED_ELEMENT_LABELS.contains(&old.key.as_str()))
+            .all(|old| {
+                request.updated.iter().any(|new| {
+                    new.key == old.key && new.behavior.paginate_as == old.behavior.paginate_as
+                })
+            });
+        let remappings_valid = request.remappings.iter().enumerate().all(|(index, remap)| {
+            expected_keys.contains(&remap.from)
+                && !updated_keys.contains(&remap.from)
+                && updated_keys.contains(&remap.to)
+                && request.remappings[..index]
+                    .iter()
+                    .all(|earlier| earlier.from != remap.from)
+        });
+        let new_keys_valid = updated_keys.difference(&expected_keys).all(|key| {
+            let text = key.as_str();
+            text.len() <= MAX_NEW_ELEMENT_KEY_BYTES
+                && !text.chars().any(char::is_control)
+                && text.trim() == text
+        });
+        let colors_valid = request.updated.iter().all(|definition| {
+            !definition
+                .font
+                .color
+                .as_deref()
+                .is_some_and(is_default_definition_color)
+                && !definition
+                    .font
+                    .background
+                    .as_deref()
+                    .is_some_and(is_default_definition_background)
+        });
+        if !(locked_kept && remappings_valid && new_keys_valid && colors_valid) {
             return Err(EditError::InvalidDefinitionCandidate);
         }
-        for (old, new) in request.expected.iter().zip(&request.updated) {
-            if old.key != new.key
-                || (PAGINATION_LOCKED_ELEMENT_LABELS.contains(&old.key.as_str())
-                    && old.behavior.paginate_as != new.behavior.paginate_as)
-            {
-                return Err(EditError::InvalidDefinitionCandidate);
-            }
-        }
+        let body_keys = self
+            .project
+            .elements
+            .iter()
+            .map(|owner| owner.element_type())
+            .collect::<BTreeSet<_>>();
+        let title_keys = self
+            .project
+            .title_page
+            .iter()
+            .filter_map(|paragraph| paragraph.element_type())
+            .collect::<BTreeSet<_>>();
+        let body_remappings = request
+            .remappings
+            .iter()
+            .filter(|remap| body_keys.contains(&remap.from))
+            .cloned()
+            .collect();
+        let title_remappings = request
+            .remappings
+            .iter()
+            .filter(|remap| title_keys.contains(&remap.from))
+            .cloned()
+            .collect();
         self.replace_element_definitions_and_remap_types(ElementDefinitionCandidate {
             definitions: request.updated,
-            body_remappings: Vec::new(),
-            title_remappings: Vec::new(),
+            body_remappings,
+            title_remappings,
             retained_settings_replacement: None,
         })
     }

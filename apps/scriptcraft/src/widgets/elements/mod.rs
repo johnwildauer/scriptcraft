@@ -188,6 +188,7 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
                         request: scriptcraft_commands::ElementDefinitionsSetValue::new(
                             draft.expected.clone(),
                             draft.updated.clone(),
+                            draft.remappings(),
                         ),
                     })
             }

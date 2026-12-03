@@ -35,6 +35,7 @@
   - SpaceBefore is whole units of the element's base size times effective base leading; it applies only between same-page paragraphs.
   - Decoration geometry derives from the resolved face; it never affects advances, wrapping, leading, or pagination.
   - Spans split wherever `EffectiveTextStyle` differs, including `background`; highlight never changes advances or line breaks.
+  - A definition's highlight is the base `background`; a run's own Background replaces it. All Lowercase displays lowercase unless All Caps is in effect.
   - Pagination is complete on every layout build; oversized content spills with bounded forward progress, no infinite loops, no unbounded blank pages.
   - Speech pagination (`speech_pagination.rs::place_speech`): keep a speech whole when it fits; otherwise try legal fragments in remaining space first. Fragments split only at structural boundaries, keep the cue, suffix, and leading Parenthetical chain with Dialogue, and prefer two Dialogue lines per side.
   - Among viable fragments, prefer the latest sentence end, else the latest wrapped line. Relax to one line only for progress; authored page starts stay authoritative (REQ-LAYOUT-030 to REQ-LAYOUT-034).

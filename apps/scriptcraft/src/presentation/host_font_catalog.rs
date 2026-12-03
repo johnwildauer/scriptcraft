@@ -212,17 +212,21 @@ impl FontKitSystemBackend {
     }
 }
 
-pub(crate) fn system_font_families() -> Vec<String> {
-    let mut families = SystemSource::new().all_families().unwrap_or_default();
-    families.retain(|family| {
-        !family.trim().is_empty()
-            && !family.starts_with('.')
-            && family.len() <= MAX_LISTED_FAMILY_BYTES
-            && !family.chars().any(char::is_control)
-    });
-    families.sort_by_key(|family| family.to_lowercase());
-    families.dedup();
-    families
+pub(crate) fn system_font_families() -> &'static [String] {
+    static FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    FAMILIES.get_or_init(|| {
+        let mut families = SystemSource::new().all_families().unwrap_or_default();
+        families.retain(|family| {
+            !family.trim().is_empty()
+                && !family.starts_with('.')
+                && family.len() <= MAX_LISTED_FAMILY_BYTES
+                && !family.chars().any(char::is_control)
+        });
+        families.push("Courier Final Draft".to_owned());
+        families.sort_by_key(|family| family.to_lowercase());
+        families.dedup();
+        families
+    })
 }
 
 fn bounded_query_miss(candidate_count: usize, read_count: usize) -> BackendQuery {

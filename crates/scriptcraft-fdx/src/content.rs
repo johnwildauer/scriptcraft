@@ -590,7 +590,7 @@ pub(crate) fn add_member_direct_attributes(
         paragraph,
         "Spacing",
         &spec.spacing.map_or_else(
-            || definition.spacing.to_string(),
+            || definition.spacing.fdx_value().to_owned(),
             |value| value.fdx_value().to_owned(),
         ),
     );

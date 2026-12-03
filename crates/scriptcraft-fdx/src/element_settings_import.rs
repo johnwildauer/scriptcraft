@@ -6,12 +6,13 @@ use crate::reader::{attribute, RawElement, RawNode};
 use crate::settings::bounded_inches;
 use crate::tree::is_fdx_element;
 use scriptcraft_model::element_definition::{
-    ElementBehavior, ElementDefinition, ElementFontSpec, ElementOutline, ElementParagraphSpec,
+    is_default_definition_background, is_default_definition_color, ElementBehavior,
+    ElementDefinition, ElementFontSpec, ElementOutline, ElementParagraphSpec,
     MAX_ELEMENT_DEFINITION_STRING_BYTES,
 };
 use scriptcraft_model::element_definitions::MAX_DOCUMENT_ELEMENT_DEFINITIONS;
 use scriptcraft_model::element_type::ElementTypeKey;
-use scriptcraft_model::formatting::{FixedPoint, ParagraphAlignment};
+use scriptcraft_model::formatting::{FixedPoint, ParagraphAlignment, ParagraphSpacing};
 use scriptcraft_model::Project;
 use std::collections::BTreeSet;
 
@@ -49,8 +50,10 @@ impl ElementSettingsDraft {
             underline: required(font.underline)?,
             strikeout: required(font.strikeout)?,
             all_caps: required(font.all_caps)?,
+            all_lowercase: required(font.all_lowercase)?,
             hidden_text: required(font.hidden_text)?,
             color: font.color.clone(),
+            background: font.background.clone(),
             adornment_style: required(font.adornment_style)?,
             revision_id: required(font.revision_id)?,
         };
@@ -105,11 +108,10 @@ pub(crate) struct FontSpecDraft {
     pub(crate) underline: Option<bool>,
     pub(crate) strikeout: Option<bool>,
     pub(crate) all_caps: Option<bool>,
+    pub(crate) all_lowercase: Option<bool>,
     pub(crate) hidden_text: Option<bool>,
     pub(crate) color: Option<String>,
-    /// Distinguishes an explicitly normalized black/white Color from an absent
-    /// or malformed field when applying this draft over General-derived values.
-    pub(crate) normalized_color: bool,
+    pub(crate) background: Option<String>,
     pub(crate) adornment_style: Option<u8>,
     pub(crate) revision_id: Option<u8>,
 }
@@ -122,7 +124,7 @@ pub(crate) struct ParagraphSpecDraft {
     pub(crate) right_indent: Option<FixedPoint>,
     pub(crate) leading: Option<String>,
     pub(crate) space_before: Option<FixedPoint>,
-    pub(crate) spacing: Option<u8>,
+    pub(crate) spacing: Option<ParagraphSpacing>,
     pub(crate) starts_new_page: Option<bool>,
 }
 
@@ -225,17 +227,16 @@ pub(crate) fn normalize_winning_font_colors(
         let Some(font_spec) = unique_child_mut(setting, "FontSpec", root_ns) else {
             continue;
         };
-        let Some(color) =
-            bounded_attribute(font_spec, "Color", MAX_ELEMENT_DEFINITION_STRING_BYTES)
-        else {
-            continue;
-        };
-        if normalize_import_color(color).is_some() {
-            continue;
-        }
+        let drop_color = bounded_attribute(font_spec, "Color", MAX_ELEMENT_DEFINITION_STRING_BYTES)
+            .is_some_and(is_default_definition_color);
+        let drop_background =
+            bounded_attribute(font_spec, "Background", MAX_ELEMENT_DEFINITION_STRING_BYTES)
+                .is_some_and(is_default_definition_background);
 
         font_spec.attributes.retain(|attribute| {
-            attribute.name.namespace_uri.is_some() || attribute.name.local_name != "Color"
+            attribute.name.namespace_uri.is_some()
+                || !((drop_color && attribute.name.local_name == "Color")
+                    || (drop_background && attribute.name.local_name == "Background"))
         });
     }
 
@@ -256,6 +257,8 @@ pub(crate) fn complete_document_definitions(
         .iter()
         .find(|draft| draft.key.as_str() == "General");
     let mut effective_general = packaged_general;
+    effective_general.font.color = None;
+    effective_general.font.background = None;
     if let Some(draft) = general_draft {
         overlay_draft(draft, &mut effective_general);
     }
@@ -274,6 +277,8 @@ pub(crate) fn complete_document_definitions(
         } else {
             let mut definition = effective_general.clone();
             definition.key = draft.key.clone();
+            definition.font.color = None;
+            definition.font.background = None;
             overlay_draft(draft, &mut definition);
             definition
         };
@@ -308,6 +313,8 @@ pub(crate) fn complete_document_definitions(
         } else {
             let mut definition = effective_general.clone();
             definition.key = key.clone();
+            definition.font.color = None;
+            definition.font.background = None;
             (definition, general_targets.clone())
         };
         defined.insert(key);
@@ -546,13 +553,17 @@ fn overlay_draft(draft: &ElementSettingsDraft, definition: &mut ElementDefinitio
         if let Some(value) = font.all_caps {
             definition.font.all_caps = value;
         }
+        if let Some(value) = font.all_lowercase {
+            definition.font.all_lowercase = value;
+        }
         if let Some(value) = font.hidden_text {
             definition.font.hidden_text = value;
         }
         if let Some(value) = &font.color {
             definition.font.color = Some(value.clone());
-        } else if font.normalized_color {
-            definition.font.color = None;
+        }
+        if let Some(value) = &font.background {
+            definition.font.background = Some(value.clone());
         }
         if let Some(value) = font.adornment_style {
             definition.font.adornment_style = value;
@@ -608,24 +619,9 @@ fn overlay_draft(draft: &ElementSettingsDraft, definition: &mut ElementDefinitio
     }
 }
 
-/// Returns no semantic color only for exact 12-digit hexadecimal black/white.
-/// Other spellings are returned verbatim by the caller when within its bound.
-pub(crate) fn normalize_import_color(value: &str) -> Option<String> {
-    let bytes = value.as_bytes();
-    let exact_black =
-        bytes.len() == 13 && bytes[0] == b'#' && bytes[1..].iter().all(|b| *b == b'0');
-    let exact_white = bytes.len() == 13
-        && bytes[0] == b'#'
-        && bytes[1..].iter().all(|b| b.eq_ignore_ascii_case(&b'F'));
-    (!exact_black && !exact_white).then(|| value.to_owned())
-}
-
 fn read_font_spec(element: &RawElement) -> FontSpecDraft {
     let style = bounded_attribute(element, "Style", MAX_ELEMENT_DEFINITION_STRING_BYTES)
         .and_then(parse_style_tokens);
-    let raw_color = bounded_attribute(element, "Color", MAX_ELEMENT_DEFINITION_STRING_BYTES);
-    let color = raw_color.and_then(normalize_import_color);
-    let normalized_color = raw_color.is_some() && color.is_none();
     FontSpecDraft {
         family: bounded_attribute(element, "Font", MAX_FONT_FAMILY_BYTES)
             .filter(|value| !value.is_empty())
@@ -637,9 +633,14 @@ fn read_font_spec(element: &RawElement) -> FontSpecDraft {
         underline: style.as_ref().map(|tokens| tokens.contains("Underline")),
         strikeout: style.as_ref().map(|tokens| tokens.contains("Strikeout")),
         all_caps: style.as_ref().map(|tokens| tokens.contains("AllCaps")),
+        all_lowercase: style.as_ref().map(|tokens| tokens.contains("AllLowercase")),
         hidden_text: style.as_ref().map(|tokens| tokens.contains("HiddenText")),
-        color,
-        normalized_color,
+        color: bounded_attribute(element, "Color", MAX_ELEMENT_DEFINITION_STRING_BYTES)
+            .filter(|value| !is_default_definition_color(value))
+            .map(str::to_owned),
+        background: bounded_attribute(element, "Background", MAX_ELEMENT_DEFINITION_STRING_BYTES)
+            .filter(|value| !is_default_definition_background(value))
+            .map(str::to_owned),
         adornment_style: bounded_attribute(element, "AdornmentStyle", 3).and_then(parse_u8),
         revision_id: bounded_attribute(element, "RevisionID", 3).and_then(parse_u8),
     }
@@ -666,7 +667,8 @@ fn read_paragraph_spec(element: &RawElement) -> ParagraphSpecDraft {
         space_before: bounded_attribute(element, "SpaceBefore", 32)
             .and_then(FixedPoint::parse_points)
             .filter(|value| (0..=79_200).contains(&value.raw())),
-        spacing: bounded_attribute(element, "Spacing", 3).and_then(parse_u8),
+        spacing: bounded_attribute(element, "Spacing", 3)
+            .and_then(ParagraphSpacing::from_fdx_value),
         starts_new_page: bounded_attribute(element, "StartsNewPage", 3).and_then(parse_yes_no),
     }
 }

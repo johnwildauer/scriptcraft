@@ -135,19 +135,13 @@ pub struct RunStyleRange<'a> {
 /// Bounded inline font families accepted by the initial formatting controls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InlineFont {
-    CourierFinalDraft,
-    CourierPrime,
-    Arial,
-    TimesNewRoman,
+    Family(&'static str),
 }
 
 impl InlineFont {
     pub const fn fdx_value(self) -> &'static str {
         match self {
-            Self::CourierFinalDraft => "Courier Final Draft",
-            Self::CourierPrime => "Courier Prime",
-            Self::Arial => "Arial",
-            Self::TimesNewRoman => "Times New Roman",
+            Self::Family(name) => name,
         }
     }
 }

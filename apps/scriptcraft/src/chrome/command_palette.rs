@@ -1,8 +1,8 @@
 use super::dynamic_controls::DynamicElementMenuProjection;
 use super::kit;
 use super::menu_items::{
-    activation_for_action, menu_item_label, DynamicSubmenuKind, MenuActivation, MenuEntrySpec,
-    MenuItemBehavior, MenuItemSpec, MENU_CATALOG, ZOOM_STEP_ITEMS,
+    activation_for_action, menu_item_label, DynamicSubmenuKind, MenuAction, MenuActivation,
+    MenuEntrySpec, MenuItemBehavior, MenuItemSpec, MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use super::shortcuts::{element_shortcut_label, LogicalShortcut, ShortcutPlatform};
 use crate::app::{RootDocumentView, ScriptCraftApp};
@@ -10,7 +10,8 @@ use crate::commands::{command_for_id, AppCommandAvailability};
 use crate::views::script::zoom_scroll::ZOOM_PRESETS;
 use eframe::egui;
 use scriptcraft_commands::{
-    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, ZoomPercent,
+    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, InlineFontValue,
+    ZoomPercent,
 };
 
 pub(crate) struct PaletteEntry {
@@ -135,6 +136,19 @@ impl CollectContext {
                             );
                         }
                     }
+                }
+                MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font) => {
+                    self.push(
+                        out,
+                        &format!("{path} › Font"),
+                        "Element Default",
+                        None,
+                        activation_for_action(
+                            MenuAction::SetInlineFont(InlineFontValue::ElementDefault),
+                            EditorSurface::Body,
+                        ),
+                        CommandId::EditorRunFormattingSet,
+                    );
                 }
                 MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::ChangeElementTo) => {
                     let sub_path = format!("{path} › Change Element To");

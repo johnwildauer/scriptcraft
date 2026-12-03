@@ -160,7 +160,7 @@ pub(crate) fn new_title_page_paragraph(
         attributes.push((
             "Spacing",
             formatting.spacing.map_or_else(
-                || paragraph.spacing.to_string(),
+                || paragraph.spacing.fdx_value().to_owned(),
                 |value| value.fdx_value().to_owned(),
             ),
         ));

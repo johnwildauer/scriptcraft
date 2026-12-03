@@ -27,6 +27,10 @@ pub(crate) struct GalleryState {
     slider_value: f32,
     swatch: usize,
     select_index: usize,
+    picker_rgb: [u8; 3],
+    field_rgb: [u8; 3],
+    stepper_text: String,
+    long_select_index: usize,
 }
 
 impl GalleryState {
@@ -57,6 +61,10 @@ impl GalleryState {
             slider_value: 2.0,
             swatch: 0,
             select_index: 0,
+            picker_rgb: [226, 152, 221],
+            field_rgb: [0, 0, 0],
+            stepper_text: "1.500".to_owned(),
+            long_select_index: 25,
         }
     }
 }
@@ -476,6 +484,19 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
         let mut text = state.field_filled.clone();
         kit::text_field(ui, t, "Preview field", &mut text, "", 160.0);
     });
+    let (_, step) = kit::stepper_field(
+        ui,
+        t,
+        "Gallery stepper",
+        &mut state.stepper_text,
+        "0.000",
+        96.0,
+    );
+    if step != 0 {
+        let value =
+            state.stepper_text.trim().parse::<f64>().unwrap_or(0.0) + 0.125 * f64::from(step);
+        state.stepper_text = format!("{value:.3}");
+    }
 
     section(ui, t, "SegmentedControl");
     ui.horizontal(|ui| {
@@ -628,6 +649,59 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
     if let Some(index) = kit::select_menu(ui, t, "Gallery select", current, &SELECT_OPTIONS, 160.0)
     {
         state.select_index = index;
+    }
+    let long = (1..=40)
+        .map(|n| format!("Option {n:02}"))
+        .collect::<Vec<_>>();
+    let long_options = long.iter().map(String::as_str).collect::<Vec<&str>>();
+    let long_current = long_options
+        .get(state.long_select_index)
+        .copied()
+        .unwrap_or("");
+    if let Some(index) = kit::select_menu(
+        ui,
+        t,
+        "Gallery long select",
+        long_current,
+        &long_options,
+        160.0,
+    ) {
+        state.long_select_index = index;
+    }
+    section(ui, t, "ColorPicker");
+    kit::color_picker(ui, t, "Gallery colour picker", &mut state.picker_rgb);
+    caption(ui, t, &format!("rgb {:?}", state.picker_rgb));
+    section(ui, t, "ColorField");
+    const FIELD_CHOICES: [kit::ColorChoice<'static>; 4] = [
+        kit::ColorChoice {
+            label: "Default",
+            rgb: [0, 0, 0],
+        },
+        kit::ColorChoice {
+            label: "Red",
+            rgb: [255, 0, 0],
+        },
+        kit::ColorChoice {
+            label: "Yellow",
+            rgb: [255, 255, 0],
+        },
+        kit::ColorChoice {
+            label: "Blue",
+            rgb: [0, 0, 255],
+        },
+    ];
+    states_row(ui, t, |ui, t| {
+        kit::color_field(ui, t, "Colour", [226, 152, 221], &FIELD_CHOICES, 56.0);
+    });
+    if let Some(rgb) = kit::color_field(
+        ui,
+        t,
+        "Gallery colour field",
+        state.field_rgb,
+        &FIELD_CHOICES,
+        56.0,
+    ) {
+        state.field_rgb = rgb;
     }
     section(ui, t, "Form");
     kit::section_header(ui, t, "General");

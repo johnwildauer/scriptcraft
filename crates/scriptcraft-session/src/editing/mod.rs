@@ -84,7 +84,7 @@ pub use ignored_words::{
 mod definitions;
 pub use definitions::{
     ElementDefinitionCandidate, ElementDefinitionsRequest, ElementTypeRemapping,
-    PAGINATION_LOCKED_ELEMENT_LABELS,
+    MAX_NEW_ELEMENT_KEY_BYTES, PAGINATION_LOCKED_ELEMENT_LABELS,
 };
 mod body;
 mod body_fragment;

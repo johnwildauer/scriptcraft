@@ -1,6 +1,6 @@
 use super::draft::{
-    paginate_locked, set_font_size, set_space_before_lines, space_before_lines, ElementsDraft,
-    IndentField, FONT_SIZES, MAX_SPACE_BEFORE_LINES,
+    paginate_locked, set_font_size, set_space_before_lines, space_before_lines, ElementDraftFields,
+    ElementsDraft, IndentField, FONT_SIZES, MAX_SPACE_BEFORE_LINES,
 };
 use super::state::ElementsTab;
 use crate::chrome::kit::{self, ButtonKind, TextKind};
@@ -10,9 +10,9 @@ use crate::chrome::{status_bar, theme};
 use crate::presentation::close_viewport;
 use eframe::egui;
 use scriptcraft_model::formatted_text::InlineColor;
-use scriptcraft_model::formatting::ParagraphAlignment;
+use scriptcraft_model::formatting::{ParagraphAlignment, ParagraphSpacing};
 use scriptcraft_model::typography::{parse_effective_text_color, EffectiveTextColor};
-use scriptcraft_model::ElementTypeKey;
+use scriptcraft_model::{ElementDefinition, ElementTypeKey};
 use scriptcraft_session::editing::PAGINATION_LOCKED_ELEMENT_LABELS;
 
 const WINDOW_SIZE: [f32; 2] = [680.0, 500.0];
@@ -83,6 +83,7 @@ pub(crate) fn show_elements_window(
             return;
         }
         if !selector_is_topmost
+            && draft.pending_delete.is_none()
             && !egui::Popup::is_any_open(&child_ctx)
             && child_ctx.input(|input| input.key_pressed(egui::Key::Escape))
         {
@@ -157,10 +158,13 @@ fn show_elements_content(
                 egui::vec2(LIST_WIDTH, body_height),
                 egui::Layout::top_down(egui::Align::Min),
                 |left| {
+                    let list_height =
+                        (body_height - 2.0 * t.size.control - 2.0 * t.space.sm).max(1.0);
+                    let reveal = draft.reveal_selection;
                     kit::well(left, t, |well| {
                         well.set_min_size(egui::vec2(
                             (LIST_WIDTH - t.space.xs * 2.0).max(0.0),
-                            (body_height - t.space.xs * 2.0).max(0.0),
+                            (list_height - t.space.xs * 2.0).max(0.0),
                         ));
                         egui::ScrollArea::vertical()
                             .id_salt("elements-definition-list")
@@ -184,6 +188,9 @@ fn show_elements_content(
                                     if focus_requested && selected {
                                         response.request_focus();
                                     }
+                                    if reveal && selected {
+                                        response.scroll_to_me(None);
+                                    }
                                     if response.clicked() {
                                         *intent = Some(ElementsWindowIntent::SelectElement(
                                             definition.key.clone(),
@@ -191,6 +198,73 @@ fn show_elements_content(
                                     }
                                 }
                             });
+                    });
+                    draft.reveal_selection = false;
+                    let selected_editable =
+                        selected_index.filter(|&index| !paginate_locked(&draft.updated[index].key));
+                    left.add_space(t.space.sm);
+                    left.horizontal(|row| {
+                        if row
+                            .add_enabled_ui(identity_matches, |ui| {
+                                kit::button(ui, t, ButtonKind::Secondary, None, "New")
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            if let Some(key) = draft.add_element(platform) {
+                                *intent = Some(ElementsWindowIntent::SelectElement(key));
+                                draft.error = None;
+                            }
+                        }
+                        let can_delete = identity_matches
+                            && selected_editable.is_some()
+                            && draft.updated.len() > 1;
+                        if row
+                            .add_enabled_ui(can_delete, |ui| {
+                                kit::button(ui, t, ButtonKind::Secondary, None, "Delete")
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            if let Some(index) = selected_editable {
+                                draft.request_delete(index);
+                            }
+                        }
+                    });
+                    left.add_space(t.space.sm);
+                    left.add_enabled_ui(identity_matches && selected_editable.is_some(), |ui| {
+                        let width = LIST_WIDTH - 2.0 * t.space.md;
+                        let changed = match selected_editable {
+                            Some(index) => kit::text_field(
+                                ui,
+                                t,
+                                "Element name",
+                                &mut draft.fields[index].name,
+                                "Name",
+                                width,
+                            )
+                            .changed()
+                            .then_some(index),
+                            None => {
+                                kit::text_field(
+                                    ui,
+                                    t,
+                                    "Element name",
+                                    &mut selected_index
+                                        .map(|index| draft.fields[index].name.clone())
+                                        .unwrap_or_default(),
+                                    "Name",
+                                    width,
+                                );
+                                None
+                            }
+                        };
+                        if let Some(index) = changed {
+                            draft.error = None;
+                            if let Some(key) = draft.apply_name(index) {
+                                *intent = Some(ElementsWindowIntent::SelectElement(key));
+                            }
+                        }
                     });
                 },
             );
@@ -245,6 +319,81 @@ fn show_elements_content(
             );
         },
     );
+
+    if let Some(pending) = &draft.pending_delete {
+        let name = draft
+            .updated
+            .get(pending.index)
+            .map(|definition| definition.key.as_str().to_owned())
+            .unwrap_or_default();
+        let others: Vec<ElementTypeKey> = draft
+            .updated
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != pending.index)
+            .map(|(_, definition)| definition.key.clone())
+            .collect();
+        let mut target = pending.target.clone();
+        let mut confirm = false;
+        let mut cancel = false;
+        let response = kit::modal(
+            ui.ctx(),
+            t,
+            egui::Id::unique("scriptcraft-elements-delete"),
+            None,
+            |ui| {
+                ui.set_width(320.0);
+                kit::text(ui, t, TextKind::Strong, &format!("Delete “{name}”?"));
+                kit::text(
+                    ui,
+                    t,
+                    TextKind::Body,
+                    "Paragraphs and next-element links that use it switch to:",
+                );
+                kit::well(ui, t, |well| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("elements-delete-targets")
+                        .max_height(6.0 * t.size.row)
+                        .show(well, |rows| {
+                            rows.spacing_mut().item_spacing.y = 0.0;
+                            for (index, key) in others.iter().enumerate() {
+                                let response = rows
+                                    .push_id(index, |row| {
+                                        kit::list_row(
+                                            row,
+                                            t,
+                                            None,
+                                            key.as_str(),
+                                            None,
+                                            *key == target,
+                                        )
+                                    })
+                                    .inner;
+                                if response.clicked() {
+                                    target = key.clone();
+                                }
+                            }
+                        });
+                });
+                ui.add_space(t.space.md);
+                kit::footer(ui, t, |footer| {
+                    confirm = kit::button(footer, t, ButtonKind::Danger, None, "Delete").clicked();
+                    cancel =
+                        kit::button(footer, t, ButtonKind::Secondary, None, "Cancel").clicked();
+                });
+            },
+        );
+        if confirm {
+            if let Some(key) = draft.confirm_delete() {
+                *intent = Some(ElementsWindowIntent::SelectElement(key));
+                draft.error = None;
+            }
+        } else if cancel || response.should_close() {
+            draft.pending_delete = None;
+        } else if let Some(pending) = draft.pending_delete.as_mut() {
+            pending.target = target;
+        }
+    }
 
     if let Some(message) = &message {
         ui.add_space(t.space.sm);
@@ -328,9 +477,11 @@ fn show_basic(
         ShortcutPlatform::MacOS => ("Hold ⌘ +", "Control"),
         _ => ("Hold Ctrl +", "Shift"),
     };
-    kit::form_row(ui, t, hold_label, |ui| {
+    kit::form_row(ui, t, "Shortcut", |ui| {
+        kit::text(ui, t, TextKind::Body, hold_label);
         let modifier =
             kit::checkbox(ui, t, modifier_label, &mut fields.shortcut_modifier).changed();
+        kit::text(ui, t, TextKind::Body, "+");
         let key =
             kit::text_field(ui, t, "Shortcut key", &mut fields.shortcut_key, "Key", 56.0).changed();
         if modifier || key {
@@ -358,6 +509,47 @@ fn show_basic(
         &key_labels,
     );
     changed
+}
+
+fn color_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    name: &str,
+    value: &mut Option<String>,
+    default_rgb: [u8; 3],
+) -> bool {
+    let mut choices = vec![kit::ColorChoice {
+        label: "Default",
+        rgb: default_rgb,
+    }];
+    choices.extend(
+        InlineColor::MENU_PALETTE
+            .iter()
+            .map(|color| kit::ColorChoice {
+                label: color.label(),
+                rgb: color.rgb8(),
+            }),
+    );
+    let current = match value
+        .as_deref()
+        .map(|value| parse_effective_text_color(Some(value)))
+    {
+        Some(EffectiveTextColor::ExplicitRgb8 { red, green, blue }) => [red, green, blue],
+        _ => default_rgb,
+    };
+    let Some(rgb) = kit::form_row(ui, t, label, |ui| {
+        kit::color_field(ui, t, name, current, &choices, 56.0)
+    }) else {
+        return false;
+    };
+    *value = (rgb != default_rgb).then(|| {
+        format!(
+            "#{0:02X}{0:02X}{1:02X}{1:02X}{2:02X}{2:02X}",
+            rgb[0], rgb[1], rgb[2]
+        )
+    });
+    true
 }
 
 fn next_element_row(
@@ -425,46 +617,22 @@ fn show_font(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, index: us
         }
     });
 
-    kit::form_row(ui, t, "Color", |ui| {
-        let palette = InlineColor::MENU_PALETTE;
-        let current = match definition.font.color.as_deref() {
-            None => "Default",
-            Some(value) => palette
-                .iter()
-                .find(|color| color.fdx_value().eq_ignore_ascii_case(value))
-                .map_or("Custom", |color| color.label()),
-        };
-        let mut options = vec!["Default"];
-        options.extend(palette.iter().map(|color| color.label()));
-        if current == "Custom" {
-            options.push("Custom");
-        }
-        match kit::select_menu(ui, t, "Font color", current, &options, CONTROL_WIDTH) {
-            Some(0) => {
-                definition.font.color = None;
-                changed = true;
-            }
-            Some(choice) if choice <= palette.len() => {
-                definition.font.color = Some(palette[choice - 1].fdx_value().to_owned());
-                changed = true;
-            }
-            _ => {}
-        }
-        if let Some(EffectiveTextColor::ExplicitRgb8 { red, green, blue }) = definition
-            .font
-            .color
-            .as_deref()
-            .map(|value| parse_effective_text_color(Some(value)))
-        {
-            let (rect, _) =
-                ui.allocate_exact_size(egui::vec2(t.size.icon, t.size.icon), egui::Sense::hover());
-            ui.painter().rect_filled(
-                rect,
-                egui::CornerRadius::same(t.radius.sm),
-                egui::Color32::from_rgb(red, green, blue),
-            );
-        }
-    });
+    changed |= color_row(
+        ui,
+        t,
+        "Color",
+        "Font color",
+        &mut definition.font.color,
+        [0, 0, 0],
+    );
+    changed |= color_row(
+        ui,
+        t,
+        "Highlight",
+        "Font highlight",
+        &mut definition.font.background,
+        [255, 255, 255],
+    );
 
     kit::form_row(ui, t, "Style", |ui| {
         ui.vertical(|ui| {
@@ -472,12 +640,16 @@ fn show_font(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, index: us
             changed |= kit::checkbox(ui, t, "Italic", &mut definition.font.italic).changed();
             changed |= kit::checkbox(ui, t, "Underline", &mut definition.font.underline).changed();
             changed |= kit::checkbox(ui, t, "Strikeout", &mut definition.font.strikeout).changed();
+            changed |=
+                kit::checkbox(ui, t, "Hidden text", &mut definition.font.hidden_text).changed();
         });
     });
 
     kit::form_row(ui, t, "Capitalization", |ui| {
         let current = if definition.font.all_caps {
             "All Caps"
+        } else if definition.font.all_lowercase {
+            "All Lowercase"
         } else {
             "As Typed"
         };
@@ -486,10 +658,11 @@ fn show_font(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, index: us
             t,
             "Capitalization",
             current,
-            &["As Typed", "All Caps"],
+            &["As Typed", "All Caps", "All Lowercase"],
             CONTROL_WIDTH,
         ) {
             definition.font.all_caps = choice == 1;
+            definition.font.all_lowercase = choice == 2;
             changed = true;
         }
     });
@@ -527,36 +700,24 @@ fn show_paragraph(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, inde
     });
 
     kit::form_row(ui, t, "Spacing", |ui| {
-        let current = definition.paragraph.spacing.to_string();
-        let mut options = vec!["1", "2"];
-        if !options.contains(&current.as_str()) {
-            options.push(current.as_str());
-        }
+        const SPACINGS: [ParagraphSpacing; 3] = [
+            ParagraphSpacing::Single,
+            ParagraphSpacing::OneAndHalf,
+            ParagraphSpacing::Double,
+        ];
+        let options = SPACINGS.map(ParagraphSpacing::fdx_value);
+        let current = definition.paragraph.spacing.fdx_value();
         if let Some(spacing) = kit::select_menu(
             ui,
             t,
             "Line spacing",
-            &current,
+            current,
             &options,
             SHORT_CONTROL_WIDTH,
         )
-        .filter(|choice| *choice < 2)
+        .and_then(|choice| SPACINGS.get(choice))
         {
-            definition.paragraph.spacing = spacing as u8 + 1;
-            changed = true;
-        }
-    });
-
-    kit::form_row(ui, t, "Leading", |ui| {
-        let current = definition.paragraph.leading.clone();
-        let mut options = vec!["Regular", "Tight", "Very Tight", "Loose"];
-        if !options.contains(&current.as_str()) {
-            options.push(current.as_str());
-        }
-        if let Some(leading) = kit::select_menu(ui, t, "Leading", &current, &options, CONTROL_WIDTH)
-            .and_then(|choice| options.get(choice))
-        {
-            definition.paragraph.leading = (*leading).to_owned();
+            definition.paragraph.spacing = *spacing;
             changed = true;
         }
     });
@@ -586,51 +747,60 @@ fn show_paragraph(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, inde
     });
 
     kit::section_header(ui, t, "Indents");
-    kit::form_row(ui, t, "First", |ui| {
-        let edited = kit::text_field(
-            ui,
-            t,
-            "First indent",
-            &mut fields.first_indent,
-            "0.000",
-            SHORT_CONTROL_WIDTH,
-        )
-        .changed();
+    changed |= indent_row(
+        ui,
+        t,
+        "First",
+        "First indent",
+        fields,
+        definition,
+        IndentField::First,
+    );
+    changed |= indent_row(
+        ui,
+        t,
+        "Left",
+        "Left indent",
+        fields,
+        definition,
+        IndentField::Left,
+    );
+    changed |= indent_row(
+        ui,
+        t,
+        "Right",
+        "Right indent",
+        fields,
+        definition,
+        IndentField::Right,
+    );
+    changed
+}
+
+fn indent_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    name: &str,
+    fields: &mut ElementDraftFields,
+    definition: &mut ElementDefinition,
+    field: IndentField,
+) -> bool {
+    let mut changed = false;
+    kit::form_row(ui, t, label, |ui| {
+        let buffer = match field {
+            IndentField::First => &mut fields.first_indent,
+            IndentField::Left => &mut fields.left_indent,
+            IndentField::Right => &mut fields.right_indent,
+        };
+        let (response, step) =
+            kit::stepper_field(ui, t, name, buffer, "0.000", SHORT_CONTROL_WIDTH);
         kit::text(ui, t, TextKind::Body, "in");
-        if edited {
-            fields.apply_indent(definition, IndentField::First);
-            changed = true;
+        if step != 0 {
+            fields.step_indent(field, step);
         }
-    });
-    kit::form_row(ui, t, "Left", |ui| {
-        let edited = kit::text_field(
-            ui,
-            t,
-            "Left indent",
-            &mut fields.left_indent,
-            "0.000",
-            SHORT_CONTROL_WIDTH,
-        )
-        .changed();
-        kit::text(ui, t, TextKind::Body, "in");
-        if edited {
-            fields.apply_indent(definition, IndentField::Left);
-            changed = true;
-        }
-    });
-    kit::form_row(ui, t, "Right", |ui| {
-        let edited = kit::text_field(
-            ui,
-            t,
-            "Right indent",
-            &mut fields.right_indent,
-            "0.000",
-            SHORT_CONTROL_WIDTH,
-        )
-        .changed();
-        kit::text(ui, t, TextKind::Body, "in");
-        if edited {
-            fields.apply_indent(definition, IndentField::Right);
+        if step != 0 || response.changed() {
+            fields.apply_indent(definition, field);
             changed = true;
         }
     });

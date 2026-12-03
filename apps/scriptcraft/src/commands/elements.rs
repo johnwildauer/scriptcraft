@@ -43,6 +43,7 @@ impl ScriptCraftApp {
                         self.session.project().layout_identity(),
                     ) && draft.expected.as_slice() == request.expected()
                         && draft.updated.as_slice() == request.updated()
+                        && draft.remappings().as_slice() == request.remappings()
                 });
                 if !draft_matches || !request.validate_for_project(self.session.project()) {
                     if let Some(draft) = self.element_windows.draft_mut() {
@@ -347,7 +348,7 @@ impl ScriptCraftApp {
         let draft = crate::widgets::elements::draft::ElementsDraft::from_project(
             self.session.project(),
             crate::chrome::shortcuts::ShortcutPlatform::current(),
-            crate::presentation::host_font_catalog::system_font_families(),
+            crate::presentation::host_font_catalog::system_font_families().to_vec(),
         );
         self.element_windows.set_draft(Some(draft));
     }

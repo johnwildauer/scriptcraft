@@ -66,6 +66,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-035:** Format → Change Element To lists each current element type once in registry order, checking the focused paragraph's type. It is enabled for a Body caret or a selection within one paragraph. With Beat body text focused it applies to the touched Beat paragraphs instead.
   - A same-type choice is a no-op; a different type keeps text, runs, and attachments.
 - **REQ-WORK-036:** Format menus Style, Alignment, Font, Size, Color, Highlight, Spacing, Space Before, and Leading apply Body formatting; Title Page has no formatting menu. Semantics: [Screenplay Editing](screenplay-editing.md), [Page Layout](page-layout.md).
+  - Font lists Element Default and every font family installed on the system, plus Courier Final Draft.
 - **REQ-WORK-037:** Insert → Add Alt and Remove Alt follow Alt Dialogue eligibility ([Alt Dialogue](alt-dialogue.md)); Insert → New Beat is available in the Beat Board root; Send to Beat Board needs a Script Body selection; Send to Script needs a selected Beat card ([Beat Board](beat-board.md)). Other Insert rows stay disabled.
 - **REQ-WORK-038:** Document → SmartType and Document → Mores and Continueds open their windows, specified in [Screenplay Editing](screenplay-editing.md) and [Page Layout](page-layout.md).
 - **REQ-WORK-039:** The Body secondary-click menu lists Cut, Copy, Paste, Delete, ScriptNote, Send to Beat Board, Undo, Redo, Select All, and Change Element To, in that order, with separators. Title Page has no context menu.
@@ -81,12 +82,18 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 
 ### Elements window
 - **REQ-WORK-045:** Format → Elements opens a resizable Elements window in the same session. A list shows every current element definition once in registry order, with the first selected initially.
-  - Basic, Font, and Paragraph tabs edit the selected definition. Basic: start new page, paginate as, shortcut, next element for Enter and for Tab. Font: family from the fonts installed on the system, size, colour, bold, italic, underline, strikeout, capitalization. Paragraph: alignment, spacing, leading, space before in lines, first, left and right indent.
+  - Basic, Font, and Paragraph tabs edit the selected definition. Basic: start new page, paginate as, shortcut, next element for Enter and for Tab. Font: family from the fonts installed on the system, size, colour, highlight, bold, italic, underline, strikeout, hidden text, capitalization (as typed, all caps, all lowercase). Paragraph: alignment, spacing (1, 1.5, 2), space before in lines, first, left and right indent.
+  - Colour and highlight are swatch fields that open Default, the twelve palette colours, and a custom colour picker. Black text and white highlight are Default.
+  - Indent fields step by 1/8 inch. The font list opens at the current family.
+  - New, Delete, and a name field for the selected element sit under the list.
   - Yes/no settings are checkboxes and choices are dropdowns. Paginate as is disabled for General, Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, and Cast List.
   - Apply a Template sits bottom-left; Cancel and OK bottom-right.
 - **REQ-WORK-055:** Edits are held in the window and change nothing until OK. OK applies every changed definition to the current document as one undoable edit and closes the window. Cancel, Escape, and the title-bar close discard them.
-  - An invalid indent, font size, space before or shortcut key is reported inline and disables OK.
-  - Elements cannot be added, deleted, renamed, or reordered. Applying a template replaces the pending edits with the document's new definitions.
+  - An invalid indent, font size, space before, shortcut key or element name is reported inline and disables OK.
+  - Elements cannot be reordered. Applying a template replaces the pending edits with the document's new definitions.
+- **REQ-WORK-056:** New adds an element named New Element (then New Element 2, …) as a copy of General without a shortcut. The name field renames the selected element. Delete removes it after the writer picks the element its paragraphs and next-element links switch to. All three are part of the OK edit.
+  - General, Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, and Cast List cannot be renamed or deleted.
+  - A name is non-empty, unique ignoring case, and not the original name of another element of the open document.
 - **REQ-WORK-046:** Apply a Template opens a selector over the built-in catalog: Screenplay, Stageplay, and Dramatists Guild Musical, in that order. Selecting an entry shows its name and the description from its FDXT resource.
   - Apply mode starts on Screenplay. New mode, opened by File → New from Template, starts on the saved default template ([User Settings](user-settings.md)) and its action is New.
   - Opening and browsing mutate nothing; Cancel, close, and Escape change nothing.
@@ -106,7 +113,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 ## Non-goals
 - No Focus Mode, Sprint Timer, Select Scene, Toggle Case, Set Font, or host-window or tab rows in menus.
 - No Title Page context menu.
-- No adding, deleting, renaming, or reordering of elements, and no definition-level highlight.
+- No reordering of elements.
 
 ## Constraints
 - Menu, toolbar, status, timer, and Focus Mode state is presentation or per-window state, never screenplay semantics.

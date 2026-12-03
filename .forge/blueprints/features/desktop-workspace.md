@@ -56,8 +56,8 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 3. Higher-priority modal ownership defers consumption without clearing it.
 4. Close animates out; final cleanup runs once at finalization, or immediately if the owning viewport is gone.
 
-### Elements window and template selector (REQ-WORK-045–052, REQ-WORK-055)
-1. Format → Elements opens the window over an `ElementsDraft` copied from the registry. Controls edit only the draft. OK dispatches `Command::FormatElementsSet` with the draft's expected and updated registries; Cancel dispatches close and drops the draft.
+### Elements window and template selector (REQ-WORK-045–052, REQ-WORK-055, REQ-WORK-056)
+1. Format → Elements opens the window over an `ElementsDraft` copied from the registry. Controls edit only the draft. OK dispatches `Command::FormatElementsSet` with the draft's expected and updated registries and the type remappings of renamed and deleted elements; Cancel dispatches close and drops the draft.
 2. Apply a Template opens the selector viewport; New from Template opens it in New mode.
 3. Apply dispatches one template-change request ([Native document lifecycle](native-document-lifecycle.md)); New launches an independent child.
 4. While either viewport is open, editor input, shortcuts, IME, and timer interaction are suppressed and focus redirects to the topmost one.
@@ -71,6 +71,7 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - Resolution never rewrites the raw arrays.
 - The Views check is projected from root and mode; no view state is persisted.
 - A successful template apply rebuilds the Elements draft from the document.
+- Each Elements draft row records its original key; renames and deletes rewrite Enter/Tab targets in the draft before submit.
 - Elements and selector windows are kit-built `CentralPanel` native immediate viewports with per-dialog appearance; unsupported viewport classes give value-free feedback and no embedded fallback.
 - Elements and selector state is cleared on document activation and authorized root close.
 - The command palette runs only menu-catalog activations: it snapshots labels and availability when it opens, and on run it closes, restores editor focus, then enqueues the activation in `PendingDesktopCommands`.

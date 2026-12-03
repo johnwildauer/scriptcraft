@@ -522,6 +522,12 @@ fn effective_definition_style(
         font.hidden_text,
     )?;
     style.strikethrough = font.strikeout;
+    style.all_lowercase = font.all_lowercase;
+    if let scriptcraft_model::typography::EffectiveTextColor::ExplicitRgb8 { red, green, blue } =
+        scriptcraft_model::typography::parse_effective_text_color(font.background.as_deref())
+    {
+        style.background = Some([red, green, blue]);
+    }
     Ok(style)
 }
 
@@ -574,13 +580,7 @@ fn resolve_paragraph_values(
         .ok_or(LayoutError {
             kind: LayoutErrorKind::Model(ModelError::InvalidNumber),
         })?;
-    let spacing = direct
-        .paragraph
-        .spacing
-        .or_else(|| ParagraphSpacing::from_definition_value(paragraph.spacing))
-        .ok_or(LayoutError {
-            kind: LayoutErrorKind::Model(ModelError::InvalidNumber),
-        })?;
+    let spacing = direct.paragraph.spacing.unwrap_or(paragraph.spacing);
     let base_ordinary_leading = resolve_style_ordinary_leading(&style, environment)?;
     let base_leading = resolve_effective_leading(
         base_ordinary_leading,

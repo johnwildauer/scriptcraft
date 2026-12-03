@@ -105,6 +105,7 @@ fn paint_scene(
     };
     let definition = project.element_definitions().get(&owner.element_type);
     let all_caps = definition.is_some_and(|definition| definition.font.all_caps);
+    let all_lowercase = definition.is_some_and(|definition| definition.font.all_lowercase);
     let resolved = definition
         .and_then(|definition| {
             prepared_fonts.and_then(|prepared| {
@@ -141,6 +142,12 @@ fn paint_scene(
             .heading
             .chars()
             .flat_map(char::to_uppercase)
+            .collect::<String>()
+    } else if all_lowercase {
+        scene
+            .heading
+            .chars()
+            .flat_map(char::to_lowercase)
             .collect::<String>()
     } else {
         scene.heading.clone()

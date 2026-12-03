@@ -7,9 +7,9 @@
 use crate::chrome::dynamic_controls::{DynamicElementMenuProjection, ElementChoicesSnapshot};
 use crate::chrome::formatting_menu::FormattingMenuProjection;
 use crate::chrome::menu_items::{
-    activation_for_action, menu_item_is_checked, menu_item_label, DynamicSubmenuKind,
-    MenuActivation, MenuEntrySpec, MenuItemBehavior, MenuItemSpec, PlaceholderKind,
-    ViewMenuProjection, MENU_CATALOG, ZOOM_STEP_ITEMS,
+    activation_for_action, font_menu_rows, menu_item_is_checked, menu_item_label,
+    DynamicSubmenuKind, MenuAction, MenuActivation, MenuEntrySpec, MenuItemBehavior, MenuItemSpec,
+    PlaceholderKind, ViewMenuProjection, MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use crate::chrome::shortcuts::{LogicalShortcut, ShortcutKey};
 use crate::commands::AppCommandAvailability;
@@ -102,6 +102,8 @@ pub(crate) struct NativeMenuController {
     synchronization: NativeMenuSynchronizationState,
     element_submenu: Submenu,
     zoom_submenu: Submenu,
+    font_submenu: Submenu,
+    font_rows: Vec<(MenuId, MenuAction)>,
     element_choices_snapshot: ElementChoicesSnapshot,
     dynamic_element_ids: Vec<MenuId>,
     dynamic_element_generation: u64,
@@ -126,6 +128,8 @@ impl NativeMenuController {
         let mut retained_predefined_items = Vec::new();
         let mut element_submenu = None;
         let mut zoom_submenu = None;
+        let mut font_submenu = None;
+        let mut font_rows = Vec::new();
         let mut dynamic_element_ids = Vec::new();
         let dynamic_element_generation = 1;
 
@@ -204,6 +208,8 @@ impl NativeMenuController {
                 dynamic_element_generation,
                 &mut element_submenu,
                 &mut zoom_submenu,
+                &mut font_submenu,
+                &mut font_rows,
                 &mut dynamic_element_ids,
                 &mut command_items,
                 &mut retained_submenus,
@@ -221,6 +227,8 @@ impl NativeMenuController {
             .ok_or_else(|| "native Format menu omitted Change Element To".to_owned())?;
         let zoom_submenu =
             zoom_submenu.ok_or_else(|| "native View menu omitted Zoom".to_owned())?;
+        let font_submenu =
+            font_submenu.ok_or_else(|| "native Format menu omitted Font".to_owned())?;
 
         // Safe muda API; all construction and global installation are on the
         // app-creation/main thread.
@@ -255,6 +263,8 @@ impl NativeMenuController {
             synchronization: NativeMenuSynchronizationState::default(),
             element_submenu,
             zoom_submenu,
+            font_submenu,
+            font_rows,
             element_choices_snapshot: dynamic_elements.snapshot.clone(),
             dynamic_element_ids,
             dynamic_element_generation,
@@ -332,6 +342,13 @@ impl NativeMenuController {
         self.zoom_submenu
             .set_enabled(availability.is_enabled(CommandId::ViewZoomSet));
         synchronize_zoom_rows(availability, view, &self.command_items);
+        self.font_submenu
+            .set_enabled(availability.is_enabled(CommandId::EditorRunFormattingSet));
+        for (id, action) in &self.font_rows {
+            if let Some((_, item)) = self.command_items.get(id) {
+                item.set_checked(formatting.is_checked(*action));
+            }
+        }
         self.element_submenu.set_enabled(
             availability.is_enabled(CommandId::EditorElementChange)
                 && !dynamic_elements.choices().is_empty(),
@@ -392,6 +409,8 @@ fn append_catalog_entries(
     dynamic_element_generation: u64,
     element_submenu: &mut Option<Submenu>,
     zoom_submenu: &mut Option<Submenu>,
+    font_submenu: &mut Option<Submenu>,
+    font_rows: &mut Vec<(MenuId, MenuAction)>,
     dynamic_element_ids: &mut Vec<MenuId>,
     command_items: &mut HashMap<MenuId, (MenuActivation, RetainedNativeCommandItem)>,
     retained_submenus: &mut Vec<Submenu>,
@@ -421,6 +440,8 @@ fn append_catalog_entries(
                     dynamic_element_generation,
                     element_submenu,
                     zoom_submenu,
+                    font_submenu,
+                    font_rows,
                     dynamic_element_ids,
                     command_items,
                     retained_submenus,
@@ -470,6 +491,42 @@ fn append_catalog_entries(
                     .append(&child)
                     .map_err(|error| format!("could not append native Zoom submenu: {error}"))?;
                 *zoom_submenu = Some(child);
+            }
+            MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font) => {
+                let child = Submenu::with_id(
+                    DynamicSubmenuKind::Font.id(),
+                    DynamicSubmenuKind::Font.label(),
+                    availability.is_enabled(CommandId::EditorRunFormattingSet),
+                );
+                for (index, (label, action)) in font_menu_rows().enumerate() {
+                    let id = match index {
+                        0 => "format.font.default".to_owned(),
+                        _ => format!("format.font.family.{}", index - 1),
+                    };
+                    let item = CheckMenuItem::with_id(
+                        id.as_str(),
+                        label,
+                        true,
+                        formatting.is_checked(action),
+                        None,
+                    );
+                    child.append(&item).map_err(|error| {
+                        format!("could not append native font row {label}: {error}")
+                    })?;
+                    let id = MenuId::new(id);
+                    command_items.insert(
+                        id.clone(),
+                        (
+                            activation_for_action(action, EditorSurface::Body),
+                            RetainedNativeCommandItem::Checked(item),
+                        ),
+                    );
+                    font_rows.push((id, action));
+                }
+                submenu
+                    .append(&child)
+                    .map_err(|error| format!("could not append native Font submenu: {error}"))?;
+                *font_submenu = Some(child);
             }
             MenuEntrySpec::Item(item) => append_catalog_item(
                 submenu,
@@ -805,6 +862,7 @@ fn synchronize_entries(
                 }
             }
             MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Zoom)
+            | MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font)
             | MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::ChangeElementTo) => {}
             MenuEntrySpec::Separator => {}
         }

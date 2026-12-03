@@ -161,14 +161,6 @@ impl ParagraphSpacing {
         }
     }
 
-    pub const fn from_definition_value(value: u8) -> Option<Self> {
-        match value {
-            1 => Some(Self::Single),
-            2 => Some(Self::Double),
-            _ => None,
-        }
-    }
-
     pub const fn ratio(self) -> (i64, i64) {
         match self {
             Self::Single => (1, 1),

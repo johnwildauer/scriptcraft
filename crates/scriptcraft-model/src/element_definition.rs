@@ -9,7 +9,7 @@
 
 use crate::{
     element_type::{ElementTypeKey, MAX_ELEMENT_TYPE_KEY_BYTES},
-    formatting::{FixedPoint, ParagraphAlignment},
+    formatting::{FixedPoint, ParagraphAlignment, ParagraphSpacing},
     ModelError,
 };
 
@@ -26,8 +26,10 @@ pub struct ElementFontSpec {
     pub underline: bool,
     pub strikeout: bool,
     pub all_caps: bool,
+    pub all_lowercase: bool,
     pub hidden_text: bool,
     pub color: Option<String>,
+    pub background: Option<String>,
     pub adornment_style: u8,
     pub revision_id: u8,
 }
@@ -41,8 +43,21 @@ impl ElementFontSpec {
         if self.size == 0 {
             return Err(ModelError::ZeroElementFontSize);
         }
-        validate_optional_string(self.color.as_deref())
+        validate_optional_string(self.color.as_deref())?;
+        validate_optional_string(self.background.as_deref())
     }
+}
+
+pub fn is_default_definition_color(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 13 && bytes[0] == b'#' && bytes[1..].iter().all(|b| *b == b'0')
+}
+
+pub fn is_default_definition_background(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 13
+        && bytes[0] == b'#'
+        && bytes[1..].iter().all(|b| b.eq_ignore_ascii_case(&b'F'))
 }
 
 /// Complete, owned paragraph settings for one element definition.
@@ -54,7 +69,7 @@ pub struct ElementParagraphSpec {
     pub right_indent: FixedPoint,
     pub leading: String,
     pub space_before: FixedPoint,
-    pub spacing: u8,
+    pub spacing: ParagraphSpacing,
     pub starts_new_page: bool,
 }
 

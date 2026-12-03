@@ -53,13 +53,6 @@ const MENU_INLINE_SIZES: [InlineSizeValue; 8] = [
     InlineSizeValue::TwentyFour,
 ];
 
-const MENU_INLINE_FONTS: [InlineFontValue; 4] = [
-    InlineFontValue::CourierFinalDraft,
-    InlineFontValue::CourierPrime,
-    InlineFontValue::Arial,
-    InlineFontValue::TimesNewRoman,
-];
-
 fn default_element_font() -> ElementFontSpec {
     ElementFontSpec {
         family: "Arial".to_owned(),
@@ -69,8 +62,10 @@ fn default_element_font() -> ElementFontSpec {
         underline: false,
         strikeout: false,
         all_caps: false,
+        all_lowercase: false,
         hidden_text: false,
         color: None,
+        background: None,
         adornment_style: 0,
         revision_id: 0,
     }
@@ -111,12 +106,14 @@ fn push_run_checks(checked: &mut Vec<MenuAction>, runs: &[RunValues]) {
         checked.push(MenuAction::SetInlineFont(InlineFontValue::ElementDefault));
     }
     if let Some(font) = uniform_field(runs, |value| Some(value.font.clone())) {
-        checked.extend(
-            MENU_INLINE_FONTS
-                .into_iter()
-                .filter(|value| font == inline_font_name(*value).unwrap_or_default())
-                .map(MenuAction::SetInlineFont),
-        );
+        if let Some(name) = crate::presentation::host_font_catalog::system_font_families()
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(&font))
+        {
+            checked.push(MenuAction::SetInlineFont(InlineFontValue::Family(
+                name.as_str(),
+            )));
+        }
     }
     if let Some(color) = uniform_field(runs, |value| Some(value.color.clone())) {
         push_palette_check(checked, color, MenuAction::SetInlineColor);
@@ -436,9 +433,7 @@ fn paragraph_values(
                     paragraph
                         .formatting
                         .spacing
-                        .or(ParagraphSpacing::from_definition_value(
-                            definition.paragraph.spacing,
-                        )),
+                        .or(Some(definition.paragraph.spacing)),
                     paragraph.formatting.leading.or_else(|| {
                         ParagraphLeading::from_definition_value(&definition.paragraph.leading)
                     }),
@@ -498,9 +493,7 @@ fn paragraph_values(
             spacing: direct
                 .paragraph
                 .spacing
-                .or(ParagraphSpacing::from_definition_value(
-                    definition.paragraph.spacing,
-                )),
+                .or(Some(definition.paragraph.spacing)),
             leading: direct
                 .paragraph
                 .leading
@@ -771,14 +764,4 @@ fn uniform_field<S, T: PartialEq>(values: &[S], get: impl Fn(&S) -> Option<T>) -
         .skip(1)
         .all(|value| get(value).as_ref() == Some(&first))
         .then_some(first)
-}
-
-fn inline_font_name(value: InlineFontValue) -> Option<&'static str> {
-    match value {
-        InlineFontValue::ElementDefault => None,
-        InlineFontValue::CourierFinalDraft => Some("Courier Final Draft"),
-        InlineFontValue::CourierPrime => Some("Courier Prime"),
-        InlineFontValue::Arial => Some("Arial"),
-        InlineFontValue::TimesNewRoman => Some("Times New Roman"),
-    }
 }

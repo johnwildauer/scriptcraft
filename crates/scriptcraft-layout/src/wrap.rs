@@ -78,6 +78,8 @@ pub(super) fn project_resolved_display_scalars(
         };
         let displayed = if style.all_caps {
             source_character.to_uppercase().collect::<String>()
+        } else if style.all_lowercase {
+            source_character.to_lowercase().collect::<String>()
         } else {
             source_character.to_string()
         };
@@ -147,7 +149,7 @@ fn resolve_display_run_style(
         InlineSizeProjection::Inherited | InlineSizeProjection::Invalid { .. } => base.size,
     };
     let mut color = base.source_color.clone();
-    let mut background = None;
+    let mut background = base.background;
     for attribute in &run.attributes {
         match attribute.name.as_str() {
             "Font" if !attribute.value.is_empty() => family.clone_from(&attribute.value),
@@ -187,6 +189,7 @@ fn resolve_display_run_style(
     )?;
     style.background = background;
     style.strikethrough = base.strikethrough;
+    style.all_lowercase = base.all_lowercase;
     Ok((style, flags.strikethrough || base.strikethrough))
 }
 

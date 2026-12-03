@@ -253,7 +253,7 @@ fn definition_paragraph_baseline(
             left_indent: Some(definition.paragraph.left_indent),
             right_indent: Some(definition.paragraph.right_indent),
             space_before: Some(definition.paragraph.space_before),
-            spacing: ParagraphSpacing::from_definition_value(definition.paragraph.spacing),
+            spacing: Some(definition.paragraph.spacing),
         },
         starts_new_page: Some(definition.paragraph.starts_new_page),
     }
@@ -267,10 +267,6 @@ pub fn complete_definition_paragraph_overrides(
         .paragraph
         .leading
         .get_or_insert(ParagraphLeading::Regular);
-    overrides
-        .paragraph
-        .spacing
-        .get_or_insert(ParagraphSpacing::Single);
     overrides
 }
 
@@ -483,7 +479,7 @@ fn title_formatting_from_overrides(
 fn paragraph_source_attributes(
     overrides: SourceParagraphOverrides,
     definition_leading: &str,
-    definition_spacing: u8,
+    definition_spacing: ParagraphSpacing,
 ) -> Vec<(&'static str, Option<String>)> {
     let spec = overrides.paragraph;
     let attribute = |name, value: Option<String>| (name, value);
@@ -509,7 +505,7 @@ fn paragraph_source_attributes(
         attribute(
             "Spacing",
             Some(spec.spacing.map_or_else(
-                || definition_spacing.to_string(),
+                || definition_spacing.fdx_value().to_owned(),
                 |value| value.fdx_value().to_owned(),
             )),
         ),

@@ -45,6 +45,8 @@ pub fn prepare_generated_text(
     for (unit, source_character) in text.chars().enumerate() {
         let displayed = if base_style.all_caps {
             source_character.to_uppercase().collect::<String>()
+        } else if base_style.all_lowercase {
+            source_character.to_lowercase().collect::<String>()
         } else {
             source_character.to_string()
         };

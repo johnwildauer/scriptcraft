@@ -36,6 +36,7 @@ pub(crate) fn reconcile_owned_element_settings(
         (definition.font.underline, "Underline"),
         (definition.font.strikeout, "Strikeout"),
         (definition.font.all_caps, "AllCaps"),
+        (definition.font.all_lowercase, "AllLowercase"),
         (definition.font.hidden_text, "HiddenText"),
     ]
     .into_iter()
@@ -44,6 +45,7 @@ pub(crate) fn reconcile_owned_element_settings(
     .join("+");
     set_unique_unqualified_attribute(font, "Style", &style)?;
     set_optional_unqualified_attribute(font, "Color", definition.font.color.as_deref())?;
+    set_optional_unqualified_attribute(font, "Background", definition.font.background.as_deref())?;
     set_unique_unqualified_attribute(
         font,
         "AdornmentStyle",
@@ -84,7 +86,7 @@ pub(crate) fn reconcile_owned_element_settings(
     set_unique_unqualified_attribute(
         paragraph,
         "Spacing",
-        &definition.paragraph.spacing.to_string(),
+        definition.paragraph.spacing.fdx_value(),
     )?;
     set_unique_unqualified_attribute(
         paragraph,

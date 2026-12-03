@@ -720,6 +720,7 @@ pub struct EffectiveTextStyle {
     pub color: EffectiveTextColor,
     pub background: Option<[u8; 3]>,
     pub strikethrough: bool,
+    pub all_lowercase: bool,
 }
 
 impl EffectiveTextStyle {
@@ -758,6 +759,7 @@ impl EffectiveTextStyle {
             color,
             background: None,
             strikethrough: false,
+            all_lowercase: false,
         })
     }
 }

@@ -327,14 +327,20 @@ impl DialogueContinuationSettingsSetValue {
 pub struct ElementDefinitionsSetValue {
     expected: Vec<scriptcraft_model::ElementDefinition>,
     updated: Vec<scriptcraft_model::ElementDefinition>,
+    remappings: Vec<scriptcraft_session::editing::ElementTypeRemapping>,
 }
 
 impl ElementDefinitionsSetValue {
     pub fn new(
         expected: Vec<scriptcraft_model::ElementDefinition>,
         updated: Vec<scriptcraft_model::ElementDefinition>,
+        remappings: Vec<scriptcraft_session::editing::ElementTypeRemapping>,
     ) -> Self {
-        Self { expected, updated }
+        Self {
+            expected,
+            updated,
+            remappings,
+        }
     }
 
     pub fn expected(&self) -> &[scriptcraft_model::ElementDefinition] {
@@ -343,6 +349,10 @@ impl ElementDefinitionsSetValue {
 
     pub fn updated(&self) -> &[scriptcraft_model::ElementDefinition] {
         &self.updated
+    }
+
+    pub fn remappings(&self) -> &[scriptcraft_session::editing::ElementTypeRemapping] {
+        &self.remappings
     }
 
     pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
@@ -364,6 +374,7 @@ impl ElementDefinitionsSetValue {
             document_identity,
             self.expected.clone(),
             self.updated.clone(),
+            self.remappings.clone(),
         )
     }
 }
@@ -972,21 +983,20 @@ impl ParagraphAlignmentValue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InlineFontValue {
     ElementDefault,
-    CourierFinalDraft,
-    CourierPrime,
-    Arial,
-    TimesNewRoman,
+    Family(&'static str),
 }
 
 impl InlineFontValue {
     pub const fn as_core(self) -> Option<InlineFont> {
         match self {
             Self::ElementDefault => None,
-            Self::CourierFinalDraft => Some(InlineFont::CourierFinalDraft),
-            Self::CourierPrime => Some(InlineFont::CourierPrime),
-            Self::Arial => Some(InlineFont::Arial),
-            Self::TimesNewRoman => Some(InlineFont::TimesNewRoman),
+            Self::Family(name) => Some(InlineFont::Family(name)),
         }
+    }
+
+    pub fn family(name: &'static str) -> Option<Self> {
+        (!name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control))
+            .then_some(Self::Family(name))
     }
 }
 

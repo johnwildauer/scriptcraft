@@ -597,23 +597,132 @@ pub(crate) fn select_menu(
 ) -> Option<usize> {
     let response = select(ui, t, name, value, width);
     let mut chosen = None;
-    menu(t, &response, |ui| {
+    let frames_id = egui::Popup::default_response_id(&response).with("open-frames");
+    let frames = ui.data(|d| d.get_temp::<u8>(frames_id)).unwrap_or(0);
+    let shown = menu(t, &response, |ui| {
         egui::ScrollArea::vertical()
             .max_height(t.size.row * 14.0)
             .show(ui, |ui| {
                 for (index, option) in options.iter().enumerate() {
+                    let checked = *option == value;
                     let row = MenuRow {
-                        checked: Some(*option == value),
+                        checked: Some(checked),
                         ..MenuRow::new(option)
                     };
-                    if menu_row(ui, t, row).clicked() {
+                    let row_response = menu_row(ui, t, row);
+                    if checked && frames < 2 {
+                        row_response.scroll_to_me(Some(egui::Align::Center));
+                    }
+                    if row_response.clicked() {
                         chosen = Some(index);
                         ui.close();
                     }
                 }
             });
     });
+    if shown.is_some() {
+        ui.data_mut(|d| d.insert_temp(frames_id, frames.saturating_add(1)));
+    } else {
+        ui.data_mut(|d| d.remove::<u8>(frames_id));
+    }
     chosen.filter(|index| options.get(*index).is_some_and(|option| *option != value))
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ColorChoice<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) rgb: [u8; 3],
+}
+
+pub(crate) fn color_field(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    current: [u8; 3],
+    choices: &[ColorChoice<'_>],
+    width: f32,
+) -> Option<[u8; 3]> {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, t.size.control), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    let picker_id = response.id.with("custom-color");
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response))
+        || egui::Popup::is_id_open(ui.ctx(), picker_id);
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::Button, look.enabled, name);
+        info.current_text_value = Some(
+            choices
+                .iter()
+                .find(|choice| choice.rgb == current)
+                .map_or_else(
+                    || format!("#{:02X}{:02X}{:02X}", current[0], current[1], current[2]),
+                    |choice| choice.label.to_owned(),
+                ),
+        );
+        info
+    });
+
+    let c = &t.colors;
+    let stroke_color = if look.hovered || look.pressed || open {
+        c.border_hover
+    } else {
+        c.border
+    };
+    let fill = egui::Color32::from_rgb(current[0], current[1], current[2]);
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(t.radius.md),
+        if look.enabled {
+            fill
+        } else {
+            fill.gamma_multiply(0.5)
+        },
+        egui::Stroke::new(t.stroke.thin, stroke_color),
+        egui::StrokeKind::Inside,
+    );
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.md);
+    }
+
+    let mut picked = None;
+    let mut open_custom = false;
+    menu(t, &response, |ui| {
+        for choice in choices {
+            let row = MenuRow {
+                checked: Some(choice.rgb == current),
+                swatch: Some(egui::Color32::from_rgb(
+                    choice.rgb[0],
+                    choice.rgb[1],
+                    choice.rgb[2],
+                )),
+                ..MenuRow::new(choice.label)
+            };
+            if menu_row(ui, t, row).clicked() {
+                picked = Some(choice.rgb);
+                ui.close();
+            }
+        }
+        menu_separator(ui, t);
+        if menu_row(ui, t, MenuRow::new("Custom…")).clicked() {
+            open_custom = true;
+        }
+    });
+    if open_custom {
+        egui::Popup::open_id(ui.ctx(), picker_id);
+    }
+    egui::Popup::from_response(&response)
+        .id(picker_id)
+        .open_memory(None::<egui::SetOpenCommand>)
+        .gap(t.space.xs)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .frame(popover_frame(t))
+        .show(|ui| {
+            let mut rgb = current;
+            if color_picker(ui, t, name, &mut rgb) {
+                picked = Some(rgb);
+            }
+        });
+    picked.filter(|rgb| *rgb != current)
 }
 
 pub(crate) fn list_row(
@@ -760,6 +869,140 @@ pub(crate) fn text_field(
         info
     });
     response
+}
+
+pub(crate) fn stepper_field(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+) -> (egui::Response, i8) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = t.space.xs;
+        let field = text_field(ui, t, name, text, hint, width);
+        let mut step = 0;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (up, label) in [(true, "up"), (false, "down")] {
+                let (rect, response) = ui.allocate_exact_size(
+                    egui::vec2(16.0, t.size.control / 2.0),
+                    egui::Sense::click(),
+                );
+                let look = resolve_look(ui, &response);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        look.enabled,
+                        format!("{name} {label}"),
+                    )
+                });
+                let c = &t.colors;
+                let fill = hover_mix(
+                    ui,
+                    t,
+                    &response,
+                    look,
+                    egui::Color32::TRANSPARENT,
+                    c.fill_hover,
+                    c.fill_pressed,
+                );
+                ui.painter()
+                    .rect_filled(rect, egui::CornerRadius::same(t.radius.sm), fill);
+                let color = if look.enabled {
+                    c.text_secondary
+                } else {
+                    c.text_disabled
+                };
+                let m = rect.center();
+                let points = if up {
+                    vec![
+                        egui::pos2(m.x - 4.0, m.y + 2.0),
+                        egui::pos2(m.x + 4.0, m.y + 2.0),
+                        egui::pos2(m.x, m.y - 2.0),
+                    ]
+                } else {
+                    vec![
+                        egui::pos2(m.x - 4.0, m.y - 2.0),
+                        egui::pos2(m.x + 4.0, m.y - 2.0),
+                        egui::pos2(m.x, m.y + 2.0),
+                    ]
+                };
+                ui.painter().add(egui::Shape::convex_polygon(
+                    points,
+                    color,
+                    egui::Stroke::NONE,
+                ));
+                if response.clicked() {
+                    step = if up { 1 } else { -1 };
+                }
+            }
+        });
+        if field.has_focus() {
+            ui.input(|i| {
+                if i.key_pressed(egui::Key::ArrowUp) {
+                    step = 1;
+                } else if i.key_pressed(egui::Key::ArrowDown) {
+                    step = -1;
+                }
+            });
+        }
+        (field, step)
+    })
+    .inner
+}
+
+const COLOR_PICKER_WIDTH: f32 = 180.0;
+
+pub(crate) fn color_picker(ui: &mut egui::Ui, t: &Tokens, name: &str, rgb: &mut [u8; 3]) -> bool {
+    ui.vertical(|ui| {
+        ui.spacing_mut().slider_width = COLOR_PICKER_WIDTH;
+        ui.spacing_mut().item_spacing = egui::vec2(t.space.sm, t.space.sm);
+        let mut changed = false;
+        let mut color = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+        if egui::color_picker::color_picker_color32(
+            ui,
+            &mut color,
+            egui::color_picker::Alpha::Opaque,
+        ) {
+            *rgb = [color.r(), color.g(), color.b()];
+            changed = true;
+        }
+        let id = ui.make_persistent_id(name).with("hex");
+        let stored = ui.data(|d| d.get_temp::<(String, [u8; 3])>(id));
+        let mut hex = match stored {
+            Some((text, stored_rgb)) if stored_rgb == *rgb => text,
+            _ => format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
+        };
+        let response = text_field(
+            ui,
+            t,
+            name,
+            &mut hex,
+            "#RRGGBB",
+            COLOR_PICKER_WIDTH - 2.0 * t.space.md,
+        );
+        if response.changed() {
+            if let Some(parsed) = parse_hex_rgb(&hex) {
+                *rgb = parsed;
+                changed = true;
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(id, (hex, *rgb)));
+        changed
+    })
+    .inner
+}
+
+fn parse_hex_rgb(text: &str) -> Option<[u8; 3]> {
+    let text = text.trim();
+    let text = text.strip_prefix('#').unwrap_or(text);
+    if text.len() != 6 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let pair = |i: usize| u8::from_str_radix(&text[i..i + 2], 16).ok();
+    Some([pair(0)?, pair(2)?, pair(4)?])
 }
 
 pub(crate) fn segmented(
@@ -1182,6 +1425,7 @@ pub(crate) struct MenuRow<'a> {
     pub(crate) label: &'a str,
     pub(crate) shortcut: Option<&'a str>,
     pub(crate) checked: Option<bool>,
+    pub(crate) swatch: Option<egui::Color32>,
 }
 
 impl<'a> MenuRow<'a> {
@@ -1191,6 +1435,7 @@ impl<'a> MenuRow<'a> {
             label,
             shortcut: None,
             checked: None,
+            swatch: None,
         }
     }
 }
@@ -1263,7 +1508,7 @@ fn paint_menu_row(
             .size()
             .x
     });
-    let both_leading = row.checked.is_some() && row.icon.is_some();
+    let both_leading = row.checked.is_some() && (row.icon.is_some() || row.swatch.is_some());
     let leading = if both_leading {
         2.0 * MENU_LEADING_SLOT
     } else {
@@ -1346,6 +1591,20 @@ fn paint_menu_row(
             ui,
             egui::pos2(icon_left, y),
             icon_galley(ui, t, icon, t.size.icon, text),
+        );
+    }
+    if let Some(color) = row.swatch {
+        let slot_left = if both_leading {
+            left + MENU_LEADING_SLOT
+        } else {
+            left
+        };
+        let centre = egui::pos2(slot_left + 0.5 * t.size.icon, y);
+        ui.painter().circle_filled(centre, 5.0, color);
+        ui.painter().circle_stroke(
+            centre,
+            5.0,
+            egui::Stroke::new(t.stroke.thin, t.colors.border),
         );
     }
     paint_galley(
@@ -1470,16 +1729,18 @@ pub(crate) fn popover<R>(
     egui::Popup::from_toggle_button_response(anchor)
         .gap(t.space.xs)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .frame(
-            egui::Frame::new()
-                .fill(t.colors.surface_raised)
-                .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
-                .corner_radius(egui::CornerRadius::same(t.radius.lg))
-                .inner_margin(egui::Margin::same(12))
-                .shadow(t.shadow.mid),
-        )
+        .frame(popover_frame(t))
         .show(add_contents)
         .map(|r| r.inner)
+}
+
+fn popover_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.colors.surface_raised)
+        .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
+        .corner_radius(egui::CornerRadius::same(t.radius.lg))
+        .inner_margin(egui::Margin::same(12))
+        .shadow(t.shadow.mid)
 }
 
 pub(crate) fn modal<R>(

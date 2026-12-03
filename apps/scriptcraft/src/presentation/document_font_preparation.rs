@@ -328,6 +328,9 @@ fn project_font_signature(
         let definition = project.element_definitions().get(&element.element_type);
         if let Some(definition) = definition {
             collect_text_scalars(&mut scalars, &element.text, definition.font.all_caps)?;
+            if definition.font.all_lowercase {
+                collect_lowercase_scalars(&mut scalars, &element.text)?;
+            }
         } else {
             collect_text_scalars(&mut scalars, &element.text, false)?;
         }
@@ -339,12 +342,15 @@ fn project_font_signature(
         }
     }
     for paragraph in &project.title_page {
-        let all_caps = paragraph
+        let definition = paragraph
             .element_type
             .as_ref()
-            .and_then(|key| project.element_definitions().get(key))
-            .is_some_and(|definition| definition.font.all_caps);
+            .and_then(|key| project.element_definitions().get(key));
+        let all_caps = definition.is_some_and(|definition| definition.font.all_caps);
         collect_text_scalars(&mut scalars, &paragraph.text, all_caps)?;
+        if definition.is_some_and(|definition| definition.font.all_lowercase) {
+            collect_lowercase_scalars(&mut scalars, &paragraph.text)?;
+        }
         collect_run_inputs(&mut families, &mut scalars, &paragraph.runs)?;
         for run in &paragraph.runs {
             if run_has_all_caps(run) {
@@ -488,6 +494,19 @@ fn collect_uppercase_scalars(
     Ok(())
 }
 
+fn collect_lowercase_scalars(
+    scalars: &mut BTreeSet<char>,
+    text: &str,
+) -> Result<(), FontPreparationError> {
+    for scalar in text.chars().flat_map(char::to_lowercase) {
+        scalars.insert(scalar);
+        if scalars.len() > MAX_DOCUMENT_FONT_SCALARS {
+            return Err(FontPreparationError::bounded("scalar-repertoire-limit"));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 struct ParsedHostFace {
     bytes: Vec<u8>,
@@ -529,10 +548,13 @@ fn resolve_native_style(
     let Some(native) = catalog.query_exact(family, native_style(style)) else {
         return Ok(None);
     };
-    *bytes_read = bytes_read.saturating_add(native.bytes.len());
-    if *bytes_read > MAX_PREPARATION_BYTES {
-        return Err(FontPreparationError::bounded("font-byte-budget"));
-    }
+    let Some(total) = bytes_read
+        .checked_add(native.bytes.len())
+        .filter(|total| *total <= MAX_PREPARATION_BYTES)
+    else {
+        return Ok(None);
+    };
+    *bytes_read = total;
     let metrics = match metrics_for_bytes_and_index(&native.bytes, native.collection_index, scalars)
     {
         Ok(metrics) => metrics,

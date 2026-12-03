@@ -38,7 +38,7 @@
   - A real Body Type change to a different exact key clears direct paragraph overrides. Same-key assignment is a no-op. Generic Title Type changes apply only to TitlePage Content paragraphs.
   - Generated-Parenthetical marks are session-only, undoable, and never serialized. Successful content edits invalidate them. They survive save rebase only while the mapped owner is still a Parenthetical with text `()`.
   - Definition replacement takes the complete ordered registry plus explicit body/title key mappings. Every managed key must stay defined or be mapped. Failure publishes nothing.
-  - `set_element_definitions` changes definition values only. A stale baseline, a different key set or order, or a changed PaginateAs on a required base element publishes nothing.
+  - `set_element_definitions` takes the expected and updated registries plus remappings from removed or renamed keys to present keys, and filters them to the keys in use on each surface. A stale baseline, a renamed, removed or re-paginated required base element, an invalid remapping or new key, or an explicit default colour or highlight publishes nothing.
   - Derived scene/cast refresh is owner-local and nonblocking. Deferral never rejects an edit or blocks Save.
   - An edit may skip derived classification only when a scoped validator proves a nonstructural single-element candidate with unchanged identity and registry, and neither before nor after key has Scene Heading or Character capability.
   - Identity-use and paragraph-location indexes are transient and lazily ensured by each identity-sensitive consumer before removal or ID allocation.

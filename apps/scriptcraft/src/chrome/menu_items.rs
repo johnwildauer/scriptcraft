@@ -35,6 +35,7 @@ pub(crate) enum MenuEntrySpec {
 pub(crate) enum DynamicSubmenuKind {
     ChangeElementTo,
     Zoom,
+    Font,
 }
 
 impl DynamicSubmenuKind {
@@ -42,6 +43,7 @@ impl DynamicSubmenuKind {
         match self {
             Self::ChangeElementTo => "format.change-element",
             Self::Zoom => "view.zoom",
+            Self::Font => "format.font",
         }
     }
 
@@ -49,6 +51,7 @@ impl DynamicSubmenuKind {
         match self {
             Self::ChangeElementTo => "Change Element To",
             Self::Zoom => "Zoom",
+            Self::Font => "Font",
         }
     }
 }
@@ -948,7 +951,7 @@ const FORMAT_ENTRIES: &[MenuEntrySpec] = &[
         ITEM,
         None,
     ),
-    MenuEntrySpec::Submenu(&FONT_MENU),
+    MenuEntrySpec::DynamicSubmenu(DynamicSubmenuKind::Font),
     MenuEntrySpec::Submenu(&SIZE_MENU),
     MenuEntrySpec::Submenu(&STYLE_MENU),
     MenuEntrySpec::Submenu(&COLOR_MENU),
@@ -1052,38 +1055,20 @@ const ALIGNMENT_ENTRIES: &[MenuEntrySpec] = &[
     ),
 ];
 
-const FONT_ENTRIES: &[MenuEntrySpec] = &[
-    menu_command_item(
-        "format.font.default",
+pub(crate) fn font_menu_rows() -> impl Iterator<Item = (&'static str, MenuAction)> {
+    std::iter::once((
         "Element Default",
-        None,
         MenuAction::SetInlineFont(InlineFontValue::ElementDefault),
-    ),
-    menu_command_item(
-        "format.font.courier-final-draft",
-        "Courier Final Draft",
-        None,
-        MenuAction::SetInlineFont(InlineFontValue::CourierFinalDraft),
-    ),
-    menu_command_item(
-        "format.font.courier-prime",
-        "Courier Prime",
-        None,
-        MenuAction::SetInlineFont(InlineFontValue::CourierPrime),
-    ),
-    menu_command_item(
-        "format.font.arial",
-        "Arial",
-        None,
-        MenuAction::SetInlineFont(InlineFontValue::Arial),
-    ),
-    menu_command_item(
-        "format.font.times-new-roman",
-        "Times New Roman",
-        None,
-        MenuAction::SetInlineFont(InlineFontValue::TimesNewRoman),
-    ),
-];
+    ))
+    .chain(
+        crate::presentation::host_font_catalog::system_font_families()
+            .iter()
+            .filter_map(|name| {
+                InlineFontValue::family(name)
+                    .map(|value| (name.as_str(), MenuAction::SetInlineFont(value)))
+            }),
+    )
+}
 
 const SIZE_ENTRIES: &[MenuEntrySpec] = &[
     menu_command_item(
@@ -1310,7 +1295,6 @@ const LEADING_ENTRIES: &[MenuEntrySpec] = &[
 
 const STYLE_MENU: MenuSpec = menu("format.style", "Style", STYLE_ENTRIES);
 const ALIGNMENT_MENU: MenuSpec = menu("format.alignment", "Alignment", ALIGNMENT_ENTRIES);
-const FONT_MENU: MenuSpec = menu("format.font", "Font", FONT_ENTRIES);
 const SIZE_MENU: MenuSpec = menu("format.size", "Size", SIZE_ENTRIES);
 const COLOR_MENU: MenuSpec = menu("format.color", "Color", &COLOR_ENTRIES);
 const HIGHLIGHT_MENU: MenuSpec = menu("format.highlight", "Highlight", &HIGHLIGHT_ENTRIES);

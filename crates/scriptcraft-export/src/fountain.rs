@@ -20,6 +20,7 @@ struct EffectiveStyle {
     italics: bool,
     underline: bool,
     all_caps: bool,
+    all_lowercase: bool,
 }
 
 impl EffectiveStyle {
@@ -29,6 +30,7 @@ impl EffectiveStyle {
             italics: base.italics || run.italics,
             underline: base.underline || run.underline,
             all_caps: base.all_caps || run.all_caps,
+            all_lowercase: false,
         }
     }
 
@@ -293,7 +295,10 @@ fn inline_text(
                 .map_err(|_| ExportError::InvalidFountainSource)?;
             views.push(RunView {
                 text: &run.text,
-                style: EffectiveStyle::from_flags(base_flags(base), parsed.flags),
+                style: EffectiveStyle {
+                    all_lowercase: base.all_lowercase,
+                    ..EffectiveStyle::from_flags(base_flags(base), parsed.flags)
+                },
             });
         }
         if cursor != canonical.len() {
@@ -327,6 +332,16 @@ fn inline_text(
                         .ok_or(ExportError::InvalidFountainSource)?
                         .push(StyledChar {
                             value: uppercase,
+                            style: run.style,
+                        });
+                }
+            } else if run.style.all_lowercase {
+                for lowercase in value.to_lowercase() {
+                    lines
+                        .last_mut()
+                        .ok_or(ExportError::InvalidFountainSource)?
+                        .push(StyledChar {
+                            value: lowercase,
                             style: run.style,
                         });
                 }
@@ -422,6 +437,7 @@ fn body_base_style(
         italics: definition.font.italic,
         underline: definition.font.underline,
         all_caps: definition.font.all_caps,
+        all_lowercase: definition.font.all_lowercase,
     })
 }
 
@@ -439,6 +455,7 @@ fn title_base_style(
             italics: definition.font.italic,
             underline: definition.font.underline,
             all_caps: definition.font.all_caps,
+            all_lowercase: definition.font.all_lowercase,
         })
     } else {
         Ok(EffectiveStyle {
@@ -446,6 +463,7 @@ fn title_base_style(
             italics: false,
             underline: false,
             all_caps: false,
+            all_lowercase: false,
         })
     }
 }
