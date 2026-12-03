@@ -26,6 +26,7 @@ pub(crate) struct GalleryState {
     check_b: bool,
     slider_value: f32,
     swatch: usize,
+    select_index: usize,
 }
 
 impl GalleryState {
@@ -55,6 +56,7 @@ impl GalleryState {
             check_b: false,
             slider_value: 2.0,
             swatch: 0,
+            select_index: 0,
         }
     }
 }
@@ -614,6 +616,16 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
     });
     kit::checkbox(ui, t, "Show ruler", &mut state.check_a);
     kit::checkbox(ui, t, "Show Outline Editor", &mut state.check_b);
+    section(ui, t, "Select");
+    states_row(ui, t, |ui, t| {
+        kit::select(ui, t, "Element", "Action", 160.0);
+    });
+    const SELECT_OPTIONS: [&str; 4] = ["General", "Scene Heading", "Action", "Character"];
+    let current = SELECT_OPTIONS.get(state.select_index).copied().unwrap_or("");
+    if let Some(index) = kit::select_menu(ui, t, "Gallery select", current, &SELECT_OPTIONS, 160.0)
+    {
+        state.select_index = index;
+    }
     section(ui, t, "Form");
     kit::section_header(ui, t, "General");
     kit::form_row(ui, t, "Appearance", |ui| {

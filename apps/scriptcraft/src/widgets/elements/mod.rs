@@ -1,8 +1,8 @@
+pub(crate) mod draft;
 pub(crate) mod inspector;
 mod presentation;
 pub(crate) mod selector;
 pub(crate) mod state;
-pub(crate) mod summary;
 
 use crate::{app::ScriptCraftApp, commands::CommandInvocation};
 use eframe::egui;
@@ -52,32 +52,37 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
     let selector_was_open = app.element_windows.selector_open();
     let elements_focus_requested = app.element_windows.take_elements_focus_request();
     let inspector_intent = if app.element_windows.elements_open() {
-        let summaries = summary::element_definition_summaries(
-            app.session.project(),
-            crate::chrome::shortcuts::ShortcutPlatform::current(),
-        );
-        let selected_key = app
-            .element_windows
-            .selected_element()
-            .filter(|selected| summaries.iter().any(|item| &item.key == *selected))
-            .cloned()
-            .or_else(|| summaries.first().map(|summary| summary.key.clone()));
-        app.element_windows.select_element(selected_key.clone());
-        let selected_summary = selected_key
-            .as_ref()
-            .and_then(|selected| summaries.iter().find(|summary| &summary.key == selected));
-        match inspector::show_elements_window(
+        let tokens = app.tokens.clone();
+        let active_tab = app.element_windows.active_tab();
+        let appearance_mode = app.appearance_mode;
+        let applied_appearance = app
+            .appearance_applications
+            .get(crate::chrome::theme::AppearanceContext::Elements);
+        let previous = app.element_windows.selected_element().cloned();
+        let identity = std::sync::Arc::clone(app.session.project().layout_identity());
+        let Some(draft) = app.element_windows.draft_mut() else {
+            dispatch_window_command(app, Command::FormatElementsClose, ctx);
+            return;
+        };
+        let identity_matches = std::sync::Arc::ptr_eq(&draft.document_identity, &identity);
+        let selected_key = previous
+            .filter(|key| draft.index_of(key).is_some())
+            .or_else(|| draft.updated.first().map(|definition| definition.key.clone()));
+        let result = inspector::show_elements_window(
             ctx,
-            &summaries,
+            draft,
             selected_key.as_ref(),
-            selected_summary,
-            app.element_windows.active_tab(),
+            active_tab,
+            &tokens,
+            crate::chrome::shortcuts::ShortcutPlatform::current(),
+            identity_matches,
             selector_was_open,
             elements_focus_requested && !selector_was_open,
-            app.appearance_mode,
-            app.appearance_applications
-                .get(crate::chrome::theme::AppearanceContext::Elements),
-        ) {
+            appearance_mode,
+            applied_appearance,
+        );
+        app.element_windows.select_element(selected_key);
+        match result {
             Ok((intent, applied)) => {
                 app.appearance_applications
                     .set(crate::chrome::theme::AppearanceContext::Elements, applied);
@@ -169,6 +174,14 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
             }
             Some(inspector::ElementsWindowIntent::OpenTemplateSelector) => {
                 Some(Command::FormatTemplateSelectorOpen)
+            }
+            Some(inspector::ElementsWindowIntent::Submit) => {
+                app.element_windows.draft().map(|draft| Command::FormatElementsSet {
+                    request: scriptcraft_commands::ElementDefinitionsSetValue::new(
+                        draft.expected.clone(),
+                        draft.updated.clone(),
+                    ),
+                })
             }
             Some(inspector::ElementsWindowIntent::CloseElements) => {
                 Some(Command::FormatElementsClose)

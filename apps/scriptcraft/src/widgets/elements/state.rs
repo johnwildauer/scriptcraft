@@ -1,13 +1,10 @@
 //! Ephemeral visibility and pending-operation state for the Elements windows.
-//!
-//! This value intentionally contains only desktop presentation state. It has
-//! no document/session references and cannot construct or mutate a candidate.
 
+use super::draft::ElementsDraft;
 use scriptcraft_commands::EditorSurface;
 use scriptcraft_fdx::{BuiltinTemplateId, DEFAULT_BUILTIN_TEMPLATE_ID};
 use scriptcraft_model::ElementTypeKey;
 
-/// The read-only detail section shown for the selected element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ElementsTab {
     #[default]
@@ -112,9 +109,22 @@ pub(crate) struct ElementWindowState {
     elements_viewport_unsupported: bool,
     selector_viewport_unsupported: bool,
     native_close_pending: bool,
+    draft: Option<ElementsDraft>,
 }
 
 impl ElementWindowState {
+    pub(crate) fn draft(&self) -> Option<&ElementsDraft> {
+        self.draft.as_ref()
+    }
+
+    pub(crate) fn draft_mut(&mut self) -> Option<&mut ElementsDraft> {
+        self.draft.as_mut()
+    }
+
+    pub(crate) fn set_draft(&mut self, draft: Option<ElementsDraft>) {
+        self.draft = draft;
+    }
+
     pub(crate) const fn elements_open(&self) -> bool {
         self.elements_open
     }
@@ -358,6 +368,7 @@ impl ElementWindowState {
             && self.focus_return_surface.is_none()
             && self.selected_element.is_none()
             && self.active_tab == ElementsTab::Basic
+            && self.draft.is_none()
         {
             return false;
         }

@@ -521,6 +521,101 @@ pub(crate) fn toolbar_select(
     response
 }
 
+pub(crate) fn select(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    value: &str,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, t.size.control), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::Button, look.enabled, name);
+        info.current_text_value = Some(value.to_owned());
+        info
+    });
+
+    let c = &t.colors;
+    let stroke_color = if look.hovered || look.pressed || open {
+        c.border_hover
+    } else {
+        c.border
+    };
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(t.radius.md),
+        if look.enabled {
+            c.fill
+        } else {
+            c.fill.gamma_multiply(0.5)
+        },
+        egui::Stroke::new(t.stroke.thin, stroke_color),
+        egui::StrokeKind::Inside,
+    );
+    let (icon_color, value_color) = if look.enabled {
+        (c.text_secondary, c.text)
+    } else {
+        (c.text_disabled, c.text_disabled)
+    };
+    let icon = icon_galley(
+        ui,
+        t,
+        material_font::icons::ICON_UNFOLD_MORE.outlined(),
+        t.size.icon_sm,
+        icon_color,
+    );
+    let icon_left = rect.right() - t.space.sm - icon.size().x;
+    paint_galley(ui, egui::pos2(icon_left, rect.center().y), icon);
+    let value_galley = text_galley(ui, value, t.font(t.text.body), value_color);
+    let value_left = rect.left() + t.space.md;
+    let clip = egui::Rect::from_min_max(
+        egui::pos2(value_left, rect.top()),
+        egui::pos2(icon_left - t.space.xs, rect.bottom()),
+    );
+    let value_pos = (egui::pos2(value_left, rect.center().y)
+        - egui::vec2(0.0, value_galley.size().y / 2.0))
+    .round_to_pixels(ui.pixels_per_point());
+    ui.painter()
+        .with_clip_rect(clip)
+        .galley(value_pos, value_galley, egui::Color32::PLACEHOLDER);
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.md);
+    }
+    response
+}
+
+pub(crate) fn select_menu(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    name: &str,
+    value: &str,
+    options: &[&str],
+    width: f32,
+) -> Option<usize> {
+    let response = select(ui, t, name, value, width);
+    let mut chosen = None;
+    menu(t, &response, |ui| {
+        egui::ScrollArea::vertical()
+            .max_height(t.size.row * 14.0)
+            .show(ui, |ui| {
+                for (index, option) in options.iter().enumerate() {
+                    let row = MenuRow {
+                        checked: Some(*option == value),
+                        ..MenuRow::new(option)
+                    };
+                    if menu_row(ui, t, row).clicked() {
+                        chosen = Some(index);
+                        ui.close();
+                    }
+                }
+            });
+    });
+    chosen.filter(|index| options.get(*index).is_some_and(|option| *option != value))
+}
+
 pub(crate) fn list_row(
     ui: &mut egui::Ui,
     t: &Tokens,

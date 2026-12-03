@@ -18,29 +18,64 @@ impl ScriptCraftApp {
     ) -> DesktopCommandOutcome {
         match command {
             Command::FormatElementsOpen => {
-                self.element_windows
-                    .open_elements(self.active_editor_surface());
+                if self.element_windows.open_elements(self.active_editor_surface()) {
+                    self.rebuild_elements_draft();
+                }
                 self.transfer_focus_to_element_windows(ctx);
                 ctx.request_repaint();
                 DesktopCommandOutcome::EffectDispatched
             }
             Command::FormatElementsClose => {
-                let return_surface = self.element_windows.focus_return_surface();
-                if !self.element_windows.close_elements() {
+                if !self.close_element_windows(ctx) {
                     return DesktopCommandOutcome::Unavailable(
                         super::DesktopUnavailableReason::ModalBlocked,
                     );
                 }
-                crate::widgets::elements::selector::send_close(ctx);
-                crate::widgets::elements::inspector::send_close(ctx);
-                self.appearance_applications
-                    .clear(crate::chrome::theme::AppearanceContext::Elements);
-                self.appearance_applications
-                    .clear(crate::chrome::theme::AppearanceContext::TemplateSelector);
-                self.command_projection_cache = None;
-                self.schedule_focus_return_after_element_windows(return_surface);
-                ctx.request_repaint();
                 DesktopCommandOutcome::EffectDispatched
+            }
+            Command::FormatElementsSet { request } => {
+                let draft_matches = self.element_windows.draft().is_some_and(|draft| {
+                    std::sync::Arc::ptr_eq(
+                        &draft.document_identity,
+                        self.session.project().layout_identity(),
+                    ) && draft.expected.as_slice() == request.expected()
+                        && draft.updated.as_slice() == request.updated()
+                });
+                if !draft_matches || !request.validate_for_project(self.session.project()) {
+                    if let Some(draft) = self.element_windows.draft_mut() {
+                        draft.error = Some(
+                            "The document or its element settings changed; these edits were not applied."
+                                .to_owned(),
+                        );
+                    }
+                    ctx.request_repaint();
+                    return DesktopCommandOutcome::Unavailable(
+                        super::DesktopUnavailableReason::Selection,
+                    );
+                }
+                let command = Command::FormatElementsSet { request };
+                let active_surface = self.active_editor_surface();
+                let outcome =
+                    execute_editor_command_on_surface(&mut self.session, &command, active_surface);
+                match &outcome {
+                    CommandOutcome::Changed => {
+                        self.refresh_after_definition_change(ctx);
+                        self.close_element_windows(ctx);
+                    }
+                    CommandOutcome::NoOp => {
+                        self.close_element_windows(ctx);
+                    }
+                    _ => {
+                        if let Some(draft) = self.element_windows.draft_mut() {
+                            draft.error = Some(
+                                "The element settings could not be applied. The document was not changed."
+                                    .to_owned(),
+                            );
+                        }
+                        ctx.request_repaint();
+                    }
+                }
+                DesktopCommandOutcome::Editor(outcome)
             }
             Command::FormatTemplateSelectorOpen => {
                 self.element_windows
@@ -90,7 +125,10 @@ impl ScriptCraftApp {
                     CommandOutcome::Changed => {
                         let return_surface = self.element_windows.focus_return_surface();
                         let inspector_remains_open = self.element_windows.elements_open();
-                        self.refresh_after_builtin_template_apply(ctx);
+                        self.refresh_after_definition_change(ctx);
+                        if self.element_windows.elements_open() {
+                            self.rebuild_elements_draft();
+                        }
                         self.element_windows.cancel_selector();
                         crate::widgets::elements::selector::send_close(ctx);
                         self.appearance_applications
@@ -170,7 +208,24 @@ impl ScriptCraftApp {
         }
     }
 
-    fn refresh_after_builtin_template_apply(&mut self, ctx: &eframe::egui::Context) {
+    fn close_element_windows(&mut self, ctx: &eframe::egui::Context) -> bool {
+        let return_surface = self.element_windows.focus_return_surface();
+        if !self.element_windows.close_elements() {
+            return false;
+        }
+        crate::widgets::elements::selector::send_close(ctx);
+        crate::widgets::elements::inspector::send_close(ctx);
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::Elements);
+        self.appearance_applications
+            .clear(crate::chrome::theme::AppearanceContext::TemplateSelector);
+        self.command_projection_cache = None;
+        self.schedule_focus_return_after_element_windows(return_surface);
+        ctx.request_repaint();
+        true
+    }
+
+    fn refresh_after_definition_change(&mut self, ctx: &eframe::egui::Context) {
         self.invalidate_surface(EditorSurface::Body);
         self.invalidate_surface(EditorSurface::TitlePage);
         self.prepared_document_fonts = None;
@@ -283,6 +338,15 @@ impl ScriptCraftApp {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
         }
         self.restore_editor_focus(ctx);
+    }
+
+    pub(crate) fn rebuild_elements_draft(&mut self) {
+        let draft = crate::widgets::elements::draft::ElementsDraft::from_project(
+            self.session.project(),
+            crate::chrome::shortcuts::ShortcutPlatform::current(),
+            crate::presentation::host_font_catalog::system_font_families(),
+        );
+        self.element_windows.set_draft(Some(draft));
     }
 }
 

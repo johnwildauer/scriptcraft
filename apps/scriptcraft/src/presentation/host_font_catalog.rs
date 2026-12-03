@@ -19,6 +19,7 @@ const MAX_FACE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES_PER_QUERY: usize = 48 * 1024 * 1024;
 const MAX_NAME_TABLE_BYTES: usize = 64 * 1024;
 const MAX_NAME_RECORDS: usize = 256;
+const MAX_LISTED_FAMILY_BYTES: usize = 128;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(crate) enum FaceStyle {
@@ -209,6 +210,19 @@ impl FontKitSystemBackend {
             overflowed: false,
         }
     }
+}
+
+pub(crate) fn system_font_families() -> Vec<String> {
+    let mut families = SystemSource::new().all_families().unwrap_or_default();
+    families.retain(|family| {
+        !family.trim().is_empty()
+            && !family.starts_with('.')
+            && family.len() <= MAX_LISTED_FAMILY_BYTES
+            && !family.chars().any(char::is_control)
+    });
+    families.sort_by_key(|family| family.to_lowercase());
+    families.dedup();
+    families
 }
 
 fn bounded_query_miss(candidate_count: usize, read_count: usize) -> BackendQuery {
