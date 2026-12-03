@@ -318,6 +318,19 @@ pub fn prepare_beat_board_candidate(
             if run.attributes.is_empty() {
                 run.attributes = default_beat_run_attributes();
             }
+            if !retained {
+                if !run
+                    .attributes
+                    .iter()
+                    .any(|attribute| attribute.name == "Style")
+                {
+                    run.attributes.push(RunAttribute {
+                        name: "Style".into(),
+                        value: String::new(),
+                    });
+                }
+                run.attributes.sort_by(|a, b| a.name.cmp(&b.name));
+            }
         }
     }
     candidate

@@ -55,6 +55,7 @@
   - Create structural capability from Behavior targets or `PaginateAs`.
 - **Rules:**
   - `body_fragment::insert_fragment_at` is the only typed multi-element insertion; it never removes the caret paragraph.
+  - Direct paragraph overrides recorded for an element inserted in the same transaction are projected to its managed source paragraph after body reconciliation (`formatted_text::sync_inserted_paragraph_overrides`).
   - Write an FDXT source, template path, or save baseline.
   - Hold feature rules. Dual dialogue, Alts, Beat, ScriptNote, SmartType, and spelling rules live in [Dual Dialogue](../features/dual-dialogue.md), [Alt Dialogue](../features/alt-dialogue.md), [Beat Board](../features/beat-board.md), [Script Notes](../features/script-notes.md), and [Screenplay Editing](../features/screenplay-editing.md).
 

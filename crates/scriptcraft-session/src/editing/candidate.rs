@@ -245,6 +245,11 @@ impl EditingSession {
                             .map_err(EditError::Preservation)?;
                     }
                     normalize_reconciled_body_run_candidates(&self.project, &mut project)?;
+                    scriptcraft_model::formatted_text::sync_inserted_paragraph_overrides(
+                        &self.project,
+                        &mut project,
+                    )
+                    .map_err(EditError::FormattedText)?;
                     Ok(())
                 })();
                 preservation_result?;

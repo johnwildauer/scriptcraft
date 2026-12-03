@@ -198,35 +198,15 @@ impl BeatCardLayout {
 
         let mut body_lines = Vec::new();
         let mut y = body_top;
-        let origin = card
-            .paragraphs
-            .iter()
-            .filter_map(|source| source.direct_settings.paragraph.left_indent)
-            .map(|indent| indent.raw())
-            .filter(|&raw| raw > 0)
-            .min()
-            .unwrap_or(0);
         const MIN_WIDTH: i64 = 3600;
+        const INDENT_ORIGIN: i64 = 4_800;
         for (index, source) in card.paragraphs.iter().enumerate() {
             let spec = &source.direct_settings.paragraph;
             let left_in = spec.left_indent.map_or(0, |v| v.raw());
-            let (mut para_left, mut para_right) = (left, right);
-            if left_in > 0 {
-                para_left = left.saturating_add(left_in.saturating_sub(origin));
-                para_right = spec
-                    .right_indent
-                    .map(|v| v.raw())
-                    .filter(|&right_in| right_in > left_in)
-                    .map_or(right, |right_in| {
-                        left.saturating_add(right_in.saturating_sub(origin))
-                    })
-                    .min(right);
-                if para_left > right.saturating_sub(MIN_WIDTH) {
-                    para_left = right.saturating_sub(MIN_WIDTH).max(left);
-                }
-                if para_right < para_left.saturating_add(MIN_WIDTH) {
-                    para_right = right;
-                }
+            let para_right = right;
+            let mut para_left = left_in.saturating_sub(INDENT_ORIGIN).max(left);
+            if para_left > right.saturating_sub(MIN_WIDTH) {
+                para_left = right.saturating_sub(MIN_WIDTH).max(left);
             }
             if index > 0 {
                 y = y.saturating_add(spec.space_before.map_or(0, |v| v.raw().max(0)));

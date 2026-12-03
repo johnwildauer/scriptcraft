@@ -4,6 +4,7 @@ use super::structure::{
 };
 use super::text::{effective_runs, normalize_run_sequence, replace_range, slice_runs};
 use super::{EditError, EditingSession, Position, Selection};
+use scriptcraft_model::formatting::SourceParagraphOverrides;
 use scriptcraft_model::{
     BodyOwner, ElementTypeKey, ModelError, Project, ScreenplayElement, TextRun,
 };
@@ -13,6 +14,7 @@ pub struct BodyFragmentParagraph {
     pub element_type: ElementTypeKey,
     pub text: String,
     pub runs: Vec<TextRun>,
+    pub direct: Option<SourceParagraphOverrides>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,11 @@ impl EditingSession {
                 element_type: element.element_type(),
                 text: element.text.get(from..to)?.to_owned(),
                 runs: slice_runs(&effective_runs(element), from, to),
+                direct: self
+                    .project
+                    .direct_paragraph_overrides
+                    .get(&element.id)
+                    .cloned(),
             });
         }
         if paragraphs.len() > 1 {
@@ -140,8 +147,14 @@ pub(super) fn insert_fragment_at(
             paragraph.element_type.clone(),
             String::new(),
         )?;
+        let new_id = owner.id.clone();
         insert_body_owner(project, k, owner)?;
         fill_paragraph(project, k, paragraph)?;
+        if let Some(overrides) = &paragraph.direct {
+            project
+                .direct_paragraph_overrides
+                .insert(new_id, *overrides);
+        }
     }
 
     if reuse_original {

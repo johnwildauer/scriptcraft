@@ -669,22 +669,15 @@ pub(crate) fn fixed_inches_string(value: FixedPoint) -> String {
         fractional_millionths = 0;
     }
     let sign = if raw < 0 { "-" } else { "" };
-    if fractional_millionths == 0 {
-        return format!("{sign}{whole}");
-    }
     let mut fraction = format!("{fractional_millionths:06}");
-    while fraction.ends_with('0') {
+    while fraction.len() > 2 && fraction.ends_with('0') {
         fraction.pop();
     }
     format!("{sign}{whole}.{fraction}")
 }
 
 pub(crate) fn generated_indent(value: FixedPoint) -> String {
-    if value.raw() == 0 {
-        "0.00".into()
-    } else {
-        fixed_inches_string(value)
-    }
+    fixed_inches_string(value)
 }
 
 impl ImportedSemanticParagraph {

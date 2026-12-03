@@ -49,7 +49,10 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Positions are UTF-8 byte offsets; Title is paragraph zero only. Session has no layout dependency; visual-line navigation resolves in the desktop.
 - Card text is not screenplay pagination: Arial 12 base, title bold single-line, body paragraphs laid out from their direct settings with inline runs overriding.
 - In a transaction that changes board and body, the board is replaced first — `replace_beat_board` validates the whole project.
-- Element recognition is `formatted_text::match_element_definition`: exact paragraph-baseline equality, then fewest residual run attributes, then registry order.
+- Element recognition is `formatted_text::match_element_definition`: share of text carrying the definition's font attributes, then fewest paragraph mismatches excluding right indent, then registry order; attribute-less runs are not evidence.
+- Final Draft rewrites Beat `RightIndent` and adjusts `SpaceBefore`; neither alone becomes direct formatting.
+- Save sets `OutlineLevel` and `CanHide` on generated Beat paragraphs from the recognised element, and normalises their run attributes (alphabetical, `Style` present) on the save candidate.
+- Sent cards are created off-grid at 635 px; every pointer move or resize snaps.
 - Placeholders and ellipsis are presentation-only, with no source range or caret target.
 - Body wheel scroll wins over board pan only while the focused body can scroll.
 - First Beat DisplayBoard wins; later Beat duplicates stay inert on Open and are removed only on transactional Save or Save As. Unrelated boards and opaque data stay.

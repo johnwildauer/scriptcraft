@@ -203,6 +203,20 @@ pub(super) fn valid_rect(rect: BeatRect, board: &scriptcraft_model::BeatBoard) -
         && rect.contained_in(board.width, board.height)
 }
 
+pub(super) fn valid_sent_rect(rect: BeatRect, board: &scriptcraft_model::BeatBoard) -> bool {
+    [rect.left, rect.top, rect.width, rect.height]
+        .iter()
+        .all(|v| v.raw() >= 0)
+        && [rect.left, rect.top]
+            .iter()
+            .all(|v| v.raw() % BOARD_SNAP_INCREMENT.raw() == 0)
+        && rect.width >= MIN_CARD_WIDTH
+        && rect.width <= MAX_CARD_WIDTH
+        && rect.height >= MIN_CARD_HEIGHT
+        && rect.height <= MAX_CARD_HEIGHT
+        && rect.contained_in(board.width, board.height)
+}
+
 // The graph contains semantic identities, not live XML nodes. Preserve all unrelated entities.
 pub(super) fn register_new_graph(
     project: &mut Project,

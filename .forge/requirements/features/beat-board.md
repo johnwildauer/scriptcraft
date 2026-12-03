@@ -45,7 +45,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-024:** If a deleted card cannot be removed safely because surviving content still requires it, the save fails. The destination and the live document are unchanged.
 
 ### Persistence
-- **REQ-BEAT-025:** Save and Save As write the board, card titles, geometry, ordered paragraphs, formatting, color and view state. Cards reopen with their text, formatting, geometry and stacking.
+- **REQ-BEAT-025:** Save and Save As write the board, card titles, geometry, ordered paragraphs, formatting, color and view state. Cards reopen with their text, formatting, geometry and stacking. Generated Beat paragraphs are written with the recognised element's outline level and hide flag.
 - **REQ-BEAT-026:** Missing or unusable board size, card geometry and view state fall back to defaults and bounds on Open without rewriting the source.
 
 ### Color and card menu
@@ -54,11 +54,11 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-029:** Paste adds a new card with the copied title, body, formatting, size and color, offset one grid step down-right from the copied card and kept inside the board, on top and selected, as one undoable edit. The copy has no Story Map placement. Paste is refused when the system clipboard no longer holds the copied card's text.
 
 ### Script round trip
-- **REQ-BEAT-030:** Send to Beat Board (Script context menu, Insert menu) cuts the selected Script text, partial paragraphs included, into a new untitled card. Each card paragraph carries the complete paragraph and text attributes of its element's definition. Dialogue alternates are not carried. It is one undoable edit.
-- **REQ-BEAT-031:** The new card is wider than a default card, tall enough for its estimated lines, and placed 20 px down-right of the lowest card (right-most on ties), or at 20, 20 on an empty board.
-- **REQ-BEAT-032:** Send to Script (card menu, Insert menu) inserts the selected card at the Script caret and removes the card, as one undoable edit. A non-empty title becomes an Outline 1 paragraph. A body paragraph whose paragraph attributes equal an element definition becomes that element and drops the attributes the definition supplies; any other paragraph becomes Summary. Missing Outline 1 or Summary definitions fall back to General.
+- **REQ-BEAT-030:** Send to Beat Board (Script context menu, Insert menu) cuts the selected Script text, partial paragraphs included, into a new untitled card. Each card paragraph carries its paragraph's effective paragraph attributes — the element definition overlaid with any direct formatting — and the element's text attributes. Dialogue alternates are not carried. It is one undoable edit.
+- **REQ-BEAT-031:** The new card is 635 px wide and as tall as its estimated content, up to the maximum card height, placed 20 px down-right of the lowest card (right-most on ties), or at 20, 20 on an empty board. Moving or resizing it snaps it to the grid.
+- **REQ-BEAT-032:** Send to Script (card menu, Insert menu) inserts the selected card at the Script caret and removes the card, as one undoable edit. A non-empty title becomes an Outline 1 paragraph. A body paragraph is recognised as the element whose text attributes most of its text carries, or failing that whose paragraph attributes it matches; right indent is never compared. Differences in alignment, indents, leading, spacing or page break return as direct paragraph formatting. Empty paragraphs are kept. Unrecognised paragraphs become Summary; missing Outline 1 or Summary definitions fall back to General.
 - **REQ-BEAT-033:** Change Element To on Beat body text overwrites the paragraph attributes and all text attributes of each touched paragraph with the chosen element's definition. Return and Tab element behavior does not apply on cards.
-- **REQ-BEAT-034:** Card body paragraphs draw their alignment, first-line indent and space-before. Left and right indents draw relative to the smallest positive left indent on the card; a paragraph with no left indent uses the full card width.
+- **REQ-BEAT-034:** Card body paragraphs draw their alignment, first-line indent and space-before. A left indent draws 48 px less than its value from the card's left border, never inside the padding. Text wraps at the card's right padding; right indent is not drawn.
 
 ## Non-goals
 - Editing non-Beat items, other outlining views, and board export.

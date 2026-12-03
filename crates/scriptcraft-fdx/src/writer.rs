@@ -458,6 +458,7 @@ fn write_v6_with_mode(
         let inserted_paragraph_ids =
             collect_inserted_managed_paragraph_ids(&sections, &original_paragraph_ids);
         format_inserted_paragraph_whitespace(&mut sections, &inserted_paragraph_ids);
+        crate::whitespace::format_unformatted_insertions(&mut sections);
         let expected_sections = sections.clone();
         let nodes = sections
             .into_iter()

@@ -59,6 +59,81 @@ fn format_generated_element(
     element.children = formatted.into();
 }
 
+pub(crate) fn format_unformatted_insertions(sections: &mut [PreservedSection]) {
+    fn is_whitespace(node: &PreservedNode) -> bool {
+        matches!(node, PreservedNode::Text(text) if text.chars().all(char::is_whitespace))
+    }
+
+    fn is_unformatted(children: &[PreservedNode]) -> bool {
+        children
+            .iter()
+            .all(|child| matches!(child, PreservedNode::Element(_)) || is_whitespace(child))
+            && children.iter().any(is_whitespace)
+            && (matches!(children.last(), Some(PreservedNode::Element(_)))
+                || children.iter().enumerate().any(|(index, child)| {
+                    matches!(child, PreservedNode::Element(_))
+                        && !index
+                            .checked_sub(1)
+                            .is_some_and(|previous| is_whitespace(&children[previous]))
+                }))
+    }
+
+    fn visit(element: &mut PreservedElement, depth: usize, inherited_space_preserve: bool) {
+        let space_preserve = xml_space_preserve(element, inherited_space_preserve);
+        if space_preserve {
+            return;
+        }
+        let root_children = depth == 0 && element.name.local_name == FDX_ROOT;
+        if !root_children && is_unformatted(&element.children) {
+            let open = format!("\n{}", "  ".repeat(depth.saturating_add(1)));
+            let closing = format!("\n{}", "  ".repeat(depth));
+            let mut rebuilt = Vec::with_capacity(element.children.len().saturating_mul(2) + 1);
+            let mut pending: Option<PreservedNode> = None;
+            for child in std::mem::take(&mut element.children) {
+                if is_whitespace(&child) {
+                    pending = Some(child);
+                    continue;
+                }
+                rebuilt.push(match pending.take() {
+                    Some(PreservedNode::Text(text)) if text == open => PreservedNode::Text(text),
+                    _ => PreservedNode::Text(open.as_str().into()),
+                });
+                rebuilt.push(child);
+            }
+            rebuilt.push(match pending {
+                Some(PreservedNode::Text(text)) if text == closing => PreservedNode::Text(text),
+                _ => PreservedNode::Text(closing.as_str().into()),
+            });
+            for child in &mut rebuilt {
+                if let PreservedNode::Element(child) = child {
+                    let has_elements = child
+                        .children
+                        .iter()
+                        .any(|node| matches!(node, PreservedNode::Element(_)));
+                    if has_elements && !child.children.iter().any(is_whitespace) {
+                        format_generated_element(child, depth.saturating_add(1), false);
+                    }
+                }
+            }
+            element.children = rebuilt.into();
+        }
+        for child in &mut element.children {
+            if let PreservedNode::Element(child) = child {
+                visit(child, depth.saturating_add(1), space_preserve);
+            }
+        }
+    }
+
+    for node in sections
+        .iter_mut()
+        .flat_map(|section| &mut section.children)
+    {
+        if let PreservedNode::Element(element) = node {
+            visit(element, 0, false);
+        }
+    }
+}
+
 fn xml_space_preserve(element: &PreservedElement, inherited: bool) -> bool {
     element
         .attributes

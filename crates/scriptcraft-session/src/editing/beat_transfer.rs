@@ -1,16 +1,17 @@
 use super::beat_board::{
-    order_graph, register_new_graph, register_paragraph, remove_deleted_card_graph, valid_rect,
-    BeatParagraphIdAllocators, BeatSelection,
+    order_graph, register_new_graph, register_paragraph, remove_deleted_card_graph,
+    valid_sent_rect, BeatParagraphIdAllocators, BeatSelection,
 };
 use super::body_fragment::{insert_fragment_at, BodyFragment, BodyFragmentParagraph};
 use super::candidate::MutationValidationScope;
 use super::text::replace_range;
 use super::{EditError, EditingSession, Selection};
 use scriptcraft_model::formatted_text::{
-    complete_alt_run_projection, complete_definition_paragraph_overrides, match_element_definition,
-    normalize_runs, sparse_alt_run_projection,
+    beat_paragraph_direct_overrides, complete_alt_run_projection,
+    complete_definition_paragraph_overrides, match_element_definition, normalize_runs,
+    sparse_alt_run_projection,
 };
-use scriptcraft_model::formatting::SourceParagraphOverrides;
+use scriptcraft_model::formatting::{SourceParagraphOverrides, SourceParagraphSpec};
 use scriptcraft_model::{
     BeatBoard, BeatCard, BeatParagraph, BeatRect, BoardFixed, ModelError, TextRun,
     BOARD_SNAP_INCREMENT, MAX_CARD_HEIGHT, MIN_CARD_HEIGHT,
@@ -39,11 +40,23 @@ impl EditingSession {
                     complete_alt_run_projection(definition, &paragraph.text, &paragraph.runs)
                         .map_err(EditError::FormattedText)?
                 };
-                Ok((
-                    paragraph.text.clone(),
-                    runs,
-                    complete_definition_paragraph_overrides(definition),
-                ))
+                let base = complete_definition_paragraph_overrides(definition);
+                let settings = match paragraph.direct {
+                    Some(d) => SourceParagraphOverrides {
+                        paragraph: SourceParagraphSpec {
+                            alignment: d.paragraph.alignment.or(base.paragraph.alignment),
+                            first_indent: d.paragraph.first_indent.or(base.paragraph.first_indent),
+                            left_indent: d.paragraph.left_indent.or(base.paragraph.left_indent),
+                            right_indent: d.paragraph.right_indent.or(base.paragraph.right_indent),
+                            leading: d.paragraph.leading.or(base.paragraph.leading),
+                            space_before: d.paragraph.space_before.or(base.paragraph.space_before),
+                            spacing: d.paragraph.spacing.or(base.paragraph.spacing),
+                        },
+                        starts_new_page: d.starts_new_page.or(base.starts_new_page),
+                    },
+                    None => base,
+                };
+                Ok((paragraph.text.clone(), runs, settings))
             })
             .collect::<Result<Vec<PreparedParagraph>, EditError>>()?;
         let rect = sent_card_rect(self.project.beat_board(), &prepared);
@@ -51,7 +64,7 @@ impl EditingSession {
             MutationValidationScope::Complete,
             |project, selection, _, _| {
                 let mut board = project.beat_board().clone();
-                if !valid_rect(rect, &board) {
+                if !valid_sent_rect(rect, &board) {
                     return Err(EditError::InvalidElement);
                 }
                 let mut ids = BeatParagraphIdAllocators::new(project)?;
@@ -143,9 +156,10 @@ impl EditingSession {
                 element_type: key_for("Outline 1"),
                 text: source.title.clone(),
                 runs: Vec::new(),
+                direct: None,
             });
         }
-        for paragraph in source.paragraphs.iter().filter(|p| !p.text.is_empty()) {
+        for paragraph in &source.paragraphs {
             let (text, runs) = (&paragraph.text, &paragraph.runs);
             let fragment =
                 match match_element_definition(definitions, &paragraph.direct_settings, text, runs)
@@ -155,7 +169,12 @@ impl EditingSession {
                         text: text.clone(),
                         runs: sparse_alt_run_projection(definition, text, runs)
                             .map_err(EditError::FormattedText)?,
+                        direct: beat_paragraph_direct_overrides(
+                            definition,
+                            &paragraph.direct_settings,
+                        ),
                     },
+                    None if text.is_empty() => continue,
                     None => {
                         let stripped = runs
                             .iter()
@@ -179,6 +198,7 @@ impl EditingSession {
                             text: text.clone(),
                             runs: normalize_runs(text, &stripped)
                                 .map_err(EditError::FormattedText)?,
+                            direct: None,
                         }
                     }
                 };
@@ -228,33 +248,39 @@ fn sent_card_rect(board: &BeatBoard, paragraphs: &[PreparedParagraph]) -> BeatRe
     let step = BOARD_SNAP_INCREMENT.raw();
     let board_w = board.width.raw();
     let board_h = board.height.raw();
-    let width = 460_000.min(board_w / step * step);
+    let width = 635_000.min(board_w);
 
     let content: i64 = paragraphs
         .iter()
         .enumerate()
-        .map(|(i, (text, _, settings))| {
+        .map(|(i, (text, runs, settings))| {
             let spec = &settings.paragraph;
-            let wrap = match (spec.left_indent, spec.right_indent) {
-                (Some(left), Some(right)) if right.raw() - left.raw() > 0 => {
-                    right.raw() - left.raw()
-                }
-                _ => 43_600,
-            };
-            let columns = (wrap / 720).max(1);
-            let lines = text.chars().count() as i64 / columns + 1;
+            let size = runs
+                .first()
+                .and_then(|run| run.attributes.iter().find(|a| a.name == "Size"))
+                .and_then(|a| a.value.parse::<f64>().ok())
+                .map_or(120, |v| (v * 10.0).round() as i64)
+                .max(1);
+            let left = spec
+                .left_indent
+                .map_or(0, |v| v.raw())
+                .saturating_sub(4_800)
+                .max(1_200);
+            let wrap = (62_300 - left).max(3_600);
+            let columns = (wrap / (size * 6)).max(1);
+            let lines = (text.chars().count() as i64 + columns - 1) / columns;
             let before = if i > 0 {
                 spec.space_before.map_or(0, |v| v.raw())
             } else {
                 0
             };
-            lines * 1_500 + before
+            lines.max(1) * size * 12 + before
         })
         .sum();
-    let height_px = (4_000 + content + 1_200) / 100;
-    let height = ((height_px + 19) / 20 * 20 * 1_000)
+    let height_px = (5_200 + content + 99) / 100;
+    let height = (height_px * 1_000)
         .clamp(MIN_CARD_HEIGHT.raw(), MAX_CARD_HEIGHT.raw())
-        .min(board_h / step * step);
+        .min(board_h);
 
     let snap = |v: i64| (v.max(0) + step / 2) / step * step;
     let (left, top) = board
@@ -267,8 +293,8 @@ fn sent_card_rect(board: &BeatBoard, paragraphs: &[PreparedParagraph]) -> BeatRe
                 snap(card.rect.top.raw()) + step,
             )
         });
-    let left = left.clamp(0, (board_w - width).max(0));
-    let top = top.clamp(0, (board_h - height).max(0));
+    let left = left.clamp(0, (board_w - width).max(0) / step * step);
+    let top = top.clamp(0, (board_h - height).max(0) / step * step);
     BeatRect {
         left: BoardFixed::from_milli_pixels(left),
         top: BoardFixed::from_milli_pixels(top),

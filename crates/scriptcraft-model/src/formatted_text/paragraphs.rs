@@ -186,6 +186,62 @@ pub fn set_paragraph_formatting(
     Ok(())
 }
 
+pub fn sync_inserted_paragraph_overrides(
+    baseline: &Project,
+    candidate: &mut Project,
+) -> Result<(), FormattedTextError> {
+    if candidate.preservation.is_none() {
+        return Ok(());
+    }
+    let baseline_ids = baseline
+        .elements
+        .iter()
+        .map(|element| &element.id)
+        .collect::<std::collections::BTreeSet<_>>();
+    let inserted = candidate
+        .direct_paragraph_overrides
+        .iter()
+        .filter(|(id, _)| !baseline_ids.contains(id))
+        .map(|(id, overrides)| (id.clone(), *overrides))
+        .collect::<Vec<_>>();
+    for (id, overrides) in inserted {
+        let Some(index) = candidate
+            .elements
+            .iter()
+            .position(|element| element.id == id)
+        else {
+            continue;
+        };
+        let element_type = candidate.elements[index].element_type();
+        let definition = candidate
+            .element_definitions()
+            .get(&element_type)
+            .ok_or_else(|| {
+                FormattedTextError::Model(crate::ModelError::MissingElementDefinition(
+                    element_type.clone(),
+                ))
+            })?;
+        let mut complete = definition_paragraph_baseline(definition);
+        overlay_paragraph_overrides(&mut complete, overrides);
+        let source_attributes = paragraph_source_attributes(
+            complete,
+            &definition.paragraph.leading,
+            definition.paragraph.spacing,
+        );
+        let Some(preservation) = candidate.preservation.as_mut() else {
+            continue;
+        };
+        if !preservation.has_managed_element(&id) {
+            continue;
+        }
+        preservation.set_managed_paragraph_attributes(&id, &source_attributes)?;
+        preservation.set_direct_paragraph_overrides(&id, complete);
+        candidate.direct_paragraph_overrides.insert(id, complete);
+        BodyOwner::revise(&mut candidate.elements[index]);
+    }
+    Ok(())
+}
+
 fn definition_paragraph_baseline(
     definition: &crate::ElementDefinition,
 ) -> SourceParagraphOverrides {
@@ -224,22 +280,74 @@ pub fn match_element_definition<'a>(
     text: &str,
     runs: &[TextRun],
 ) -> Option<&'a crate::ElementDefinition> {
-    definitions
+    const FONT_NAMES: [&str; 4] = ["Font", "Size", "Style", "Color"];
+    let scored = definitions
         .iter()
-        .filter(|definition| complete_definition_paragraph_overrides(definition) == *settings)
-        .filter_map(|definition| {
-            let projected =
-                super::normalize::sparse_alt_run_projection(definition, text, runs).ok()?;
-            Some((
-                definition,
-                projected
+        .map(|definition| {
+            let defaults = super::normalize::dialogue_default_run_attributes(definition);
+            let default_of = |name: &str| {
+                defaults
                     .iter()
-                    .map(|run| run.attributes.len())
-                    .sum::<usize>(),
-            ))
+                    .find(|attribute| attribute.name == name)
+                    .map(|attribute| attribute.value.as_str())
+            };
+            let coverage = runs
+                .iter()
+                .filter(|run| {
+                    let has = |name: &str| run.attributes.iter().any(|a| a.name == name);
+                    has("Font")
+                        && (default_of("Color").is_none() || has("Color"))
+                        && run
+                            .attributes
+                            .iter()
+                            .filter(|a| FONT_NAMES.contains(&a.name.as_str()))
+                            .all(|a| default_of(&a.name) == Some(a.value.as_str()))
+                })
+                .map(|run| run.text.len())
+                .sum::<usize>();
+            let baseline = complete_definition_paragraph_overrides(definition);
+            let mismatches = [
+                settings.paragraph.alignment != baseline.paragraph.alignment,
+                settings.paragraph.first_indent != baseline.paragraph.first_indent,
+                settings.paragraph.left_indent != baseline.paragraph.left_indent,
+                settings.paragraph.space_before != baseline.paragraph.space_before,
+                settings.starts_new_page != baseline.starts_new_page,
+            ]
+            .into_iter()
+            .filter(|differs| *differs)
+            .count();
+            (definition, coverage, mismatches)
         })
-        .min_by_key(|(_, score)| *score)
-        .map(|(definition, _)| definition)
+        .collect::<Vec<_>>();
+    scored
+        .iter()
+        .filter(|(_, coverage, _)| !text.is_empty() && coverage * 2 >= text.len())
+        .min_by_key(|(_, coverage, mismatches)| (std::cmp::Reverse(*coverage), *mismatches))
+        .or_else(|| scored.iter().find(|(_, _, mismatches)| *mismatches == 0))
+        .map(|(definition, _, _)| *definition)
+}
+
+pub fn beat_paragraph_direct_overrides(
+    definition: &crate::ElementDefinition,
+    settings: &SourceParagraphOverrides,
+) -> Option<SourceParagraphOverrides> {
+    let baseline = complete_definition_paragraph_overrides(definition);
+    let (s, b) = (&settings.paragraph, &baseline.paragraph);
+    if s.alignment.is_none_or(|v| Some(v) == b.alignment)
+        && s.first_indent.is_none_or(|v| Some(v) == b.first_indent)
+        && s.left_indent.is_none_or(|v| Some(v) == b.left_indent)
+        && s.leading.is_none_or(|v| Some(v) == b.leading)
+        && s.spacing.is_none_or(|v| Some(v) == b.spacing)
+        && settings
+            .starts_new_page
+            .is_none_or(|v| Some(v) == baseline.starts_new_page)
+    {
+        return None;
+    }
+    let mut overrides = baseline;
+    overlay_paragraph_overrides(&mut overrides, *settings);
+    overrides.paragraph.right_indent = baseline.paragraph.right_indent;
+    Some(overrides)
 }
 
 fn overlay_paragraph_overrides(
@@ -425,11 +533,8 @@ fn format_inches(value: FixedPoint) -> String {
         fraction = 0;
     }
     let sign = if raw < 0 { "-" } else { "" };
-    if fraction == 0 {
-        return format!("{sign}{whole}");
-    }
     let mut fraction = format!("{fraction:06}");
-    while fraction.ends_with('0') {
+    while fraction.len() > 2 && fraction.ends_with('0') {
         fraction.pop();
     }
     format!("{sign}{whole}.{fraction}")

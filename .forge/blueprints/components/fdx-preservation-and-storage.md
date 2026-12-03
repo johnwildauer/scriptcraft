@@ -48,6 +48,8 @@
 - **Interfaces:** `scriptcraft-session` depends on `scriptcraft-fdx` only for native-storage composition; pure editing stays FDX-independent.
 - Built-in templates: three compile-time FDXT entries (`screenplay` default, `stageplay`, `dramatists-guild-musical`) loaded through `read_v6` into a fresh source-backed `FdxDocument`; the Preview description accessor reads bounded metadata without the full reader.
 - Apply Template extracts definitions plus retained winning settings only; target content, PageLayout, view state and identities never transfer. The session candidate owns publication; lifecycle in [Native Document Lifecycle](../features/native-document-lifecycle.md).
+- `whitespace::format_unformatted_insertions` indents any generated child of an element-only container by depth; existing whitespace and text content are never changed.
+- Generated inch values carry at least two decimals.
 - Save diagnostics are append-only integer codes with value-free categories; stable names and numbering live in `crates/scriptcraft-fdx/src/diagnostics.rs`.
 - **Must not:** expose screenplay text, XML values, IDs, image data or paths in diagnostics; hold view state in the Project; own editing/history ([Editing Session](editing-session.md)) or layout ([Layout and Pagination](layout-and-pagination.md)); define a second catalog or full-document parser.
 

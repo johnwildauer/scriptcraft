@@ -8,12 +8,17 @@ use crate::tree::{
     new_lineage_element, plain_source_name, raw_element, unique_attribute as attribute,
     unique_id as identity,
 };
+use scriptcraft_model::formatted_text::{
+    dialogue_default_run_attributes, match_element_definition,
+};
 use scriptcraft_model::preservation::{
     AnchorTarget, BoardEntityKind, ForeignIdDomain, ForeignIdentity, NamespaceBinding,
     PreservationState, PreservedAttribute, PreservedElement, PreservedNode, PreservedSection,
     SourceName,
 };
-use scriptcraft_model::{BeatBoard, BeatCard, BeatParagraph, BoardFixed, Project};
+use scriptcraft_model::{
+    BeatBoard, BeatCard, BeatParagraph, BoardFixed, DocumentElementDefinitions, Project,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn cards_in_creation_order(board: &BeatBoard) -> Result<Vec<&BeatCard>, FdxError> {
@@ -64,6 +69,7 @@ fn generated_paragraph(
     parent: &SourceName,
     paragraph: &BeatParagraph,
     names: &RunNames,
+    definitions: &DocumentElementDefinitions,
 ) -> Result<PreservedElement, FdxError> {
     let settings = paragraph.direct_settings;
     let spec = settings.paragraph;
@@ -93,26 +99,65 @@ fn generated_paragraph(
         .foreign_id
         .as_deref()
         .ok_or(FdxError::AmbiguousIdentity)?;
-    let mut node = new_lineage_element(
-        parent,
-        "Paragraph",
-        vec![
-            ("Alignment".into(), alignment.fdx_value().into()),
-            ("FirstIndent".into(), generated_indent(first)),
-            ("Leading".into(), leading.fdx_value().into()),
-            ("LeftIndent".into(), generated_indent(left)),
-            ("OutlineLevel".into(), "0".into()),
-            ("RightIndent".into(), generated_indent(right)),
-            ("SpaceBefore".into(), before.decimal_string()),
-            ("Spacing".into(), spacing.fdx_value().into()),
-            (
-                "StartsNewPage".into(),
-                if new_page { "Yes" } else { "No" }.into(),
-            ),
-            ("id".into(), id.to_owned()),
-        ],
-    );
+    let definition =
+        match_element_definition(definitions, &settings, &paragraph.text, &paragraph.runs);
+    let mut attributes = vec![("Alignment".into(), alignment.fdx_value().into())];
+    if definition.is_some_and(|definition| definition.outline.can_hide) {
+        attributes.push(("CanHide".into(), "Yes".into()));
+    }
+    attributes.extend([
+        ("FirstIndent".into(), generated_indent(first)),
+        ("Leading".into(), leading.fdx_value().into()),
+        ("LeftIndent".into(), generated_indent(left)),
+        (
+            "OutlineLevel".into(),
+            definition
+                .map_or(0, |definition| definition.outline.level)
+                .to_string(),
+        ),
+        ("RightIndent".into(), generated_indent(right)),
+        ("SpaceBefore".into(), before.decimal_string()),
+        ("Spacing".into(), spacing.fdx_value().into()),
+        (
+            "StartsNewPage".into(),
+            if new_page { "Yes" } else { "No" }.into(),
+        ),
+        ("id".into(), id.to_owned()),
+    ]);
+    let mut node = new_lineage_element(parent, "Paragraph", attributes);
     reconcile_beat_text(&mut node, paragraph, names)?;
+    if paragraph.runs.is_empty() {
+        let mut text_attributes = definition.map_or_else(
+            || {
+                [
+                    ("AdornmentStyle", "0"),
+                    ("Font", "Arial"),
+                    ("RevisionID", "0"),
+                    ("Size", "12"),
+                    ("Style", ""),
+                ]
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .to_vec()
+            },
+            |definition| {
+                let mut attributes = dialogue_default_run_attributes(definition)
+                    .into_iter()
+                    .map(|attribute| (attribute.name, attribute.value))
+                    .collect::<Vec<_>>();
+                if attributes.iter().all(|(name, _)| name != "Style") {
+                    attributes.push(("Style".to_owned(), String::new()));
+                }
+                attributes
+            },
+        );
+        text_attributes.sort_by(|a, b| a.0.cmp(&b.0));
+        node.children
+            .push(PreservedNode::Element(new_lineage_element(
+                &node.name,
+                "Text",
+                text_attributes,
+            )));
+    }
     Ok(node)
 }
 
@@ -120,15 +165,15 @@ fn generated_card(
     parent: &SourceName,
     card: &BeatCard,
     names: &RunNames,
+    definitions: &DocumentElementDefinitions,
 ) -> Result<PreservedElement, FdxError> {
-    let mut attributes = vec![
-        ("Type".into(), "Beat".into()),
-        ("Id".into(), card.foreign_id.clone()),
-        ("Title".into(), card.title.clone()),
-    ];
+    let mut attributes = Vec::new();
     if let Some(color) = &card.color {
         attributes.push(("Color".into(), color.clone()));
     }
+    attributes.push(("Id".into(), card.foreign_id.clone()));
+    attributes.push(("Title".into(), card.title.clone()));
+    attributes.push(("Type".into(), "Beat".into()));
     let mut item = new_lineage_element(parent, "ListItem", attributes);
     item.source_type = Some("Beat".to_owned());
     let mut content = new_lineage_element(&item.name, "Content", Vec::new());
@@ -139,6 +184,7 @@ fn generated_card(
                 &content.name,
                 paragraph,
                 names,
+                definitions,
             )?));
     }
     item.children.push(PreservedNode::Element(content));
@@ -150,11 +196,11 @@ fn generated_item(parent: &SourceName, card: &BeatCard) -> PreservedElement {
         parent,
         "Item",
         vec![
+            ("Height".into(), decimal(card.rect.height)),
             ("Id".into(), card.foreign_id.clone()),
             ("Left".into(), decimal(card.rect.left)),
             ("Top".into(), decimal(card.rect.top)),
             ("Width".into(), decimal(card.rect.width)),
-            ("Height".into(), decimal(card.rect.height)),
         ],
     )
 }
@@ -203,6 +249,7 @@ pub(crate) fn append_generated_board(
             &list.name,
             card,
             &RunNames::new(),
+            project.element_definitions(),
         )?));
     }
     for card in &semantic.cards {
@@ -417,6 +464,7 @@ fn reconcile_setting<T: PartialEq>(
 fn reconcile_paragraph_settings(
     element: &mut PreservedElement,
     paragraph: &BeatParagraph,
+    definitions: &DocumentElementDefinitions,
 ) -> Result<(), FdxError> {
     let old = crate::content::direct_paragraph_overrides(&raw_element(element)).unwrap_or_default();
     let new = paragraph.direct_settings;
@@ -476,6 +524,26 @@ fn reconcile_paragraph_settings(
         new.starts_new_page,
         |v| if v { "Yes".into() } else { "No".into() },
     )?;
+    if old != new {
+        if let Some(definition) =
+            match_element_definition(definitions, &new, &paragraph.text, &paragraph.runs)
+        {
+            set_attribute(
+                element,
+                "OutlineLevel",
+                definition.outline.level.to_string(),
+            )?;
+            if definition.outline.can_hide {
+                set_attribute(element, "CanHide", "Yes".into())?;
+            } else {
+                crate::tree::remove_unique_attribute(
+                    element,
+                    "CanHide",
+                    FdxError::AmbiguousIdentity,
+                )?;
+            }
+        }
+    }
     if crate::content::direct_paragraph_overrides(&raw_element(element)).unwrap_or_default() != new
     {
         return Err(FdxError::InvalidValue);
@@ -1349,6 +1417,7 @@ fn reconcile_card(
     state: &PreservationState,
     changes: &mut ParagraphIdentityChanges,
     names: &RunNames,
+    definitions: &DocumentElementDefinitions,
 ) -> Result<(), FdxError> {
     set_attribute(source, "Title", card.title.clone())?;
     match &card.color {
@@ -1400,12 +1469,12 @@ fn reconcile_card(
             .as_deref()
             .ok_or(FdxError::AmbiguousIdentity)?;
         let node = if let Some(mut source) = retained.remove(id) {
-            reconcile_paragraph_settings(&mut source, paragraph)?;
+            reconcile_paragraph_settings(&mut source, paragraph, definitions)?;
             reconcile_beat_text(&mut source, paragraph, names)?;
             source
         } else {
             changes.added.push(paragraph_identity(id)?);
-            generated_paragraph(&content.name, paragraph, names)?
+            generated_paragraph(&content.name, paragraph, names, definitions)?
         };
         desired.push(PreservedNode::Element(node));
     }
@@ -1778,7 +1847,14 @@ fn reconcile_existing_board(
                 if attribute(&item, "Type") != Some("Beat") || !seen.insert(id) {
                     return Err(FdxError::AmbiguousIdentity);
                 }
-                reconcile_card(&mut item, card, state, &mut changes, names)?;
+                reconcile_card(
+                    &mut item,
+                    card,
+                    state,
+                    &mut changes,
+                    names,
+                    project.element_definitions(),
+                )?;
             }
         }
         children.push(PreservedNode::Element(item));
@@ -1796,7 +1872,10 @@ fn reconcile_existing_board(
             )?);
         }
         children.push(PreservedNode::Element(generated_card(
-            &list.name, card, names,
+            &list.name,
+            card,
+            names,
+            project.element_definitions(),
         )?));
     }
     list.children = children.into();
