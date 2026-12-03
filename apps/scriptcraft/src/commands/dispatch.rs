@@ -48,6 +48,8 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::ViewBeatBoardShow => Command::ViewBeatBoardShow,
         CommandId::FilePrint => Command::FilePrint,
         CommandId::ApplicationQuit => Command::ApplicationQuit,
+        CommandId::ScriptSendToBeatBoard => Command::ScriptSendToBeatBoard,
+        CommandId::BeatBoardSendToScript => Command::BeatBoardSendToScript,
         CommandId::EditUndo => Command::EditUndo,
         CommandId::EditRedo => Command::EditRedo,
         CommandId::EditCut => Command::EditCut,
@@ -244,6 +246,9 @@ impl ScriptCraftApp {
                     | Command::BeatBoardCardCreate { .. }
                     | Command::BeatBoardCardDelete { .. }
                     | Command::BeatBoardCardPaste { .. }
+                    | Command::ScriptSendToBeatBoard
+                    | Command::BeatBoardSendToScript
+                    | Command::EditorFragmentPaste { .. }
                     | Command::FormatTemplateApply { .. }
                     | Command::FileSave
                     | Command::FileSaveAs { .. }
@@ -597,7 +602,11 @@ impl ScriptCraftApp {
             | Command::BeatBoardNavigation { .. }
             | Command::BeatBoardStyleToggle { .. }
             | Command::BeatBoardStyleClear
-            | Command::BeatBoardRunFormattingSet { .. }) => {
+            | Command::BeatBoardRunFormattingSet { .. }
+            | Command::EditorFragmentPaste { .. }
+            | Command::ScriptSendToBeatBoard
+            | Command::BeatBoardSendToScript
+            | Command::BeatBoardParagraphElementApply { .. }) => {
                 self.dispatch_editing_command(command, ctx)
             }
             command @ (Command::ScriptNoteCreate { .. }
@@ -818,12 +827,33 @@ fn route_to_beat_formatting(
     root: crate::app::RootDocumentView,
     origin: CommandOrigin,
 ) -> Command {
-    if root != crate::app::RootDocumentView::BeatBoard
-        || !matches!(
-            origin,
-            CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu
-        )
+    if root != crate::app::RootDocumentView::BeatBoard {
+        return command;
+    }
+    if let Command::EditorElementChange {
+        surface: EditorSurface::Body,
+        element_type,
+    } = command
     {
+        return if matches!(
+            origin,
+            CommandOrigin::Menu
+                | CommandOrigin::Toolbar
+                | CommandOrigin::NativeMenu
+                | CommandOrigin::Shortcut
+        ) {
+            Command::BeatBoardParagraphElementApply { element_type }
+        } else {
+            Command::EditorElementChange {
+                surface: EditorSurface::Body,
+                element_type,
+            }
+        };
+    }
+    if !matches!(
+        origin,
+        CommandOrigin::Menu | CommandOrigin::Toolbar | CommandOrigin::NativeMenu
+    ) {
         return command;
     }
     match command {

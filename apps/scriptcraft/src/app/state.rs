@@ -237,6 +237,7 @@ pub(crate) struct ScriptCraftApp {
     pub(crate) beat_interaction: crate::views::beat_board::BeatInteraction,
     pub(crate) beat_text: crate::views::beat_board::BeatTextState,
     pub(crate) beat_card_clipboard: Option<(scriptcraft_model::BeatCard, String)>,
+    pub(crate) script_clipboard: Option<(scriptcraft_session::editing::BodyFragment, String)>,
     pub(crate) script_note_workspace: ScriptNoteWorkspaceState,
     pub(crate) script_note_layout_cache: crate::widgets::script_note::cache::ScriptNoteLayoutCache,
     pub(crate) root_close_lifecycle: RootCloseLifecycle,
@@ -435,6 +436,7 @@ impl ScriptCraftApp {
             beat_interaction: crate::views::beat_board::BeatInteraction::default(),
             beat_text: crate::views::beat_board::BeatTextState::default(),
             beat_card_clipboard: None,
+            script_clipboard: None,
             script_note_workspace: ScriptNoteWorkspaceState::default(),
             script_note_layout_cache:
                 crate::widgets::script_note::cache::ScriptNoteLayoutCache::default(),

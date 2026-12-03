@@ -235,6 +235,12 @@ impl ScriptCraftApp {
                 RevealIntent::Conditional,
                 ctx,
             ),
+            command @ (Command::EditorFragmentPaste { .. }
+            | Command::ScriptSendToBeatBoard
+            | Command::BeatBoardSendToScript
+            | Command::BeatBoardParagraphElementApply { .. }) => {
+                self.execute_editor(&command, RevealIntent::Conditional, ctx)
+            }
             Command::EditorDeleteBackward => self.execute_editor(
                 &Command::EditorDeleteBackward,
                 RevealIntent::Conditional,
@@ -396,6 +402,7 @@ impl ScriptCraftApp {
                 | Command::BeatBoardStyleToggle { .. }
                 | Command::BeatBoardStyleClear
                 | Command::BeatBoardRunFormattingSet { .. }
+                | Command::BeatBoardParagraphElementApply { .. }
                 | Command::StoryMapBeatPlacementSet { .. }
                 | Command::StoryMapTargetSet { .. }
         );

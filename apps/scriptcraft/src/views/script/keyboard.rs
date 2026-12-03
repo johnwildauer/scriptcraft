@@ -9,8 +9,8 @@ use crate::commands::CommandInvocation;
 use crate::views::script::RevealIntent;
 use eframe::egui::{self, Key};
 use scriptcraft_commands::{
-    Command, CommandId, CommandOrigin, EditorSurface, HorizontalDirection, LineEdge,
-    VerticalDirection,
+    BodyFragmentValue, Command, CommandId, CommandOrigin, EditorSurface, HorizontalDirection,
+    LineEdge, VerticalDirection,
 };
 
 impl ScriptCraftApp {
@@ -66,13 +66,24 @@ impl ScriptCraftApp {
                     None
                 }
                 egui::Event::Paste(text) if !text.is_empty() => {
-                    command = Some(CommandInvocation::new(
-                        Command::EditorTextPaste {
+                    let normalized = text.replace("\r\n", "\n");
+                    let fragment = self
+                        .script_clipboard
+                        .as_ref()
+                        .filter(|(_, held)| *held == normalized)
+                        .filter(|_| surface == EditorSurface::Body)
+                        .map(|(fragment, _)| fragment.clone());
+                    let paste = match fragment {
+                        Some(fragment) => Command::EditorFragmentPaste {
+                            fragment: BodyFragmentValue::from_core(fragment),
+                            surface,
+                        },
+                        None => Command::EditorTextPaste {
                             text: text.clone(),
                             surface,
                         },
-                        CommandOrigin::Keyboard,
-                    ));
+                    };
+                    command = Some(CommandInvocation::new(paste, CommandOrigin::Keyboard));
                     None
                 }
                 egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {

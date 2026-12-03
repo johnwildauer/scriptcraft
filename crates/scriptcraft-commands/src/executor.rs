@@ -509,6 +509,28 @@ pub fn execute_editor_command_on_surface(
         }
         Command::EditorTextInsert { text, surface } => insert(session, *surface, text, false),
         Command::EditorTextPaste { text, surface } => insert(session, *surface, text, true),
+        Command::EditorFragmentPaste { fragment, surface } => {
+            if *surface != EditorSurface::Body {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
+            session.paste_body_fragment(fragment.as_core())
+        }
+        Command::ScriptSendToBeatBoard => session.send_selection_to_beat_board(),
+        Command::BeatBoardSendToScript => session.send_beat_card_to_script(),
+        Command::BeatBoardParagraphElementApply { element_type } => {
+            if !session.beat_selection_is_valid()
+                || !matches!(
+                    session.beat_selection(),
+                    BeatSelection::Text {
+                        field: BeatTextField::Body,
+                        ..
+                    }
+                )
+            {
+                return CommandOutcome::Unavailable(UnavailableReason::Selection);
+            }
+            session.apply_beat_paragraph_element(element_type.as_key().clone())
+        }
         Command::EditorDeleteBackward => delete_backward(session, active_surface),
         Command::EditDelete => delete_forward(session, active_surface),
         Command::EditorParagraphEnter => enter(session, active_surface),

@@ -63,11 +63,59 @@ impl ScriptCraftApp {
                 self.view.ime_active,
                 ime_event_in_frame,
             );
+        if command_availability
+            .is_enabled(scriptcraft_commands::CommandId::BeatBoardParagraphElementApply)
+            && !menu_popup_blocked
+            && !sprint_popup_blocked
+            && crate::chrome::shortcuts::shortcut_input_allowed(
+                self.view.ime_active,
+                ime_event_in_frame,
+            )
+        {
+            let key_events: Vec<_> = ui.ctx().input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|event| match event {
+                        eframe::egui::Event::Key {
+                            key,
+                            physical_key,
+                            pressed: true,
+                            modifiers,
+                            ..
+                        } => Some((*key, *physical_key, *modifiers)),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            if !key_events.is_empty() {
+                let bindings = self.refresh_dynamic_controls().shortcuts.bindings.clone();
+                for (key, physical_key, modifiers) in key_events {
+                    if let Some(
+                        command @ scriptcraft_commands::Command::EditorElementChange { .. },
+                    ) = crate::chrome::shortcuts::editor_command_for_key_event(
+                        key,
+                        physical_key,
+                        modifiers,
+                        crate::chrome::shortcuts::ShortcutPlatform::current(),
+                        &bindings,
+                    ) {
+                        self.dispatch_command(
+                            crate::commands::CommandInvocation::new(
+                                command,
+                                scriptcraft_commands::CommandOrigin::Shortcut,
+                            ),
+                            ui.ctx(),
+                        );
+                    }
+                }
+            }
+        }
         let document_identity = self.session.project().layout_identity().clone();
-        let beat_clipboard_enabled = [
+        let beat_menu_enabled = [
             command_availability.is_enabled(scriptcraft_commands::CommandId::EditCut),
             command_availability.is_enabled(scriptcraft_commands::CommandId::EditCopy),
             command_availability.is_enabled(scriptcraft_commands::CommandId::EditPaste),
+            command_availability.is_enabled(scriptcraft_commands::CommandId::BeatBoardSendToScript),
         ];
         let (success, command, beat_auto_scroll_owns_input, spelling_action) =
             crate::views::beat_board::show(
@@ -89,7 +137,7 @@ impl ScriptCraftApp {
                 available,
                 card_delete_keyboard_enabled,
                 &self.tokens,
-                beat_clipboard_enabled,
+                beat_menu_enabled,
             );
         for command in command {
             self.dispatch_command(

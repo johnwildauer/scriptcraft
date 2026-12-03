@@ -1360,6 +1360,15 @@ const INSERT_ENTRIES: &[MenuEntrySpec] = &[
         None,
         CommandId::BeatBoardCardCreate,
     ),
+    command_item(
+        "insert.send-to-beat-board",
+        "Send to Beat Board",
+        "Send to Beat Board",
+        None,
+        None,
+        None,
+        CommandId::ScriptSendToBeatBoard,
+    ),
     SEP,
     placeholder(
         "insert.page-break",
@@ -1427,12 +1436,14 @@ const INSERT_ENTRIES: &[MenuEntrySpec] = &[
         None,
     ),
     SEP,
-    placeholder(
+    command_item(
         "insert.send-to-script",
         "Send to Script",
-        "Send to Script (disabled placeholder)",
-        ITEM,
+        "Send to Script",
+        None,
         Some(primary_shortcut(ShortcutKey::C, true)),
+        None,
+        CommandId::BeatBoardSendToScript,
     ),
 ];
 

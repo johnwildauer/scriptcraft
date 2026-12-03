@@ -53,6 +53,8 @@
   - Depend on FDX or GUI coordinates in pure editing modules. Layout adapters resolve coordinates to semantic positions before calling the session.
   - Own a parallel definition registry or history. Definitions travel with Project clones.
   - Create structural capability from Behavior targets or `PaginateAs`.
+- **Rules:**
+  - `body_fragment::insert_fragment_at` is the only typed multi-element insertion; it never removes the caret paragraph.
   - Write an FDXT source, template path, or save baseline.
   - Hold feature rules. Dual dialogue, Alts, Beat, ScriptNote, SmartType, and spelling rules live in [Dual Dialogue](../features/dual-dialogue.md), [Alt Dialogue](../features/alt-dialogue.md), [Beat Board](../features/beat-board.md), [Script Notes](../features/script-notes.md), and [Screenplay Editing](../features/screenplay-editing.md).
 

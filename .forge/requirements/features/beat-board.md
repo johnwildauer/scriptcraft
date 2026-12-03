@@ -3,7 +3,7 @@
 ## Purpose
 The Beat Board is a separate root view: a finite spatial workspace of independent cards. Writers plan on it without changing the screenplay or its title page.
 
-In scope: board view, card create/move/resize/edit/format, card color, card clipboard, card context menu, card deletion and its persistence on Save. Story Map placement is in [story-map.md](story-map.md). Toolbar, menu and status chrome are in [desktop-workspace.md](desktop-workspace.md).
+In scope: board view, card create/move/resize/edit/format, card color, card clipboard, card context menu, card deletion and its persistence on Save, Send to Script, Send to Beat Board, element application on Beat paragraphs. Story Map placement is in [story-map.md](story-map.md). Toolbar, menu and status chrome are in [desktop-workspace.md](desktop-workspace.md).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-006:** The first valid Beat board in a file is the one presented. Later duplicate Beat boards stay inert on Open and are removed on the next Save or Save As; other boards and their items are preserved. Open alone never dirties the document.
 
 ### Cards
-- **REQ-BEAT-007:** Each card has a plain single-line title, a rectangle, an optional color and a body of one or more rich-text paragraphs. An empty title or body shows a placeholder that is never saved content.
+- **REQ-BEAT-007:** Each card has a plain single-line title, a rectangle, an optional color and a body of one or more rich-text paragraphs. Body paragraphs carry their own alignment, indents and space-before. An empty title or body shows a placeholder that is never saved content.
 - **REQ-BEAT-008:** The writer can create a card by double-clicking the board or with Insert › New Beat. A new card has a default size and snaps to the 20-pixel grid.
 - **REQ-BEAT-009:** The writer can move a card by dragging it, and resize it from edges and corners. Results snap to 20 pixels, stay within minimum and maximum card sizes, and stay inside the board.
   - *Accept:* Given a drag in progress, when the writer presses Escape, then the card returns to its prior geometry with no edit.
@@ -33,7 +33,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-017:** Every committed text or geometry change is one undoable edit. Undo and redo restore text, selection and geometry together; no-op and failed edits change nothing.
 
 ### Formatting
-- **REQ-BEAT-018:** The writer can apply Style, Font, Size, Color and Highlight to a focused body selection through the shared formatting controls. Title, card-only and empty selections disable them; screenplay-only formatting is unavailable.
+- **REQ-BEAT-018:** The writer can apply Style, Font, Size, Color and Highlight to a focused body selection through the shared formatting controls. Title, card-only and empty selections disable them; screenplay-only formatting is unavailable. Change Element To and element shortcuts apply to the body paragraphs touched by the selection or caret.
 - **REQ-BEAT-019:** Style toggles use all-on/all-off over the selected range. At a collapsed caret, a format change applies to following typing and is not a document edit.
 - **REQ-BEAT-020:** Highlight paints as a solid rectangle of its exact color behind card body text. It is not part of any output.
 
@@ -49,16 +49,23 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-026:** Missing or unusable board size, card geometry and view state fall back to defaults and bounds on Open without rewriting the source.
 
 ### Color and card menu
-- **REQ-BEAT-027:** Secondary-click on an unselected card, or on a non-text area of the selected card, selects the card and opens a menu: Cut, Copy, Paste, a separator, then color circles — None followed by the twelve palette colors. The current color is marked.
+- **REQ-BEAT-027:** Secondary-click on an unselected card, or on a non-text area of the selected card, selects the card and opens a menu: Send to Script, a separator, Cut, Copy, Paste, a separator, then color circles — None followed by the twelve palette colors. The current color is marked.
 - **REQ-BEAT-028:** Choosing a color fills the whole card with that exact color as one undoable edit; None removes it. Title and body text without its own color paints black on a bright card color and white on a dark one, as do placeholders and the caret; text with its own color is unchanged. A color outside the palette read from a file is kept and painted.
 - **REQ-BEAT-029:** Paste adds a new card with the copied title, body, formatting, size and color, offset one grid step down-right from the copied card and kept inside the board, on top and selected, as one undoable edit. The copy has no Story Map placement. Paste is refused when the system clipboard no longer holds the copied card's text.
 
+### Script round trip
+- **REQ-BEAT-030:** Send to Beat Board (Script context menu, Insert menu) cuts the selected Script text, partial paragraphs included, into a new untitled card. Each card paragraph carries the complete paragraph and text attributes of its element's definition. Dialogue alternates are not carried. It is one undoable edit.
+- **REQ-BEAT-031:** The new card is wider than a default card, tall enough for its estimated lines, and placed 20 px down-right of the lowest card (right-most on ties), or at 20, 20 on an empty board.
+- **REQ-BEAT-032:** Send to Script (card menu, Insert menu) inserts the selected card at the Script caret and removes the card, as one undoable edit. A non-empty title becomes an Outline 1 paragraph. A body paragraph whose paragraph attributes equal an element definition becomes that element and drops the attributes the definition supplies; any other paragraph becomes Summary. Missing Outline 1 or Summary definitions fall back to General.
+- **REQ-BEAT-033:** Change Element To on Beat body text overwrites the paragraph attributes and all text attributes of each touched paragraph with the chosen element's definition. Return and Tab element behavior does not apply on cards.
+- **REQ-BEAT-034:** Card body paragraphs draw their alignment, first-line indent and space-before. Left and right indents draw relative to the smallest positive left indent on the card; a paragraph with no left indent uses the full card width.
+
 ## Non-goals
 - Editing non-Beat items, other outlining views, and board export.
-- Custom colors, multi-card selection, Align, Send to Script.
+- Custom colors, multi-card selection, Align.
 
 ## Constraints
-- Beat editing is independent of screenplay element behavior and page layout.
+- Beat editing is independent of page layout and of Return/Tab element behavior.
 - Spelling on cards: [spelling.md](spelling.md).
 
 Blueprint: [features/beat-board.md](../../blueprints/features/beat-board.md)

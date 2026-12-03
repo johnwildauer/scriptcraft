@@ -1,9 +1,9 @@
 use crate::app::ScriptCraftApp;
 use eframe::egui;
 use scriptcraft_commands::{
-    BeatCardContentValue, BeatCardIdValue, BeatRectValue, Command, CommandOutcome,
-    CommandRejection, EditorSurface, ScriptNoteTextEditValue, ScriptNoteTextOperationValue,
-    ScriptNoteTimestampValue,
+    BeatCardContentValue, BeatCardIdValue, BeatRectValue, BodyFragmentValue, Command,
+    CommandOutcome, CommandRejection, EditorSurface, ScriptNoteTextEditValue,
+    ScriptNoteTextOperationValue, ScriptNoteTimestampValue,
 };
 use scriptcraft_model::{
     BeatBoard, BeatRect, BoardFixed, Project, BOARD_SNAP_INCREMENT, MAX_CARD_HEIGHT,
@@ -42,6 +42,7 @@ impl ScriptCraftApp {
         match command {
             Command::EditCopy => {
                 let selection = self.active_selection();
+                let fragment = self.session.body_selection_fragment();
                 match canonical_selection_text(
                     self.session.project(),
                     selection,
@@ -49,6 +50,9 @@ impl ScriptCraftApp {
                 ) {
                     Some(text) => match DesktopClipboard::write_text(&text) {
                         Ok(()) => {
+                            self.script_clipboard = fragment
+                                .filter(|_| self.active_editor_surface() == EditorSurface::Body)
+                                .map(|fragment| (fragment, text.clone()));
                             self.clear_error();
                         }
                         Err(ClipboardAccessError::Unavailable) => self
@@ -63,6 +67,7 @@ impl ScriptCraftApp {
             }
             Command::EditCut => {
                 let selection = self.active_selection();
+                let fragment = self.session.body_selection_fragment();
                 match canonical_selection_text(
                     self.session.project(),
                     selection,
@@ -70,6 +75,9 @@ impl ScriptCraftApp {
                 ) {
                     Some(text) => match DesktopClipboard::write_text(&text) {
                         Ok(()) => {
+                            self.script_clipboard = fragment
+                                .filter(|_| self.active_editor_surface() == EditorSurface::Body)
+                                .map(|fragment| (fragment, text.clone()));
                             let outcome = self.dispatch_internal_command(Command::EditDelete, ctx);
                             if matches!(
                                 &outcome,
@@ -107,13 +115,30 @@ impl ScriptCraftApp {
                     DesktopCommandOutcome::EffectDispatched
                 }
                 Ok(text) => {
-                    let outcome = self.dispatch_internal_command(
-                        Command::EditorTextPaste {
-                            text,
-                            surface: self.active_editor_surface(),
+                    let surface = self.active_editor_surface();
+                    let normalized = text.replace("\r\n", "\n");
+                    let fragment = self
+                        .script_clipboard
+                        .as_ref()
+                        .filter(|(_, held)| *held == normalized)
+                        .map(|(fragment, _)| fragment.clone())
+                        .filter(|_| surface == EditorSurface::Body);
+                    if fragment.is_none()
+                        && self
+                            .script_clipboard
+                            .as_ref()
+                            .is_some_and(|(_, held)| *held != normalized)
+                    {
+                        self.script_clipboard = None;
+                    }
+                    let paste = match fragment {
+                        Some(fragment) => Command::EditorFragmentPaste {
+                            fragment: BodyFragmentValue::from_core(fragment),
+                            surface,
                         },
-                        ctx,
-                    );
+                        None => Command::EditorTextPaste { text, surface },
+                    };
+                    let outcome = self.dispatch_internal_command(paste, ctx);
                     if matches!(
                         &outcome,
                         DesktopCommandOutcome::Editor(

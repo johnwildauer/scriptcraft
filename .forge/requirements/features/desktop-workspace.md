@@ -63,20 +63,20 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-032:** View → Show/Hide Ruler toggles the global ruler preference ([User Settings](user-settings.md)) and has no accelerator.
 - **REQ-WORK-033:** View → Zoom offers Zoom In, Zoom Out, and presets 75, 90, 100, 125, 150, 175, 200, 250, and 300%. Stepping picks the next preset above or below current zoom, clamped to the bounds. Only the exactly matching preset is checked.
 - **REQ-WORK-034:** View → Appearance offers System, Day, Night, and Midnight and checks the current global choice. Document → Title Page opens or focuses the Title Page window.
-- **REQ-WORK-035:** Format → Change Element To lists each current element type once in registry order, checking the focused paragraph's type. It is enabled for a Body caret or a selection within one paragraph.
+- **REQ-WORK-035:** Format → Change Element To lists each current element type once in registry order, checking the focused paragraph's type. It is enabled for a Body caret or a selection within one paragraph. With Beat body text focused it applies to the touched Beat paragraphs instead.
   - A same-type choice is a no-op; a different type keeps text, runs, and attachments.
 - **REQ-WORK-036:** Format menus Style, Alignment, Font, Size, Color, Highlight, Spacing, Space Before, and Leading apply Body formatting; Title Page has no formatting menu. Semantics: [Screenplay Editing](screenplay-editing.md), [Page Layout](page-layout.md).
-- **REQ-WORK-037:** Insert → Add Alt and Remove Alt follow Alt Dialogue eligibility ([Alt Dialogue](alt-dialogue.md)); Insert → New Beat is available in the Beat Board root ([Beat Board](beat-board.md)). Other Insert rows stay disabled.
+- **REQ-WORK-037:** Insert → Add Alt and Remove Alt follow Alt Dialogue eligibility ([Alt Dialogue](alt-dialogue.md)); Insert → New Beat is available in the Beat Board root; Send to Beat Board needs a Script Body selection; Send to Script needs a selected Beat card ([Beat Board](beat-board.md)). Other Insert rows stay disabled.
 - **REQ-WORK-038:** Document → SmartType and Document → Mores and Continueds open their windows, specified in [Screenplay Editing](screenplay-editing.md) and [Page Layout](page-layout.md).
-- **REQ-WORK-039:** The Body secondary-click menu lists Cut, Copy, Paste, Delete, Undo, Redo, Select All, and Change Element To, in that order, with separators. Title Page has no context menu.
+- **REQ-WORK-039:** The Body secondary-click menu lists Cut, Copy, Paste, Delete, ScriptNote, Send to Beat Board, Undo, Redo, Select All, and Change Element To, in that order, with separators. Title Page has no context menu.
   - The click focuses Body. A hit inside the selection keeps it; otherwise it places a caret there. A failed hit keeps the selection. A lock suppresses opening.
 - **REQ-WORK-040:** In-window popups size width to the widest row and height to all entries, scrolling only when content exceeds the viewport.
   - A popup that can hold checks or icons reserves one aligned leading slot on every row; one that cannot omits it. Submenu indicators align at the content edge.
 - **REQ-WORK-041:** Native macOS menus share dispatch and fresh availability with in-window menus. Optional symbols and swatch images never block display or activation.
 
 ### Clipboard
-- **REQ-WORK-042:** Cut and Copy place the selected canonical text in document order with one newline per crossed paragraph boundary, without export transforms. A failed clipboard write leaves a Cut unchanged.
-- **REQ-WORK-043:** Paste reads the clipboard only on request. Empty or unreadable content changes nothing and gives a privacy-safe notice. Clipboard contents never drive control enablement.
+- **REQ-WORK-042:** Cut and Copy place the selected canonical text in document order with one newline per crossed paragraph boundary, without export transforms. A failed clipboard write leaves a Cut unchanged. Body Cut and Copy also keep an in-app copy carrying each paragraph's element type and inline formatting.
+- **REQ-WORK-043:** Paste reads the clipboard only on request. Empty or unreadable content changes nothing and gives a privacy-safe notice. Clipboard contents never drive control enablement. When the clipboard still holds the text ScriptCraft last copied from the Body, Body Paste inserts the in-app copy: inline for text copied within one paragraph, otherwise as whole paragraphs of their original element types around the caret.
 - **REQ-WORK-044:** Clipboard, Delete, and Select All act on the focused surface (Body, Title Page, or Beat text). Undo and Redo are shared across them.
 
 ### Elements inspector

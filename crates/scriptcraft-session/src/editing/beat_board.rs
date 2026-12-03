@@ -5,10 +5,10 @@ use super::rich_paragraph::{
 };
 use super::{EditError, EditingSession};
 use scriptcraft_model::formatted_text::{
-    clear_supported_styles_over_ranges, project_style_at_caret,
-    set_inline_run_formatting_for_range, toggle_style_over_ranges, FormattedTextError, InlineColor,
-    InlineRunFormattingPatch, RunBoundaryAffinity, RunStyle, RunStyleEdit, RunStyleFlags,
-    RunStyleRange,
+    clear_supported_styles_over_ranges, complete_definition_paragraph_overrides,
+    dialogue_default_run_attributes, project_style_at_caret, set_inline_run_formatting_for_range,
+    toggle_style_over_ranges, FormattedTextError, InlineColor, InlineRunFormattingPatch,
+    RunBoundaryAffinity, RunStyle, RunStyleEdit, RunStyleFlags, RunStyleRange,
 };
 use scriptcraft_model::formatting::{
     FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing, SourceParagraphOverrides,
@@ -23,7 +23,7 @@ use scriptcraft_model::{
     DEFAULT_CARD_HEIGHT, DEFAULT_CARD_WIDTH, MAX_CARD_HEIGHT, MAX_CARD_WIDTH, MIN_CARD_HEIGHT,
     MIN_CARD_WIDTH,
 };
-use scriptcraft_model::{TextRun, MAX_TEXT_BYTES};
+use scriptcraft_model::{ElementTypeKey, ModelError, TextRun, MAX_TEXT_BYTES};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -192,7 +192,7 @@ fn durable_allocator(project: &Project) -> ParagraphIdAllocator {
     ParagraphIdAllocator::new(ids)
 }
 
-fn valid_rect(rect: BeatRect, board: &scriptcraft_model::BeatBoard) -> bool {
+pub(super) fn valid_rect(rect: BeatRect, board: &scriptcraft_model::BeatBoard) -> bool {
     [rect.left, rect.top, rect.width, rect.height]
         .iter()
         .all(|v| v.raw() >= 0 && v.raw() % BOARD_SNAP_INCREMENT.raw() == 0)
@@ -204,7 +204,7 @@ fn valid_rect(rect: BeatRect, board: &scriptcraft_model::BeatBoard) -> bool {
 }
 
 // The graph contains semantic identities, not live XML nodes. Preserve all unrelated entities.
-fn register_new_graph(
+pub(super) fn register_new_graph(
     project: &mut Project,
     board_id: &str,
     card_id: &str,
@@ -262,7 +262,7 @@ fn register_new_graph(
     Ok(())
 }
 
-fn order_graph(project: &mut Project, board: &scriptcraft_model::BeatBoard) {
+pub(super) fn order_graph(project: &mut Project, board: &scriptcraft_model::BeatBoard) {
     let (Some(state), Some(board_id)) =
         (project.preservation.as_mut(), board.foreign_id.as_deref())
     else {
@@ -320,7 +320,7 @@ fn paragraph_defaults() -> SourceParagraphOverrides {
     settings
 }
 
-fn register_paragraph(project: &mut Project, id: &str) -> Result<(), EditError> {
+pub(super) fn register_paragraph(project: &mut Project, id: &str) -> Result<(), EditError> {
     if let Some(state) = project.preservation.as_mut() {
         let identity = ForeignIdentity::new(ForeignIdDomain::Paragraph, id)
             .map_err(EditError::Preservation)?;
@@ -354,7 +354,7 @@ fn unregister_paragraph(project: &mut Project, id: Option<&str>) {
     }
 }
 
-fn remove_deleted_card_graph(
+pub(super) fn remove_deleted_card_graph(
     project: &mut Project,
     board_id: Option<&str>,
     card: &BeatCard,
@@ -451,19 +451,19 @@ fn remove_deleted_card_graph(
     Ok(())
 }
 
-struct BeatParagraphIdAllocators {
-    stable: scriptcraft_model::StableIdAllocator,
-    durable: ParagraphIdAllocator,
+pub(super) struct BeatParagraphIdAllocators {
+    pub(super) stable: scriptcraft_model::StableIdAllocator,
+    pub(super) durable: ParagraphIdAllocator,
 }
 
 impl BeatParagraphIdAllocators {
-    fn new(project: &Project) -> Result<Self, EditError> {
+    pub(super) fn new(project: &Project) -> Result<Self, EditError> {
         Ok(Self {
             stable: project.stable_id_allocator()?,
             durable: durable_allocator(project),
         })
     }
-    fn allocate(&mut self) -> Result<(StableId, String), EditError> {
+    pub(super) fn allocate(&mut self) -> Result<(StableId, String), EditError> {
         let stable = self.stable.allocate("beat-paragraph")?;
         let durable = self
             .durable
@@ -737,6 +737,54 @@ impl EditingSession {
         }
         if !changed {
             return Ok(());
+        }
+        candidate.replace_beat_board(board)?;
+        self.publish_beat(candidate, self.beat_selection.clone())
+    }
+
+    pub fn apply_beat_paragraph_element(
+        &mut self,
+        element_type: ElementTypeKey,
+    ) -> Result<(), EditError> {
+        let definition = self
+            .project
+            .element_definitions()
+            .get(&element_type)
+            .ok_or_else(|| ModelError::MissingElementDefinition(element_type.clone()))?;
+        let overrides = complete_definition_paragraph_overrides(definition);
+        let attributes = dialogue_default_run_attributes(definition);
+        let BeatSelection::Text {
+            card,
+            field: BeatTextField::Body,
+            anchor,
+            focus,
+        } = self.beat_selection.clone()
+        else {
+            return Err(EditError::InvalidSelection);
+        };
+        let (start, end) = ordered(anchor, focus);
+        let source = beat_card(&self.project, &card)?;
+        if end.paragraph >= source.paragraphs.len() {
+            return Err(EditError::InvalidSelection);
+        }
+        let mut candidate = self.project.clone();
+        let mut board = candidate.beat_board().clone();
+        let card_index = board
+            .cards
+            .iter()
+            .position(|item| item.id == card)
+            .ok_or(EditError::InvalidSelection)?;
+        for index in start.paragraph..=end.paragraph {
+            let paragraph = &mut board.cards[card_index].paragraphs[index];
+            paragraph.direct_settings = overrides;
+            paragraph.runs = if paragraph.text.is_empty() {
+                Vec::new()
+            } else {
+                vec![TextRun {
+                    text: paragraph.text.clone(),
+                    attributes: attributes.clone(),
+                }]
+            };
         }
         candidate.replace_beat_board(board)?;
         self.publish_beat(candidate, self.beat_selection.clone())

@@ -119,7 +119,7 @@ pub(crate) fn show(
     enabled: bool,
     card_delete_keyboard_enabled: bool,
     t: &crate::chrome::tokens::Tokens,
-    clipboard_enabled: [bool; 3],
+    menu_enabled: [bool; 4],
 ) -> (bool, Vec<Command>, bool, Option<SpellingContextTarget>) {
     let mut success = true;
     let spelling_popup_was_open = text_state.spelling_popup_open;
@@ -508,10 +508,21 @@ pub(crate) fn show(
                 .collect::<Vec<_>>();
             let mut chosen = None;
             let open = kit::context_menu(t, &response, |ui| {
+                if ui
+                    .add_enabled_ui(menu_enabled[3], |ui| {
+                        kit::menu_row(ui, t, kit::MenuRow::new("Send to Script"))
+                    })
+                    .inner
+                    .clicked()
+                {
+                    chosen = Some(Command::BeatBoardSendToScript);
+                    ui.close();
+                }
+                kit::menu_separator(ui, t);
                 for (label, command, row_enabled) in [
-                    ("Cut", Command::EditCut, clipboard_enabled[0]),
-                    ("Copy", Command::EditCopy, clipboard_enabled[1]),
-                    ("Paste", Command::EditPaste, clipboard_enabled[2]),
+                    ("Cut", Command::EditCut, menu_enabled[0]),
+                    ("Copy", Command::EditCopy, menu_enabled[1]),
+                    ("Paste", Command::EditPaste, menu_enabled[2]),
                 ] {
                     if ui
                         .add_enabled_ui(row_enabled, |ui| {

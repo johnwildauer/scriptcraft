@@ -49,6 +49,7 @@
   - Positioned spans always carry a resolved style and scalar boundary offsets; PDF, plain text, and Windows print consume Print layout without rewrapping.
   - Per-element line index serves the ruler (`ScreenplayLayout::first_line_for_element`); the ruler is a display projection, not a second geometry resolver.
   - Source/display remapping in `wrap.rs` is monotonic and linear.
+- **Rules:** Beat card body paragraphs resolve their own `EffectiveParagraph` from direct settings, relative to the card's smallest positive left indent.
 - **Must not:** depend on export or app crates; call XML, filesystem, painting, PDF, or plain-text code; own host font discovery or zoom; include viewport, palette, native scale, or galley data in any cache identity.
 
 ## Decisions

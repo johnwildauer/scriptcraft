@@ -370,6 +370,17 @@ impl BeatCardContentValue {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyFragmentValue(Box<scriptcraft_session::editing::BodyFragment>);
+impl BodyFragmentValue {
+    pub fn from_core(value: scriptcraft_session::editing::BodyFragment) -> Self {
+        Self(Box::new(value))
+    }
+    pub fn as_core(&self) -> &scriptcraft_session::editing::BodyFragment {
+        &self.0
+    }
+}
+
 /// Durable Story Map lane identity accepted by the command boundary.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StoryMapLaneIdValue(String);

@@ -49,6 +49,13 @@ impl ScriptCraftApp {
                 availability,
                 &mut selected_command,
             );
+            context_command_row(
+                ui,
+                "Send to Beat Board",
+                CommandId::ScriptSendToBeatBoard,
+                availability,
+                &mut selected_command,
+            );
             ui.separator();
             for (label, command_id) in
                 [("Undo", CommandId::EditUndo), ("Redo", CommandId::EditRedo)]

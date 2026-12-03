@@ -29,6 +29,7 @@ pub use script_notes::{
     ScriptNoteLineEdge, ScriptNoteSelection, ScriptNoteTextEditOperation, ScriptNoteTextPosition,
 };
 mod beat_board;
+mod beat_transfer;
 mod rich_paragraph;
 pub use beat_board::{
     BeatHorizontalDirection, BeatLineEdge, BeatSelection, BeatTextEditOperation, BeatTextField,
@@ -83,6 +84,8 @@ pub use ignored_words::{
 mod definitions;
 pub use definitions::{ElementDefinitionCandidate, ElementTypeRemapping};
 mod body;
+mod body_fragment;
+pub use body_fragment::{BodyFragment, BodyFragmentParagraph};
 mod dual_dialogue;
 mod formatting;
 mod history;

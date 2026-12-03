@@ -447,7 +447,7 @@ impl EditingSession {
     }
 }
 
-fn clear_body_paragraph_formatting(
+pub(super) fn clear_body_paragraph_formatting(
     project: &mut Project,
     element_index: usize,
 ) -> Result<(), EditError> {
@@ -759,7 +759,7 @@ fn repair_parenthetical_in_project(
     Ok(())
 }
 
-fn split_at(
+pub(super) fn split_at(
     project: &mut Project,
     position: Position,
     element_type: ElementTypeKey,
@@ -896,7 +896,7 @@ pub(super) fn groups_touched_by_selection(
         .collect()
 }
 
-fn split_id(project: &Project) -> Result<String, ModelError> {
+pub(super) fn split_id(project: &Project) -> Result<String, ModelError> {
     Ok(project.allocate_element_id()?.as_str().to_owned())
 }
 
@@ -1042,7 +1042,7 @@ fn join_at_raw(project: &mut Project, index: usize) -> Result<(), EditError> {
     Ok(())
 }
 
-fn insert_body_owner(
+pub(super) fn insert_body_owner(
     project: &mut Project,
     index: usize,
     new: ScreenplayElement,

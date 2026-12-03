@@ -1,12 +1,13 @@
 use super::{
     Appearance, BeatCardContentValue, BeatCardIdValue, BeatNavigationValue, BeatPointValue,
-    BeatRectValue, BeatSelectionValue, BeatTextEditValue, BuiltinTemplateValue, DiagnosticMessage,
-    DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface, ElementTypeValue,
-    HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue, LineEdge,
-    ParagraphAlignmentValue, ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase,
-    Position, RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection,
-    SprintTimerMode, StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
-    StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent,
+    BeatRectValue, BeatSelectionValue, BeatTextEditValue, BodyFragmentValue, BuiltinTemplateValue,
+    DiagnosticMessage, DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface,
+    ElementTypeValue, HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue,
+    LineEdge, ParagraphAlignmentValue, ParagraphFormattingPatchValue, PdfExportOptions,
+    PointerPhase, Position, RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode,
+    Selection, SprintTimerMode, StoryMapLaneIdValue, StoryMapLengthEighthsValue,
+    StoryMapStartEighthsValue, StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection,
+    ZoomFactor, ZoomPercent,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -30,6 +31,7 @@ pub enum CommandId {
     EditSelectAll,
     EditorTextInsert,
     EditorTextPaste,
+    EditorFragmentPaste,
     EditorDeleteBackward,
     EditorParagraphEnter,
     EditorParagraphTab,
@@ -85,6 +87,9 @@ pub enum CommandId {
     BeatBoardStyleClear,
     BeatBoardRunFormattingSet,
     BeatBoardCardDelete,
+    ScriptSendToBeatBoard,
+    BeatBoardSendToScript,
+    BeatBoardParagraphElementApply,
     BeatBoardCardColorSet,
     BeatBoardCardPaste,
     FileExportFountain,
@@ -155,6 +160,10 @@ pub enum Command {
     },
     EditorTextPaste {
         text: String,
+        surface: EditorSurface,
+    },
+    EditorFragmentPaste {
+        fragment: BodyFragmentValue,
         surface: EditorSurface,
     },
     EditorDeleteBackward,
@@ -286,6 +295,11 @@ pub enum Command {
     BeatBoardRunFormattingSet {
         patch: RunFormattingPatchValue,
     },
+    ScriptSendToBeatBoard,
+    BeatBoardSendToScript,
+    BeatBoardParagraphElementApply {
+        element_type: ElementTypeValue,
+    },
     BeatBoardCardDelete {
         card: BeatCardIdValue,
     },
@@ -399,6 +413,7 @@ impl Command {
             Self::EditSelectAll => CommandId::EditSelectAll,
             Self::EditorTextInsert { .. } => CommandId::EditorTextInsert,
             Self::EditorTextPaste { .. } => CommandId::EditorTextPaste,
+            Self::EditorFragmentPaste { .. } => CommandId::EditorFragmentPaste,
             Self::EditorDeleteBackward => CommandId::EditorDeleteBackward,
             Self::EditorParagraphEnter => CommandId::EditorParagraphEnter,
             Self::EditorParagraphTab => CommandId::EditorParagraphTab,
@@ -454,6 +469,11 @@ impl Command {
             Self::BeatBoardStyleClear => CommandId::BeatBoardStyleClear,
             Self::BeatBoardRunFormattingSet { .. } => CommandId::BeatBoardRunFormattingSet,
             Self::BeatBoardCardDelete { .. } => CommandId::BeatBoardCardDelete,
+            Self::ScriptSendToBeatBoard => CommandId::ScriptSendToBeatBoard,
+            Self::BeatBoardSendToScript => CommandId::BeatBoardSendToScript,
+            Self::BeatBoardParagraphElementApply { .. } => {
+                CommandId::BeatBoardParagraphElementApply
+            }
             Self::BeatBoardCardColorSet { .. } => CommandId::BeatBoardCardColorSet,
             Self::BeatBoardCardPaste { .. } => CommandId::BeatBoardCardPaste,
             Self::ScriptNoteCreate { .. } => CommandId::ScriptNoteCreate,

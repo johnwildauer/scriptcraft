@@ -11,6 +11,8 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - [Desktop Adapters](../components/desktop-adapters.md) — dispatch bridge, input ownership, clipboard, fonts.
 - `crates/scriptcraft-model/src/beat_board.rs` — board, card, paragraph types, size bounds, `BOARD_SNAP_INCREMENT`.
 - `crates/scriptcraft-session/src/editing/beat_board.rs::BeatSelection` — selection, text, formatting, delete transactions.
+- `crates/scriptcraft-session/src/editing/beat_transfer.rs` — Send to Beat Board, Send to Script.
+- `crates/scriptcraft-session/src/editing/body_fragment.rs` — typed body fragments.
 - `crates/scriptcraft-fdx/src/beat_board.rs` — winning-board import and view state.
 - `crates/scriptcraft-fdx/src/beat_board_candidate.rs`, `crates/scriptcraft-fdx/src/beat_board_output.rs` — detached candidate checks, source reconciliation.
 - `crates/scriptcraft-layout/src/beat_board.rs` — card-local title/body layouts.
@@ -29,6 +31,8 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Color: the card menu issues a color command; the session stores the FDX color spelling on the card (REQ-BEAT-028).
 - Card clipboard: shared Edit Cut/Copy/Paste route to the card path when the Beat root has no text focus; Copy holds the card in app state and writes its plain text to the system clipboard; Paste issues a paste command with the held card and a computed rectangle (REQ-BEAT-015, REQ-BEAT-029).
 - Menu: secondary-click resolves the spatial hit; any hit other than the selected card's text region activates the card and opens the kit context menu (REQ-BEAT-027).
+- Round trip: Send to Beat Board builds the card and registers its graph, then deletes the Script range, inside one structural body transaction; Send to Script removes the card, then inserts typed elements at the Script focus (REQ-BEAT-030–REQ-BEAT-032).
+- Element apply: shared Change Element To is rerouted to the Beat paragraph command while Beat body text has focus (REQ-BEAT-033).
 - Save: writer reconciles managed XML, removes deleted cards and their board Items, then verifies before publishing (REQ-BEAT-023–REQ-BEAT-025).
 
 ## Feature rules
@@ -43,7 +47,9 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Selected title/body is text behavior; any interior of an unselected card moves; an unselected release selects and raises without a caret.
 - Item order is back-to-front stacking; ListItem order is creation order, tracked separately.
 - Positions are UTF-8 byte offsets; Title is paragraph zero only. Session has no layout dependency; visual-line navigation resolves in the desktop.
-- Card text is not screenplay pagination: Arial 12, title bold single-line, body paragraphs left-aligned with inline runs overriding.
+- Card text is not screenplay pagination: Arial 12 base, title bold single-line, body paragraphs laid out from their direct settings with inline runs overriding.
+- In a transaction that changes board and body, the board is replaced first — `replace_beat_board` validates the whole project.
+- Element recognition is `formatted_text::match_element_definition`: exact paragraph-baseline equality, then fewest residual run attributes, then registry order.
 - Placeholders and ellipsis are presentation-only, with no source range or caret target.
 - Body wheel scroll wins over board pan only while the focused body can scroll.
 - First Beat DisplayBoard wins; later Beat duplicates stay inert on Open and are removed only on transactional Save or Save As. Unrelated boards and opaque data stay.

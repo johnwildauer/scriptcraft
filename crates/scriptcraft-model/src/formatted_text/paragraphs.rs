@@ -203,6 +203,45 @@ fn definition_paragraph_baseline(
     }
 }
 
+pub fn complete_definition_paragraph_overrides(
+    definition: &crate::ElementDefinition,
+) -> SourceParagraphOverrides {
+    let mut overrides = definition_paragraph_baseline(definition);
+    overrides
+        .paragraph
+        .leading
+        .get_or_insert(ParagraphLeading::Regular);
+    overrides
+        .paragraph
+        .spacing
+        .get_or_insert(ParagraphSpacing::Single);
+    overrides
+}
+
+pub fn match_element_definition<'a>(
+    definitions: &'a crate::DocumentElementDefinitions,
+    settings: &SourceParagraphOverrides,
+    text: &str,
+    runs: &[TextRun],
+) -> Option<&'a crate::ElementDefinition> {
+    definitions
+        .iter()
+        .filter(|definition| complete_definition_paragraph_overrides(definition) == *settings)
+        .filter_map(|definition| {
+            let projected =
+                super::normalize::sparse_alt_run_projection(definition, text, runs).ok()?;
+            Some((
+                definition,
+                projected
+                    .iter()
+                    .map(|run| run.attributes.len())
+                    .sum::<usize>(),
+            ))
+        })
+        .min_by_key(|(_, score)| *score)
+        .map(|(definition, _)| definition)
+}
+
 fn overlay_paragraph_overrides(
     target: &mut SourceParagraphOverrides,
     source: SourceParagraphOverrides,

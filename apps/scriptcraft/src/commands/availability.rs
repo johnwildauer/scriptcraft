@@ -22,6 +22,8 @@ pub(crate) struct AppCommandAvailability {
     pub(crate) redo: bool,
     pub(crate) delete: bool,
     pub(crate) beat_card_delete: bool,
+    pub(crate) send_to_beat_board: bool,
+    pub(crate) send_to_script: bool,
     pub(crate) select_all: bool,
     pub(crate) cut: bool,
     pub(crate) copy: bool,
@@ -249,6 +251,11 @@ impl ScriptCraftApp {
                 !availability.replacement_pending && self.dual_dialogue_toggle_target().is_some();
         }
         if let scriptcraft_commands::Command::EditorElementChange { surface, .. } = command {
+            if self.root_document_view == RootDocumentView::BeatBoard
+                && availability.beat_formatting
+            {
+                return availability;
+            }
             let core_selection = match surface {
                 EditorSurface::Body => self.session.selection(),
                 EditorSurface::TitlePage => self.session.title_selection(),
@@ -554,6 +561,27 @@ impl ScriptCraftApp {
                 scriptcraft_session::editing::BeatSelection::Card { .. }
             );
         let beat_card_paste = beat_card_surface && self.beat_card_clipboard.is_some();
+        let send_to_beat_board = self.root_document_view == RootDocumentView::Script
+            && self.active_editor_surface == EditorSurface::Body
+            && editor_available
+            && !migration_pending
+            && !replacement_pending
+            && selection.anchor != selection.focus
+            && valid_body_selection;
+        let send_to_script = self.root_document_view == RootDocumentView::BeatBoard
+            && self.active_editor_surface == EditorSurface::Body
+            && !self.title_view_state_swapped
+            && !self.title_view.view.surface_focused
+            && !self.element_windows.owns_input()
+            && !migration_pending
+            && !replacement_pending
+            && !native_output_active
+            && self.session.beat_selection_is_valid()
+            && matches!(
+                self.session.beat_selection(),
+                scriptcraft_session::editing::BeatSelection::Card { .. }
+                    | scriptcraft_session::editing::BeatSelection::Text { .. }
+            );
         let dialogue_alt_target = self.session.dialogue_alt_target();
         let dialogue_alt_controls_available = self.root_document_view == RootDocumentView::Script
             && self.active_editor_surface == EditorSurface::Body
@@ -599,6 +627,8 @@ impl ScriptCraftApp {
                     && delete_target_exists
             },
             beat_card_delete,
+            send_to_beat_board,
+            send_to_script,
             // EditingSession projects a document with at least one body element.
             select_all: if note_text_focus {
                 true
@@ -909,6 +939,10 @@ impl AppCommandAvailability {
             | CommandId::BeatBoardCardColorSet
             | CommandId::BeatBoardCardPaste => self.beat_available,
             CommandId::BeatBoardCardDelete => self.beat_card_delete,
+            CommandId::ScriptSendToBeatBoard => self.send_to_beat_board,
+            CommandId::BeatBoardSendToScript => self.send_to_script,
+            CommandId::EditorFragmentPaste => self.paste,
+            CommandId::BeatBoardParagraphElementApply => self.beat_formatting,
             CommandId::StoryMapBeatPlacementSet => self.story_map_placement,
             // Target edits are root- and selection-independent; global modal,
             // replacement, and native-output gates above still apply.
@@ -953,7 +987,7 @@ impl AppCommandAvailability {
             CommandId::EditCut => self.cut,
             CommandId::EditCopy => self.copy,
             CommandId::EditPaste => self.paste,
-            CommandId::EditorElementChange => self.element_change,
+            CommandId::EditorElementChange => self.element_change || self.beat_formatting,
             CommandId::EditFindOpen | CommandId::EditorFindReplace => self.body_only,
             CommandId::EditorRunFormattingSet => {
                 if self.note_text_focus {
@@ -1030,7 +1064,10 @@ impl AppCommandAvailability {
             CommandId::EditUndo => DesktopUnavailableReason::UndoHistory,
             CommandId::EditRedo => DesktopUnavailableReason::RedoHistory,
             CommandId::EditDelete => DesktopUnavailableReason::DeleteTarget,
-            CommandId::BeatBoardCardDelete => DesktopUnavailableReason::Selection,
+            CommandId::BeatBoardCardDelete
+            | CommandId::ScriptSendToBeatBoard
+            | CommandId::BeatBoardSendToScript
+            | CommandId::BeatBoardParagraphElementApply => DesktopUnavailableReason::Selection,
             CommandId::StoryMapBeatPlacementSet => DesktopUnavailableReason::Selection,
             CommandId::EditSelectAll | CommandId::EditCut | CommandId::EditCopy => {
                 DesktopUnavailableReason::Selection
