@@ -149,25 +149,35 @@ fn show_elements_content(
     let body_width = ui.available_width().max(1.0);
     let selected_index = selected_key.and_then(|key| draft.index_of(key));
 
-    ui.allocate_ui_with_layout(
-        egui::vec2(body_width, body_height),
-        egui::Layout::left_to_right(egui::Align::Min),
-        |body| {
+    let body_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(body_width, body_height));
+    let body = &mut ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(body_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Min)),
+    );
+    body.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+    {
+        {
             body.spacing_mut().item_spacing.x = t.space.lg;
             body.allocate_ui_with_layout(
                 egui::vec2(LIST_WIDTH, body_height),
                 egui::Layout::top_down(egui::Align::Min),
                 |left| {
+                    left.spacing_mut().item_spacing.y = 0.0;
                     let list_height =
-                        (body_height - 2.0 * t.size.control - 2.0 * t.space.sm).max(1.0);
+                        (body_height - 2.0 * t.size.control - 2.0 * t.space.sm - t.space.xs)
+                            .max(1.0);
+                    let list_inner_height =
+                        (list_height - 2.0 * t.space.xs - 2.0 * t.stroke.thin).max(1.0);
                     let reveal = draft.reveal_selection;
                     kit::well(left, t, |well| {
                         well.set_min_size(egui::vec2(
                             (LIST_WIDTH - t.space.xs * 2.0).max(0.0),
-                            (list_height - t.space.xs * 2.0).max(0.0),
+                            list_inner_height,
                         ));
                         egui::ScrollArea::vertical()
                             .id_salt("elements-definition-list")
+                            .max_height(list_inner_height)
                             .auto_shrink([false, false])
                             .show(well, |rows| {
                                 rows.spacing_mut().item_spacing.y = 0.0;
@@ -317,8 +327,9 @@ fn show_elements_content(
                         });
                 },
             );
-        },
-    );
+        }
+    }
+    ui.allocate_rect(body_rect, egui::Sense::hover());
 
     if let Some(pending) = &draft.pending_delete {
         let name = draft

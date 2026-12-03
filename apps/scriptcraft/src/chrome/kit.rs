@@ -733,10 +733,24 @@ pub(crate) fn list_row(
     detail: Option<&str>,
     selected: bool,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(
+    let (rect, mut response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), t.size.row),
         egui::Sense::click(),
     );
+    if response.clicked() {
+        response.request_focus();
+    }
+    if response.gained_focus()
+        && matches!(
+            response.focused_via(),
+            Some(egui::FocusDirection::Up | egui::FocusDirection::Down)
+        )
+    {
+        response
+            .flags
+            .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+        response.scroll_to_me(None);
+    }
     let look = resolve_look(ui, &response);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::ListBoxOption, look.enabled, selected, label)
@@ -953,43 +967,322 @@ pub(crate) fn stepper_field(
     .inner
 }
 
-const COLOR_PICKER_WIDTH: f32 = 180.0;
+const COLOR_PICKER_WIDTH: f32 = 232.0;
+const COLOR_PICKER_AREA_HEIGHT: f32 = 148.0;
+const COLOR_PICKER_BAR_HEIGHT: f32 = 14.0;
+
+#[derive(Clone)]
+struct ColorPickerState {
+    rgb: [u8; 3],
+    hsv: [f32; 3],
+    fields: [String; 4],
+    wheel: bool,
+}
+
+impl ColorPickerState {
+    fn new(rgb: [u8; 3]) -> Self {
+        Self {
+            rgb,
+            hsv: hsv_from_rgb8(rgb),
+            fields: color_picker_fields(rgb),
+            wheel: false,
+        }
+    }
+
+    fn set_rgb(&mut self, rgb: [u8; 3], keep: Option<usize>) {
+        self.rgb = rgb;
+        for (i, field) in color_picker_fields(rgb).into_iter().enumerate() {
+            if Some(i) != keep {
+                self.fields[i] = field;
+            }
+        }
+    }
+}
+
+fn color_picker_fields(rgb: [u8; 3]) -> [String; 4] {
+    [
+        rgb[0].to_string(),
+        rgb[1].to_string(),
+        rgb[2].to_string(),
+        format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
+    ]
+}
+
+fn rgb8_from_hsv(hsv: [f32; 3]) -> [u8; 3] {
+    egui::ecolor::rgb_from_hsv((hsv[0], hsv[1], hsv[2])).map(|c| (c * 255.0).round() as u8)
+}
+
+fn hsv_from_rgb8(rgb: [u8; 3]) -> [f32; 3] {
+    let (h, s, v) = egui::ecolor::hsv_from_rgb(rgb.map(|c| f32::from(c) / 255.0));
+    [h, s, v]
+}
+
+fn paint_gradient(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    columns: usize,
+    rows: usize,
+    color_at: impl Fn(f32, f32) -> egui::Color32,
+) {
+    let mut mesh = egui::Mesh::default();
+    for row in 0..=rows {
+        let y = row as f32 / rows as f32;
+        for column in 0..=columns {
+            let x = column as f32 / columns as f32;
+            let pos = egui::pos2(
+                rect.left() + x * rect.width(),
+                rect.top() + y * rect.height(),
+            );
+            mesh.colored_vertex(pos, color_at(x, y));
+        }
+    }
+    let stride = columns as u32 + 1;
+    for row in 0..rows as u32 {
+        for column in 0..columns as u32 {
+            let a = row * stride + column;
+            let (b, c, d) = (a + 1, a + stride, a + stride + 1);
+            mesh.add_triangle(a, b, c);
+            mesh.add_triangle(b, d, c);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+fn paint_picker_marker(painter: &egui::Painter, center: egui::Pos2) {
+    painter.circle_stroke(center, 5.0, egui::Stroke::new(2.0, egui::Color32::WHITE));
+    painter.circle_stroke(center, 6.5, egui::Stroke::new(1.0, egui::Color32::BLACK));
+}
+
+fn pointer_fraction(response: &egui::Response, rect: egui::Rect) -> Option<egui::Vec2> {
+    let (true, Some(pos)) = (
+        response.is_pointer_button_down_on(),
+        response.interact_pointer_pos(),
+    ) else {
+        return None;
+    };
+    Some(egui::vec2(
+        ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0),
+        ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0),
+    ))
+}
 
 pub(crate) fn color_picker(ui: &mut egui::Ui, t: &Tokens, name: &str, rgb: &mut [u8; 3]) -> bool {
     ui.vertical(|ui| {
-        ui.spacing_mut().slider_width = COLOR_PICKER_WIDTH;
+        ui.set_width(COLOR_PICKER_WIDTH);
         ui.spacing_mut().item_spacing = egui::vec2(t.space.sm, t.space.sm);
+        let state_id = ui.make_persistent_id(name).with("picker");
+        let stored = ui.data(|d| d.get_temp::<ColorPickerState>(state_id));
+        let wheel = stored.as_ref().is_some_and(|s| s.wheel);
+        let mut state = stored.filter(|s| s.rgb == *rgb).unwrap_or_else(|| {
+            let mut state = ColorPickerState::new(*rgb);
+            state.wheel = wheel;
+            state
+        });
         let mut changed = false;
-        let mut color = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-        if egui::color_picker::color_picker_color32(
-            ui,
-            &mut color,
-            egui::color_picker::Alpha::Opaque,
-        ) {
-            *rgb = [color.r(), color.g(), color.b()];
-            changed = true;
-        }
-        let id = ui.make_persistent_id(name).with("hex");
-        let stored = ui.data(|d| d.get_temp::<(String, [u8; 3])>(id));
-        let mut hex = match stored {
-            Some((text, stored_rgb)) if stored_rgb == *rgb => text,
-            _ => format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
-        };
-        let response = text_field(
+        let border = egui::Stroke::new(t.stroke.thin, t.colors.border);
+        let enabled = ui.is_enabled();
+
+        let mut mode = usize::from(state.wheel);
+        segmented(
             ui,
             t,
-            name,
-            &mut hex,
-            "#RRGGBB",
-            COLOR_PICKER_WIDTH - 2.0 * t.space.md,
+            &format!("{name} mode"),
+            &["Square", "Wheel"],
+            &mut mode,
         );
-        if response.changed() {
-            if let Some(parsed) = parse_hex_rgb(&hex) {
-                *rgb = parsed;
+        state.wheel = mode == 1;
+
+        let (area, area_response) = ui.allocate_exact_size(
+            egui::vec2(COLOR_PICKER_WIDTH, COLOR_PICKER_AREA_HEIGHT),
+            egui::Sense::click_and_drag(),
+        );
+        let (bar, bar_response) = ui.allocate_exact_size(
+            egui::vec2(COLOR_PICKER_WIDTH, COLOR_PICKER_BAR_HEIGHT),
+            egui::Sense::click_and_drag(),
+        );
+        let center = area.center();
+        let radius = COLOR_PICKER_AREA_HEIGHT / 2.0 - 1.0;
+        let mut dragged = false;
+        if state.wheel {
+            if let (true, Some(pos)) = (
+                area_response.is_pointer_button_down_on(),
+                area_response.interact_pointer_pos(),
+            ) {
+                let d = pos - center;
+                state.hsv[1] = (d.length() / radius).min(1.0);
+                state.hsv[0] = (d.y.atan2(d.x) / std::f32::consts::TAU).rem_euclid(1.0);
+                dragged = true;
+            }
+            if let Some(f) = pointer_fraction(&bar_response, bar) {
+                state.hsv[2] = f.x;
+                dragged = true;
+            }
+        } else {
+            if let Some(f) = pointer_fraction(&area_response, area) {
+                state.hsv[1] = f.x;
+                state.hsv[2] = 1.0 - f.y;
+                dragged = true;
+            }
+            if let Some(f) = pointer_fraction(&bar_response, bar) {
+                state.hsv[0] = f.x.min(0.999);
+                dragged = true;
+            }
+        }
+        if dragged {
+            let next = rgb8_from_hsv(state.hsv);
+            if next != *rgb {
+                *rgb = next;
+                state.set_rgb(next, None);
                 changed = true;
             }
         }
-        ui.data_mut(|d| d.insert_temp(id, (hex, *rgb)));
+        let [hue, sat, val] = state.hsv;
+        if state.wheel {
+            area_response.widget_info(|| {
+                egui::WidgetInfo::slider(
+                    enabled,
+                    f64::from(sat),
+                    format!("{name} hue and saturation"),
+                )
+            });
+            bar_response.widget_info(|| {
+                egui::WidgetInfo::slider(enabled, f64::from(val), format!("{name} value"))
+            });
+        } else {
+            area_response.widget_info(|| {
+                egui::WidgetInfo::slider(
+                    enabled,
+                    f64::from(sat),
+                    format!("{name} saturation and value"),
+                )
+            });
+            bar_response.widget_info(|| {
+                egui::WidgetInfo::slider(enabled, f64::from(hue), format!("{name} hue"))
+            });
+        }
+
+        let color = |hsv: [f32; 3]| {
+            let [r, g, b] = rgb8_from_hsv(hsv);
+            egui::Color32::from_rgb(r, g, b)
+        };
+        if state.wheel {
+            const RIM: usize = 72;
+            let tau = std::f32::consts::TAU;
+            let mut mesh = egui::Mesh::default();
+            mesh.colored_vertex(center, color([0.0, 0.0, val]));
+            for i in 0..RIM {
+                let f = i as f32 / RIM as f32;
+                let angle = f * tau;
+                mesh.colored_vertex(
+                    center + radius * egui::vec2(angle.cos(), angle.sin()),
+                    color([f, 1.0, val]),
+                );
+            }
+            for i in 0..RIM as u32 {
+                mesh.add_triangle(0, 1 + i, 1 + (i + 1) % RIM as u32);
+            }
+            ui.painter().add(egui::Shape::mesh(mesh));
+            ui.painter().circle_stroke(center, radius, border);
+            let angle = hue * tau;
+            paint_picker_marker(
+                &ui.painter().with_clip_rect(area),
+                center + radius * sat * egui::vec2(angle.cos(), angle.sin()),
+            );
+            paint_gradient(ui, bar, 16, 1, |x, _| color([hue, sat, x]));
+        } else {
+            paint_gradient(ui, area, 24, 24, |x, y| color([hue, x, 1.0 - y]));
+            ui.painter().rect_stroke(
+                area,
+                egui::CornerRadius::ZERO,
+                border,
+                egui::StrokeKind::Inside,
+            );
+            paint_picker_marker(
+                &ui.painter().with_clip_rect(area),
+                egui::pos2(
+                    area.left() + sat * area.width(),
+                    area.top() + (1.0 - val) * area.height(),
+                ),
+            );
+            paint_gradient(ui, bar, 36, 1, |x, _| color([x, 1.0, 1.0]));
+        }
+        let thumb_fraction = if state.wheel { val } else { hue };
+        ui.painter().rect_stroke(
+            bar,
+            egui::CornerRadius::ZERO,
+            border,
+            egui::StrokeKind::Inside,
+        );
+        let thumb = egui::Rect::from_center_size(
+            egui::pos2(bar.left() + thumb_fraction * bar.width(), bar.center().y),
+            egui::vec2(3.0, bar.height()),
+        );
+        ui.painter()
+            .rect_filled(thumb, egui::CornerRadius::ZERO, egui::Color32::WHITE);
+        ui.painter().rect_stroke(
+            thumb,
+            egui::CornerRadius::ZERO,
+            egui::Stroke::new(1.0, egui::Color32::BLACK),
+            egui::StrokeKind::Outside,
+        );
+
+        ui.horizontal(|ui| {
+            for (i, (label, channel)) in [("R", "red"), ("G", "green"), ("B", "blue")]
+                .into_iter()
+                .enumerate()
+            {
+                text(ui, t, TextKind::Note, label);
+                let response = text_field(
+                    ui,
+                    t,
+                    &format!("{name} {channel}"),
+                    &mut state.fields[i],
+                    "0",
+                    30.0,
+                );
+                if response.changed() {
+                    if let Ok(value) = state.fields[i].trim().parse::<u8>() {
+                        rgb[i] = value;
+                        state.hsv = hsv_from_rgb8(*rgb);
+                        state.set_rgb(*rgb, Some(i));
+                        changed = true;
+                    }
+                }
+            }
+        });
+
+        ui.horizontal(|ui| {
+            let (preview, _) =
+                ui.allocate_exact_size(egui::vec2(28.0, t.size.control), egui::Sense::hover());
+            let corner = egui::CornerRadius::same(t.radius.sm);
+            ui.painter().rect_filled(
+                preview,
+                corner,
+                egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+            );
+            ui.painter()
+                .rect_stroke(preview, corner, border, egui::StrokeKind::Inside);
+            text(ui, t, TextKind::Note, "Hex");
+            let response = text_field(
+                ui,
+                t,
+                &format!("{name} hex"),
+                &mut state.fields[3],
+                "#RRGGBB",
+                72.0,
+            );
+            if response.changed() {
+                if let Some(parsed) = parse_hex_rgb(&state.fields[3]) {
+                    *rgb = parsed;
+                    state.hsv = hsv_from_rgb8(parsed);
+                    state.set_rgb(parsed, Some(3));
+                    changed = true;
+                }
+            }
+        });
+
+        state.rgb = *rgb;
+        ui.data_mut(|d| d.insert_temp(state_id, state));
         changed
     })
     .inner
