@@ -57,6 +57,8 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Card color is the raw `ListItem` `Color` spelling; absent means no color. Save sets or removes only that attribute.
 - A pasted card allocates card and paragraph identities from one allocator, registers its graph like a created card, appends to creation order, and fills all direct paragraph settings — generated paragraphs must be complete to save.
 - The card menu and the spelling menu share the viewport response and never open together: spelling owns the selected card's text region.
+- `apps/scriptcraft/src/views/beat_board/paint.rs::beat_card_colors` resolves a card color to its fill and contrast ink (black above WCAG luminance 0.179, else white); cards apply it through a per-card `PagePalette`, Story Map blocks through the same function.
+- Multi-click is counted on press in `BeatTextState::note_press` (0.5 s, 6 px), independent of selection; a multi-click press sets no drag anchor.
 
 ## Decisions
 - Overlay scrollbars live in the cancellable `BeatInteraction` and write only view state — keeps pan off the command path and out of history.

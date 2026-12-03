@@ -27,7 +27,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 
 ### Text editing
 - **REQ-BEAT-013:** The title is single-line: Enter moves to the body, and pasted line breaks become spaces.
-- **REQ-BEAT-014:** The body supports multiple paragraphs, split and join, cross-paragraph selection, word and paragraph selection by multi-click, and visual-line keyboard navigation. Tab and control characters are not inserted.
+- **REQ-BEAT-014:** The body supports multiple paragraphs, split and join, cross-paragraph selection, double-click selects a word and triple-click selects the whole title or the whole body, and visual-line keyboard navigation. Tab and control characters are not inserted.
 - **REQ-BEAT-015:** Copy, Cut, Paste, Delete and Select All act on Beat text while Beat text has focus. With a card selected and no text focus, Copy and Cut take the whole card and Paste adds a copy of the last copied card. Cut changes the document only after the clipboard write succeeds. IME composition is shown without being saved until committed.
 - **REQ-BEAT-016:** Long titles scroll horizontally with the caret. Overflowing bodies scroll vertically with the wheel before the board pans, and caret movement reveals the caret.
 - **REQ-BEAT-017:** Every committed text or geometry change is one undoable edit. Undo and redo restore text, selection and geometry together; no-op and failed edits change nothing.
@@ -50,7 +50,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 
 ### Color and card menu
 - **REQ-BEAT-027:** Secondary-click on an unselected card, or on a non-text area of the selected card, selects the card and opens a menu: Cut, Copy, Paste, a separator, then color circles — None followed by the twelve palette colors. The current color is marked.
-- **REQ-BEAT-028:** Choosing a color fills the whole card with that exact color as one undoable edit; None removes it. Text colors are not adjusted. A color outside the palette read from a file is kept and painted.
+- **REQ-BEAT-028:** Choosing a color fills the whole card with that exact color as one undoable edit; None removes it. Title and body text without its own color paints black on a bright card color and white on a dark one, as do placeholders and the caret; text with its own color is unchanged. A color outside the palette read from a file is kept and painted.
 - **REQ-BEAT-029:** Paste adds a new card with the copied title, body, formatting, size and color, offset one grid step down-right from the copied card and kept inside the board, on top and selected, as one undoable edit. The copy has no Story Map placement. Paste is refused when the system clipboard no longer holds the copied card's text.
 
 ## Non-goals

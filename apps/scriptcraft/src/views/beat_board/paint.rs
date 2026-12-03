@@ -36,6 +36,43 @@ fn card_rect(geometry: ViewportGeometry, card: &BeatCard) -> Rect {
     )
 }
 
+pub(crate) fn beat_card_colors(card: &BeatCard) -> Option<(Color32, Color32)> {
+    let EffectiveTextColor::ExplicitRgb8 { red, green, blue } =
+        parse_effective_text_color(card.color.as_deref())
+    else {
+        return None;
+    };
+    let linear = |value: u8| {
+        let c = f32::from(value) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+    let ink = if luminance > 0.179 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    Some((Color32::from_rgb(red, green, blue), ink))
+}
+
+pub(super) fn card_page_palette(card: &BeatCard, palette: PagePalette) -> PagePalette {
+    let Some((fill, ink)) = beat_card_colors(card) else {
+        return palette;
+    };
+    PagePalette {
+        paper: fill,
+        text: ink,
+        subdued_text: Color32::from_rgba_unmultiplied(ink.r(), ink.g(), ink.b(), 140),
+        caret: ink,
+        ime_text: ink,
+        ..palette
+    }
+}
+
 pub(super) fn paint_card_frame(
     painter: &egui::Painter,
     geometry: ViewportGeometry,
@@ -45,12 +82,7 @@ pub(super) fn paint_card_frame(
     selected: bool,
 ) {
     let rect = card_rect(geometry, card);
-    let fill = match parse_effective_text_color(card.color.as_deref()) {
-        EffectiveTextColor::ExplicitRgb8 { red, green, blue } => {
-            Color32::from_rgb(red, green, blue)
-        }
-        _ => palette.paper,
-    };
+    let fill = palette.paper;
     painter.rect_filled(rect, 0.0, fill);
     let stroke = if selected {
         Stroke::new(SELECTED_BORDER_WIDTH, SELECTED_BORDER_COLOR)

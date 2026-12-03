@@ -2,7 +2,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind
 use scriptcraft_model::{
     element_definition::ElementDefinition,
     formatting::FixedPoint,
-    typography::{parse_effective_text_color, EffectiveTextColor, EffectiveTextStyle, FaceStyle},
+    typography::{EffectiveTextStyle, FaceStyle},
     BeatCard, Project, StoryMapLane,
 };
 
@@ -257,15 +257,11 @@ pub(crate) fn paint_static_beats(
         if !block.is_positive() || !ui.is_rect_visible(block) {
             continue;
         }
-        let fill = match parse_effective_text_color(card.color.as_deref()) {
-            EffectiveTextColor::ExplicitRgb8 { red, green, blue } => {
-                Color32::from_rgb(red, green, blue)
-            }
-            _ => palette.beat_fill,
-        };
+        let (fill, title_color) = crate::views::beat_board::beat_card_colors(card)
+            .unwrap_or((palette.beat_fill, palette.beat_title));
         visible.rect_filled(block, STATIC_BEAT_CORNER_RADIUS, fill);
         let resolved = resolve_lane_style(project, lane, prepared_fonts, page_palette);
-        paint_static_title(ui, block, &card.title, resolved.font, palette.beat_title);
+        paint_static_title(ui, block, &card.title, resolved.font, title_color);
     }
 }
 

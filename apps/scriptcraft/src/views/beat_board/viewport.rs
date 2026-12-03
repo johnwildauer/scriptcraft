@@ -134,6 +134,16 @@ pub(crate) fn show(
         egui::Sense::click_and_drag(),
     );
     text_state.viewport_id = Some(response.id);
+    let press = ui.ctx().input(|input| {
+        input
+            .pointer
+            .primary_pressed()
+            .then(|| input.pointer.interact_pos().map(|pos| (input.time, pos)))
+            .flatten()
+    });
+    if let Some((time, pos)) = press {
+        text_state.note_press(time, pos);
+    }
     let pointer = ui.ctx().input(|input| input.pointer.hover_pos());
     interaction.observe_view(ui.ctx(), *view);
     let mut geometry = ViewportGeometry::new(rect, ui.clip_rect(), board, *view, pointer);
@@ -280,12 +290,13 @@ pub(crate) fn show(
                 .filter(|card| preview.as_ref().is_none_or(|(id, _)| id != &card.id))
                 .filter(|card| rect_visible(card.rect, visible))
             {
+                let page = paint::card_page_palette(card, palette.page);
                 let selected = matches!(selection, BeatSelection::Card { card: id } | BeatSelection::Text { card: id, .. } if id == &card.id);
                 paint::paint_card_frame(
                     &painter,
                     geometry,
                     card,
-                    palette.page,
+                    page,
                     palette.beat.unselected_card_border,
                     selected,
                 );
@@ -303,7 +314,7 @@ pub(crate) fn show(
                                 &layouts.card,
                                 selection,
                                 text_state,
-                                palette.page,
+                                page,
                                 true,
                             );
                             super::text_paint::paint_spelling(
@@ -315,13 +326,7 @@ pub(crate) fn show(
                                 spelling,
                             );
                             success &= paint::paint_card(
-                                &painter,
-                                geometry,
-                                card,
-                                layouts,
-                                palette.page,
-                                fonts,
-                                text_state,
+                                &painter, geometry, card, layouts, page, fonts, text_state,
                             );
                             super::text_paint::paint(
                                 &painter.with_clip_rect(
@@ -332,7 +337,7 @@ pub(crate) fn show(
                                 &layouts.card,
                                 selection,
                                 text_state,
-                                palette.page,
+                                page,
                                 false,
                             );
                         }
@@ -344,12 +349,13 @@ pub(crate) fn show(
                 if let Some(card) = board.cards.iter().find(|card| &card.id == id) {
                     let mut card = card.clone();
                     card.rect = *rect;
+                    let page = paint::card_page_palette(&card, palette.page);
                     if rect_visible(card.rect, visible) {
                         paint::paint_card_frame(
                             &painter,
                             geometry,
                             &card,
-                            palette.page,
+                            page,
                             palette.beat.unselected_card_border,
                             true,
                         );
@@ -365,13 +371,7 @@ pub(crate) fn show(
                                         &painter, geometry, &card, layouts, text_state,
                                     );
                                     success &= paint::paint_card(
-                                        &painter,
-                                        geometry,
-                                        &card,
-                                        layouts,
-                                        palette.page,
-                                        fonts,
-                                        text_state,
+                                        &painter, geometry, &card, layouts, page, fonts, text_state,
                                     )
                                 }
                                 Err(_) => success = false,

@@ -206,8 +206,6 @@ pub(super) fn handle(
             input.time,
         )
     });
-    let double = response.double_clicked();
-    let triple = response.triple_clicked();
     if !focused {
         state.blur();
         return None;
@@ -279,8 +277,29 @@ pub(super) fn handle(
             if let Some(id) = state.viewport_id {
                 ui.ctx().memory_mut(|memory| memory.request_focus(id));
             }
-            let (anchor, selected) = if triple {
-                match field {
+            let (anchor, selected) = match state.press_count {
+                0 | 1 => (position, position),
+                2 => {
+                    let text = match field {
+                        BeatTextField::Title => card.title.as_str(),
+                        BeatTextField::Body => card
+                            .paragraphs
+                            .get(position.paragraph)
+                            .map_or("", |p| p.text.as_str()),
+                    };
+                    let (from, to) = word_range(text, position.offset);
+                    (
+                        BeatTextPosition {
+                            paragraph: position.paragraph,
+                            offset: from,
+                        },
+                        BeatTextPosition {
+                            paragraph: position.paragraph,
+                            offset: to,
+                        },
+                    )
+                }
+                _ => match field {
                     BeatTextField::Title => (
                         BeatTextPosition {
                             paragraph: 0,
@@ -293,41 +312,17 @@ pub(super) fn handle(
                     ),
                     BeatTextField::Body => (
                         BeatTextPosition {
-                            paragraph: position.paragraph,
+                            paragraph: 0,
                             offset: 0,
                         },
                         BeatTextPosition {
-                            paragraph: position.paragraph,
-                            offset: card
-                                .paragraphs
-                                .get(position.paragraph)
-                                .map_or(0, |p| p.text.len()),
+                            paragraph: card.paragraphs.len().saturating_sub(1),
+                            offset: card.paragraphs.last().map_or(0, |p| p.text.len()),
                         },
                     ),
-                }
-            } else if double {
-                let text = match field {
-                    BeatTextField::Title => card.title.as_str(),
-                    BeatTextField::Body => card
-                        .paragraphs
-                        .get(position.paragraph)
-                        .map_or("", |p| p.text.as_str()),
-                };
-                let (from, to) = word_range(text, position.offset);
-                (
-                    BeatTextPosition {
-                        paragraph: position.paragraph,
-                        offset: from,
-                    },
-                    BeatTextPosition {
-                        paragraph: position.paragraph,
-                        offset: to,
-                    },
-                )
-            } else {
-                (position, position)
+                },
             };
-            state.drag_anchor = Some(anchor);
+            state.drag_anchor = (state.press_count <= 1).then_some(anchor);
             return Some(payload(&card.id, field, anchor, selected));
         }
     }
