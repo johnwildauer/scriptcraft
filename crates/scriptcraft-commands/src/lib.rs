@@ -6,7 +6,7 @@ pub use values::{
     BeatRectValue, BeatSelectionValue, BeatTextEditValue, BeatTextFieldValue,
     BeatTextPositionValue, BodyFragmentValue, BuiltinTemplateValue,
     DialogueContinuationSettingsSetValue, DialogueContinuationSettingsValue, EditorSurface,
-    ElementTypeValue, HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue,
+    ElementDefinitionsSetValue, ElementTypeValue, HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue,
     InlineFontValue, InlineSizeValue, InvalidDialogueContinuationSettingsValue,
     InvalidIgnoredWordValue, InvalidScriptNoteTimestamp, InvalidSmartTypeAcceptance,
     InvalidStoryMapLaneId, LineEdge, ParagraphAlignmentValue, ParagraphFormattingPatchValue,

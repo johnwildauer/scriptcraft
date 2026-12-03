@@ -250,6 +250,7 @@ impl ScriptCraftApp {
                     | Command::BeatBoardSendToScript
                     | Command::EditorFragmentPaste { .. }
                     | Command::FormatTemplateApply { .. }
+                    | Command::FormatElementsSet { .. }
                     | Command::FileSave
                     | Command::FileSaveAs { .. }
             )
@@ -562,6 +563,7 @@ impl ScriptCraftApp {
             | Command::ViewNavigatorToggle) => self.dispatch_view_command(command, ctx),
             command @ (Command::FormatElementsOpen
             | Command::FormatElementsClose
+            | Command::FormatElementsSet { .. }
             | Command::FormatTemplateSelectorOpen
             | Command::FormatTemplateSelectorCancel
             | Command::FormatTemplateApply { .. }

@@ -7,6 +7,7 @@ use scriptcraft_fdx::{reconcile_project_element_settings, replace_project_elemen
 use scriptcraft_model::preservation::PreservedElement;
 use scriptcraft_model::{ElementDefinition, ElementTypeKey, Project};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// One explicit exact-key type mapping in a definition replacement request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +34,75 @@ pub struct ElementDefinitionCandidate {
     pub retained_settings_replacement: Option<Vec<PreservedElement>>,
 }
 
+pub const PAGINATION_LOCKED_ELEMENT_LABELS: [&str; 9] = [
+    "General",
+    "Scene Heading",
+    "Action",
+    "Character",
+    "Parenthetical",
+    "Dialogue",
+    "Transition",
+    "Shot",
+    "Cast List",
+];
+
+#[derive(Debug, Clone)]
+pub struct ElementDefinitionsRequest {
+    document_identity: Arc<()>,
+    expected: Vec<ElementDefinition>,
+    updated: Vec<ElementDefinition>,
+}
+
+impl ElementDefinitionsRequest {
+    pub fn new(
+        document_identity: Arc<()>,
+        expected: Vec<ElementDefinition>,
+        updated: Vec<ElementDefinition>,
+    ) -> Self {
+        Self {
+            document_identity,
+            expected,
+            updated,
+        }
+    }
+}
+
 impl EditingSession {
+    pub fn set_element_definitions(
+        &mut self,
+        request: ElementDefinitionsRequest,
+    ) -> Result<(), EditError> {
+        if !Arc::ptr_eq(&request.document_identity, self.project.layout_identity())
+            || !self
+                .project
+                .element_definitions()
+                .iter()
+                .eq(request.expected.iter())
+        {
+            return Err(EditError::InvalidDefinitionCandidate);
+        }
+        if request.expected == request.updated {
+            return Ok(());
+        }
+        if request.updated.len() != request.expected.len() {
+            return Err(EditError::InvalidDefinitionCandidate);
+        }
+        for (old, new) in request.expected.iter().zip(&request.updated) {
+            if old.key != new.key
+                || (PAGINATION_LOCKED_ELEMENT_LABELS.contains(&old.key.as_str())
+                    && old.behavior.paginate_as != new.behavior.paginate_as)
+            {
+                return Err(EditError::InvalidDefinitionCandidate);
+            }
+        }
+        self.replace_element_definitions_and_remap_types(ElementDefinitionCandidate {
+            definitions: request.updated,
+            body_remappings: Vec::new(),
+            title_remappings: Vec::new(),
+            retained_settings_replacement: None,
+        })
+    }
+
     /// Replaces the complete ordered definition registry and applies all
     /// explicit managed body/title type mappings as one undoable transaction.
     /// Only semantic body owners and TitlePage Content paragraphs participate;

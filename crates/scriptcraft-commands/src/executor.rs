@@ -196,6 +196,14 @@ pub fn execute_editor_command_on_surface(
         };
     }
 
+    if let Command::FormatElementsSet { request } = command {
+        let request =
+            request.to_session_request(std::sync::Arc::clone(session.project().layout_identity()));
+        let before = session.mutation_token();
+        let result = session.set_element_definitions(request);
+        return outcome_from_edit_result(result, session.mutation_token() != before);
+    }
+
     if let Command::EditorSmartTypeAccept { request } = command {
         let request = match request
             .to_session_request(std::sync::Arc::clone(session.project().layout_identity()))

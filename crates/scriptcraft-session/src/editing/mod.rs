@@ -82,7 +82,10 @@ pub use ignored_words::{
     IgnoredWordsBaseline,
 };
 mod definitions;
-pub use definitions::{ElementDefinitionCandidate, ElementTypeRemapping};
+pub use definitions::{
+    ElementDefinitionCandidate, ElementDefinitionsRequest, ElementTypeRemapping,
+    PAGINATION_LOCKED_ELEMENT_LABELS,
+};
 mod body;
 mod body_fragment;
 pub use body_fragment::{BodyFragment, BodyFragmentParagraph};

@@ -323,6 +323,45 @@ impl DialogueContinuationSettingsSetValue {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElementDefinitionsSetValue {
+    expected: Vec<scriptcraft_model::ElementDefinition>,
+    updated: Vec<scriptcraft_model::ElementDefinition>,
+}
+
+impl ElementDefinitionsSetValue {
+    pub fn new(
+        expected: Vec<scriptcraft_model::ElementDefinition>,
+        updated: Vec<scriptcraft_model::ElementDefinition>,
+    ) -> Self {
+        Self { expected, updated }
+    }
+
+    pub fn expected(&self) -> &[scriptcraft_model::ElementDefinition] {
+        &self.expected
+    }
+
+    pub fn updated(&self) -> &[scriptcraft_model::ElementDefinition] {
+        &self.updated
+    }
+
+    pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
+        project.element_definitions().iter().eq(self.expected.iter())
+            && self.updated.iter().all(|definition| definition.validate().is_ok())
+    }
+
+    pub fn to_session_request(
+        &self,
+        document_identity: Arc<()>,
+    ) -> scriptcraft_session::editing::ElementDefinitionsRequest {
+        scriptcraft_session::editing::ElementDefinitionsRequest::new(
+            document_identity,
+            self.expected.clone(),
+            self.updated.clone(),
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidDialogueContinuationSettingsValue;
 

@@ -905,7 +905,7 @@ impl AppCommandAvailability {
                 CommandId::UiStatusSet | CommandId::ApplicationQuit => true,
                 CommandId::FormatTemplateSelectorOpen => !self.selector_viewport_unsupported,
                 CommandId::FormatElementsOpen => self.element_inspector_open,
-                CommandId::FormatElementsClose => {
+                CommandId::FormatElementsClose | CommandId::FormatElementsSet => {
                     self.element_inspector_open && !self.template_selector_open
                 }
                 CommandId::FormatTemplateSelectorCancel => self.template_selector_open,
@@ -1033,7 +1033,7 @@ impl AppCommandAvailability {
             CommandId::FormatElementsOpen => {
                 self.element_windows_available && !self.elements_viewport_unsupported
             }
-            CommandId::FormatElementsClose => {
+            CommandId::FormatElementsClose | CommandId::FormatElementsSet => {
                 self.element_windows_available && self.element_inspector_open
             }
             CommandId::FormatTemplateSelectorOpen => {
