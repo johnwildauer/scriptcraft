@@ -1,4 +1,5 @@
 use super::theme::ResolvedAppearance;
+use super::theme_specs::ThemeSpec;
 use crate::presentation::material_font::MaterialIconWeight;
 use eframe::egui::epaint::text::VariationCoords;
 use eframe::egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, Shadow};
@@ -109,6 +110,7 @@ pub(crate) struct Motion {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Tokens {
     pub(crate) appearance: ResolvedAppearance,
+    pub(crate) dark: bool,
     pub(crate) neutral: [Color32; 12],
     pub(crate) colors: Colors,
     pub(crate) space: Space,
@@ -157,65 +159,6 @@ impl Typeface {
     }
 }
 
-pub(crate) fn neutral_ramp(appearance: ResolvedAppearance) -> [Color32; 12] {
-    let levels: [u8; 12] = match appearance {
-        ResolvedAppearance::Day => [255, 248, 239, 236, 230, 220, 208, 190, 165, 140, 90, 32],
-        ResolvedAppearance::Night => [10, 33, 35, 44, 48, 54, 60, 72, 80, 140, 180, 238],
-        ResolvedAppearance::Midnight => [10, 17, 22, 33, 40, 44, 54, 68, 76, 140, 180, 238],
-    };
-    levels.map(Color32::from_gray)
-}
-
-fn colors(appearance: ResolvedAppearance, n: &[Color32; 12]) -> Colors {
-    let at = |day: usize, night: usize, midnight: usize| {
-        n[match appearance {
-            ResolvedAppearance::Day => day,
-            ResolvedAppearance::Night => night,
-            ResolvedAppearance::Midnight => midnight,
-        }]
-    };
-    let dark = appearance != ResolvedAppearance::Day;
-    let rgb = |day: [u8; 3], night: [u8; 3]| {
-        let [r, g, b] = if dark { night } else { day };
-        Color32::from_rgb(r, g, b)
-    };
-    let text_secondary = at(10, 10, 10);
-    Colors {
-        workspace: at(2, 2, 1),
-        bar: at(3, 5, 6),
-        bar_border: at(6, 0, 0),
-        surface: at(1, 3, 4),
-        surface_raised: at(1, 4, 5),
-        surface_sunken: at(1, 1, 3),
-        field: at(0, 1, 2),
-        fill: at(4, 6, 6),
-        fill_hover: at(5, 7, 7),
-        fill_pressed: at(8, 5, 5),
-        fill_selected: at(6, 8, 8),
-        thumb: at(0, 8, 8),
-        separator: at(5, 7, 7),
-        border: at(7, 6, 6),
-        border_hover: at(10, 9, 9),
-        text: at(11, 11, 11),
-        text_secondary,
-        text_weak: at(9, 9, 9),
-        text_disabled: text_secondary.gamma_multiply(0.45),
-        text_on_accent: Color32::WHITE,
-        accent: rgb([56, 109, 177], [75, 117, 163]),
-        accent_hover: rgb([48, 98, 163], [88, 131, 178]),
-        accent_pressed: rgb([40, 86, 148], [64, 104, 148]),
-        focus: rgb([0, 114, 229], [30, 144, 255]),
-        danger: rgb([255, 0, 0], [255, 0, 0]),
-        warning: rgb([255, 100, 0], [255, 143, 0]),
-        success: rgb([38, 138, 78], [88, 190, 124]),
-        shadow: if dark {
-            Color32::from_black_alpha(96)
-        } else {
-            Color32::from_black_alpha(25)
-        },
-    }
-}
-
 impl Colors {
     pub(crate) fn entries(&self) -> [(&'static str, Color32); 28] {
         [
@@ -253,8 +196,8 @@ impl Colors {
 
 impl Tokens {
     pub(crate) fn new(appearance: ResolvedAppearance) -> Self {
-        let neutral = neutral_ramp(appearance);
-        let colors = colors(appearance, &neutral);
+        let spec = ThemeSpec::for_appearance(appearance);
+        let colors = spec.colors;
         let shadow = |offset: [i8; 2], blur: u8| Shadow {
             offset,
             blur,
@@ -263,7 +206,8 @@ impl Tokens {
         };
         Self {
             appearance,
-            neutral,
+            dark: spec.dark,
+            neutral: spec.neutral,
             colors,
             space: Space {
                 xxs: 2.0,
@@ -317,7 +261,7 @@ impl Tokens {
     }
 
     pub(crate) fn is_dark(&self) -> bool {
-        self.appearance != ResolvedAppearance::Day
+        self.dark
     }
 
     pub(crate) fn font(&self, size: f32) -> FontId {

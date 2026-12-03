@@ -1,6 +1,6 @@
 use eframe::egui::{self, Color32};
 
-use super::tokens::Tokens;
+use super::theme_specs::ThemeSpec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum AppearanceMode {
@@ -91,6 +91,10 @@ pub(crate) enum ResolvedAppearance {
     Midnight,
 }
 
+impl ResolvedAppearance {
+    pub(crate) const ALL: [Self; 3] = [Self::Day, Self::Night, Self::Midnight];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PagePalette {
     pub(crate) paper: Color32,
@@ -113,6 +117,14 @@ pub(crate) struct PagePalette {
 pub(crate) struct BeatPaintPalette {
     pub(crate) grid: Color32,
     pub(crate) unselected_card_border: Color32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RulerPalette {
+    pub(crate) tick: Color32,
+    pub(crate) label: Color32,
+    pub(crate) marker_fill: Color32,
+    pub(crate) marker_outline: Color32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +174,7 @@ pub(crate) struct ScriptWorkspacePalette {
     pub(crate) background: Color32,
     pub(crate) page: PagePalette,
     pub(crate) beat: BeatPaintPalette,
+    pub(crate) ruler: RulerPalette,
     pub(crate) editor_scrollbar: EditorScrollbarPalette,
 }
 
@@ -247,89 +260,14 @@ pub(crate) struct ApplicationPalette {
 
 impl ApplicationPalette {
     pub(crate) fn for_appearance(appearance: ResolvedAppearance) -> Self {
-        Self::from_tokens(&Tokens::new(appearance))
+        Self::from_spec(&ThemeSpec::for_appearance(appearance))
     }
 
-    fn from_tokens(t: &Tokens) -> Self {
-        let c = t.colors;
-        let appearance = t.appearance;
-        let dark = t.is_dark();
-        let page = match appearance {
-            ResolvedAppearance::Day => PagePalette {
-                paper: Color32::WHITE,
-                text: Color32::from_rgb(32, 32, 32),
-                subdued_text: Color32::from_rgb(98, 98, 98),
-                border: Color32::from_rgb(189, 189, 189),
-                note_internal_separator: Color32::from_rgb(189, 189, 189),
-                selection: Color32::from_rgb(56, 109, 177),
-                selection_text: Color32::WHITE,
-                selection_boundary: Color32::from_rgb(0, 83, 125),
-                dual_dialogue_boundary: Color32::from_rgb(142, 153, 163),
-                caret: Color32::from_rgb(32, 32, 32),
-                ime_text: Color32::from_rgb(76, 42, 122),
-                scrollbar_background: Color32::from_rgb(246, 246, 246),
-                scrollbar_neutral: Color32::from_rgb(175, 175, 175),
-                scrollbar_hovered: Color32::from_rgb(125, 125, 125),
-            },
-            ResolvedAppearance::Night => PagePalette {
-                paper: Color32::from_rgb(69, 69, 69),
-                text: Color32::from_rgb(238, 238, 238),
-                subdued_text: Color32::from_rgb(156, 163, 173),
-                border: Color32::from_rgb(10, 10, 10),
-                note_internal_separator: Color32::from_rgb(176, 176, 176),
-                selection: Color32::from_rgb(75, 117, 163),
-                selection_text: Color32::WHITE,
-                selection_boundary: Color32::from_rgb(192, 222, 255),
-                dual_dialogue_boundary: Color32::from_rgb(143, 153, 163),
-                caret: Color32::from_rgb(238, 238, 238),
-                ime_text: Color32::from_rgb(211, 194, 255),
-                scrollbar_background: Color32::from_rgb(33, 33, 33),
-                scrollbar_neutral: Color32::from_rgb(100, 100, 100),
-                scrollbar_hovered: Color32::from_rgb(150, 150, 150),
-            },
-            ResolvedAppearance::Midnight => PagePalette {
-                paper: Color32::from_rgb(32, 32, 32),
-                text: Color32::from_rgb(238, 240, 244),
-                subdued_text: Color32::from_rgb(156, 163, 173),
-                border: Color32::from_rgb(20, 20, 20),
-                note_internal_separator: Color32::from_rgb(176, 176, 176),
-                selection: Color32::from_rgb(75, 117, 163),
-                selection_text: Color32::WHITE,
-                selection_boundary: Color32::from_rgb(192, 222, 255),
-                dual_dialogue_boundary: Color32::from_rgb(124, 135, 146),
-                caret: Color32::from_rgb(238, 240, 244),
-                ime_text: Color32::from_rgb(211, 194, 255),
-                scrollbar_background: Color32::from_rgb(33, 33, 33),
-                scrollbar_neutral: Color32::from_rgb(100, 100, 100),
-                scrollbar_hovered: Color32::from_rgb(150, 150, 150),
-            },
-        };
-        let beat = match appearance {
-            ResolvedAppearance::Day => BeatPaintPalette {
-                grid: Color32::from_rgb(189, 189, 189),
-                unselected_card_border: Color32::from_rgb(189, 189, 189),
-            },
-            ResolvedAppearance::Night => BeatPaintPalette {
-                grid: Color32::from_rgb(80, 80, 80),
-                unselected_card_border: Color32::from_rgb(105, 105, 105),
-            },
-            ResolvedAppearance::Midnight => BeatPaintPalette {
-                grid: Color32::from_rgb(50, 50, 50),
-                unselected_card_border: Color32::from_rgb(80, 80, 80),
-            },
-        };
-        let (story_map_lane_background, story_map_separator) = match appearance {
-            ResolvedAppearance::Day => (
-                Color32::from_rgb(245, 245, 245),
-                Color32::from_rgb(250, 250, 250),
-            ),
-            ResolvedAppearance::Night => {
-                (Color32::from_rgb(42, 42, 42), Color32::from_rgb(48, 48, 48))
-            }
-            ResolvedAppearance::Midnight => {
-                (Color32::from_rgb(20, 20, 20), Color32::from_rgb(23, 23, 23))
-            }
-        };
+    fn from_spec(spec: &ThemeSpec) -> Self {
+        let c = spec.colors;
+        let dark = spec.dark;
+        let page = spec.page;
+        let beat = spec.beat;
         let open_fill = if dark { c.surface_raised } else { c.fill_hover };
         let feedback = FeedbackPalette {
             warning: c.warning,
@@ -345,6 +283,7 @@ impl ApplicationPalette {
                 background: c.workspace,
                 page,
                 beat,
+                ruler: spec.ruler,
                 editor_scrollbar: EditorScrollbarPalette {
                     track: page.scrollbar_background,
                     resting_handle: page.scrollbar_neutral,
@@ -354,10 +293,10 @@ impl ApplicationPalette {
             },
             story_map: StoryMapPalette {
                 strip_background: c.workspace,
-                lane_background: story_map_lane_background,
+                lane_background: spec.story_map_lane,
                 label_background: c.workspace,
                 text_foreground: page.text,
-                separator: story_map_separator,
+                separator: spec.story_map_separator,
                 ruler_mark: page.subdued_text,
                 overflow_ruler_mark: feedback.error,
                 beat_fill: page.paper,
@@ -380,12 +319,7 @@ impl ApplicationPalette {
                 scene_fill: page.paper,
                 scene_border: beat.unselected_card_border,
                 scene_heading: page.text,
-                scene_caret: match appearance {
-                    ResolvedAppearance::Day => Color32::from_rgb(0, 114, 229),
-                    ResolvedAppearance::Night | ResolvedAppearance::Midnight => {
-                        Color32::from_rgb(30, 144, 255)
-                    }
-                },
+                scene_caret: c.focus,
                 scene_preview_body: page.paper,
                 scene_preview_border: page.border,
                 scene_preview_notch: page.paper,
@@ -430,7 +364,7 @@ impl ApplicationPalette {
                 weak_foreground: c.text_weak,
                 hyperlink: c.focus,
                 faint_background: c.workspace,
-                extreme_background: t.neutral[0],
+                extreme_background: spec.neutral[0],
                 text_edit_background: c.field,
                 code_background: c.fill,
             },
@@ -495,11 +429,13 @@ fn alpha_color(color: Color32, alpha: f32) -> Color32 {
 }
 
 fn visuals_for_appearance(appearance: ResolvedAppearance) -> egui::Visuals {
-    let mut visuals = match appearance {
-        ResolvedAppearance::Day => egui::Visuals::light(),
-        ResolvedAppearance::Night | ResolvedAppearance::Midnight => egui::Visuals::dark(),
+    let spec = ThemeSpec::for_appearance(appearance);
+    let mut visuals = if spec.dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
     };
-    ApplicationPalette::for_appearance(appearance).apply_to_visuals(&mut visuals);
+    ApplicationPalette::from_spec(&spec).apply_to_visuals(&mut visuals);
     visuals
 }
 

@@ -1201,7 +1201,7 @@ impl ScriptCraftApp {
                 selection.focus.element,
                 layout,
                 &mut self.ruler,
-                ui.visuals().dark_mode,
+                self.theme_palette.script_workspace.ruler,
             );
         }
         let editor_scrollbar_palette = self.theme_palette.script_workspace.editor_scrollbar;

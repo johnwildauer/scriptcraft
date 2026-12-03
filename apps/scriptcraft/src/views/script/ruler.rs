@@ -26,15 +26,6 @@ pub(super) const RULER_FIRST_LINE_CENTER_OFFSET: f32 = 8.0;
 pub(super) const RULER_BOTTOM_MARKER_CENTER_OFFSET: f32 = 10.0;
 pub(super) const RULER_LEFT_FOOT_HEIGHT: f32 = 4.0;
 
-pub(super) const RULER_DAY_TICK_COLOR: Color32 = Color32::from_gray(112);
-pub(super) const RULER_DAY_LABEL_COLOR: Color32 = Color32::from_gray(80);
-pub(super) const RULER_DAY_MARKER_FILL: Color32 = Color32::from_gray(255);
-pub(super) const RULER_DAY_MARKER_OUTLINE: Color32 = Color32::from_gray(64);
-pub(super) const RULER_DARK_TICK_COLOR: Color32 = Color32::from_gray(144);
-pub(super) const RULER_DARK_LABEL_COLOR: Color32 = Color32::from_gray(224);
-pub(super) const RULER_DARK_MARKER_FILL: Color32 = Color32::from_gray(238);
-pub(super) const RULER_DARK_MARKER_OUTLINE: Color32 = Color32::from_gray(20);
-
 pub(super) const RULER_TICK_STEP_POINTS: u32 = POINTS_PER_INCH / 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,7 +155,7 @@ pub(super) fn paint_ruler(
     focus_element: usize,
     layout: &ScreenplayLayout,
     state: &mut RulerState,
-    dark_mode: bool,
+    palette: crate::chrome::theme::RulerPalette,
 ) {
     use eframe::egui::{self, Align2, Stroke, Vec2};
 
@@ -178,21 +169,12 @@ pub(super) fn paint_ruler(
         .is_positive()
         .then(|| strip_painter.with_clip_rect(tick_clip_rect));
     let pixels_per_point = ui.ctx().pixels_per_point().max(f32::MIN_POSITIVE);
-    let (tick_color, label_color, marker_fill, marker_outline) = if dark_mode {
-        (
-            RULER_DARK_TICK_COLOR,
-            RULER_DARK_LABEL_COLOR,
-            RULER_DARK_MARKER_FILL,
-            RULER_DARK_MARKER_OUTLINE,
-        )
-    } else {
-        (
-            RULER_DAY_TICK_COLOR,
-            RULER_DAY_LABEL_COLOR,
-            RULER_DAY_MARKER_FILL,
-            RULER_DAY_MARKER_OUTLINE,
-        )
-    };
+    let crate::chrome::theme::RulerPalette {
+        tick: tick_color,
+        label: label_color,
+        marker_fill,
+        marker_outline,
+    } = palette;
     let page_right = page_left + page_width;
     let bar_center_y = bar_rect.center().y;
     let label_y = bar_center_y + RULER_LABEL_Y_OFFSET;

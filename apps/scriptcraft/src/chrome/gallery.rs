@@ -1,6 +1,7 @@
 use super::kit::{self, ButtonKind};
 use super::theme::ResolvedAppearance;
-use super::tokens::{neutral_ramp, Tokens};
+use super::theme_specs::ThemeSpec;
+use super::tokens::Tokens;
 use crate::presentation::material_font::{self, icons, MaterialIcon};
 use eframe::egui;
 
@@ -157,25 +158,13 @@ fn show_contents(ui: &mut egui::Ui, state: &mut GalleryState) {
                 ui.label(
                     egui::RichText::new("Gallery").font(tokens.font_strong(tokens.text.title)),
                 );
-                const APPEARANCES: [ResolvedAppearance; 3] = [
-                    ResolvedAppearance::Day,
-                    ResolvedAppearance::Night,
-                    ResolvedAppearance::Midnight,
-                ];
-                let mut index = APPEARANCES
+                let names = ResolvedAppearance::ALL.map(|a| ThemeSpec::for_appearance(a).name);
+                let mut index = ResolvedAppearance::ALL
                     .iter()
                     .position(|a| *a == state.appearance)
                     .unwrap_or(0);
-                if kit::segmented(
-                    ui,
-                    &tokens,
-                    "Appearance",
-                    &["Day", "Night", "Midnight"],
-                    &mut index,
-                )
-                .changed()
-                {
-                    state.appearance = APPEARANCES[index];
+                if kit::segmented(ui, &tokens, "Appearance", &names, &mut index).changed() {
+                    state.appearance = ResolvedAppearance::ALL[index];
                     ui.ctx().request_repaint();
                 }
             });
@@ -1078,14 +1067,11 @@ fn token_sheet(ui: &mut egui::Ui, t: &Tokens) {
             );
         }
     });
-    for (appearance, name) in [
-        (ResolvedAppearance::Day, "Day"),
-        (ResolvedAppearance::Night, "Night"),
-        (ResolvedAppearance::Midnight, "Midnight"),
-    ] {
-        caption(ui, t, name);
+    for appearance in ResolvedAppearance::ALL {
+        let spec = ThemeSpec::for_appearance(appearance);
+        caption(ui, t, spec.name);
         ui.horizontal(|ui| {
-            for c in neutral_ramp(appearance) {
+            for c in spec.neutral {
                 swatch(ui, t, c, egui::vec2(28.0, 16.0), "");
             }
         });

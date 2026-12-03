@@ -15,6 +15,7 @@ pub(crate) mod preferences;
 pub(crate) mod shortcuts;
 pub(crate) mod status_bar;
 pub(crate) mod theme;
+pub(crate) mod theme_specs;
 pub(crate) mod tokens;
 pub(crate) mod toolbar;
 pub(crate) mod toolbar_items;
