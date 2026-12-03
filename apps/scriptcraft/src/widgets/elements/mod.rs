@@ -1,6 +1,5 @@
 pub(crate) mod draft;
 pub(crate) mod inspector;
-mod presentation;
 pub(crate) mod selector;
 pub(crate) mod state;
 
@@ -106,11 +105,13 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
             .element_windows
             .selector()
             .expect("selector remains open during root composition");
+        let tokens = app.tokens.clone();
         let selector_outcome = selector::show_template_selector(
             ctx,
             selector_state.mode(),
             selector_state.selected_template(),
             selector_state.error(),
+            &tokens,
             selector_focus_requested,
             app.appearance_mode,
             app.appearance_applications
