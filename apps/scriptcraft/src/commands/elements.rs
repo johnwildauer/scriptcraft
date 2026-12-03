@@ -18,7 +18,10 @@ impl ScriptCraftApp {
     ) -> DesktopCommandOutcome {
         match command {
             Command::FormatElementsOpen => {
-                if self.element_windows.open_elements(self.active_editor_surface()) {
+                if self
+                    .element_windows
+                    .open_elements(self.active_editor_surface())
+                {
                     self.rebuild_elements_draft();
                 }
                 self.transfer_focus_to_element_windows(ctx);

@@ -101,7 +101,11 @@ impl ElementsDraft {
             .collect();
         let mut font_families = system_families;
         font_families.push(BUNDLED_FAMILY.to_owned());
-        font_families.extend(expected.iter().map(|definition| definition.font.family.clone()));
+        font_families.extend(
+            expected
+                .iter()
+                .map(|definition| definition.font.family.clone()),
+        );
         font_families.sort_by_key(|family| family.to_lowercase());
         font_families.dedup();
         Self {
@@ -115,7 +119,9 @@ impl ElementsDraft {
     }
 
     pub(crate) fn index_of(&self, key: &ElementTypeKey) -> Option<usize> {
-        self.updated.iter().position(|definition| &definition.key == key)
+        self.updated
+            .iter()
+            .position(|definition| &definition.key == key)
     }
 
     pub(crate) fn validation_error(&self, platform: ShortcutPlatform) -> Option<String> {
@@ -167,9 +173,13 @@ fn element_error(
     fields: &ElementDraftFields,
     platform: ShortcutPlatform,
 ) -> Option<&'static str> {
-    if [&fields.first_indent, &fields.left_indent, &fields.right_indent]
-        .iter()
-        .any(|text| parse_inches(text).is_none())
+    if [
+        &fields.first_indent,
+        &fields.left_indent,
+        &fields.right_indent,
+    ]
+    .iter()
+    .any(|text| parse_inches(text).is_none())
     {
         return Some("Indents must be numbers in inches.");
     }
@@ -194,7 +204,9 @@ fn element_error(
         paragraph.right_indent.raw(),
     );
     if left < 0 || right > MAX_INDENT_RAW || right <= left {
-        return Some("Left indent must be 0 or more and less than the right indent (at most 8.5 in).");
+        return Some(
+            "Left indent must be 0 or more and less than the right indent (at most 8.5 in).",
+        );
     }
     if left + first < 0 || right - left - first <= 0 {
         return Some("First indent must keep the first line between the left and right indents.");

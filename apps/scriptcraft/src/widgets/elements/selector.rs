@@ -62,6 +62,7 @@ pub(crate) const fn selector_can_new(
 }
 
 /// Shows the native catalog/preview viewport and returns an intent or unsupported outcome.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn show_template_selector(
     root_ctx: &egui::Context,
     mode: TemplateSelectorMode,
@@ -102,38 +103,41 @@ pub(crate) fn show_template_selector(
             child_ctx.set_zoom_factor(status_bar::ui_zoom_factor(native_scale));
             let (_, applied, _) =
                 theme::configure_appearance(&child_ctx, appearance_mode, applied_appearance);
-            egui::CentralPanel::default().frame(kit::dialog_frame(t)).show(viewport_ui, |ui| {
-                let mut selected = selected_template;
-                let mut cancel_clicked = false;
-                let mut primary_clicked = false;
-                show_selector_content(
-                    ui,
-                    t,
-                    mode,
-                    error,
-                    focus_requested,
-                    &mut selected,
-                    &mut cancel_clicked,
-                    &mut primary_clicked,
-                );
-                outcome = Some(Ok((
-                    resolve_selector_intent(
-                        true,
-                        false,
-                        cancel_clicked,
-                        primary_clicked,
+            egui::CentralPanel::default()
+                .frame(kit::dialog_frame(t))
+                .show(viewport_ui, |ui| {
+                    let mut selected = selected_template;
+                    let mut cancel_clicked = false;
+                    let mut primary_clicked = false;
+                    show_selector_content(
+                        ui,
+                        t,
                         mode,
-                        selected_template,
-                        selected,
-                    ),
-                    applied,
-                )));
-            });
+                        error,
+                        focus_requested,
+                        &mut selected,
+                        &mut cancel_clicked,
+                        &mut primary_clicked,
+                    );
+                    outcome = Some(Ok((
+                        resolve_selector_intent(
+                            true,
+                            false,
+                            cancel_clicked,
+                            primary_clicked,
+                            mode,
+                            selected_template,
+                            selected,
+                        ),
+                        applied,
+                    )));
+                });
         },
     );
     outcome.unwrap_or(Ok((None, applied_appearance)))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_selector_content(
     ui: &mut egui::Ui,
     t: &Tokens,
@@ -252,7 +256,8 @@ fn show_selector_content(
             })
             .inner
             .clicked();
-        *cancel_clicked = kit::button(footer, t, ButtonKind::Secondary, None, CANCEL_LABEL).clicked();
+        *cancel_clicked =
+            kit::button(footer, t, ButtonKind::Secondary, None, CANCEL_LABEL).clicked();
     });
 }
 

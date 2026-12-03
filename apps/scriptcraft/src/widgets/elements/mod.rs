@@ -66,7 +66,12 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
         let identity_matches = std::sync::Arc::ptr_eq(&draft.document_identity, &identity);
         let selected_key = previous
             .filter(|key| draft.index_of(key).is_some())
-            .or_else(|| draft.updated.first().map(|definition| definition.key.clone()));
+            .or_else(|| {
+                draft
+                    .updated
+                    .first()
+                    .map(|definition| definition.key.clone())
+            });
         let result = inspector::show_elements_window(
             ctx,
             draft,
@@ -177,12 +182,14 @@ pub(crate) fn show_elements_windows(app: &mut ScriptCraftApp, ctx: &egui::Contex
                 Some(Command::FormatTemplateSelectorOpen)
             }
             Some(inspector::ElementsWindowIntent::Submit) => {
-                app.element_windows.draft().map(|draft| Command::FormatElementsSet {
-                    request: scriptcraft_commands::ElementDefinitionsSetValue::new(
-                        draft.expected.clone(),
-                        draft.updated.clone(),
-                    ),
-                })
+                app.element_windows
+                    .draft()
+                    .map(|draft| Command::FormatElementsSet {
+                        request: scriptcraft_commands::ElementDefinitionsSetValue::new(
+                            draft.expected.clone(),
+                            draft.updated.clone(),
+                        ),
+                    })
             }
             Some(inspector::ElementsWindowIntent::CloseElements) => {
                 Some(Command::FormatElementsClose)

@@ -456,10 +456,8 @@ fn show_font(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, index: us
             .as_deref()
             .map(|value| parse_effective_text_color(Some(value)))
         {
-            let (rect, _) = ui.allocate_exact_size(
-                egui::vec2(t.size.icon, t.size.icon),
-                egui::Sense::hover(),
-            );
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(t.size.icon, t.size.icon), egui::Sense::hover());
             ui.painter().rect_filled(
                 rect,
                 egui::CornerRadius::same(t.radius.sm),

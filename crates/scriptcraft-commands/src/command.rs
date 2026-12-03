@@ -2,12 +2,12 @@ use super::{
     Appearance, BeatCardContentValue, BeatCardIdValue, BeatNavigationValue, BeatPointValue,
     BeatRectValue, BeatSelectionValue, BeatTextEditValue, BodyFragmentValue, BuiltinTemplateValue,
     DiagnosticMessage, DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface,
-    ElementDefinitionsSetValue, ElementTypeValue, HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue,
-    LineEdge, ParagraphAlignmentValue, ParagraphFormattingPatchValue, PdfExportOptions,
-    PointerPhase, Position, RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode,
-    Selection, SprintTimerMode, StoryMapLaneIdValue, StoryMapLengthEighthsValue,
-    StoryMapStartEighthsValue, StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection,
-    ZoomFactor, ZoomPercent,
+    ElementDefinitionsSetValue, ElementTypeValue, HorizontalDirection, IgnoredWordValue,
+    ImportResolution, InlineColorValue, LineEdge, ParagraphAlignmentValue,
+    ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase, Position,
+    RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection, SprintTimerMode,
+    StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+    StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

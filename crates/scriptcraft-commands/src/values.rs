@@ -346,8 +346,14 @@ impl ElementDefinitionsSetValue {
     }
 
     pub fn validate_for_project(&self, project: &scriptcraft_model::Project) -> bool {
-        project.element_definitions().iter().eq(self.expected.iter())
-            && self.updated.iter().all(|definition| definition.validate().is_ok())
+        project
+            .element_definitions()
+            .iter()
+            .eq(self.expected.iter())
+            && self
+                .updated
+                .iter()
+                .all(|definition| definition.validate().is_ok())
     }
 
     pub fn to_session_request(

@@ -621,7 +621,10 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
         kit::select(ui, t, "Element", "Action", 160.0);
     });
     const SELECT_OPTIONS: [&str; 4] = ["General", "Scene Heading", "Action", "Character"];
-    let current = SELECT_OPTIONS.get(state.select_index).copied().unwrap_or("");
+    let current = SELECT_OPTIONS
+        .get(state.select_index)
+        .copied()
+        .unwrap_or("");
     if let Some(index) = kit::select_menu(ui, t, "Gallery select", current, &SELECT_OPTIONS, 160.0)
     {
         state.select_index = index;
