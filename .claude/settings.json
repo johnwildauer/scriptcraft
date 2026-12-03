@@ -1,0 +1,91 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "allow": [
+      "Bash(cargo check --workspace:*)",
+      "Bash(cargo build --workspace:*)",
+      "Bash(cargo clippy --workspace:*)",
+      "Bash(cargo fmt --all:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(cd *)",
+      "Bash(wc *)",
+      "Bash(sed *)",
+      "Bash(grep *)",
+      "Bash(head *)",
+      "Bash(rg *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(tail *)",
+      "Bash(find *)",
+      "Bash(awk *)",
+      "Bash(test *)",
+      "Bash([ *)",
+      "Bash([[ *)",
+      "Bash(echo *)",
+      "Bash(printf *)",
+      "Bash(sort *)",
+      "Bash(uniq *)",
+      "Bash(cut *)",
+      "Bash(tr *)",
+      "Bash(xargs *)",
+      "Bash(diff *)",
+      "Bash(comm *)",
+      "Bash(stat *)",
+      "Bash(pwd)",
+      "Bash(basename *)",
+      "Bash(dirname *)",
+      "Bash(nl *)",
+      "Bash(tee /private/tmp/*)",
+      "Bash(cargo check:*)",
+      "Bash(git diff --stat:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git cat-file:*)"
+    ],
+    "deny": [
+      "Edit(**/tests/**)",
+      "Edit(**/benches/**)",
+      "Bash(cargo test:*)",
+      "Bash(git push:*)",
+      "Bash(git -C:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "preferredNotifChannel": "terminal_bell",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-minimal.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "afplay /System/Library/Sounds/Tink.aiff"
+          }
+        ]
+      }
+    ]
+  }
+}
