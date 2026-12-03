@@ -473,6 +473,7 @@ fn show_font(ui: &mut egui::Ui, t: &Tokens, draft: &mut ElementsDraft, index: us
             changed |= kit::checkbox(ui, t, "Bold", &mut definition.font.bold).changed();
             changed |= kit::checkbox(ui, t, "Italic", &mut definition.font.italic).changed();
             changed |= kit::checkbox(ui, t, "Underline", &mut definition.font.underline).changed();
+            changed |= kit::checkbox(ui, t, "Strikeout", &mut definition.font.strikeout).changed();
         });
     });
 

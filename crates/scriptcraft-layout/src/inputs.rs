@@ -510,7 +510,7 @@ fn effective_definition_style(
     let id = fonts
         .resolve_face_id(&font.family, requested_style, None)?
         .clone();
-    Ok(ResolvedTextStyle::new(
+    let mut style = ResolvedTextStyle::new(
         font.family.clone(),
         font.color.clone(),
         id,
@@ -520,7 +520,9 @@ fn effective_definition_style(
         font.underline,
         font.all_caps,
         font.hidden_text,
-    )?)
+    )?;
+    style.strikethrough = font.strikeout;
+    Ok(style)
 }
 
 fn resolve_paragraph_values(

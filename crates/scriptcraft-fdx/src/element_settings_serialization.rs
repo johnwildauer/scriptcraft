@@ -34,6 +34,7 @@ pub(crate) fn reconcile_owned_element_settings(
         (definition.font.bold, "Bold"),
         (definition.font.italic, "Italic"),
         (definition.font.underline, "Underline"),
+        (definition.font.strikeout, "Strikeout"),
         (definition.font.all_caps, "AllCaps"),
         (definition.font.hidden_text, "HiddenText"),
     ]

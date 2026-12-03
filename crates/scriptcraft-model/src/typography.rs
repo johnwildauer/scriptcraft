@@ -719,6 +719,7 @@ pub struct EffectiveTextStyle {
     pub hidden_text: bool,
     pub color: EffectiveTextColor,
     pub background: Option<[u8; 3]>,
+    pub strikethrough: bool,
 }
 
 impl EffectiveTextStyle {
@@ -756,6 +757,7 @@ impl EffectiveTextStyle {
             hidden_text,
             color,
             background: None,
+            strikethrough: false,
         })
     }
 }

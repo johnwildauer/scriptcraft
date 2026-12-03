@@ -24,6 +24,7 @@ pub struct ElementFontSpec {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub strikeout: bool,
     pub all_caps: bool,
     pub hidden_text: bool,
     pub color: Option<String>,

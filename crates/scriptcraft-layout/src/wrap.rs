@@ -74,7 +74,7 @@ pub(super) fn project_resolved_display_scalars(
         let (style, strikethrough) = if let Some(run) = run {
             resolve_display_run_style(base_style, run, fonts)?
         } else {
-            (base_style.clone(), false)
+            (base_style.clone(), base_style.strikethrough)
         };
         let displayed = if style.all_caps {
             source_character.to_uppercase().collect::<String>()
@@ -186,7 +186,8 @@ fn resolve_display_run_style(
         base.hidden_text,
     )?;
     style.background = background;
-    Ok((style, flags.strikethrough))
+    style.strikethrough = base.strikethrough;
+    Ok((style, flags.strikethrough || base.strikethrough))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

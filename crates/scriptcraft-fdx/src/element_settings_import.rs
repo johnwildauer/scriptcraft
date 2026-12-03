@@ -47,6 +47,7 @@ impl ElementSettingsDraft {
             bold: required(font.bold)?,
             italic: required(font.italic)?,
             underline: required(font.underline)?,
+            strikeout: required(font.strikeout)?,
             all_caps: required(font.all_caps)?,
             hidden_text: required(font.hidden_text)?,
             color: font.color.clone(),
@@ -102,6 +103,7 @@ pub(crate) struct FontSpecDraft {
     pub(crate) bold: Option<bool>,
     pub(crate) italic: Option<bool>,
     pub(crate) underline: Option<bool>,
+    pub(crate) strikeout: Option<bool>,
     pub(crate) all_caps: Option<bool>,
     pub(crate) hidden_text: Option<bool>,
     pub(crate) color: Option<String>,
@@ -538,6 +540,9 @@ fn overlay_draft(draft: &ElementSettingsDraft, definition: &mut ElementDefinitio
         if let Some(value) = font.underline {
             definition.font.underline = value;
         }
+        if let Some(value) = font.strikeout {
+            definition.font.strikeout = value;
+        }
         if let Some(value) = font.all_caps {
             definition.font.all_caps = value;
         }
@@ -630,6 +635,7 @@ fn read_font_spec(element: &RawElement) -> FontSpecDraft {
         bold: style.as_ref().map(|tokens| tokens.contains("Bold")),
         italic: style.as_ref().map(|tokens| tokens.contains("Italic")),
         underline: style.as_ref().map(|tokens| tokens.contains("Underline")),
+        strikeout: style.as_ref().map(|tokens| tokens.contains("Strikeout")),
         all_caps: style.as_ref().map(|tokens| tokens.contains("AllCaps")),
         hidden_text: style.as_ref().map(|tokens| tokens.contains("HiddenText")),
         color,

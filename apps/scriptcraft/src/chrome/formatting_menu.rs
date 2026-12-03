@@ -67,6 +67,7 @@ fn default_element_font() -> ElementFontSpec {
         bold: false,
         italic: false,
         underline: false,
+        strikeout: false,
         all_caps: false,
         hidden_text: false,
         color: None,
