@@ -5,7 +5,6 @@ use crate::chrome::shortcuts::{
     ElementHintChord, ShortcutPlatform,
 };
 use crate::chrome::theme::{AppearanceMode, StatusPalette};
-use crate::chrome::toolbar_layout::{toolbar_cursor_icon, toolbar_icon_hover_rect};
 use crate::presentation::material_font::{
     icons::{ICON_LOCATION_SEARCHING, ICON_MODE_NIGHT, ICON_TIMER},
     MaterialIcon,
@@ -409,7 +408,7 @@ fn paint_status_hover_control(
     let hover_rect = hover_rect
         .intersect(ui.max_rect())
         .intersect(ui.clip_rect());
-    let response = response.on_hover_cursor(toolbar_cursor_icon());
+    let response = response.on_hover_cursor(egui::CursorIcon::Default);
     if response.hovered() {
         let fill = ui.style().visuals.widgets.hovered.bg_fill;
         if fill != Color32::TRANSPARENT {
@@ -522,12 +521,10 @@ fn status_icon_control(
             let slot_size = icon_control_size + Vec2::splat(padding * 2.0);
             let (id, slot_rect) = ui.allocate_space(slot_size);
             let icon_control_rect = Rect::from_center_size(slot_rect.center(), icon_control_size);
-            let hover_rect = toolbar_icon_hover_rect(
-                icon_control_rect,
-                crate::chrome::toolbar_layout::ToolbarIconHoverPadding::uniform(padding),
-            )
-            .intersect(ui.max_rect())
-            .intersect(ui.clip_rect());
+            let hover_rect = icon_control_rect
+                .expand(padding)
+                .intersect(ui.max_rect())
+                .intersect(ui.clip_rect());
             let response = ui.interact(hover_rect, id.with("status-icon"), Sense::click());
             let (response, text_color) = paint_status_hover_control(ui, response, hover_rect);
 

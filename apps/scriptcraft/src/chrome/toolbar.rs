@@ -1,17 +1,19 @@
 use super::toolbar_items::{
-    EnablementPolicy, IconSpec, ToolbarBehavior, ToolbarGraphic, ToolbarItemSpec,
-    ToolbarLayoutPolicy, ViewsAction, ViewsChoiceSpec, ALIGNMENT_GROUP_ICONS, STYLE_GROUP_ICONS,
-    VIEWS_CHOICES,
+    EnablementPolicy, IconSpec, ToolbarBehavior, ToolbarGraphic, ToolbarIconVariant,
+    ToolbarItemSpec, ToolbarLayoutPolicy, ViewsAction, ViewsChoiceSpec, ALIGNMENT_GROUP_ICONS,
+    STYLE_GROUP_ICONS, VIEWS_CHOICES,
 };
 use super::toolbar_layout::*;
 use crate::app::ScriptCraftApp;
 use crate::chrome::dynamic_controls::{focused_body_element_type_key, ElementChoice};
+use crate::chrome::kit;
+use crate::chrome::tokens::Tokens;
 use crate::commands::AppCommandAvailability;
 use crate::commands::{command_for_id, CommandInvocation};
-use crate::presentation::material_font::icons::ICON_CHECK;
+use crate::presentation::material_font::MaterialIcon;
 use eframe::egui::{self, *};
 use scriptcraft_commands::{
-    Command, CommandOrigin, EditorSurface, ElementTypeValue, ParagraphAlignmentValue,
+    Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, ParagraphAlignmentValue,
     TitleTextStyle,
 };
 use scriptcraft_model::formatted_text::{
@@ -26,6 +28,29 @@ fn element_change_command(key: ElementTypeKey) -> Command {
         element_type: ElementTypeValue::from_key(key),
         surface: EditorSurface::Body,
     }
+}
+
+fn toolbar_icon(spec: IconSpec) -> MaterialIcon {
+    if spec.variant == Some(ToolbarIconVariant::Filled) {
+        spec.icon.filled()
+    } else {
+        spec.icon.outlined()
+    }
+}
+
+fn overflow_item_row(ui: &mut egui::Ui, t: &Tokens, item: ToolbarItemSpec) -> egui::Response {
+    let icon = match item.graphic {
+        ToolbarGraphic::Icon(spec) => Some(toolbar_icon(spec)),
+        _ => None,
+    };
+    kit::menu_row(
+        ui,
+        t,
+        kit::MenuRow {
+            icon,
+            ..kit::MenuRow::new(item.label)
+        },
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -46,62 +71,50 @@ impl ShowHideAction {
 }
 
 impl ScriptCraftApp {
-    pub(super) fn toolbar_action_button(
+    fn toolbar_item_selected(&self, item: ToolbarItemSpec) -> bool {
+        match item.behavior {
+            ToolbarBehavior::ScriptView(mode) => {
+                self.root_document_view == crate::app::RootDocumentView::Script
+                    && self.script_view_mode == mode
+            }
+            ToolbarBehavior::Action(CommandId::ViewBeatBoardShow) => {
+                self.root_document_view == crate::app::RootDocumentView::BeatBoard
+            }
+            ToolbarBehavior::Action(CommandId::ViewNavigatorToggle) => {
+                self.settings_store.navigator_visible()
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn toolbar_tile(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         width: f32,
-        presentation: ToolbarPresentationMetrics,
     ) {
-        let palette = self.theme_palette.toolbar;
-        let group_height = toolbar_item_group_height(ui.style());
-        let (id, rect) = ui.allocate_space(Vec2::new(width, group_height));
-        let icon_control_size = Vec2::splat(presentation.icon_control_size);
-        let icon_control_rect = toolbar_icon_control_rect(rect, icon_control_size);
-        let icon_rect = toolbar_icon_hover_rect(icon_control_rect, TOOLBAR_ICON_HOVER_PADDING);
-        let enabled = toolbar_action_enabled(item);
-        let response = ui
-            .interact(icon_rect, id.with("icon"), toolbar_action_sense(enabled))
-            .on_hover_cursor(egui::CursorIcon::Default);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                enabled,
-                item.accessibility_name.to_owned(),
-            )
-        });
-        let fill = if enabled {
-            toolbar_action_fill(ui.style(), enabled, response.hovered())
-        } else {
-            Color32::TRANSPARENT
+        let ToolbarGraphic::Icon(spec) = item.graphic else {
+            ui.add_space(width);
+            return;
         };
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(icon_rect, 2.0, fill);
-        }
-        let body_font = presentation.font_id();
-        paint_toolbar_graphic(ui, icon_control_rect.center(), item.graphic, item, palette);
-        if item.caption_visible {
-            let label_color = if enabled {
-                toolbar_presentation::enabled_foreground(ui, item, None)
-            } else {
-                toolbar_presentation::disabled_caption_foreground(item, palette)
-            };
-            let label_galley =
-                ui.painter()
-                    .layout_no_wrap(item.label.to_owned(), body_font, label_color);
-            let caption_rect = toolbar_caption_rect(
-                rect,
-                icon_control_rect.height(),
-                TOOLBAR_CONTROL_CAPTION_GAP,
-            );
-            let label_center = egui::pos2(caption_rect.center().x, caption_rect.center().y);
-            paint_toolbar_galley_with_color(
-                ui,
-                label_center - label_galley.size() / 2.0,
-                label_galley,
-                label_color,
-            );
-        }
+        let selected = self.toolbar_item_selected(item);
+        let response = ui
+            .add_enabled_ui(item.enablement == EnablementPolicy::Enabled, |ui| {
+                kit::toolbar_item(
+                    ui,
+                    t,
+                    kit::ToolbarItem {
+                        icon: toolbar_icon(spec),
+                        label: item.label,
+                        name: item.accessibility_name,
+                        chevron: false,
+                        selected,
+                    },
+                    width,
+                )
+            })
+            .inner;
         if let Some(command) = toolbar_action_activation(item, response.clicked()) {
             self.dispatch_command(
                 CommandInvocation::new(command, CommandOrigin::Toolbar),
@@ -113,74 +126,37 @@ impl ScriptCraftApp {
     fn show_hide_toolbar_item(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         width: f32,
-        presentation: ToolbarPresentationMetrics,
         show_story_map: bool,
     ) {
-        let palette = self.theme_palette.toolbar;
-        let group_height = toolbar_item_group_height(ui.style());
-        let (id, rect) = ui.allocate_space(Vec2::new(width, group_height));
-        let icon_control_size = Vec2::splat(presentation.icon_control_size);
-        let icon_control_rect = toolbar_icon_control_rect(rect, icon_control_size);
-        let icon_rect = toolbar_icon_hover_rect(icon_control_rect, TOOLBAR_ICON_HOVER_PADDING);
-        let enabled = item.enablement == EnablementPolicy::Enabled;
-        let response = ui
-            .interact(
-                icon_rect,
-                id.with("invisibles-dropdown"),
-                toolbar_action_sense(enabled),
-            )
-            .on_hover_cursor(toolbar_cursor_icon());
-        let accessible_name = self.show_hide_accessible_name(item, show_story_map);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_name.clone())
-        });
-        let fill = if enabled {
-            toolbar_action_fill(ui.style(), enabled, response.hovered())
-        } else {
-            Color32::TRANSPARENT
+        let ToolbarGraphic::IconDisclosure { primary, .. } = item.graphic else {
+            ui.add_space(width);
+            return;
         };
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(icon_rect, 2.0, fill);
-        }
-        paint_toolbar_graphic(ui, icon_control_rect.center(), item.graphic, item, palette);
-        if item.caption_visible {
-            let label_color = if enabled {
-                toolbar_presentation::enabled_foreground(ui, item, None)
-            } else {
-                toolbar_presentation::disabled_caption_foreground(item, palette)
-            };
-            let label_galley = ui.painter().layout_no_wrap(
-                item.label.to_owned(),
-                presentation.font_id(),
-                label_color,
-            );
-            let caption_rect = toolbar_caption_rect(
-                rect,
-                icon_control_rect.height(),
-                TOOLBAR_CONTROL_CAPTION_GAP,
-            );
-            let label_center = egui::pos2(caption_rect.center().x, caption_rect.center().y);
-            paint_toolbar_galley_with_color(
-                ui,
-                label_center - label_galley.size() / 2.0,
-                label_galley,
-                label_color,
-            );
-        }
-
-        let keyboard_activated = response.has_focus()
-            && ui.input(|input| {
-                input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
-            });
-        let activated = enabled && (response.clicked() || keyboard_activated);
+        let enabled = item.enablement == EnablementPolicy::Enabled;
+        let name = self.show_hide_accessible_name(item, show_story_map);
+        let response = ui
+            .add_enabled_ui(enabled, |ui| {
+                kit::toolbar_item(
+                    ui,
+                    t,
+                    kit::ToolbarItem {
+                        icon: toolbar_icon(primary),
+                        label: item.label,
+                        name: &name,
+                        chevron: true,
+                        selected: false,
+                    },
+                    width,
+                )
+            })
+            .inner;
         let mut chosen = None;
-        egui::Popup::menu(&response)
-            .open_memory(activated.then_some(egui::SetOpenCommand::Toggle))
-            .show(|ui| {
-                chosen = self.show_hide_rows(ui, enabled, show_story_map);
-            });
+        kit::menu(t, &response, |ui| {
+            chosen = self.show_hide_rows(ui, t, enabled, show_story_map);
+        });
 
         if let Some(action) = chosen {
             self.dispatch_command(
@@ -203,6 +179,7 @@ impl ScriptCraftApp {
     fn show_hide_rows(
         &self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         enabled: bool,
         show_story_map: bool,
     ) -> Option<ShowHideAction> {
@@ -217,11 +194,12 @@ impl ScriptCraftApp {
         ];
         for (index, (action, label)) in rows.into_iter().enumerate() {
             if index == 2 {
-                ui.add(egui::Separator::default().spacing(4.0).horizontal());
+                kit::menu_separator(ui, t);
             }
-            let row = ui.add_enabled(enabled, egui::Button::new(label));
-            row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-            if row.clicked() && enabled {
+            let row = ui
+                .add_enabled_ui(enabled, |ui| kit::menu_row(ui, t, kit::MenuRow::new(label)))
+                .inner;
+            if row.clicked() {
                 chosen = Some(action);
                 ui.close();
             }
@@ -250,233 +228,76 @@ impl ScriptCraftApp {
             .map_or("Script - Normal View", |choice| choice.label)
     }
 
-    fn views_row(
+    fn views_popup_contents(
         &self,
         ui: &mut egui::Ui,
-        item: ToolbarItemSpec,
-        choice: ViewsChoiceSpec,
+        t: &Tokens,
         availability: AppCommandAvailability,
-        content_width: f32,
-    ) -> Option<ViewsAction> {
-        let action = choice.action;
-        let enabled = action.is_some_and(|action| availability.is_enabled(action.command().id()));
-        let selected = self.views_choice_is_current(choice);
-        let (id, rect) = ui.allocate_space(Vec2::new(content_width, VIEWS_ROW_HEIGHT));
-        let response = ui
-            .interact(
-                rect,
-                id.with(("views-choice", choice.id)),
-                if enabled {
-                    Sense::click()
-                } else {
-                    Sense::empty()
-                },
-            )
-            .on_hover_cursor(if enabled {
-                toolbar_cursor_icon()
-            } else {
-                egui::CursorIcon::Default
-            });
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(
-                egui::Role::Button,
-                enabled,
-                selected,
-                choice.label.to_owned(),
-            )
-        });
-
-        let fill = if enabled && response.is_pointer_button_down_on() {
-            self.theme_palette.toolbar.pressed_fill
-        } else if enabled && selected {
-            self.theme_palette.toolbar.selected_fill
-        } else if enabled && response.hovered() {
-            self.theme_palette.toolbar.hover_fill
-        } else {
-            Color32::TRANSPARENT
-        };
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(rect, 2.0, fill);
-        }
-
-        let palette = self.theme_palette.toolbar;
-        let check_slot_left = rect.left() + VIEWS_ROW_HORIZONTAL_PADDING;
-        let icon_tile_left = check_slot_left + VIEWS_CHECK_SLOT_WIDTH + VIEWS_ROW_COLUMN_GAP;
-        let icon_center = egui::pos2(icon_tile_left + VIEWS_ICON_TILE_SIZE * 0.5, rect.center().y);
-        if selected {
-            paint_toolbar_icon_with_enablement(
-                ui,
-                egui::pos2(
-                    check_slot_left + VIEWS_CHECK_SLOT_WIDTH * 0.5,
-                    rect.center().y,
-                ),
-                IconSpec {
-                    point_size: Some(VIEWS_CHECK_SIZE),
-                    ..IconSpec::new(ICON_CHECK)
-                },
-                item,
-                palette,
-                enabled,
-            );
-        }
-        paint_toolbar_icon_with_enablement(ui, icon_center, choice.icon, item, palette, enabled);
-        let label_color = if enabled {
-            toolbar_presentation::enabled_foreground(ui, item, None)
-        } else {
-            toolbar_presentation::disabled_caption_foreground(item, palette)
-        };
-        let label = ui.painter().layout_no_wrap(
-            choice.label.to_owned(),
-            FontId::proportional(VIEWS_ROW_LABEL_SIZE),
-            label_color,
-        );
-        let label_left = icon_tile_left + VIEWS_ICON_TILE_SIZE + VIEWS_ROW_COLUMN_GAP;
-        paint_toolbar_galley_with_color(
-            ui,
-            egui::pos2(label_left, rect.center().y - label.size().y * 0.5),
-            label,
-            label_color,
-        );
-
-        let keyboard_activated = enabled
-            && response.has_focus()
-            && ui.input(|input| {
-                input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
-            });
-        (enabled && (response.clicked() || keyboard_activated))
-            .then_some(action)
-            .flatten()
-    }
-
-    fn views_popup_rows(
-        &self,
-        ui: &mut egui::Ui,
-        item: ToolbarItemSpec,
-        availability: AppCommandAvailability,
-        content_width: f32,
     ) -> Option<ViewsAction> {
         let mut chosen = None;
-        for (index, choice) in VIEWS_CHOICES.iter().copied().enumerate() {
-            if index != 0 {
-                ui.add_space(VIEWS_ROW_GAP);
-            }
-            if let Some(action) = self.views_row(ui, item, choice, availability, content_width) {
-                chosen = Some(action);
+        for choice in VIEWS_CHOICES {
+            let action = choice.action;
+            let enabled =
+                action.is_some_and(|action| availability.is_enabled(action.command().id()));
+            let selected = self.views_choice_is_current(choice);
+            let row = ui
+                .add_enabled_ui(enabled, |ui| {
+                    kit::menu_row(
+                        ui,
+                        t,
+                        kit::MenuRow {
+                            icon: Some(toolbar_icon(choice.icon)),
+                            checked: Some(selected),
+                            ..kit::MenuRow::new(choice.label)
+                        },
+                    )
+                })
+                .inner;
+            if row.clicked() {
+                chosen = action;
                 ui.close();
             }
         }
         chosen
     }
 
-    fn views_popup_contents(
-        &self,
-        ui: &mut egui::Ui,
-        item: ToolbarItemSpec,
-        availability: AppCommandAvailability,
-    ) -> Option<ViewsAction> {
-        let metrics = views_popup_metrics(ui);
-        ui.set_min_width(metrics.content_width);
-        ui.set_max_width(metrics.content_width);
-        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        if metrics.desired_content_height <= metrics.available_content_height {
-            self.views_popup_rows(ui, item, availability, metrics.content_width)
-        } else {
-            let mut chosen = None;
-            egui::ScrollArea::vertical()
-                .max_height(metrics.available_content_height)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_min_width(metrics.content_width);
-                    ui.set_max_width(metrics.content_width);
-                    chosen = self.views_popup_rows(ui, item, availability, metrics.content_width);
-                });
-            chosen
-        }
-    }
-
     fn views_toolbar_item(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         width: f32,
-        presentation: ToolbarPresentationMetrics,
         availability: AppCommandAvailability,
     ) {
-        let palette = self.theme_palette.toolbar;
-        let group_height = toolbar_item_group_height(ui.style());
-        let (id, rect) = ui.allocate_space(Vec2::new(width, group_height));
-        let icon_control_size = Vec2::splat(presentation.icon_control_size);
-        let icon_control_rect = toolbar_icon_control_rect(rect, icon_control_size);
-        let icon_rect = toolbar_icon_hover_rect(icon_control_rect, TOOLBAR_ICON_HOVER_PADDING);
-        let enabled = item.enablement == EnablementPolicy::Enabled;
-        let response = ui
-            .interact(
-                icon_rect,
-                id.with("views-dropdown"),
-                toolbar_action_sense(enabled),
-            )
-            .on_hover_cursor(if enabled {
-                toolbar_cursor_icon()
-            } else {
-                egui::CursorIcon::Default
-            });
-        let accessible_name = format!(
+        let ToolbarGraphic::IconDisclosure { primary, .. } = item.graphic else {
+            ui.add_space(width);
+            return;
+        };
+        let name = format!(
             "{}: {}",
             item.accessibility_name,
             self.views_current_label()
         );
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_name.clone())
-        });
-        let fill = if enabled {
-            toolbar_action_fill(ui.style(), enabled, response.hovered())
-        } else {
-            Color32::TRANSPARENT
-        };
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(icon_rect, 2.0, fill);
-        }
-        paint_toolbar_graphic(ui, icon_control_rect.center(), item.graphic, item, palette);
-        if item.caption_visible {
-            let label_color = if enabled {
-                toolbar_presentation::enabled_foreground(ui, item, None)
-            } else {
-                toolbar_presentation::disabled_caption_foreground(item, palette)
-            };
-            let label = ui.painter().layout_no_wrap(
-                item.label.to_owned(),
-                presentation.font_id(),
-                label_color,
-            );
-            let caption_rect = toolbar_caption_rect(
-                rect,
-                icon_control_rect.height(),
-                TOOLBAR_CONTROL_CAPTION_GAP,
-            );
-            paint_toolbar_galley_with_color(
-                ui,
-                egui::pos2(
-                    caption_rect.center().x - label.size().x * 0.5,
-                    caption_rect.center().y - label.size().y * 0.5,
-                ),
-                label,
-                label_color,
-            );
-        }
-
-        let keyboard_activated = enabled
-            && response.has_focus()
-            && ui.input(|input| {
-                input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
-            });
-        let activated = enabled && (response.clicked() || keyboard_activated);
+        let response = ui
+            .add_enabled_ui(item.enablement == EnablementPolicy::Enabled, |ui| {
+                kit::toolbar_item(
+                    ui,
+                    t,
+                    kit::ToolbarItem {
+                        icon: toolbar_icon(primary),
+                        label: item.label,
+                        name: &name,
+                        chevron: true,
+                        selected: false,
+                    },
+                    width,
+                )
+            })
+            .inner;
         let mut chosen = None;
-        egui::Popup::menu(&response)
-            .open_memory(activated.then_some(egui::SetOpenCommand::Toggle))
-            .show(|ui| {
-                chosen = self.views_popup_contents(ui, item, availability);
-            });
+        kit::menu(t, &response, |ui| {
+            chosen = self.views_popup_contents(ui, t, availability);
+        });
         if let Some(action) = chosen {
             self.dispatch_command(
                 CommandInvocation::new(action.command(), CommandOrigin::Toolbar),
@@ -641,14 +462,12 @@ impl ScriptCraftApp {
                         .preservation
                         .as_ref()
                         .map(|preservation| preservation.source_layout_settings());
-                    let source_direct = source
-                        .map(|settings| {
-                            settings
-                                .direct_paragraph_spec(&element.id)
-                                .paragraph
-                                .alignment
-                        })
-                        .flatten();
+                    let source_direct = source.and_then(|settings| {
+                        settings
+                            .direct_paragraph_spec(&element.id)
+                            .paragraph
+                            .alignment
+                    });
                     let semantic_direct = project
                         .direct_paragraph_overrides
                         .get(&element.id)
@@ -683,60 +502,12 @@ impl ScriptCraftApp {
         );
     }
 
-    fn formatting_choice_row(
-        &self,
-        ui: &mut egui::Ui,
-        item: ToolbarItemSpec,
-        choice: FormattingChoiceSpec,
-        active: bool,
-        enabled: bool,
-    ) -> bool {
-        const ROW_HEIGHT: f32 = 28.0;
-        const ICON_SIZE: f32 = 18.0;
-        let row_width = (ui.available_width() - 4.0).max(120.0);
-        let response = ui.add_enabled(
-            enabled,
-            egui::Button::new("")
-                .frame(false)
-                .min_size(Vec2::new(row_width, ROW_HEIGHT)),
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, enabled, choice.label.to_owned())
-        });
-        let response = response.on_hover_cursor(toolbar_cursor_icon());
-        let fill = toolbar_group_fill(ui.style(), active || response.hovered());
-        if fill != Color32::TRANSPARENT {
-            ui.painter().rect_filled(response.rect, 2.0, fill);
-        }
-        let center = egui::pos2(
-            response.rect.left() + ui.spacing().button_padding.x + ICON_SIZE / 2.0,
-            response.rect.center().y,
-        );
-        paint_toolbar_icon(ui, center, choice.icon, item, self.theme_palette.toolbar);
-        let label_color = toolbar_presentation::enabled_foreground(ui, item, None);
-        let label = ui.painter().layout_no_wrap(
-            choice.label.to_owned(),
-            FontId::proportional(13.0),
-            label_color,
-        );
-        paint_toolbar_galley_with_color(
-            ui,
-            egui::pos2(
-                center.x + ICON_SIZE / 2.0 + 8.0,
-                response.rect.center().y - label.size().y / 2.0,
-            ),
-            label,
-            label_color,
-        );
-        response.clicked()
-    }
-
     fn formatting_inline_group_button(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         width: f32,
-        presentation: ToolbarPresentationMetrics,
         surface: EditorSurface,
     ) {
         let beat_target = self.root_document_view == crate::app::RootDocumentView::BeatBoard
@@ -754,88 +525,28 @@ impl ScriptCraftApp {
         } else {
             &ALIGNMENT_CHOICES[..]
         };
-        let group_height = toolbar_item_group_height(ui.style());
-        let group_id = ui.scope_id().with(item.id);
-        let (_layout_id, group_rect) = ui.allocate_space(Vec2::new(width, group_height));
-        let geometry = formatting_group_geometry(
-            group_rect,
-            choices,
-            presentation.icon_control_size,
-            TOOLBAR_CONTROL_CAPTION_GAP,
-        );
-        let mut chosen = None;
-        for (index, choice) in choices.iter().copied().enumerate() {
-            let active = formatting_choice_active(choice.choice, styles, alignment);
-            let response = ui
-                .interact(
-                    geometry.interaction_rects[index],
-                    group_id.with(("formatting-choice", choice.label)),
-                    if enabled {
-                        Sense::click()
-                    } else {
-                        Sense::hover()
-                    },
-                )
-                .on_hover_cursor(if enabled {
-                    toolbar_cursor_icon()
-                } else {
-                    egui::CursorIcon::Default
-                });
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::Role::Button,
-                    enabled,
-                    active,
-                    choice.label.to_owned(),
-                )
-            });
-            let fill = formatting_choice_fill(
-                enabled,
-                active,
-                response.hovered(),
-                response.is_pointer_button_down_on(),
-                self.theme_palette.toolbar,
-            );
-            if fill != Color32::TRANSPARENT {
-                ui.painter().rect_filled(response.rect, 2.0, fill);
-            }
-            paint_toolbar_icon(
-                ui,
-                geometry.icon_centers[index],
-                choice.icon,
-                item,
-                self.theme_palette.toolbar,
-            );
-            let keyboard_activated = response.has_focus()
-                && ui.input(|input| {
-                    input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
-                });
-            if response.clicked() || keyboard_activated {
-                chosen = Some(choice.choice);
-            }
-        }
-        paint_formatting_group_separators(ui, &geometry, self.theme_palette.toolbar);
-        if item.caption_visible {
-            let caption = ui.painter().layout_no_wrap(
-                item.label.to_owned(),
-                presentation.font_id(),
-                toolbar_presentation::enabled_foreground(ui, item, None),
-            );
-            paint_toolbar_galley_with_color(
-                ui,
-                geometry.caption_rect.center() - caption.size() / 2.0,
-                caption,
-                toolbar_presentation::enabled_foreground(ui, item, None),
-            );
-        }
-        if let Some(choice) = chosen {
-            self.dispatch_formatting_choice(choice, surface, ui.ctx());
+        let cells = choices
+            .iter()
+            .map(|choice| kit::ToolbarChoice {
+                icon: toolbar_icon(choice.icon),
+                name: choice.label,
+                selected: formatting_choice_active(choice.choice, styles, alignment),
+            })
+            .collect::<Vec<_>>();
+        let clicked = ui
+            .add_enabled_ui(enabled, |ui| {
+                kit::toolbar_group(ui, t, item.label, &cells, width)
+            })
+            .inner;
+        if let Some(index) = clicked {
+            self.dispatch_formatting_choice(choices[index].choice, surface, ui.ctx());
         }
     }
 
     fn formatting_overflow_submenu(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         surface: EditorSurface,
     ) {
@@ -851,20 +562,28 @@ impl ScriptCraftApp {
             || (matches!(item.behavior, ToolbarBehavior::StylesInlineGroup)
                 && self.app_command_availability().beat_formatting);
         let mut chosen = None;
-        ui.menu_button(item.label, |ui| {
-            for choice in choices.iter().copied() {
-                if self.formatting_choice_row(
-                    ui,
-                    item,
-                    choice,
-                    formatting_choice_active(choice.choice, styles, alignment),
-                    beat_style_enabled && item.enablement == EnablementPolicy::Enabled,
-                ) {
-                    chosen = Some(choice.choice);
-                    ui.close();
-                }
-            }
-        });
+        ui.add_enabled_ui(
+            beat_style_enabled && item.enablement == EnablementPolicy::Enabled,
+            |ui| {
+                kit::submenu(ui, t, kit::MenuRow::new(item.label), |ui| {
+                    for choice in choices.iter().copied() {
+                        let row = kit::MenuRow {
+                            icon: Some(toolbar_icon(choice.icon)),
+                            checked: Some(formatting_choice_active(
+                                choice.choice,
+                                styles,
+                                alignment,
+                            )),
+                            ..kit::MenuRow::new(choice.label)
+                        };
+                        if kit::menu_row(ui, t, row).clicked() {
+                            chosen = Some(choice.choice);
+                            ui.close();
+                        }
+                    }
+                })
+            },
+        );
         if let Some(choice) = chosen {
             self.dispatch_formatting_choice(choice, surface, ui.ctx());
         }
@@ -891,322 +610,142 @@ impl ScriptCraftApp {
     pub(super) fn elements_toolbar_item(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         item: ToolbarItemSpec,
         width: f32,
-        presentation: ToolbarPresentationMetrics,
         choices: &[ElementChoice],
     ) {
         let selected_key = self.focused_element_type_key();
-        let mut next_key = selected_key.clone();
-        let group_height = toolbar_item_group_height(ui.style());
-        let group_response = ui.allocate_ui_with_layout(
-            Vec2::new(width, group_height),
-            egui::Layout::top_down(egui::Align::Center),
-            |ui| {
-                // ComboBox has an intrinsic minimum. Constrain this child to the
-                // same explicit budget used by allocate_toolbar so it cannot
-                // advance the parent row past the allocated Elements slot.
-                ui.set_width(width);
-                let group_rect = ui.max_rect();
-                let vertical_item_spacing = ui.spacing().item_spacing.y;
-                let original_interact_height = ui.spacing().interact_size.y;
-                let popup_metrics = elements_popup_metrics(ui, choices, width);
-                // The closed control is followed by explicitly budgeted caption
-                // allocations, so do not let ComboBox's post-widget spacing push
-                // those allocations beyond this Item group's declared height.
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.spacing_mut().interact_size.y =
-                    toolbar_presentation::DEFAULT_ELEMENTS_CLOSED_COMBO_HEIGHT;
-                let combo_result = egui::ComboBox::from_id_salt(item.id)
-                    .width(width)
-                    .height(popup_metrics.maximum_outer_height)
-                    .wrap_mode(TextWrapMode::Truncate)
-                    // Keep the stock ComboBox button, popup, ID, and keyboard behavior,
-                    // but replace its triangle with the outlined up/down Material glyph.
-                    .icon(|ui, icon_rect, visuals, _is_open| {
-                        let icon_text = crate::presentation::material_font::rich_text(
-                            crate::presentation::material_font::icons::ICON_UNFOLD_MORE.outlined(),
-                            None,
-                        )
-                        .size(icon_rect.height());
-                        let galley = WidgetText::from(icon_text).into_galley(
-                            ui,
-                            None,
-                            icon_rect.width(),
-                            TextStyle::Button,
-                        );
-                        ui.painter().galley(
-                            icon_rect.center() - galley.size() / 2.0,
-                            galley,
-                            visuals.fg_stroke.color,
-                        );
-                    })
-                    .selected_text("")
-                    .show_ui(ui, |ui| {
-                        ui.set_min_width(popup_metrics.minimum_content_width);
-                        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-                        // Popup type rows retain the normal vertical rhythm even
-                        // though the closed control/caption composition does not.
-                        // The closed button's local height must not resize popup rows.
-                        ui.spacing_mut().item_spacing.y = vertical_item_spacing;
-                        ui.spacing_mut().interact_size.y = original_interact_height;
-                        ui.spacing_mut().button_padding.x =
-                            toolbar_presentation::DEFAULT_ELEMENTS_ROLE_OPTION_HORIZONTAL_PADDING;
-                        let option_font = toolbar_presentation::elements_option_font_id(ui);
-                        for choice in choices {
-                            ui.selectable_value(
-                                &mut next_key,
-                                Some(choice.key.clone()),
-                                RichText::new(choice.label()).font(option_font.clone()),
-                            );
+        let value = selected_key.as_ref().map_or("", ElementTypeKey::as_str);
+        let name = selected_key
+            .as_ref()
+            .map(|key| format!("{}: {}", item.accessibility_name, key.as_str()))
+            .unwrap_or_else(|| item.accessibility_name.to_owned());
+        let response = kit::toolbar_select(ui, t, item.label, value, &name, width);
+        let mut chosen = None;
+        kit::menu(t, &response, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(t.size.row * 14.0)
+                .show(ui, |ui| {
+                    for choice in choices {
+                        let row = kit::MenuRow {
+                            checked: Some(selected_key.as_ref() == Some(&choice.key)),
+                            ..kit::MenuRow::new(choice.label())
+                        };
+                        if kit::menu_row(ui, t, row).clicked() {
+                            chosen = Some(choice.key.clone());
+                            ui.close();
                         }
-                    });
-                // Do not let the closed-control height affect the caption or other
-                // controls in this Item group.
-                ui.spacing_mut().interact_size.y = original_interact_height;
-                let popup_open = combo_result.inner.is_some();
-                let combo_response = combo_result.response.on_hover_cursor(toolbar_cursor_icon());
-                let accessible_name = selected_key
-                    .as_ref()
-                    .map(|key| format!("{}: {}", item.accessibility_name, key.as_str()))
-                    .unwrap_or_else(|| item.accessibility_name.to_owned());
-                combo_response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, accessible_name.clone())
+                    }
                 });
-                if !popup_open {
-                    let text_rect = elements_closed_text_rect(
-                        combo_response.rect,
-                        ui.spacing().button_padding,
-                        ui.spacing().icon_spacing,
-                        ui.spacing().icon_width,
-                    );
-                    let text_color = toolbar_presentation::enabled_foreground(ui, item, None);
-                    let galley = WidgetText::from(
-                        RichText::new(next_key.as_ref().map_or("", ElementTypeKey::as_str))
-                            .font(toolbar_presentation::elements_option_font_id(ui))
-                            .color(text_color),
-                    )
-                    .into_galley(
-                        ui,
-                        Some(TextWrapMode::Truncate),
-                        text_rect.width(),
-                        TextStyle::Button,
-                    );
-                    let text_position = elements_closed_text_position(text_rect, galley.size());
-                    ui.painter().galley(text_position, galley, text_color);
-                    // Paint only the closed control's outline, using the app-owned
-                    // toolbar hover foreground without changing widget visuals, the
-                    // separate hover fill, or popup type rows.
-                    ui.painter().rect_stroke(
-                        combo_response.rect,
-                        ui.visuals().widgets.inactive.corner_radius,
-                        egui::Stroke::new(
-                            toolbar_presentation::DEFAULT_ELEMENTS_CLOSED_COMBO_OUTLINE_WIDTH,
-                            self.theme_palette.toolbar.hover_fill,
-                        ),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                // This caption is decorative. Allocate/paint it instead of adding a
-                // label response that can compete with the ComboBox cursor owner.
-                let remaining_caption_height =
-                    (group_height - combo_response.rect.height() - TOOLBAR_CONTROL_CAPTION_GAP)
-                        .max(0.0);
-                let (_gap_id, _gap_rect) =
-                    ui.allocate_space(Vec2::new(width, TOOLBAR_CONTROL_CAPTION_GAP));
-                let (_, label_rect) = ui.allocate_space(Vec2::new(width, remaining_caption_height));
-                let label_font = presentation.font_id();
-                let caption_rect = toolbar_caption_rect(
-                    group_rect,
-                    presentation.icon_control_size,
-                    TOOLBAR_CONTROL_CAPTION_GAP,
-                )
-                .translate(Vec2::new(0.0, TOOLBAR_ELEMENTS_CAPTION_VERTICAL_OFFSET));
-                ui.painter().text(
-                    caption_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    item.label,
-                    label_font,
-                    toolbar_presentation::enabled_foreground(ui, item, None),
-                );
-                let _ = label_rect;
-                debug_assert!(combo_response.rect.width() <= width + f32::EPSILON);
-            },
-        );
-        // Own the label-only portion at the group boundary without making the
-        // decorative label itself interactive or changing ComboBox routing.
-        group_response
-            .response
-            .on_hover_cursor(toolbar_cursor_icon());
-        if let Some(next_key) = next_key.filter(|key| Some(key) != selected_key.as_ref()) {
-            self.change_element_type_from_toolbar(next_key, ui.ctx());
+        });
+        if let Some(key) = chosen.filter(|key| Some(key) != selected_key.as_ref()) {
+            self.change_element_type_from_toolbar(key, ui.ctx());
         }
     }
 
     pub(super) fn toolbar_overflow_menu(
         &mut self,
         ui: &mut egui::Ui,
+        t: &Tokens,
         indicator: ToolbarItemSpec,
         items: &[ToolbarItemSpec],
         surface: EditorSurface,
         choices: &[ElementChoice],
     ) {
+        let ToolbarGraphic::Icon(icon) = indicator.graphic else {
+            return;
+        };
         let mut chosen_action = None;
         let mut chosen_element_type = None;
         let mut chosen_show_hide_action = None;
         let mut chosen_views_action = None;
         let availability = self.app_command_availability();
-        let icon = match indicator.graphic {
-            ToolbarGraphic::Icon(icon) => icon,
-            _ => unreachable!("overflow indicator must use a single Material icon"),
-        };
-        let icon_color = toolbar_presentation::enabled_foreground(ui, indicator, Some(icon));
-        ui.spacing_mut().button_padding = TOOLBAR_ICON_HOVER_PADDING.for_button();
-        ui.visuals_mut().widgets.hovered.corner_radius = egui::CornerRadius::same(2);
-        ui.visuals_mut().widgets.active.corner_radius = egui::CornerRadius::same(2);
-        let menu_result = ui.menu_button(
-            toolbar_presentation::material_icon_text(icon)
-                .size(toolbar_presentation::icon_point_size(icon))
-                .color(icon_color),
-            |ui| {
-                for item in items.iter().copied() {
-                    match item.behavior {
-                        ToolbarBehavior::Action(action) => {
-                            if ui
-                                .add_enabled(
-                                    item.enablement == EnablementPolicy::Enabled,
-                                    egui::Button::new(item.label),
-                                )
-                                .clicked()
-                            {
-                                chosen_action = Some(action);
-                                ui.close();
-                            }
-                        }
-                        ToolbarBehavior::ScriptView(mode) => {
-                            let enabled = item.enablement == EnablementPolicy::Enabled;
-                            let response = ui.add_enabled(enabled, egui::Button::new(item.label));
-                            response.widget_info(|| {
-                                egui::WidgetInfo::labeled(
-                                    egui::Role::Button,
-                                    enabled,
-                                    item.accessibility_name.to_owned(),
-                                )
-                            });
-                            if response.clicked() && enabled {
-                                chosen_views_action = Some(ViewsAction::ScriptMode(mode));
-                                ui.close();
-                            }
-                        }
-                        ToolbarBehavior::ElementsRoleDropdown => {
-                            let selected_key = self.focused_element_type_key();
-                            ui.menu_button(item.label, |ui| {
-                                ui.spacing_mut().button_padding.x = toolbar_presentation::DEFAULT_ELEMENTS_ROLE_OPTION_HORIZONTAL_PADDING;
-                                let popup_metrics = elements_popup_metrics(ui, choices, 0.0);
-                                ui.set_min_width(popup_metrics.minimum_content_width);
-                                ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-                                let option_font =
-                                    toolbar_presentation::elements_option_font_id(ui);
-                                egui::ScrollArea::vertical()
-                                    .max_height(
-                                        popup_metrics
-                                            .desired_content_height
-                                            .min(popup_metrics.available_content_height),
-                                    )
-                                    .show(ui, |ui| {
-                                        for choice in choices {
-                                            if ui
-                                                .selectable_label(
-                                                    selected_key.as_ref() == Some(&choice.key),
-                                                    RichText::new(choice.label())
-                                                        .font(option_font.clone()),
-                                                )
-                                                .clicked()
-                                            {
-                                                chosen_element_type = Some(choice.key.clone());
-                                                ui.close();
-                                            }
-                                        }
-                                    });
-                            });
-                        }
-                        ToolbarBehavior::ShowHideDropdown => {
-                            let enabled = item.enablement == EnablementPolicy::Enabled;
-                            let accessible_name = self
-                                .show_hide_accessible_name(item, availability.story_map_visible);
-                            ui.add_enabled_ui(enabled, |ui| {
-                                let submenu = ui.menu_button(item.label, |ui| {
-                                    chosen_show_hide_action = self.show_hide_rows(
-                                        ui,
-                                        enabled,
-                                        availability.story_map_visible,
-                                    );
-                                });
-                                submenu.response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::Role::Button,
-                                        enabled,
-                                        accessible_name.clone(),
-                                    )
-                                });
-                            });
-                        }
-                        ToolbarBehavior::ViewsDropdown => {
-                            let enabled = item.enablement == EnablementPolicy::Enabled;
-                            let accessible_name = format!(
-                                "{}: {}",
-                                item.accessibility_name,
-                                self.views_current_label()
-                            );
-                            ui.add_enabled_ui(enabled, |ui| {
-                                let submenu = ui.menu_button(item.label, |ui| {
-                                    chosen_views_action = self.views_popup_contents(
-                                        ui,
-                                        item,
-                                        availability,
-                                    );
-                                });
-                                submenu.response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::Role::Button,
-                                        enabled,
-                                        accessible_name.clone(),
-                                    )
-                                });
-                            });
-                        }
-                        ToolbarBehavior::StylesInlineGroup
-                        | ToolbarBehavior::AlignmentInlineGroup => {
-                            if item.enablement == EnablementPolicy::Enabled {
-                                self.formatting_overflow_submenu(ui, item, surface);
-                            } else {
-                                ui.add_enabled(false, egui::Button::new(item.label));
-                            }
-                        }
-                        ToolbarBehavior::None if is_disabled_overflow_label(item) => {
-                            if let Some(color) =
-                                toolbar_presentation::disabled_overflow_label_foreground(
-                                    item,
-                                    self.theme_palette.toolbar,
-                                )
-                            {
-                                paint_disabled_toolbar_overflow_label(ui, item, color);
-                            }
-                        }
-                        ToolbarBehavior::None | ToolbarBehavior::OverflowMenu => {}
-                    }
-                }
-            },
+        let anchor = kit::icon_button(
+            ui,
+            t,
+            toolbar_icon(icon),
+            indicator.accessibility_name,
+            false,
         );
-        let response = menu_result
-            .response
-            .on_hover_cursor(egui::CursorIcon::Default);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                indicator.accessibility_name.to_owned(),
-            )
+        kit::menu(t, &anchor, |ui| {
+            for item in items.iter().copied() {
+                let enabled = item.enablement == EnablementPolicy::Enabled;
+                match item.behavior {
+                    ToolbarBehavior::Action(action) => {
+                        let row = ui
+                            .add_enabled_ui(enabled, |ui| overflow_item_row(ui, t, item))
+                            .inner;
+                        if row.clicked() {
+                            chosen_action = Some(action);
+                            ui.close();
+                        }
+                    }
+                    ToolbarBehavior::ScriptView(mode) => {
+                        let row = ui
+                            .add_enabled_ui(enabled, |ui| overflow_item_row(ui, t, item))
+                            .inner;
+                        if row.clicked() {
+                            chosen_views_action = Some(ViewsAction::ScriptMode(mode));
+                            ui.close();
+                        }
+                    }
+                    ToolbarBehavior::ElementsRoleDropdown => {
+                        let selected_key = self.focused_element_type_key();
+                        kit::submenu(ui, t, kit::MenuRow::new(item.label), |ui| {
+                            egui::ScrollArea::vertical()
+                                .max_height(t.size.row * 14.0)
+                                .show(ui, |ui| {
+                                    for choice in choices {
+                                        let row = kit::MenuRow {
+                                            checked: Some(
+                                                selected_key.as_ref() == Some(&choice.key),
+                                            ),
+                                            ..kit::MenuRow::new(choice.label())
+                                        };
+                                        if kit::menu_row(ui, t, row).clicked() {
+                                            chosen_element_type = Some(choice.key.clone());
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                        });
+                    }
+                    ToolbarBehavior::ShowHideDropdown => {
+                        ui.add_enabled_ui(enabled, |ui| {
+                            kit::submenu(ui, t, kit::MenuRow::new(item.label), |ui| {
+                                chosen_show_hide_action = self.show_hide_rows(
+                                    ui,
+                                    t,
+                                    enabled,
+                                    availability.story_map_visible,
+                                );
+                            });
+                        });
+                    }
+                    ToolbarBehavior::ViewsDropdown => {
+                        ui.add_enabled_ui(enabled, |ui| {
+                            kit::submenu(ui, t, kit::MenuRow::new(item.label), |ui| {
+                                chosen_views_action =
+                                    self.views_popup_contents(ui, t, availability);
+                            });
+                        });
+                    }
+                    ToolbarBehavior::StylesInlineGroup | ToolbarBehavior::AlignmentInlineGroup => {
+                        if enabled {
+                            self.formatting_overflow_submenu(ui, t, item, surface);
+                        } else {
+                            ui.add_enabled_ui(false, |ui| {
+                                kit::menu_row(ui, t, kit::MenuRow::new(item.label))
+                            });
+                        }
+                    }
+                    ToolbarBehavior::None if !enabled => {
+                        ui.add_enabled_ui(false, |ui| overflow_item_row(ui, t, item));
+                    }
+                    ToolbarBehavior::None | ToolbarBehavior::OverflowMenu => {}
+                }
+            }
         });
         if let Some(action) = chosen_action {
             if let Some(command) = command_for_id(action) {
@@ -1243,19 +782,8 @@ impl ScriptCraftApp {
         surface: EditorSurface,
         title_page_toolbar: bool,
     ) {
-        let palette = self.theme_palette.toolbar;
+        let t = self.tokens.clone();
         let vertical_item_spacing = ui.spacing().item_spacing.y;
-        let visuals = ui.visuals_mut();
-        visuals.widgets.noninteractive.fg_stroke.color = palette.foreground;
-        visuals.widgets.hovered.bg_fill = palette.hover_fill;
-        visuals.widgets.hovered.weak_bg_fill = palette.hover_fill;
-        visuals.widgets.hovered.fg_stroke.color = palette.hover_foreground;
-        visuals.widgets.active.bg_fill = palette.pressed_fill;
-        visuals.widgets.open.bg_fill = palette.open_fill;
-
-        // Use the clipped panel content edge for both allocation and rendering.
-        // The logical panel width can extend past the visible viewport after
-        // frame/panel and native viewport insets have been applied.
         let content_rect = ui.available_rect_before_wrap();
         let row_left = ui.cursor().left();
         let available_width =
@@ -1268,69 +796,46 @@ impl ScriptCraftApp {
         };
         let toolbar_items = toolbar_items_for(configured_items, availability);
         let element_choices = self.refresh_dynamic_controls().choices.clone();
-        let allocation = allocate_toolbar(
-            &toolbar_items,
-            available_width,
-            |label| toolbar_label_width(ui, label),
-            toolbar_graphic_width,
-        );
-        let presentation = live_toolbar_metrics(ui);
+        let allocation = allocate_toolbar(&toolbar_items, available_width, |item| {
+            toolbar_item_width(ui, &t, item)
+        });
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            // Top padding, the Item group, and bottom padding define the panel's
-            // complete vertical extent. Do not let the outer top-down layout add
-            // implicit gaps between those explicit allocations.
             ui.spacing_mut().item_spacing.y = 0.0;
-            for text_style in [TextStyle::Body, TextStyle::Button] {
-                if let Some(font) = ui.style_mut().text_styles.get_mut(&text_style) {
-                    font.size = toolbar_presentation::DEFAULT_ITEM_TEXT_POINT_SIZE;
-                }
-            }
-            ui.add_space(TOOLBAR_TOP_PADDING);
+            ui.add_space(kit::TOOLBAR_PADDING);
             ui.allocate_ui_with_layout(
-                Vec2::new(allocation.row_width, toolbar_item_group_height(ui.style())),
+                Vec2::new(allocation.row_width, kit::TOOLBAR_TILE_HEIGHT),
                 egui::Layout::left_to_right(egui::Align::Min),
                 |ui| {
-                    // Descendant controls and popup rows retain the normal style
-                    // spacing; only the enclosing panel composition suppresses it.
                     ui.spacing_mut().item_spacing.y = vertical_item_spacing;
                     ui.add_space(TOOLBAR_ROW_PADDING);
                     let mut first = true;
                     for (index, (item, width)) in allocation.visible.iter().copied().enumerate() {
                         if !first {
-                            ui.add_space(TOOLBAR_ITEM_GAP);
+                            ui.add_space(t.space.xs);
                         }
                         first = false;
                         ui.push_id((index, item.id), |ui| match item.behavior {
                             ToolbarBehavior::Action(_) | ToolbarBehavior::ScriptView(_) => {
-                                self.toolbar_action_button(ui, item, width, presentation)
+                                self.toolbar_tile(ui, &t, item, width)
                             }
-                            ToolbarBehavior::ElementsRoleDropdown => self.elements_toolbar_item(
-                                ui,
-                                item,
-                                width,
-                                presentation,
-                                &element_choices,
-                            ),
+                            ToolbarBehavior::ElementsRoleDropdown => {
+                                self.elements_toolbar_item(ui, &t, item, width, &element_choices)
+                            }
                             ToolbarBehavior::ShowHideDropdown => self.show_hide_toolbar_item(
                                 ui,
+                                &t,
                                 item,
                                 width,
-                                presentation,
                                 availability.story_map_visible,
                             ),
                             ToolbarBehavior::ViewsDropdown => {
-                                self.views_toolbar_item(ui, item, width, presentation, availability)
+                                self.views_toolbar_item(ui, &t, item, width, availability)
                             }
                             ToolbarBehavior::StylesInlineGroup
-                            | ToolbarBehavior::AlignmentInlineGroup => self
-                                .formatting_inline_group_button(
-                                    ui,
-                                    item,
-                                    width,
-                                    presentation,
-                                    surface,
-                                ),
+                            | ToolbarBehavior::AlignmentInlineGroup => {
+                                self.formatting_inline_group_button(ui, &t, item, width, surface)
+                            }
                             ToolbarBehavior::None | ToolbarBehavior::OverflowMenu => {
                                 if matches!(
                                     item.layout,
@@ -1339,24 +844,26 @@ impl ScriptCraftApp {
                                 ) {
                                     ui.add_space(width);
                                 } else {
-                                    self.toolbar_action_button(ui, item, width, presentation);
+                                    self.toolbar_tile(ui, &t, item, width);
                                 }
                             }
                         });
                     }
-                    if !allocation.overflow.is_empty() && allocation.overflow_indicator.is_some() {
+                    if let Some(indicator) = allocation
+                        .overflow_indicator
+                        .filter(|_| !allocation.overflow.is_empty())
+                    {
                         if !first {
-                            ui.add_space(TOOLBAR_ITEM_GAP);
+                            ui.add_space(t.space.xs);
                         }
                         ui.allocate_ui_with_layout(
-                            Vec2::new(allocation.overflow_width, ui.spacing().interact_size.y),
-                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                            Vec2::new(allocation.overflow_width, kit::TOOLBAR_TILE_HEIGHT),
+                            egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
                                 self.toolbar_overflow_menu(
                                     ui,
-                                    allocation
-                                        .overflow_indicator
-                                        .expect("configured overflow indicator checked above"),
+                                    &t,
+                                    indicator,
                                     &allocation.overflow,
                                     surface,
                                     &element_choices,
@@ -1367,19 +874,17 @@ impl ScriptCraftApp {
                     ui.add_space(TOOLBAR_ROW_PADDING);
                 },
             );
-            ui.add_space(TOOLBAR_BOTTOM_PADDING);
+            ui.add_space(kit::TOOLBAR_PADDING);
         });
-        if palette.border != Color32::TRANSPARENT {
-            let toolbar_rect = ui.max_rect().intersect(ui.clip_rect());
-            let y = toolbar_rect.bottom() - 0.5;
-            ui.painter().line_segment(
-                [
-                    egui::pos2(toolbar_rect.left(), y),
-                    egui::pos2(toolbar_rect.right(), y),
-                ],
-                egui::Stroke::new(TOOLBAR_BOTTOM_BORDER_WIDTH, palette.border),
-            );
-        }
+        let toolbar_rect = ui.max_rect().intersect(ui.clip_rect());
+        let y = toolbar_rect.bottom() - 0.5;
+        ui.painter().line_segment(
+            [
+                egui::pos2(toolbar_rect.left(), y),
+                egui::pos2(toolbar_rect.right(), y),
+            ],
+            egui::Stroke::new(t.stroke.thin, t.colors.bar_border),
+        );
     }
 }
 

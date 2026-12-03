@@ -57,50 +57,38 @@ impl MaterialIconWeight {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum MaterialIconOpticalSize {
-    Size20,
     Size24,
-    Size48,
 }
 
 impl MaterialIconOpticalSize {
     fn value(self) -> f32 {
         match self {
-            Self::Size20 => 20.0,
             Self::Size24 => 24.0,
-            Self::Size48 => 48.0,
         }
     }
 
     fn family_value(self) -> u16 {
         match self {
-            Self::Size20 => 20,
             Self::Size24 => 24,
-            Self::Size48 => 48,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum MaterialIconGrade {
-    Minus50,
     Zero,
-    Plus200,
 }
 
 impl MaterialIconGrade {
     fn value(self) -> f32 {
         match self {
-            Self::Minus50 => -50.0,
             Self::Zero => 0.0,
-            Self::Plus200 => 200.0,
         }
     }
 
     fn family_value(self) -> i16 {
         match self {
-            Self::Minus50 => -50,
             Self::Zero => 0,
-            Self::Plus200 => 200,
         }
     }
 }
@@ -144,25 +132,12 @@ impl MaterialIconAxisOverrides {
 }
 
 /// Adds a bounded set of native faces without replacing other app fonts.
-///
-/// All standard weights are registered at the application default optical size
-/// and grade. Additional optical-size/grade pairs are registered only when a
-/// toolbar icon explicitly requests that complete axis combination.
-pub(crate) fn install(context: &egui::Context, custom_axes: &[MaterialIconAxes]) {
-    let mut registered_axes = Vec::with_capacity(STANDARD_WEIGHTS.len() + custom_axes.len());
+pub(crate) fn install(context: &egui::Context) {
     for weight in STANDARD_WEIGHTS {
-        registered_axes.push(MaterialIconAxes {
+        let axes = MaterialIconAxes {
             weight,
             ..MaterialIconAxes::DEFAULT
-        });
-    }
-    for axes in custom_axes.iter().copied() {
-        if !registered_axes.contains(&axes) {
-            registered_axes.push(axes);
-        }
-    }
-
-    for axes in registered_axes {
+        };
         add_face(context, IconStyle::Filled, axes, 1.0);
         add_face(context, IconStyle::Outlined, axes, 0.0);
     }

@@ -150,26 +150,11 @@ fn show_child_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui, ctx: &egui::Co
     egui::Panel::top("title-page-toolbar")
         .frame(egui::Frame::NONE.fill(palette.toolbar.background))
         .show_separator_line(false)
-        .exact_size(crate::chrome::toolbar_layout::toolbar_content_height(
-            &ctx.global_style(),
-        ))
+        .exact_size(crate::chrome::kit::TOOLBAR_HEIGHT)
         .show(ui, |ui| {
             ui.scope(|ui| {
                 app.toolbar_for_surface(ui, EditorSurface::TitlePage, true);
             });
-            if palette.toolbar.border != egui::Color32::TRANSPARENT {
-                let rect = ui.max_rect().intersect(ui.clip_rect());
-                ui.painter().line_segment(
-                    [
-                        egui::pos2(rect.left(), rect.bottom() - 0.5),
-                        egui::pos2(rect.right(), rect.bottom() - 0.5),
-                    ],
-                    egui::Stroke::new(
-                        crate::chrome::toolbar_layout::TOOLBAR_BOTTOM_BORDER_WIDTH,
-                        palette.toolbar.border,
-                    ),
-                );
-            }
         });
 
     let page = app.view.page_geometry.visible_page(

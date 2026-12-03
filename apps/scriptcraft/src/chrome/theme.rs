@@ -156,14 +156,6 @@ pub(crate) struct StoryMapPalette {
 pub(crate) struct ToolbarPalette {
     pub(crate) background: Color32,
     pub(crate) border: Color32,
-    pub(crate) formatting_separator: Color32,
-    pub(crate) foreground: Color32,
-    pub(crate) disabled_foreground: Color32,
-    pub(crate) hover_fill: Color32,
-    pub(crate) selected_fill: Color32,
-    pub(crate) hover_foreground: Color32,
-    pub(crate) pressed_fill: Color32,
-    pub(crate) open_fill: Color32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -349,14 +341,6 @@ impl ApplicationPalette {
             toolbar: ToolbarPalette {
                 background: c.bar,
                 border: c.bar_border,
-                formatting_separator: c.separator,
-                foreground: c.text_secondary,
-                disabled_foreground: c.text_disabled,
-                hover_fill: c.fill_hover,
-                selected_fill: c.fill_selected,
-                hover_foreground: c.text,
-                pressed_fill: c.fill_pressed,
-                open_fill,
             },
             script_workspace: ScriptWorkspacePalette {
                 background: c.workspace,

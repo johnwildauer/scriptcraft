@@ -14,8 +14,8 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 - `apps/scriptcraft/src/chrome/navigator.rs` — Navigator panel ([requirements](../../requirements/features/navigator.md)): scene list over the Story Map scene projection, jump by selection command
 - `apps/scriptcraft/src/chrome/find_bar.rs` — find bar ([Find and replace](find-replace.md))
 - `apps/scriptcraft/src/chrome/toolbar_items.rs::ConfiguredToolbars` — resolved main and Title Page item vectors
-- `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar and overflow rendering, Show/Hide and Views dropdowns
-- `apps/scriptcraft/src/chrome/toolbar_layout.rs` — toolbar metrics, allocation, icon paint, formatting-group geometry
+- `apps/scriptcraft/src/chrome/toolbar.rs` — toolbar row, item dispatch, overflow menu, Show/Hide and Views dropdowns, built from kit toolbar controls
+- `apps/scriptcraft/src/chrome/toolbar_layout.rs` — width measurement, overflow allocation, live enablement
 - `apps/scriptcraft/src/chrome/status_bar.rs` — status bar, guidance projection, diagnostics row
 - `apps/scriptcraft/src/chrome/focus_mode.rs::FocusModeController` — pending/confirmed fullscreen state
 - `apps/scriptcraft/src/commands/dispatch.rs` — the single desktop dispatcher

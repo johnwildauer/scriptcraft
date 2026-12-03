@@ -224,6 +224,303 @@ pub(crate) fn icon_button(
     response.on_hover_text(name)
 }
 
+pub(crate) const TOOLBAR_TILE_HEIGHT: f32 = 38.0;
+pub(crate) const TOOLBAR_PADDING: f32 = 3.0;
+pub(crate) const TOOLBAR_HEIGHT: f32 = TOOLBAR_TILE_HEIGHT + 2.0 * TOOLBAR_PADDING;
+const TOOLBAR_TILE_MIN_WIDTH: f32 = 44.0;
+const TOOLBAR_ICON_CENTER: f32 = 13.0;
+const TOOLBAR_CAPTION_CENTER: f32 = 29.0;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ToolbarItem<'a> {
+    pub(crate) icon: MaterialIcon,
+    pub(crate) label: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) chevron: bool,
+    pub(crate) selected: bool,
+}
+
+fn toolbar_caption_width(ui: &egui::Ui, t: &Tokens, label: &str) -> f32 {
+    text_galley(ui, label, t.font(t.text.small), t.colors.text)
+        .size()
+        .x
+        + 2.0 * t.space.sm
+}
+
+fn paint_toolbar_caption(
+    ui: &egui::Ui,
+    t: &Tokens,
+    rect: egui::Rect,
+    label: &str,
+    color: egui::Color32,
+) {
+    let galley = text_galley(ui, label, t.font(t.text.small), color);
+    let left_center = egui::pos2(
+        rect.center().x - galley.size().x / 2.0,
+        rect.top() + TOOLBAR_CAPTION_CENTER,
+    );
+    paint_galley(ui, left_center, galley);
+}
+
+pub(crate) fn toolbar_item_width(ui: &egui::Ui, t: &Tokens, label: &str, chevron: bool) -> f32 {
+    TOOLBAR_TILE_MIN_WIDTH
+        .max(toolbar_caption_width(ui, t, label))
+        .max(t.size.icon_lg + if chevron { t.size.icon_sm } else { 0.0 } + 2.0 * t.space.sm)
+}
+
+pub(crate) fn toolbar_item(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    item: ToolbarItem<'_>,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, TOOLBAR_TILE_HEIGHT), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, look.enabled, item.selected, item.name)
+    });
+
+    let c = &t.colors;
+    let rest = if item.selected || open {
+        c.fill_selected
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    let fill = if look.enabled {
+        hover_mix(ui, t, &response, look, rest, c.fill_hover, c.fill_pressed)
+    } else {
+        rest
+    };
+    let content = if !look.enabled {
+        c.text_disabled
+    } else if item.selected || open || look.hovered || look.pressed {
+        c.text
+    } else {
+        c.text_secondary
+    };
+
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(t.radius.md), fill);
+    let icon = icon_galley(ui, t, item.icon, t.size.icon_lg, content);
+    let chevron = item.chevron.then(|| {
+        icon_galley(
+            ui,
+            t,
+            material_font::icons::ICON_KEYBOARD_ARROW_DOWN.outlined(),
+            t.size.icon_sm,
+            content,
+        )
+    });
+    let total = icon.size().x + chevron.as_ref().map_or(0.0, |g| g.size().x);
+    let y = rect.top() + TOOLBAR_ICON_CENTER;
+    let mut x = rect.center().x - total / 2.0;
+    let icon_width = icon.size().x;
+    paint_galley(ui, egui::pos2(x, y), icon);
+    x += icon_width;
+    if let Some(chevron) = chevron {
+        paint_galley(ui, egui::pos2(x, y), chevron);
+    }
+    paint_toolbar_caption(ui, t, rect, item.label, content);
+    if look.focused {
+        focus_ring(ui, t, rect, t.radius.md);
+    }
+    response
+}
+
+const TOOLBAR_CELL_WIDTH: f32 = 30.0;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ToolbarChoice<'a> {
+    pub(crate) icon: MaterialIcon,
+    pub(crate) name: &'a str,
+    pub(crate) selected: bool,
+}
+
+pub(crate) fn toolbar_group_width(ui: &egui::Ui, t: &Tokens, label: &str, count: usize) -> f32 {
+    (count as f32 * TOOLBAR_CELL_WIDTH + 2.0 * t.space.xxs)
+        .max(toolbar_caption_width(ui, t, label))
+        .max(TOOLBAR_TILE_MIN_WIDTH)
+}
+
+pub(crate) fn toolbar_group(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    choices: &[ToolbarChoice<'_>],
+    width: f32,
+) -> Option<usize> {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, TOOLBAR_TILE_HEIGHT), egui::Sense::hover());
+    let c = &t.colors;
+    let preview = preview_look(ui);
+    let enabled = preview.map_or_else(|| ui.is_enabled(), |p| p.enabled);
+    let tray_width = choices.len() as f32 * TOOLBAR_CELL_WIDTH + 2.0 * t.space.xxs;
+    let tray = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.top() + TOOLBAR_ICON_CENTER),
+        egui::vec2(tray_width, t.size.control_sm),
+    );
+    ui.painter().rect_filled(
+        tray,
+        egui::CornerRadius::same(t.radius.md),
+        if enabled {
+            c.fill
+        } else {
+            c.fill.gamma_multiply(0.5)
+        },
+    );
+    let first_unselected = choices.iter().position(|ch| !ch.selected);
+    let mut clicked = None;
+    for (i, choice) in choices.iter().enumerate() {
+        let cell_rect = egui::Rect::from_min_max(
+            egui::pos2(
+                tray.left() + t.space.xxs + TOOLBAR_CELL_WIDTH * i as f32,
+                tray.top() + t.space.xxs,
+            ),
+            egui::pos2(
+                tray.left() + t.space.xxs + TOOLBAR_CELL_WIDTH * (i + 1) as f32,
+                tray.bottom() - t.space.xxs,
+            ),
+        );
+        let cell_response = ui.interact(cell_rect, response.id.with(i), egui::Sense::click());
+        let look = match preview {
+            Some(p) if Some(i) == first_unselected => p,
+            Some(p) => Look {
+                hovered: false,
+                pressed: false,
+                focused: false,
+                ..p
+            },
+            None => resolve_look(ui, &cell_response),
+        };
+        let rest = if choice.selected {
+            c.fill_selected
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        let fill = if enabled {
+            hover_mix(
+                ui,
+                t,
+                &cell_response,
+                look,
+                rest,
+                c.fill_hover,
+                c.fill_pressed,
+            )
+        } else {
+            rest
+        };
+        ui.painter()
+            .rect_filled(cell_rect, egui::CornerRadius::same(t.radius.sm), fill);
+        let color = if !enabled {
+            c.text_disabled
+        } else if choice.selected || look.hovered || look.pressed {
+            c.text
+        } else {
+            c.text_secondary
+        };
+        let galley = icon_galley(ui, t, choice.icon, t.size.icon, color);
+        let left_center = egui::pos2(
+            cell_rect.center().x - galley.size().x / 2.0,
+            cell_rect.center().y,
+        );
+        paint_galley(ui, left_center, galley);
+        cell_response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, enabled, choice.selected, choice.name)
+        });
+        if look.focused {
+            focus_ring(ui, t, cell_rect, t.radius.sm);
+        }
+        if clicked.is_none() && cell_response.clicked() {
+            clicked = Some(i);
+        }
+        cell_response.on_hover_text(choice.name);
+    }
+    paint_toolbar_caption(
+        ui,
+        t,
+        rect,
+        label,
+        if enabled {
+            c.text_secondary
+        } else {
+            c.text_disabled
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, enabled, label));
+    clicked
+}
+
+pub(crate) fn toolbar_select(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    label: &str,
+    value: &str,
+    name: &str,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, TOOLBAR_TILE_HEIGHT), egui::Sense::click());
+    let look = resolve_look(ui, &response);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, look.enabled, name));
+
+    let c = &t.colors;
+    let field = egui::Rect::from_center_size(
+        egui::pos2(rect.center().x, rect.top() + TOOLBAR_ICON_CENTER),
+        egui::vec2(rect.width() - 2.0 * t.space.xxs, t.size.control_sm),
+    );
+    let stroke_color = if look.hovered || look.pressed || open {
+        c.border_hover
+    } else {
+        c.border
+    };
+    ui.painter().rect(
+        field,
+        egui::CornerRadius::same(t.radius.md),
+        if look.enabled {
+            c.field
+        } else {
+            c.surface_sunken
+        },
+        egui::Stroke::new(t.stroke.thin, stroke_color),
+        egui::StrokeKind::Inside,
+    );
+    let (icon_color, value_color, caption_color) = if look.enabled {
+        (c.text_secondary, c.text, c.text_secondary)
+    } else {
+        (c.text_disabled, c.text_disabled, c.text_disabled)
+    };
+    let icon = icon_galley(
+        ui,
+        t,
+        material_font::icons::ICON_UNFOLD_MORE.outlined(),
+        t.size.icon_sm,
+        icon_color,
+    );
+    let icon_left = field.right() - t.space.sm - icon.size().x;
+    paint_galley(ui, egui::pos2(icon_left, field.center().y), icon);
+    let value_galley = text_galley(ui, value, t.font(t.text.body), value_color);
+    let value_left = field.left() + t.space.md;
+    let clip = egui::Rect::from_min_max(
+        egui::pos2(value_left, field.top()),
+        egui::pos2(icon_left - t.space.xs, field.bottom()),
+    );
+    let value_pos = (egui::pos2(value_left, field.center().y)
+        - egui::vec2(0.0, value_galley.size().y / 2.0))
+    .round_to_pixels(ui.pixels_per_point());
+    ui.painter()
+        .with_clip_rect(clip)
+        .galley(value_pos, value_galley, egui::Color32::PLACEHOLDER);
+    paint_toolbar_caption(ui, t, rect, label, caption_color);
+    if look.focused {
+        focus_ring(ui, t, field, t.radius.md);
+    }
+    response
+}
+
 pub(crate) fn list_row(
     ui: &mut egui::Ui,
     t: &Tokens,
@@ -452,9 +749,7 @@ pub(crate) fn segmented(
         };
         let color = if !enabled {
             c.text_disabled
-        } else if is_selected {
-            c.text
-        } else if look.hovered {
+        } else if is_selected || look.hovered {
             c.text
         } else {
             c.text_secondary
@@ -810,8 +1105,14 @@ fn paint_menu_row(
             .size()
             .x
     });
+    let both_leading = row.checked.is_some() && row.icon.is_some();
+    let leading = if both_leading {
+        2.0 * MENU_LEADING_SLOT
+    } else {
+        MENU_LEADING_SLOT
+    };
     let width = t.space.md
-        + MENU_LEADING_SLOT
+        + leading
         + label_width
         + shortcut_width.map_or(0.0, |w| t.space.xl + w)
         + if chevron {
@@ -863,7 +1164,8 @@ fn paint_menu_row(
 
     let y = rect.center().y;
     let left = rect.left() + t.space.md;
-    if row.checked == Some(true) {
+    let check = row.checked == Some(true);
+    if check {
         paint_galley(
             ui,
             egui::pos2(left, y),
@@ -875,16 +1177,22 @@ fn paint_menu_row(
                 text,
             ),
         );
-    } else if let Some(icon) = row.icon {
+    }
+    if let Some(icon) = row.icon.filter(|_| both_leading || !check) {
+        let icon_left = if both_leading {
+            left + MENU_LEADING_SLOT
+        } else {
+            left
+        };
         paint_galley(
             ui,
-            egui::pos2(left, y),
+            egui::pos2(icon_left, y),
             icon_galley(ui, t, icon, t.size.icon, text),
         );
     }
     paint_galley(
         ui,
-        egui::pos2(left + MENU_LEADING_SLOT, y),
+        egui::pos2(left + leading, y),
         text_galley(ui, row.label, t.font(t.text.body), text),
     );
     let mut right = rect.right() - t.space.md;

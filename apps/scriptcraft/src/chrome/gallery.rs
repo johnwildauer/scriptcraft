@@ -314,6 +314,109 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
         });
     }
 
+    section(ui, t, "Toolbar");
+    const ALIGN_ICONS: [MaterialIcon; 4] = [
+        icons::ICON_FORMAT_ALIGN_LEFT,
+        icons::ICON_FORMAT_ALIGN_CENTER,
+        icons::ICON_FORMAT_ALIGN_RIGHT,
+        icons::ICON_FORMAT_ALIGN_JUSTIFY,
+    ];
+    const ALIGN_NAMES: [&str; 4] = ["Left", "Center", "Right", "Justify"];
+    ui.horizontal(|ui| {
+        let width = kit::toolbar_item_width(ui, t, "Save", false);
+        let save = kit::ToolbarItem {
+            icon: icons::ICON_SAVE.outlined(),
+            label: "Save",
+            name: "Save",
+            chevron: false,
+            selected: false,
+        };
+        if kit::toolbar_item(ui, t, save, width).clicked() {
+            state.last_action = "Save".to_owned();
+        }
+        let width = kit::toolbar_item_width(ui, t, "Views", true);
+        let views = kit::ToolbarItem {
+            icon: icons::ICON_WEB_ASSET.outlined(),
+            label: "Views",
+            name: "Views",
+            chevron: true,
+            selected: false,
+        };
+        let response = kit::toolbar_item(ui, t, views, width);
+        demo_menu(t, state, &response);
+        let width = kit::toolbar_group_width(ui, t, "Styles", 3);
+        let styles = [
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_BOLD,
+                name: "Bold",
+                selected: state.bold,
+            },
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_ITALIC,
+                name: "Italic",
+                selected: state.italic,
+            },
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_UNDERLINED,
+                name: "Underline",
+                selected: state.underline,
+            },
+        ];
+        match kit::toolbar_group(ui, t, "Styles", &styles, width) {
+            Some(0) => state.bold = !state.bold,
+            Some(1) => state.italic = !state.italic,
+            Some(2) => state.underline = !state.underline,
+            _ => {}
+        }
+        let width = kit::toolbar_group_width(ui, t, "Alignment", 4);
+        let align: [kit::ToolbarChoice; 4] = std::array::from_fn(|i| kit::ToolbarChoice {
+            icon: ALIGN_ICONS[i],
+            name: ALIGN_NAMES[i],
+            selected: state.align_index == i,
+        });
+        if let Some(i) = kit::toolbar_group(ui, t, "Alignment", &align, width) {
+            state.align_index = i;
+        }
+        kit::toolbar_select(ui, t, "Elements", "Action", "Elements", 128.0);
+    });
+    for (selected, chevron) in [(false, false), (false, true), (true, false)] {
+        states_row(ui, t, |ui, t| {
+            let width = kit::toolbar_item_width(ui, t, "Views", chevron);
+            let item = kit::ToolbarItem {
+                icon: icons::ICON_WEB_ASSET.outlined(),
+                label: "Views",
+                name: "Views",
+                chevron,
+                selected,
+            };
+            kit::toolbar_item(ui, t, item, width);
+        });
+    }
+    states_row(ui, t, |ui, t| {
+        let width = kit::toolbar_group_width(ui, t, "Styles", 3);
+        let choices = [
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_BOLD,
+                name: "Bold",
+                selected: true,
+            },
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_ITALIC,
+                name: "Italic",
+                selected: false,
+            },
+            kit::ToolbarChoice {
+                icon: icons::ICON_FORMAT_UNDERLINED,
+                name: "Underline",
+                selected: false,
+            },
+        ];
+        kit::toolbar_group(ui, t, "Styles", &choices, width);
+    });
+    states_row(ui, t, |ui, t| {
+        kit::toolbar_select(ui, t, "Elements", "Action", "Elements", 128.0);
+    });
+
     section(ui, t, "ListRow");
     const ROWS: [(&str, &str); 6] = [
         ("Scene Heading", "⌘1"),
@@ -603,20 +706,25 @@ fn toolbar_activate(state: &mut GalleryState, name: &str) {
 fn toolbar_row(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
     let frame = egui::Frame::new()
         .fill(t.colors.bar)
-        .inner_margin(egui::Margin::symmetric(8, 7))
+        .inner_margin(egui::Margin::symmetric(4, kit::TOOLBAR_PADDING as i8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let width = ui.available_width();
             ui.horizontal(|ui| {
                 let gap = t.space.xs;
                 ui.spacing_mut().item_spacing.x = gap;
+                let widths: Vec<f32> = TOOLBAR_ITEMS
+                    .iter()
+                    .map(|(_, name)| kit::toolbar_item_width(ui, t, name, false))
+                    .collect();
                 let pitch = t.size.control + gap;
                 let separator_cost = t.stroke.thin + gap;
                 let fit = |available: f32| {
                     let mut used = 0.0;
                     let mut count = 0;
-                    for i in 0..TOOLBAR_ITEMS.len() {
-                        let cost = pitch
+                    for (i, w) in widths.iter().enumerate() {
+                        let cost = w
+                            + gap
                             + if i > 0 && TOOLBAR_SEPARATORS_AFTER.contains(&(i - 1)) {
                                 separator_cost
                             } else {
@@ -637,7 +745,14 @@ fn toolbar_row(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
                 };
                 for (i, (icon, name)) in TOOLBAR_ITEMS.into_iter().take(shown).enumerate() {
                     let selected = toolbar_toggle(state, name).is_some_and(|v| *v);
-                    if kit::icon_button(ui, t, icon, name, selected).clicked() {
+                    let item = kit::ToolbarItem {
+                        icon: icon.outlined(),
+                        label: name,
+                        name,
+                        chevron: false,
+                        selected,
+                    };
+                    if kit::toolbar_item(ui, t, item, widths[i]).clicked() {
                         toolbar_activate(state, name);
                     }
                     if TOOLBAR_SEPARATORS_AFTER.contains(&i) && i + 1 < shown {
@@ -849,11 +964,16 @@ fn demo_menu(t: &Tokens, state: &mut GalleryState, anchor: &egui::Response) {
             },
         );
         kit::menu_separator(ui, t);
-        for (label, value) in [
-            ("Show Ruler", &mut state.show_ruler),
-            ("Show Invisibles", &mut state.show_invisibles),
+        for (label, icon, value) in [
+            (
+                "Show Ruler",
+                Some(icons::ICON_VISIBILITY),
+                &mut state.show_ruler,
+            ),
+            ("Show Invisibles", None, &mut state.show_invisibles),
         ] {
             let row = kit::MenuRow {
+                icon,
                 checked: Some(*value),
                 ..kit::MenuRow::new(label)
             };

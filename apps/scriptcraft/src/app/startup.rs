@@ -3,7 +3,7 @@
 use crate::documents::{replacement_protocol, save::fresh_document_title_for_builtin_template};
 use crate::{
     app::ScriptCraftApp,
-    chrome::{gallery, menu, theme, toolbar_items},
+    chrome::{gallery, menu, theme},
     presentation::{document_font, material_font, runtime_icon},
     settings::{SettingsStore, ThemeChoice},
     StartupFailureKind,
@@ -243,7 +243,7 @@ pub(crate) fn menu_platform_argument(choice: menu::MenuPlatformChoice) -> OsStri
 fn native_options(initial_title: &str) -> Result<eframe::NativeOptions, String> {
     let window_state = scriptcraft_fdx::WindowState::DEFAULT;
     let icon = runtime_icon::egui_icon()?;
-    let mut options = eframe::NativeOptions {
+    let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(initial_title)
             .with_icon(std::sync::Arc::new(icon))
@@ -378,7 +378,7 @@ pub(crate) fn run() -> eframe::Result {
             });
 
             let document_font_store = document_font::install(&cc.egui_ctx);
-            material_font::install(&cc.egui_ctx, &toolbar_items::custom_material_icon_axes());
+            material_font::install(&cc.egui_ctx);
             ScriptCraftApp::new_with_startup(
                 menu_policy,
                 startup.menu_platform,

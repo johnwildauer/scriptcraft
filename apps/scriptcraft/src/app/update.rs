@@ -4,7 +4,6 @@ use crate::app;
 use crate::app::{RootDocumentView, ScriptCraftApp};
 use crate::chrome::status_bar::status_modifiers_changed;
 use crate::chrome::status_bar::DiagnosticProjection;
-use crate::chrome::toolbar_layout::toolbar_content_height;
 use crate::commands::CommandInvocation;
 use crate::presentation::geometry::finite_pos;
 use crate::{
@@ -99,7 +98,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     egui::Panel::top("titlebar-toolbar")
         .frame(chrome_frame(app.theme_palette.toolbar))
         .show_separator_line(false)
-        .exact_size(toolbar_content_height(&ctx.global_style()))
+        .exact_size(crate::chrome::kit::TOOLBAR_HEIGHT)
         .show(ui, |ui| app.toolbar(ui));
     let viewport_rect = ctx.content_rect();
     let page_number = app.view.page_geometry.visible_page(
@@ -261,7 +260,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
         }
         scene_interaction
     });
-    let mut scene_interaction = central.inner;
+    let scene_interaction = central.inner;
     let availability = app.app_command_availability();
     let higher_priority_input_owner = availability.modal_blocked
         || availability.replacement_pending
@@ -550,8 +549,8 @@ impl eframe::App for ScriptCraftApp {
                     )
                 });
                 let type_rect = type_dialog::rect(&self.script_note_workspace);
-                (!note_rect.is_some_and(|rect| rect.contains(screen_pos))
-                    && !type_rect.is_some_and(|rect| rect.contains(screen_pos)))
+                !note_rect.is_some_and(|rect| rect.contains(screen_pos))
+                    && !type_rect.is_some_and(|rect| rect.contains(screen_pos))
             });
             if outside_note_click {
                 self.script_note_workspace.dismiss();

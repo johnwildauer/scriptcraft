@@ -2,42 +2,32 @@ use crate::presentation::material_font::{
     icons::{
         ICON_ARTICLE, ICON_BOOK_5, ICON_CANCEL, ICON_DASHBOARD, ICON_DOUBLE_ARROW, ICON_DRAFT,
         ICON_FILE_OPEN, ICON_FORMAT_ALIGN_LEFT, ICON_FORMAT_BOLD, ICON_FORMAT_ITALIC,
-        ICON_FORMAT_STRIKETHROUGH, ICON_FORMAT_UNDERLINED, ICON_GRID_VIEW,
-        ICON_KEYBOARD_ARROW_DOWN, ICON_LEADERBOARD, ICON_LIST_2, ICON_NOTES, ICON_PICTURE_AS_PDF,
-        ICON_SAVE, ICON_SAVE_AS, ICON_TABLE, ICON_TEXT_FIELDS, ICON_UPLOAD_FILE, ICON_VIEW_LIST,
-        ICON_VISIBILITY, ICON_WEB_ASSET,
+        ICON_FORMAT_STRIKETHROUGH, ICON_FORMAT_UNDERLINED, ICON_GRID_VIEW, ICON_LEADERBOARD,
+        ICON_LIST_2, ICON_NOTES, ICON_PICTURE_AS_PDF, ICON_SAVE, ICON_SAVE_AS, ICON_TABLE,
+        ICON_TEXT_FIELDS, ICON_UPLOAD_FILE, ICON_VIEW_LIST, ICON_VISIBILITY, ICON_WEB_ASSET,
     },
     MaterialIcon,
 };
-use crate::presentation::material_font::{MaterialIconAxes, MaterialIconAxisOverrides};
 use crate::settings::Settings;
-use eframe::egui::Color32;
 use scriptcraft_commands::{Command, CommandId, ScriptViewMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ToolbarIconVariant {
     Filled,
-    Outlined,
 }
 
 const SHOW_HIDE_GRAPHIC: ToolbarGraphic = ToolbarGraphic::IconDisclosure {
     primary: IconSpec::new(ICON_VISIBILITY),
-    disclosure: IconSpec::new(ICON_KEYBOARD_ARROW_DOWN),
 };
 
 const VIEWS_GRAPHIC: ToolbarGraphic = ToolbarGraphic::IconDisclosure {
     primary: IconSpec::new(ICON_WEB_ASSET),
-    disclosure: IconSpec::new(ICON_KEYBOARD_ARROW_DOWN),
 };
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct IconSpec {
     pub(super) icon: MaterialIcon,
     pub(super) variant: Option<ToolbarIconVariant>,
-    pub(super) material_axes: Option<MaterialIconAxisOverrides>,
-    pub(super) point_size: Option<f32>,
-    pub(super) enabled_color: Option<Color32>,
-    pub(super) disabled_color: Option<Color32>,
 }
 
 impl IconSpec {
@@ -45,49 +35,7 @@ impl IconSpec {
         Self {
             icon,
             variant: None,
-            material_axes: None,
-            point_size: None,
-            enabled_color: None,
-            disabled_color: None,
         }
-    }
-}
-
-/// Returns non-default optical-size/grade combinations used by every built-in
-/// toolbar item, independent of the user's configured toolbar membership.
-pub(crate) fn custom_material_icon_axes() -> Vec<MaterialIconAxes> {
-    let mut axes = Vec::new();
-    for item in BUILTIN_TOOLBAR_ITEM_CATALOG.iter().copied() {
-        match item.graphic {
-            ToolbarGraphic::Icon(icon) => add_custom_axes(icon, &mut axes),
-            ToolbarGraphic::Icons(icons) => {
-                for icon in icons.iter().copied() {
-                    add_custom_axes(icon, &mut axes);
-                }
-            }
-            ToolbarGraphic::IconDisclosure {
-                primary,
-                disclosure,
-            } => {
-                add_custom_axes(primary, &mut axes);
-                add_custom_axes(disclosure, &mut axes);
-            }
-            ToolbarGraphic::None | ToolbarGraphic::TextDropdown => {}
-        }
-    }
-    axes
-}
-
-fn add_custom_axes(icon: IconSpec, axes: &mut Vec<MaterialIconAxes>) {
-    let Some(overrides) = icon.material_axes else {
-        return;
-    };
-    let resolved = overrides.resolve(MaterialIconAxes::DEFAULT);
-    if (resolved.optical_size != MaterialIconAxes::DEFAULT.optical_size
-        || resolved.grade != MaterialIconAxes::DEFAULT.grade)
-        && !axes.contains(&resolved)
-    {
-        axes.push(resolved);
     }
 }
 
@@ -100,7 +48,6 @@ pub(super) enum ToolbarGraphic {
     /// The disclosure icon has its own size and foreground overrides.
     IconDisclosure {
         primary: IconSpec,
-        disclosure: IconSpec,
     },
     /// The selected value is supplied by the behavior adapter, not this graphic.
     TextDropdown,
@@ -134,29 +81,14 @@ pub(super) enum ToolbarLayoutPolicy {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ItemPresentationOverrides {
-    pub(super) enabled_color: Option<Color32>,
-    pub(super) disabled_color: Option<Color32>,
-}
-
-impl ItemPresentationOverrides {
-    pub(super) const NONE: Self = Self {
-        enabled_color: None,
-        disabled_color: None,
-    };
-}
-
-#[derive(Debug, Clone, Copy)]
 pub(super) struct ToolbarItemSpec {
     pub(super) id: &'static str,
     pub(super) label: &'static str,
     pub(super) accessibility_name: &'static str,
-    pub(super) caption_visible: bool,
     pub(super) graphic: ToolbarGraphic,
     pub(super) behavior: ToolbarBehavior,
     pub(super) enablement: EnablementPolicy,
     pub(super) layout: ToolbarLayoutPolicy,
-    pub(super) presentation: ItemPresentationOverrides,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,12 +171,10 @@ const fn script_view_item(choice: ViewsChoiceSpec) -> ToolbarItemSpec {
         id: choice.id,
         label: choice.label,
         accessibility_name: choice.label,
-        caption_visible: true,
         graphic: ToolbarGraphic::Icon(choice.icon),
         behavior: ToolbarBehavior::ScriptView(mode),
         enablement: EnablementPolicy::Enabled,
         layout: ToolbarLayoutPolicy::Measured,
-        presentation: ItemPresentationOverrides::NONE,
     }
 }
 
@@ -334,12 +264,10 @@ const fn action(
         id,
         label,
         accessibility_name: label,
-        caption_visible: true,
         graphic: ToolbarGraphic::Icon(IconSpec::new(icon)),
         behavior: ToolbarBehavior::Action(action),
         enablement: EnablementPolicy::Enabled,
         layout: ToolbarLayoutPolicy::Measured,
-        presentation: ItemPresentationOverrides::NONE,
     }
 }
 
@@ -362,48 +290,40 @@ const STYLE_INLINE_GROUP_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "styles",
     label: "Styles",
     accessibility_name: "Styles",
-    caption_visible: true,
     graphic: ToolbarGraphic::Icons(&STYLE_GROUP_ICONS),
     behavior: ToolbarBehavior::StylesInlineGroup,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 
 const ALIGNMENT_INLINE_GROUP_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "alignment",
     label: "Alignment",
     accessibility_name: "Alignment",
-    caption_visible: true,
     graphic: ToolbarGraphic::Icons(&ALIGNMENT_GROUP_ICONS),
     behavior: ToolbarBehavior::AlignmentInlineGroup,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 
 const FLEXIBLE_SPACE_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "flexible-space",
     label: "Flexible Space",
     accessibility_name: "Flexible Space",
-    caption_visible: false,
     graphic: ToolbarGraphic::None,
     behavior: ToolbarBehavior::None,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::FlexibleSpace,
-    presentation: ItemPresentationOverrides::NONE,
 };
 
 const CLOSE_TITLE_PAGE_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "close-title-page",
     label: "Close Title Page",
     accessibility_name: "Close Title Page",
-    caption_visible: true,
     graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_CANCEL)),
     behavior: ToolbarBehavior::Action(CommandId::WindowTitlePageClose),
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 
 const NEW_ITEM: ToolbarItemSpec = action("new", "New", ICON_DRAFT, CommandId::FileNew);
@@ -432,56 +352,46 @@ const ELEMENTS_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "elements",
     label: "Elements",
     accessibility_name: "Elements",
-    caption_visible: true,
     graphic: ToolbarGraphic::TextDropdown,
     behavior: ToolbarBehavior::ElementsRoleDropdown,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::FixedWidth(128.0),
-    presentation: ItemPresentationOverrides::NONE,
 };
 const SHOW_HIDE_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "show-hide",
     label: "Show/Hide",
     accessibility_name: "Show/Hide",
-    caption_visible: true,
     graphic: SHOW_HIDE_GRAPHIC,
     behavior: ToolbarBehavior::ShowHideDropdown,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 const VIEWS_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "views",
     label: "Views",
     accessibility_name: "Views",
-    caption_visible: true,
     graphic: VIEWS_GRAPHIC,
     behavior: ToolbarBehavior::ViewsDropdown,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 const EXPORT_TEXT_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "export-text",
     label: "Export Text",
     accessibility_name: "Export Text",
-    caption_visible: true,
     graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_UPLOAD_FILE)),
     behavior: ToolbarBehavior::None,
     enablement: EnablementPolicy::Disabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 const STATS_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     id: "stats",
     label: "Stats",
     accessibility_name: "Stats",
-    caption_visible: true,
     graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_LEADERBOARD)),
     behavior: ToolbarBehavior::None,
     enablement: EnablementPolicy::Disabled,
     layout: ToolbarLayoutPolicy::Measured,
-    presentation: ItemPresentationOverrides::NONE,
 };
 const NAVIGATOR_ITEM: ToolbarItemSpec = action(
     "navigator",
@@ -526,22 +436,18 @@ pub(super) const SPACE_ITEM_SPEC: ToolbarItemSpec = ToolbarItemSpec {
     id: "space",
     label: "Space",
     accessibility_name: "Space",
-    caption_visible: false,
     graphic: ToolbarGraphic::None,
     behavior: ToolbarBehavior::None,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::FixedSpace(72.0),
-    presentation: ItemPresentationOverrides::NONE,
 };
 
 pub(super) const OVERFLOW_ITEM_SPEC: ToolbarItemSpec = ToolbarItemSpec {
     id: "overflow",
     label: "More actions",
     accessibility_name: "Toolbar overflow",
-    caption_visible: false,
     graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_DOUBLE_ARROW)),
     behavior: ToolbarBehavior::OverflowMenu,
     enablement: EnablementPolicy::Enabled,
     layout: ToolbarLayoutPolicy::FixedWidth(32.0),
-    presentation: ItemPresentationOverrides::NONE,
 };

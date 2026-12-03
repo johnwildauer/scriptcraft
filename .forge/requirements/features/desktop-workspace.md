@@ -9,12 +9,13 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-001:** The main and Title Page toolbars show the ordered built-in items chosen by the writer's global settings ([User Settings](user-settings.md)). Repeated items, including flexible spaces, are kept; unknown items are omitted.
 - **REQ-WORK-002:** The toolbar keeps the leftmost items that fit. Overflow holds the remaining actionable items and appears only when needed and only if the configured list includes it. Flexible space is never in overflow.
 - **REQ-WORK-003:** Items show a consistent graphic, accessible caption, and enabled state. Disabled items ignore pointer and keyboard activation, take no focus, open no popup, and read as disabled to accessibility tools.
-- **REQ-WORK-004:** Show/Hide opens a two-action dropdown, in the toolbar and in overflow: Show/Hide Invisibles for the active surface, then global Show/Hide Ruler. Labels reflect current visibility; each choice dispatches once.
+- **REQ-WORK-004:** Show/Hide opens a three-action dropdown, in the toolbar and in overflow: Ruler, Outline Editor, then, after a separator, Invisibles for the active surface. Labels reflect current visibility; each choice dispatches once.
 - **REQ-WORK-005:** The Views dropdown lists Script - Normal View, Script - Page View, Script - Speed View, Beat Board, Scene View, Index Cards - Script, and Index Cards - Summary. It uses the same list in overflow, sized to its content and scrolling only when needed.
   - The first four are real choices; exactly one is checked, projected from the current root and Script mode. The last three are disabled placeholders.
 - **REQ-WORK-006:** A standalone Beat Board toolbar item switches to the Beat Board root. It follows Views in the default main toolbar.
 - **REQ-WORK-007:** The Elements control shows the exact element type of the focused Body paragraph. Its list shows every current document element type in registry order with exact labels. It never invents a selection when none resolves.
   - Choosing a type changes the focused paragraph once; the document is untouched if the change is rejected.
+- **REQ-WORK-054:** A toolbar item responds to hover, press and keyboard focus over its whole area, icon and caption. Items that represent a current state (script view, Beat Board, Navigator, text style, alignment) show it.
 - **REQ-WORK-008:** On macOS the OS-owned window header sits above the toolbar. The toolbar aligns flush with the Script View. Toolbar controls use the arrow cursor; the editing surface uses the text cursor.
 
 ### Window title
