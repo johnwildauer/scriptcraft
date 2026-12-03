@@ -42,8 +42,8 @@ fn resolve_look(ui: &egui::Ui, response: &egui::Response) -> Look {
 
 fn focus_ring(ui: &egui::Ui, t: &Tokens, rect: egui::Rect, radius: u8) {
     ui.painter().rect_stroke(
-        rect.expand(t.stroke.thick),
-        egui::CornerRadius::same(radius.saturating_add(2)),
+        rect,
+        egui::CornerRadius::same(radius),
         egui::Stroke::new(t.stroke.thick, t.colors.focus),
         egui::StrokeKind::Outside,
     );
@@ -882,7 +882,12 @@ pub(crate) fn text_field(
         })
         .inner;
     if look.focused {
-        focus_ring(ui, t, response.rect, t.radius.md);
+        ui.painter().rect_stroke(
+            response.rect,
+            egui::CornerRadius::same(t.radius.md),
+            egui::Stroke::new(t.stroke.thick, c.focus),
+            egui::StrokeKind::Inside,
+        );
     }
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, look.enabled, name);

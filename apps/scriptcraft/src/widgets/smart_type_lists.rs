@@ -21,7 +21,7 @@ const WINDOW_SIZE: [f32; 2] = [660.0, 480.0];
 const MIN_WINDOW_SIZE: [f32; 2] = [520.0, 360.0];
 const CATEGORY_PANE_WIDTH: f32 = 176.0;
 const PANE_GAP: f32 = 10.0;
-const FEEDBACK_HEIGHT: f32 = 44.0;
+const FEEDBACK_HEIGHT: f32 = 36.0;
 const PANE_HEADER_HEIGHT: f32 = 20.0;
 const FIELD_LABEL_HEIGHT: f32 = 16.0;
 const SEPARATOR_FIELD_WIDTH: f32 = 80.0;
@@ -151,13 +151,21 @@ pub(crate) fn show_window(
                 let panel_size = ui.available_size();
                 let content_width = panel_size.x;
                 let content_height = panel_size.y;
+                let has_feedback = draft.error.is_some()
+                    || draft
+                        .report
+                        .as_ref()
+                        .is_some_and(|report| report.incomplete || !report_is_empty(report));
                 let center_height = (content_height
-                    - t.size.control
-                    - FEEDBACK_HEIGHT
-                    - t.size.control
-                    - t.space.md * 3.0
-                    - (2.0 * t.stroke.thin + t.space.xs))
-                    .max(0.0);
+                    - 2.0 * t.size.control
+                    - 2.0 * t.space.md
+                    - t.space.xs
+                    - if has_feedback {
+                        FEEDBACK_HEIGHT + t.space.md
+                    } else {
+                        0.0
+                    })
+                .max(0.0);
                 ui.set_min_size(panel_size);
                 ui.horizontal(|outer| {
                     outer.spacing_mut().item_spacing.x = 0.0;
@@ -238,8 +246,10 @@ pub(crate) fn show_window(
                             ui.allocate_rect(center_rect, egui::Sense::hover());
 
                             ui.add_space(t.space.md);
-                            render_feedback(ui, t, draft, content_width, FEEDBACK_HEIGHT);
-                            ui.add_space(t.space.md);
+                            if has_feedback {
+                                render_feedback(ui, t, draft, content_width, FEEDBACK_HEIGHT);
+                                ui.add_space(t.space.md);
+                            }
                             kit::footer(ui, t, |footer| {
                                 submit_clicked =
                                     kit::button(footer, t, ButtonKind::Primary, None, "OK")
@@ -409,6 +419,7 @@ fn render_lists_center(
                                         egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| kit::text(ui, t, TextKind::Note, "New entry"),
                                     );
+                                    group.add_space(t.space.xs);
                                     group
                                         .add_enabled_ui(usable, |field_ui| {
                                             kit::text_field(
@@ -433,6 +444,7 @@ fn render_lists_center(
                                         egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| kit::text(ui, t, TextKind::Note, "Separator"),
                                     );
+                                    group.add_space(t.space.xs);
                                     group.push_id(draft.category, |group| {
                                         let mut proposed = match draft.category {
                                             SmartTypeCategory::SceneIntros => {
@@ -867,28 +879,33 @@ fn render_feedback(
     width: f32,
     height: f32,
 ) {
-    kit::well(ui, t, |feedback| {
-        feedback.set_min_size(egui::vec2((width - 12.0).max(0.0), (height - 8.0).max(0.0)));
-        egui::ScrollArea::vertical()
-            .id_salt((
-                "smart-type-feedback",
-                Arc::as_ptr(&draft.window_instance) as usize,
-            ))
-            .auto_shrink([false, false])
-            .max_height((height - 8.0).max(0.0))
-            .show(feedback, |text| {
-                if let Some(error) = draft.error {
-                    kit::text(text, t, TextKind::Danger, error_message(error));
-                }
-                if let Some(report) = draft
-                    .report
-                    .as_ref()
-                    .filter(|report| report.incomplete || !report_is_empty(report))
-                {
-                    kit::text(text, t, TextKind::Body, &report_message(report));
-                }
-            });
-    });
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let child = &mut ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    egui::ScrollArea::vertical()
+        .id_salt((
+            "smart-type-feedback",
+            Arc::as_ptr(&draft.window_instance) as usize,
+        ))
+        .auto_shrink([false, false])
+        .max_height(height)
+        .min_scrolled_height(0.0)
+        .show(child, |text| {
+            if let Some(error) = draft.error {
+                kit::text(text, t, TextKind::Danger, error_message(error));
+            }
+            if let Some(report) = draft
+                .report
+                .as_ref()
+                .filter(|report| report.incomplete || !report_is_empty(report))
+            {
+                kit::text(text, t, TextKind::Body, &report_message(report));
+            }
+        });
 }
 
 fn list_well_height(height: f32, t: &Tokens) -> f32 {
@@ -896,6 +913,7 @@ fn list_well_height(height: f32, t: &Tokens) -> f32 {
         - PANE_HEADER_HEIGHT
         - t.space.sm
         - FIELD_LABEL_HEIGHT
+        - t.space.xs
         - t.size.control
         - t.space.sm
         - t.size.control)
