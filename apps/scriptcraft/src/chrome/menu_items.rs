@@ -100,6 +100,8 @@ pub(crate) struct ViewMenuProjection {
     pub(crate) appearance_mode: super::theme::AppearanceMode,
     pub(crate) beat_board: bool,
     pub(crate) show_story_map: bool,
+    pub(crate) find_open: bool,
+    pub(crate) fullscreen: bool,
 }
 
 impl Default for ViewMenuProjection {
@@ -109,6 +111,8 @@ impl Default for ViewMenuProjection {
             appearance_mode: super::theme::AppearanceMode::System,
             beat_board: false,
             show_story_map: false,
+            find_open: false,
+            fullscreen: false,
         }
     }
 }
@@ -256,7 +260,7 @@ pub(crate) fn menu_item_label(
     say_undual: bool,
     invisibles_visible: bool,
     ruler_visible: bool,
-    show_story_map: bool,
+    view: ViewMenuProjection,
 ) -> &'static str {
     match item.behavior {
         MenuItemBehavior::Command(CommandId::EditorDualDialogueToggle) if say_undual => {
@@ -268,10 +272,14 @@ pub(crate) fn menu_item_label(
         MenuItemBehavior::Command(CommandId::ViewInvisiblesToggle) => "Show Invisibles",
         MenuItemBehavior::Command(CommandId::ViewRulerToggle) if ruler_visible => "Hide Ruler",
         MenuItemBehavior::Command(CommandId::ViewRulerToggle) => "Show Ruler",
-        MenuItemBehavior::Command(CommandId::ViewOutlineEditorToggle) if show_story_map => {
+        MenuItemBehavior::Command(CommandId::ViewOutlineEditorToggle) if view.show_story_map => {
             "Hide Outline Editor"
         }
         MenuItemBehavior::Command(CommandId::ViewOutlineEditorToggle) => "Show Outline Editor",
+        MenuItemBehavior::Command(CommandId::EditFindOpen) if view.find_open => "Close Find",
+        MenuItemBehavior::Command(CommandId::ViewFocusModeToggle) if view.fullscreen => {
+            "Exit Full Screen"
+        }
         _ => item.label,
     }
 }
@@ -772,7 +780,7 @@ const VIEW_ENTRIES: &[MenuEntrySpec] = &[
         "Beat Board",
         "Beat Board",
         None,
-        None,
+        Some(primary_shortcut(ShortcutKey::E, true)),
         None,
         CommandId::ViewBeatBoardShow,
     ),
@@ -882,12 +890,14 @@ const VIEW_ENTRIES: &[MenuEntrySpec] = &[
         ITEM,
         None,
     ),
-    placeholder(
+    command_item(
         "view.full-screen",
         "Enter Full Screen",
-        "Enter Full Screen (disabled placeholder)",
-        ITEM,
+        "Enter Full Screen",
+        None,
         Some(display_shortcut(ShortcutKey::F, true, true, false, false)),
+        None,
+        CommandId::ViewFocusModeToggle,
     ),
     SEP,
     placeholder(

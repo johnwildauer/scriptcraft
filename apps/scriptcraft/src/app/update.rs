@@ -63,6 +63,8 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
             appearance_mode: app.appearance_mode,
             beat_board: app.root_document_view == RootDocumentView::BeatBoard,
             show_story_map: projection.story_map_visible,
+            find_open: app.find.open,
+            fullscreen: fullscreen == Some(true),
         };
         let menu_panel = egui::Panel::top("application-menu")
             .frame(chrome_frame(app.theme_palette.toolbar))
@@ -1575,6 +1577,8 @@ impl ScriptCraftApp {
                 appearance_mode: self.appearance_mode,
                 beat_board: self.root_document_view == RootDocumentView::BeatBoard,
                 show_story_map: projection.story_map_visible,
+                find_open: self.find.open,
+                fullscreen: ctx.input(|input| input.viewport().fullscreen) == Some(true),
             };
             if let Some(native_menu) = &mut self.native_menu {
                 native_menu.synchronize(

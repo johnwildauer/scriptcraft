@@ -59,6 +59,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
     let mut previous = false;
     let mut replace_one = false;
     let mut replace_all = false;
+    let mut refocus = None;
 
     if app.find.field_focused {
         ctx.input_mut(|input| {
@@ -183,6 +184,11 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
                 })
                 .inner;
             app.find.field_focused = find.has_focus() || replace.has_focus();
+            refocus = Some(if replace.has_focus() {
+                replace.id
+            } else {
+                find.id
+            });
         });
     let rect = panel.response.rect;
     ui.painter().hline(
@@ -270,6 +276,10 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
                     ),
                     &ctx,
                 );
+                if let Some(id) = refocus {
+                    ctx.memory_mut(|memory| memory.request_focus(id));
+                    app.find.field_focused = true;
+                }
                 dispatched = true;
             }
         }

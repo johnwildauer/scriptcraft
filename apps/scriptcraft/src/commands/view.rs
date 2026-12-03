@@ -106,7 +106,17 @@ impl ScriptCraftApp {
                 DesktopCommandOutcome::EffectDispatched
             }
             Command::ViewBeatBoardShow => {
-                self.set_root_document_view(RootDocumentView::BeatBoard, ctx);
+                if self.root_document_view == RootDocumentView::BeatBoard {
+                    self.set_root_document_view(RootDocumentView::Script, ctx);
+                    if self.active_editor_surface == EditorSurface::Body
+                        && !self.title_view_state_swapped
+                    {
+                        self.restore_editor_focus(ctx);
+                        self.view.surface_focused = true;
+                    }
+                } else {
+                    self.set_root_document_view(RootDocumentView::BeatBoard, ctx);
+                }
                 DesktopCommandOutcome::EffectDispatched
             }
             Command::ViewScriptViewSet { mode } => {

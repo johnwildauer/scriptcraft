@@ -41,14 +41,16 @@ Requirements: [features/desktop-workspace.md](../../requirements/features/deskto
 3. The app owns the resolved pair; the toolbar projects live availability from the selected vector every frame.
 4. Overflow is itself a configurable item; flexible spaces never enter it.
 
-### Menu checks (REQ-WORK-030–034)
+### Menu checks (REQ-WORK-030–034, REQ-WORK-057)
 1. Checks are computed per frame from root, Script mode, active surface, zoom, appearance, and the focused paragraph type.
 2. In-window menus render them; native macOS menus receive the same projection through retained items.
+3. `ViewMenuProjection` also carries `find_open` and `fullscreen`; `menu_item_label` reads them for the Find and Full Screen rows in both menu presentations and the command palette.
 
 ### Views dropdown (REQ-WORK-005, REQ-WORK-006)
 1. `apps/scriptcraft/src/chrome/toolbar.rs::views_toolbar_item` renders the Views item; main popup and overflow submenu share one row catalog.
 2. A real row dispatches the existing Script-view or Beat Board command; placeholder rows have no command.
 3. Parent enablement is the union of real-row availability.
+4. `ViewBeatBoardShow` toggles: from the Beat root it selects the Script root and restores Body editor focus.
 
 ### Sprint Timer (REQ-WORK-016–021)
 1. The status-bar button toggles the popup through typed timer commands handled in `apps/scriptcraft/src/commands/timer.rs`.

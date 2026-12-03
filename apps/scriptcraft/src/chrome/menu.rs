@@ -473,13 +473,7 @@ fn menu_content_metrics(
             MenuEntrySpec::Item(item) => {
                 let label_width = measured_menu_text_width(
                     ui,
-                    menu_item_label(
-                        item,
-                        say_undual,
-                        invisibles_visible,
-                        ruler_visible,
-                        view.show_story_map,
-                    ),
+                    menu_item_label(item, say_undual, invisibles_visible, ruler_visible, view),
                     item_font.clone(),
                 );
                 let shortcut = menu_shortcut_label(item);
@@ -968,13 +962,8 @@ fn render_menu_entries(
                     }
                     MenuItemBehavior::DisabledPlaceholder(_) => false,
                 };
-                let label = menu_item_label(
-                    item,
-                    say_undual,
-                    invisibles_visible,
-                    ruler_visible,
-                    view.show_story_map,
-                );
+                let label =
+                    menu_item_label(item, say_undual, invisibles_visible, ruler_visible, view);
                 let shortcut = menu_shortcut_label(item);
                 let icon_atom = menu_icon_atom(
                     item,

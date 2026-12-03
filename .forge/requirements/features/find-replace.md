@@ -6,9 +6,9 @@ Locate text in the screenplay body and replace it, one occurrence or all, withou
 ## Requirements
 
 ### Find bar
-- **REQ-FIND-001:** Edit → Find (primary+F) opens a find bar above the Script view with focus in the Find field. It is available only for the Body in the Script root. A non-empty selection within one paragraph seeds the field.
-- **REQ-FIND-002:** Escape in a find field or the close button closes the bar and returns focus to the editor, leaving the current match selected. Switching to the Beat Board closes it.
-- **REQ-FIND-003:** The bar is not modal. Clicking the script returns focus to the editor and keeps the bar open; the match count follows later edits without moving the caret.
+- **REQ-FIND-001:** Edit → Find (primary+F) toggles the find bar. Closed, it opens above the Script view with focus in the Find field, and a non-empty selection within one paragraph seeds the field. Open, it closes the bar wherever focus is. The menu row reads Close Find while the bar is open. It is available only for the Body in the Script root.
+- **REQ-FIND-002:** Escape in a find field, the close button, or the Find toggle closes the bar and returns focus to the editor, leaving the current match selected. Switching to the Beat Board closes it.
+- **REQ-FIND-003:** The bar is not modal. Clicking the script returns focus to the editor and keeps the bar open; the match count follows later edits without moving the caret. A match selected from the bar (typing, option change, Next, Previous, Replace, or opening with a remembered query) leaves focus in the Replace field if it holds it, otherwise in the Find field.
 - **REQ-FIND-004:** While a find field has focus, typing never reaches the script, and cut, copy, paste, select all, delete, undo, and redo act on the field.
 - **REQ-FIND-005:** Query, replacement text, and options last for the window session and are never saved.
 

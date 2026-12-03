@@ -2,7 +2,8 @@ use super::dynamic_controls::DynamicElementMenuProjection;
 use super::kit;
 use super::menu_items::{
     activation_for_action, menu_item_label, DynamicSubmenuKind, MenuAction, MenuActivation,
-    MenuEntrySpec, MenuItemBehavior, MenuItemSpec, MENU_CATALOG, ZOOM_STEP_ITEMS,
+    MenuEntrySpec, MenuItemBehavior, MenuItemSpec, ViewMenuProjection, MENU_CATALOG,
+    ZOOM_STEP_ITEMS,
 };
 use super::shortcuts::{element_shortcut_label, LogicalShortcut, ShortcutPlatform};
 use crate::app::{RootDocumentView, ScriptCraftApp};
@@ -38,7 +39,7 @@ struct CollectContext {
     say_undual: bool,
     invisibles_visible: bool,
     ruler_visible: bool,
-    story_map_visible: bool,
+    view: ViewMenuProjection,
     platform: ShortcutPlatform,
 }
 
@@ -92,7 +93,7 @@ impl CollectContext {
             self.say_undual,
             self.invisibles_visible,
             self.ruler_visible,
-            self.story_map_visible,
+            self.view,
         );
         let shortcut = if gating == CommandId::EditorDualDialogueToggle
             && self.platform != ShortcutPlatform::MacOS
@@ -176,7 +177,7 @@ fn collect_entries(
     say_undual: bool,
     invisibles_visible: bool,
     ruler_visible: bool,
-    story_map_visible: bool,
+    view: ViewMenuProjection,
     dynamic_elements: &DynamicElementMenuProjection,
 ) -> Vec<PaletteEntry> {
     let context = CollectContext {
@@ -184,7 +185,7 @@ fn collect_entries(
         say_undual,
         invisibles_visible,
         ruler_visible,
-        story_map_visible,
+        view,
         platform: ShortcutPlatform::current(),
     };
     let mut out = Vec::new();
@@ -331,12 +332,18 @@ impl ScriptCraftApp {
     fn open_command_palette(&mut self, ctx: &egui::Context) {
         let projection = self.app_command_projection();
         let dynamic_elements = self.dynamic_element_menu_projection();
+        let view = ViewMenuProjection {
+            show_story_map: projection.story_map_visible,
+            find_open: self.find.open,
+            fullscreen: ctx.input(|input| input.viewport().fullscreen) == Some(true),
+            ..ViewMenuProjection::default()
+        };
         let entries = collect_entries(
             projection.availability,
             projection.say_undual,
             projection.invisibles_visible,
             projection.ruler_visible,
-            projection.story_map_visible,
+            view,
             &dynamic_elements,
         );
         let visible = filter_entries(&entries, "");

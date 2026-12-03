@@ -11,8 +11,8 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-003:** Items show a consistent graphic, accessible caption, and enabled state. Disabled items ignore pointer and keyboard activation, take no focus, open no popup, and read as disabled to accessibility tools.
 - **REQ-WORK-004:** Show/Hide opens a three-action dropdown, in the toolbar and in overflow: Ruler, Outline Editor, then, after a separator, Invisibles for the active surface. Labels reflect current visibility; each choice dispatches once.
 - **REQ-WORK-005:** The Views dropdown lists Script - Normal View, Script - Page View, Script - Speed View, Beat Board, Scene View, Index Cards - Script, and Index Cards - Summary. It uses the same list in overflow, sized to its content and scrolling only when needed.
-  - The first four are real choices; exactly one is checked, projected from the current root and Script mode. The last three are disabled placeholders.
-- **REQ-WORK-006:** A standalone Beat Board toolbar item switches to the Beat Board root. It follows Views in the default main toolbar.
+  - The first four are real choices; exactly one is checked, projected from the current root and Script mode. Choosing the checked Beat Board entry returns to the Script root. The last three are disabled placeholders.
+- **REQ-WORK-006:** A standalone Beat Board toolbar item toggles between the Beat Board root and the Script root. It follows Views in the default main toolbar.
 - **REQ-WORK-007:** The Elements control shows the exact element type of the focused Body paragraph. Its list shows every current document element type in registry order with exact labels. It never invents a selection when none resolves.
   - Choosing a type changes the focused paragraph once; the document is untouched if the change is rejected.
 - **REQ-WORK-054:** A toolbar item responds to hover, press and keyboard focus over its whole area, icon and caption. Items that represent a current state (script view, Beat Board, Navigator, text style, alignment) show it.
@@ -58,7 +58,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-027:** Menu accelerators, fixed editing keys, focus, IME, and modal or native-output locks take precedence over document-defined element shortcuts.
 - **REQ-WORK-028:** Rows without an assigned action are disabled placeholders with no effect, even when annotated with a shortcut. Help Search is a disabled labelled placeholder. Print is enabled on macOS and Windows only.
 - **REQ-WORK-029:** File menu rows include New, New from Template, Open, Close, Save, Save As, and Save As PDF. File → Close closes only the Title Page window when it is active; otherwise it closes the root window. Close and Quit protection: [Native Document Lifecycle](native-document-lifecycle.md).
-- **REQ-WORK-030:** View → Script - Normal, Page, and Speed View select a Script View mode; checks project the current root and mode ([Page Layout](page-layout.md)). Beat Board is checked only for the Beat root.
+- **REQ-WORK-030:** View → Script - Normal, Page, and Speed View select a Script View mode; checks project the current root and mode ([Page Layout](page-layout.md)). Beat Board is checked only for the Beat root. View → Beat Board (primary+Shift+E) is a toggle: from the Beat Board it returns to the Script root in its last Script View mode and gives the Body editor focus.
 - **REQ-WORK-031:** View → Document → Show/Hide Invisibles toggles the active surface's independent per-document flag, with a primary+J accelerator. It is view state only: no content, selection, history, or dirty change, and no print or export effect.
 - **REQ-WORK-032:** View → Show/Hide Ruler toggles the global ruler preference ([User Settings](user-settings.md)) and has no accelerator.
 - **REQ-WORK-033:** View → Zoom offers Zoom In, Zoom Out, and presets 75, 90, 100, 125, 150, 175, 200, 250, and 300%. Stepping picks the next preset above or below current zoom, clamped to the bounds. Only the exactly matching preset is checked.
@@ -74,6 +74,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-040:** In-window popups size width to the widest row and height to all entries, scrolling only when content exceeds the viewport.
   - A popup that can hold checks or icons reserves one aligned leading slot on every row; one that cannot omits it. Submenu indicators align at the content edge.
 - **REQ-WORK-041:** Native macOS menus share dispatch and fresh availability with in-window menus. Optional symbols and swatch images never block display or activation.
+- **REQ-WORK-057:** View → Enter Full Screen toggles window fullscreen through the Focus Mode action and reads Exit Full Screen while the window reports fullscreen. Its Control+Command+F accelerator is macOS only.
 
 ### Clipboard
 - **REQ-WORK-042:** Cut and Copy place the selected canonical text in document order with one newline per crossed paragraph boundary, without export transforms. A failed clipboard write leaves a Cut unchanged. Body Cut and Copy also keep an in-app copy carrying each paragraph's element type, inline formatting and direct paragraph formatting.

@@ -46,6 +46,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::ViewOutlineEditorToggle => Command::ViewOutlineEditorToggle,
         CommandId::ViewNavigatorToggle => Command::ViewNavigatorToggle,
         CommandId::ViewBeatBoardShow => Command::ViewBeatBoardShow,
+        CommandId::ViewFocusModeToggle => Command::ViewFocusModeToggle,
         CommandId::FilePrint => Command::FilePrint,
         CommandId::ApplicationQuit => Command::ApplicationQuit,
         CommandId::ScriptSendToBeatBoard => Command::ScriptSendToBeatBoard,
@@ -672,7 +673,11 @@ impl ScriptCraftApp {
                 self.dispatch_clipboard_command(command, ctx)
             }
             Command::EditFindOpen => {
-                self.open_find_bar(ctx);
+                if self.find.open {
+                    self.close_find_bar(ctx);
+                } else {
+                    self.open_find_bar(ctx);
+                }
                 DesktopCommandOutcome::EffectDispatched
             }
         }

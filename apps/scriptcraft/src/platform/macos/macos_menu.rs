@@ -632,13 +632,7 @@ fn append_catalog_item(
             } else {
                 let item = MenuItem::with_id(
                     spec.id,
-                    menu_item_label(
-                        spec,
-                        false,
-                        invisibles_visible,
-                        ruler_visible,
-                        view.show_story_map,
-                    ),
+                    menu_item_label(spec, false, invisibles_visible, ruler_visible, view),
                     availability.is_enabled(command),
                     accelerator,
                 );
@@ -664,13 +658,7 @@ fn append_catalog_item(
             let item = if requires_checked_native_item(spec) {
                 let item = CheckMenuItem::with_id(
                     spec.id,
-                    menu_item_label(
-                        spec,
-                        false,
-                        invisibles_visible,
-                        ruler_visible,
-                        view.show_story_map,
-                    ),
+                    menu_item_label(spec, false, invisibles_visible, ruler_visible, view),
                     availability.is_enabled(command_id),
                     menu_item_is_checked(spec, script_view_mode, formatting, view),
                     accelerator,
@@ -682,13 +670,7 @@ fn append_catalog_item(
             } else {
                 let item = MenuItem::with_id(
                     spec.id,
-                    menu_item_label(
-                        spec,
-                        false,
-                        invisibles_visible,
-                        ruler_visible,
-                        view.show_story_map,
-                    ),
+                    menu_item_label(spec, false, invisibles_visible, ruler_visible, view),
                     availability.is_enabled(command_id),
                     accelerator,
                 );
@@ -844,13 +826,8 @@ fn synchronize_entries(
             MenuEntrySpec::Item(spec) => {
                 let id = native_menu_id(spec);
                 if let Some((command, item)) = command_items.get(&id) {
-                    let label = menu_item_label(
-                        spec,
-                        say_undual,
-                        invisibles_visible,
-                        ruler_visible,
-                        view.show_story_map,
-                    );
+                    let label =
+                        menu_item_label(spec, say_undual, invisibles_visible, ruler_visible, view);
                     item.set_text(label);
                     item.set_enabled(availability.is_enabled(activation_command_id(command)));
                     item.set_checked(menu_item_is_checked(
