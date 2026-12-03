@@ -5,6 +5,8 @@ use crate::app::{
     state::SpellingWindowState,
     ScriptCraftApp,
 };
+use crate::chrome::kit::{self, ButtonKind, TextKind};
+use crate::chrome::tokens::Tokens;
 use crate::chrome::{status_bar, theme};
 use crate::presentation::close_viewport;
 use eframe::egui;
@@ -17,6 +19,7 @@ use std::sync::Arc;
 
 const WINDOW_SIZE: [f32; 2] = [520.0, 430.0];
 const MIN_WINDOW_SIZE: [f32; 2] = [420.0, 320.0];
+const ADD_BUTTON_RESERVE: f32 = 56.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SpellingWindowAction {
@@ -69,6 +72,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     let provider = app.spelling.status().clone();
     let work_pending = app.spelling_work_pending;
     let mutations_available = app.app_command_availability().ignored_words_mutable;
+    let t = app.tokens.clone();
     let Some(window) = app.spelling_window.as_mut() else {
         return;
     };
@@ -76,6 +80,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
         ctx,
         &app.session,
         window,
+        &t,
         enabled,
         &provider,
         work_pending,
@@ -92,10 +97,12 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_window(
     root_ctx: &egui::Context,
     session: &EditingSession,
     window: &mut SpellingWindowState,
+    t: &Tokens,
     enabled: bool,
     provider: &ProviderStatus,
     work_pending: bool,
@@ -146,49 +153,38 @@ fn show_window(
         let mut entry_entered = false;
         let ignored = session.project().ignored_words();
         let rows = logical_rows(ignored);
-        egui::CentralPanel::default().show(viewport_ui, |ui| {
+        egui::CentralPanel::default().frame(kit::dialog_frame(t)).show(viewport_ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("spelling-window-content")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.add_space(10.0);
-                    ui.heading("Ignored words — this document");
-                    ui.add_space(5.0);
-                    ui.label(provider_status(enabled, provider, work_pending));
-                    ui.add_space(8.0);
+                    kit::text(ui, t, TextKind::Title, "Ignored words — this document");
+                    ui.add_space(t.space.xs);
+                    kit::text(ui, t, TextKind::Note, &provider_status(enabled, provider, work_pending));
+                    ui.add_space(t.space.md);
                     ui.horizontal(|ui| {
-                        ui.label("Ignored words");
+                        kit::text(ui, t, TextKind::Body, "Ignored words");
                         if ignored.availability() == IgnoredWordsAvailability::Unavailable {
-                            ui.colored_label(ui.visuals().error_fg_color, "The imported list cannot be edited safely.");
+                            kit::text(ui, t, TextKind::Danger, "The imported list cannot be edited safely.");
                         }
                     });
 
-                    // Keep a conservative share of the viewport for the following controls.
-                    // The outer scroll area remains the fallback when wrapping or long feedback
-                    // makes that reservation insufficient at a constrained size.
-                    let spacing = ui.spacing();
-                    let controls_reserve = 5.0 * spacing.interact_size.y
-                        + 7.0 * spacing.item_spacing.y
-                        + 2.0 * spacing.button_padding.y
-                        + 16.0;
-                    let min_list_height = 2.0 * spacing.interact_size.y;
+                    let controls_reserve = 4.0 * t.size.control + t.size.row + 6.0 * t.space.md;
+                    let min_list_height = 3.0 * t.size.row;
                     let list_max_height = (ui.available_height() - controls_reserve).max(min_list_height);
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                    kit::well(ui, t, |ui| {
                         egui::ScrollArea::vertical().id_salt("spelling-ignored-word-list")
                             .max_height(list_max_height)
                             .auto_shrink([false, false]).show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
                                 if rows.is_empty() {
-                                    ui.weak(if ignored.availability() == IgnoredWordsAvailability::Unavailable {
+                                    kit::text(ui, t, TextKind::Note, if ignored.availability() == IgnoredWordsAvailability::Unavailable {
                                         "No supported list is available. Existing source is preserved."
                                     } else { "No ignored words in this document." });
                                 }
                                 for (identity, authored) in &rows {
                                     let selected = window.selected_identity.as_ref() == Some(identity);
-                                    let response = ui.add_sized(
-                                        [ui.available_width(), 22.0],
-                                        egui::Button::new(authored).selected(selected),
-                                    );
-                                    if response.clicked() {
+                                    if kit::list_row(ui, t, None, authored, None, selected).clicked() {
                                         requested_action = Some(SpellingWindowAction::Select(identity.clone()));
                                     }
                                 }
@@ -198,37 +194,56 @@ fn show_window(
                         let selected_exists = window.selected_identity.as_ref().is_some_and(|selected| {
                             rows.iter().any(|(identity, _)| identity == selected)
                         });
-                        if ui.add_enabled(mutations_available && selected_exists, egui::Button::new("Delete")).clicked() {
+                        let delete = ui
+                            .add_enabled_ui(mutations_available && selected_exists, |ui| {
+                                kit::button(ui, t, ButtonKind::Danger, None, "Delete")
+                            })
+                            .inner;
+                        if delete.clicked() {
                             if let Some(identity) = window.selected_identity.clone() {
                                 requested_action = Some(SpellingWindowAction::Delete(identity));
                             }
                         }
                     });
-                    ui.horizontal_wrapped(|ui| {
-                        let add_button_width = ui.spacing().interact_size.x.max(42.0);
-                        let entry_width = (ui.available_width() - add_button_width - ui.spacing().item_spacing.x)
-                            .max(ui.spacing().interact_size.x);
-                        let field = ui.add_enabled(
-                            mutations_available,
-                            egui::TextEdit::singleline(&mut proposed_entry)
-                                .desired_width(entry_width)
-                                .hint_text("Add an ignored word")
-                                .char_limit(MAX_IGNORED_WORD_BYTES),
-                        );
+                    ui.horizontal(|ui| {
+                        let field_width = (ui.available_width()
+                            - ADD_BUTTON_RESERVE
+                            - ui.spacing().item_spacing.x
+                            - 2.0 * t.space.md)
+                            .max(t.size.control);
+                        let field = ui
+                            .add_enabled_ui(mutations_available, |ui| {
+                                kit::text_field(
+                                    ui,
+                                    t,
+                                    "Ignored word",
+                                    &mut proposed_entry,
+                                    "Add an ignored word",
+                                    field_width,
+                                )
+                            })
+                            .inner;
                         entry_entered = field.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                        if ui.add_enabled(mutations_available, egui::Button::new("Add")).clicked() {
+                        let add = ui
+                            .add_enabled_ui(mutations_available, |ui| {
+                                kit::button(ui, t, ButtonKind::Secondary, None, "Add")
+                            })
+                            .inner;
+                        if add.clicked() {
                             requested_action = Some(SpellingWindowAction::Add(proposed_entry.clone()));
                         }
                     });
                     let mut checked = enabled;
-                    if ui.checkbox(&mut checked, "Enable spell checking — all documents").changed() {
+                    if kit::checkbox(ui, t, "Enable spell checking — all documents", &mut checked).changed() {
                         requested_action = Some(SpellingWindowAction::SetEnabled(checked));
                     }
                     if let Some(message) = window.message {
-                        ui.colored_label(ui.visuals().error_fg_color, message);
+                        kit::text(ui, t, TextKind::Danger, message);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() { close = true; }
+                    kit::footer(ui, t, |ui| {
+                        if kit::button(ui, t, ButtonKind::Secondary, None, "Close").clicked() {
+                            close = true;
+                        }
                     });
             });
         });

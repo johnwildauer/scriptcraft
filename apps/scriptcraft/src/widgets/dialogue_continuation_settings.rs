@@ -1,6 +1,8 @@
 //! Focused editable viewport for the document's dialogue-break settings.
 
 use crate::app::{state::DialogueContinuationSettingsDraft, ScriptCraftApp};
+use crate::chrome::kit::{self, ButtonKind, TextKind};
+use crate::chrome::tokens::Tokens;
 use crate::chrome::{status_bar, theme};
 use crate::commands::CommandInvocation;
 use crate::presentation::close_viewport;
@@ -41,6 +43,7 @@ pub(crate) fn show_window(
     root_ctx: &egui::Context,
     session: &EditingSession,
     draft: &mut DialogueContinuationSettingsDraft,
+    t: &Tokens,
     focus_requested: bool,
     appearance_mode: theme::AppearanceMode,
     applied_appearance: theme::AppliedAppearance,
@@ -84,56 +87,67 @@ pub(crate) fn show_window(
         let mut changed = false;
         let mut cancel_clicked = false;
         let mut submit_clicked = false;
-        egui::CentralPanel::default().show(viewport_ui, |ui| {
-            ui.heading("Mores and Continueds");
-            ui.label("Marker fields are complete literal strings, including any authored parentheses.");
-            ui.label("The top row combines Bottom of page, then Top of next page, with one space between them.");
-            ui.add_space(8.0);
+        egui::CentralPanel::default().frame(kit::dialog_frame(t)).show(viewport_ui, |ui| {
+            kit::text(ui, t, TextKind::Title, "Mores and Continueds");
+            kit::text(ui, t, TextKind::Note, "Marker fields are complete literal strings, including any authored parentheses.");
+            kit::text(ui, t, TextKind::Note, "The top row combines Bottom of page, then Top of next page, with one space between them.");
+            ui.add_space(t.space.md);
 
             if !supported {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
+                kit::text(
+                    ui,
+                    t,
+                    TextKind::Danger,
                     "The winning FDX settings representation is unsupported; these values are read-only.",
                 );
-                ui.add_space(4.0);
+                ui.add_space(t.space.xs);
             }
             ui.add_enabled_ui(supported && identity_matches, |ui| {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut draft.bottom_of_page, "Bottom of page");
-                    ui.label("Literal marker");
+                    kit::checkbox(ui, t, "Bottom of page", &mut draft.bottom_of_page);
+                    kit::text(ui, t, TextKind::Body, "Literal marker");
                 });
-                let bottom_response = ui.add(
-                    egui::TextEdit::singleline(&mut draft.dialogue_bottom)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("(MORE)"),
+                let bottom_response = kit::text_field(
+                    ui,
+                    t,
+                    "Bottom of page marker",
+                    &mut draft.dialogue_bottom,
+                    "(MORE)",
+                    ui.available_width() - 2.0 * t.space.md,
                 );
                 changed |= bottom_response.changed();
                 draft.dialogue_bottom_touched |= bottom_response.changed();
                 if settings.dialogue_bottom_status() == DialogueMarkerValueStatus::Unavailable {
-                    ui.small("Imported bottom marker is unavailable; its effective value is empty.");
+                    kit::text(ui, t, TextKind::Note, "Imported bottom marker is unavailable; its effective value is empty.");
                 }
 
-                ui.add_space(6.0);
+                ui.add_space(t.space.sm);
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut draft.top_of_next, "Top of next page");
-                    ui.label("Literal marker");
+                    kit::checkbox(ui, t, "Top of next page", &mut draft.top_of_next);
+                    kit::text(ui, t, TextKind::Body, "Literal marker");
                 });
-                let top_response = ui.add(
-                    egui::TextEdit::singleline(&mut draft.dialogue_top)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("(CONT'D)"),
+                let top_response = kit::text_field(
+                    ui,
+                    t,
+                    "Top of next page marker",
+                    &mut draft.dialogue_top,
+                    "(CONT'D)",
+                    ui.available_width() - 2.0 * t.space.md,
                 );
                 changed |= top_response.changed();
                 draft.dialogue_top_touched |= top_response.changed();
                 if settings.dialogue_top_status() == DialogueMarkerValueStatus::Unavailable {
-                    ui.small("Imported top marker is unavailable; its effective value is empty.");
+                    kit::text(ui, t, TextKind::Note, "Imported top marker is unavailable; its effective value is empty.");
                 }
 
-                ui.add_space(8.0);
-                changed |= ui.checkbox(
-                    &mut draft.automatic_character_continueds,
+                ui.add_space(t.space.md);
+                changed |= kit::checkbox(
+                    ui,
+                    t,
                     "Automatic Character continueds",
-                ).changed();
+                    &mut draft.automatic_character_continueds,
+                )
+                .changed();
             });
 
             if changed {
@@ -160,37 +174,42 @@ pub(crate) fn show_window(
             let top_source_preserved = settings.dialogue_top_status()
                 != DialogueMarkerValueStatus::Unavailable || draft.dialogue_top_touched;
             if supported && identity_matches && !bottom_valid {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
+                kit::text(
+                    ui,
+                    t,
+                    TextKind::Danger,
                     "Bottom marker must be valid single-line XML text of at most 128 UTF-8 bytes.",
                 );
             }
             if supported && identity_matches && !top_valid {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
+                kit::text(
+                    ui,
+                    t,
+                    TextKind::Danger,
                     "Top marker must be valid single-line XML text of at most 128 UTF-8 bytes.",
                 );
             }
             if supported && identity_matches && (!bottom_source_preserved || !top_source_preserved) {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
+                kit::text(
+                    ui,
+                    t,
+                    TextKind::Warning,
                     "An unavailable imported marker must be explicitly replaced before other settings can be applied.",
                 );
             }
             if let Some(error) = draft.error.as_deref() {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                kit::text(ui, t, TextKind::Danger, error);
             }
 
-            ui.add_space(8.0);
-            ui.separator();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |footer| {
+            ui.add_space(t.space.md);
+            kit::footer(ui, t, |footer| {
                 submit_clicked = footer
-                    .add_enabled(
-                        supported && identity_matches,
-                        egui::Button::new("OK"),
-                    )
+                    .add_enabled_ui(supported && identity_matches, |ui| {
+                        kit::button(ui, t, ButtonKind::Primary, None, "OK")
+                    })
+                    .inner
                     .clicked();
-                cancel_clicked = footer.button("Cancel").clicked();
+                cancel_clicked = kit::button(footer, t, ButtonKind::Secondary, None, "Cancel").clicked();
             });
         });
         let intent = if cancel_clicked {
@@ -253,6 +272,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
         return;
     }
 
+    let t = app.tokens.clone();
     let Some(draft) = app.dialogue_continuation_draft.as_mut() else {
         app.close_dialogue_continuation_settings(ctx);
         return;
@@ -262,6 +282,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
         ctx,
         &app.session,
         draft,
+        &t,
         focus_requested,
         app.appearance_mode,
         app.appearance_applications

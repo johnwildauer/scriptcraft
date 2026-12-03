@@ -1018,6 +1018,69 @@ pub(crate) fn form_row<R>(
     result
 }
 
+pub(crate) fn dialog_frame(t: &Tokens) -> egui::Frame {
+    egui::Frame::new()
+        .fill(t.colors.surface)
+        .inner_margin(egui::Margin::same(t.space.xl as i8))
+}
+
+pub(crate) fn well<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    egui::Frame::new()
+        .fill(t.colors.field)
+        .stroke(egui::Stroke::new(t.stroke.thin, t.colors.border))
+        .corner_radius(t.radius.md)
+        .inner_margin(egui::Margin::same(t.space.xs as i8))
+        .show(ui, add_contents)
+        .inner
+}
+
+pub(crate) fn footer<R>(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    add_buttons: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), t.size.control),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = t.space.md;
+            add_buttons(ui)
+        },
+    )
+    .inner
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextKind {
+    Title,
+    Strong,
+    Body,
+    Note,
+    Danger,
+    Warning,
+}
+
+pub(crate) fn text(ui: &mut egui::Ui, t: &Tokens, kind: TextKind, text: &str) -> egui::Response {
+    let (font, color) = match kind {
+        TextKind::Title => (t.font_strong(t.text.title), t.colors.text),
+        TextKind::Strong => (t.font_strong(t.text.body), t.colors.text),
+        TextKind::Body => (t.font(t.text.body), t.colors.text),
+        TextKind::Note => (t.font(t.text.small), t.colors.text_weak),
+        TextKind::Danger => (t.font(t.text.body), t.colors.danger),
+        TextKind::Warning => (t.font(t.text.body), t.colors.warning),
+    };
+    let color = if ui.is_enabled() || matches!(kind, TextKind::Danger | TextKind::Warning) {
+        color
+    } else {
+        t.colors.text_disabled
+    };
+    ui.label(egui::RichText::new(text).font(font).color(color))
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MenuRow<'a> {
     pub(crate) icon: Option<MaterialIcon>,

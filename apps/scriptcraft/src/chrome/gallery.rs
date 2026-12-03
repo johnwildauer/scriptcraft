@@ -629,6 +629,51 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
             200.0,
         )
     });
+    section(ui, t, "Dialog");
+    kit::dialog_frame(t).show(ui, |ui| {
+        ui.set_max_width(360.0);
+        kit::text(ui, t, kit::TextKind::Title, "Dialog title");
+        kit::text(ui, t, kit::TextKind::Strong, "Strong heading");
+        kit::text(ui, t, kit::TextKind::Body, "Body text for the dialog.");
+        kit::text(ui, t, kit::TextKind::Note, "Note: secondary detail.");
+        kit::text(ui, t, kit::TextKind::Danger, "Danger: cannot be undone.");
+        kit::text(ui, t, kit::TextKind::Warning, "Warning: unsaved changes.");
+        ui.add_space(t.space.md);
+        kit::well(ui, t, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(4.0 * t.size.row)
+                .id_salt("gallery-dialog-well")
+                .show(ui, |ui| {
+                    for (i, label) in [
+                        "Scene 1", "Scene 2", "Scene 3", "Scene 4", "Scene 5", "Scene 6",
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let row = kit::list_row(
+                            ui,
+                            t,
+                            Some(icons::ICON_NOTES),
+                            label,
+                            None,
+                            state.list_selected == i,
+                        );
+                        if row.clicked() {
+                            state.list_selected = i;
+                        }
+                    }
+                });
+        });
+        ui.add_space(t.space.md);
+        kit::footer(ui, t, |ui| {
+            if kit::button(ui, t, ButtonKind::Primary, None, "OK").clicked() {
+                state.last_action = "OK".to_owned();
+            }
+            if kit::button(ui, t, ButtonKind::Secondary, None, "Cancel").clicked() {
+                state.last_action = "Cancel".to_owned();
+            }
+        });
+    });
     section(ui, t, "Slider");
     states_row(ui, t, |ui, t| {
         let mut v = 2.0;
