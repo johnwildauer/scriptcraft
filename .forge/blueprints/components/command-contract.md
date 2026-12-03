@@ -26,6 +26,7 @@ Consumers: desktop dispatcher, menus/toolbar/shortcuts, any future non-UI caller
   - The executor decides `Changed` vs `NoOp` only by comparing the session's mutation token before and after; it never clones or value-compares session state or infers from revision/dirty.
   - Host-only and presentation-only commands (status, quit, Script View mode, pickers, print, focus/window/viewport effects, timer, command palette, preferences, navigator) are rejected or unsupported by the headless executor and stay adapter-owned.
   - Built-in template Apply maps the closed `BuiltinTemplateValue` to its catalog ID and calls `EditingSession::apply_builtin_template` once, with no second candidate. See [editing-session](editing-session.md).
+  - Element definition edits are one `Command::FormatElementsSet` carrying the expected and updated registries as `ElementDefinitionsSetValue`; the executor calls `EditingSession::set_element_definitions` once.
   - `PdfExportOptions` is a typed value; `include_title_page` defaults to `true`.
 - **Must not:**
   - Depend on the desktop app, native storage, dialogs, layout, or rendering. It depends on [document-model](document-model.md), [editing-session](editing-session.md), and FDX only for the closed built-in template ID conversion.

@@ -21,7 +21,7 @@ Writers edit a supported two-sided dialogue passage as a bounded group while kee
 - **REQ-DUAL-010:** Enter at the end of the final right Dialogue creates the paragraph chosen by that member's Return rule, outside the group. An unresolved target is a consumed no-op.
 - **REQ-DUAL-011:** A Type change that invalidates the member pattern keeps the group's members and only deactivates two-column presentation. Explicit disable is the only operation that unwraps a group.
 - **REQ-DUAL-012:** Apply Template maps unmatched members to the target's Action type without unwrapping, reordering, or changing the group's text, runs, identities, or overrides. If no active projection remains, members lay out sequentially once each. Undo and redo derive active or inactive state from the restored definitions.
-- **REQ-DUAL-013:** The Elements inspector reports definition values only. It never edits group members or infers membership.
+- **REQ-DUAL-013:** The Elements window edits definition values only. It never edits group members or infers membership.
 
 ### Editor navigation
 - **REQ-DUAL-014:** At most one Body group is active for ordinary sequential editing. Clicking in an inactive column selects that position and activates the group on the next layout. Focus follows selection even when noncollapsed.

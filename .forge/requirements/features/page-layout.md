@@ -15,7 +15,7 @@ In: pagination, Body view modes, leading, ruler, page indicator and zoom, appear
 - **REQ-LAYOUT-005:** Alignment, first-line indent, left/right indents, spacing, leading, PaginateAs, and explicit page starts each affect only their own behavior.
   - Invalid indent pairs fall back to the definition pair, then to page margins; first-line indent falls back to the definition, then zero.
 - **REQ-LAYOUT-006:** PaginateAs grants keep-with-next only for Scene Heading, Character, and Parenthetical. Other values grant no capability.
-- **REQ-LAYOUT-007:** Font family, size, weight, italic, underline, capitalization, hidden text, and color from definitions and direct runs affect presentation. Fallbacks are bounded and never rewrite source settings.
+- **REQ-LAYOUT-007:** Font family, size, weight, italic, underline, strikeout, capitalization, hidden text, and color from definitions and direct runs affect presentation. Fallbacks are bounded and never rewrite source settings.
 - **REQ-LAYOUT-008:** All Caps changes display only; canonical text and source positions stay valid. Hidden-text elements stay visible, subdued, and editable in the editor and are omitted from print, PDF, and plain text.
 - **REQ-LAYOUT-009:** Underline and strikethrough follow the resolved face's metrics at the run's size and never change advances, wrapping, line height, or pagination.
 - **REQ-LAYOUT-010:** Direct paragraph formatting overrides only its matching definition setting; invalid values stay preserved and fall back independently.

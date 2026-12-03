@@ -35,6 +35,7 @@
 - **Invariants — settings:** the Project's ordered element-definition registry is the only mutable settings authority; the retained tree is a projection through one winning anchor per exact label. Later duplicates stay retained and inert.
 - The reader completes the registry: winning source definitions, then first-use managed types, then missing required bases. Out-of-bound keys fail rather than truncate. Import duplicate diagnostics are bounded and carry only ordinals.
 - Whole direct-root `ElementSettings` replacement preserves other root children and order; removing a definition removes its exact-label family only.
+- Definition strikeout round-trips as the `Strikeout` token of the FontSpec `Style` attribute.
 - **Invariants — save:** Save and Save As operate on a detached candidate. Source is cloned and reconciled, serialized, then reread. The reread is compared semantically (definitions, Body/Title, dual groups), by identity set, and by normalized source tree.
 - Normalization removes only session-local ownership/anchor keys and serializer-invisible empty text; comparison failures return no bytes and leave the Project and original bytes unchanged.
 - Native output is Version 6 and marker-free: the writer projection sets root `Version` to 6 and drops the direct unqualified `Template` attribute without touching original bytes.

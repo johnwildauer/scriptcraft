@@ -1,7 +1,7 @@
 # Requirements: Desktop Workspace
 
 ## Purpose
-The workspace chrome around the editing surfaces: menus, toolbars, status bar, Sprint Timer, Focus Mode, Views dropdown, Elements inspector, clipboard actions, and windows. It exposes commands and guidance and owns no screenplay meaning. Typing, layout, lifecycle, and settings semantics live in their own docs.
+The workspace chrome around the editing surfaces: menus, toolbars, status bar, Sprint Timer, Focus Mode, Views dropdown, Elements window, clipboard actions, and windows. It exposes commands and guidance and owns no screenplay meaning. Typing, layout, lifecycle, and settings semantics live in their own docs.
 
 ## Requirements
 
@@ -79,10 +79,14 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-043:** Paste reads the clipboard only on request. Empty or unreadable content changes nothing and gives a privacy-safe notice. Clipboard contents never drive control enablement. When the clipboard still holds the text ScriptCraft last copied from the Body, Body Paste inserts the in-app copy: inline for text copied within one paragraph, otherwise as whole paragraphs of their original element types around the caret.
 - **REQ-WORK-044:** Clipboard, Delete, and Select All act on the focused surface (Body, Title Page, or Beat text). Undo and Redo are shared across them.
 
-### Elements inspector
-- **REQ-WORK-045:** Format → Elements opens a resizable read-only inspector window in the same session. A list shows every current element definition once in registry order, with the first selected initially.
-  - Basic, Font, and Paragraph tabs show the selected definition's values; a missing or unresolved behavior target is shown as such, never replaced by a fallback.
-  - There is no editing. Apply a Template sits bottom-left and Close bottom-right.
+### Elements window
+- **REQ-WORK-045:** Format → Elements opens a resizable Elements window in the same session. A list shows every current element definition once in registry order, with the first selected initially.
+  - Basic, Font, and Paragraph tabs edit the selected definition. Basic: start new page, paginate as, shortcut, next element for Enter and for Tab. Font: family from the fonts installed on the system, size, colour, bold, italic, underline, strikeout, capitalization. Paragraph: alignment, spacing, leading, space before in lines, first, left and right indent.
+  - Yes/no settings are checkboxes and choices are dropdowns. Paginate as is disabled for General, Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot, and Cast List.
+  - Apply a Template sits bottom-left; Cancel and OK bottom-right.
+- **REQ-WORK-055:** Edits are held in the window and change nothing until OK. OK applies every changed definition to the current document as one undoable edit and closes the window. Cancel, Escape, and the title-bar close discard them.
+  - An invalid indent, font size, space before or shortcut key is reported inline and disables OK.
+  - Elements cannot be added, deleted, renamed, or reordered. Applying a template replaces the pending edits with the document's new definitions.
 - **REQ-WORK-046:** Apply a Template opens a selector over the built-in catalog: Screenplay, Stageplay, and Dramatists Guild Musical, in that order. Selecting an entry shows its name and the description from its FDXT resource.
   - Apply mode starts on Screenplay. New mode, opened by File → New from Template, starts on the saved default template ([User Settings](user-settings.md)) and its action is New.
   - Opening and browsing mutate nothing; Cancel, close, and Escape change nothing.
@@ -91,8 +95,8 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
   - While either is open, editor input, shortcuts, IME, and timer interaction cannot reach Body or Title Page, and focus activation redirects to the topmost window.
 - **REQ-WORK-049:** Rows and controls have accessible names, selected and enabled states, and keyboard navigation. Row selection and tab choice are presentation only and dispatch no edit.
 - **REQ-WORK-050:** Closing the last dialog returns focus to Title Page if its window is still open, otherwise Body. Opening Elements from Title Page keeps that window open.
-- **REQ-WORK-051:** Inspector and selector visibility, mode, selection, and error are transient app state, never document, session, or preference data. Opening again keeps a pending choice; closing Elements clears nested state.
-- **REQ-WORK-052:** Document activation closes both windows and resets their state, so no summary of the previous document remains.
+- **REQ-WORK-051:** Inspector and selector visibility, mode, selection, pending edits, and error are transient app state, never document, session, or preference data. Opening again keeps a pending choice; closing Elements clears nested state.
+- **REQ-WORK-052:** Document activation closes both windows and resets their state, so no pending edit of the previous document remains.
 
 ### Responsiveness
 - **REQ-WORK-053:** The system targets 60 application updates per second (16.67 ms budget) during continuous scrolling and typing in large documents, without trading away editing, layout, save, or export correctness.
@@ -102,7 +106,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 ## Non-goals
 - No Focus Mode, Sprint Timer, Select Scene, Toggle Case, Set Font, or host-window or tab rows in menus.
 - No Title Page context menu.
-- No editing of element definitions in the inspector.
+- No adding, deleting, renaming, or reordering of elements, and no definition-level highlight.
 
 ## Constraints
 - Menu, toolbar, status, timer, and Focus Mode state is presentation or per-window state, never screenplay semantics.

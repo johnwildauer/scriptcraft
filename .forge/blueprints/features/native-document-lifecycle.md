@@ -50,7 +50,7 @@ Requirements: [features/native-document-lifecycle.md](../../requirements/feature
 - Ordinary FDX output strips only direct-root unqualified `Template` attributes from the detached writer output (REQ-DOC-031).
 
 ### Apply Template
-- The Elements inspector selector offers Apply and New modes over the one catalog; no second loader or semantic authority (REQ-DOC-020, REQ-DOC-024).
+- The Elements window selector offers Apply and New modes over the one catalog; no second loader or semantic authority (REQ-DOC-020, REQ-DOC-024).
 - Apply uses only normalized target definitions and settings: exact keys survive; unmatched managed Body and typed title keys map to Action; type-less title Content and opaque lookalikes stay (REQ-DOC-021).
 - Text, runs, identities, order, formatting, attachments, opaque source, inactive dual membership, PageLayout and unrelated settings are unchanged (REQ-DOC-020, REQ-DOC-023).
 - Apply is one undoable edit; it opens no picker, replaces no session, saves nothing and leaves path and storage baseline alone (REQ-DOC-022).
