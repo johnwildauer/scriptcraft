@@ -689,6 +689,41 @@ pub(crate) fn bind_candidate_paragraph_identities(
     }
 
     let list_index = child_index(root, "ListItems");
+    let owned = original
+        .cards
+        .iter()
+        .chain(&before.cards)
+        .chain(&after.cards)
+        .flat_map(|card| &card.paragraphs)
+        .filter_map(|paragraph| paragraph.foreign_id.clone())
+        .collect::<BTreeSet<String>>();
+    if let Some(list_index) = list_index {
+        let list = child_mut(root, list_index)?;
+        for index in winning_items.keys().filter_map(|id| list_indexes.get(id)) {
+            let item = child_mut(list, *index)?;
+            let Some(content_index) = child_index(item, "Content") else {
+                continue;
+            };
+            let content = child_mut(item, content_index)?;
+            let namespace = content.name.namespace_uri.clone();
+            for node in &mut content.children {
+                let PreservedNode::Element(paragraph) = node else {
+                    continue;
+                };
+                if paragraph.name.local_name != "Paragraph"
+                    || paragraph.name.namespace_uri != namespace
+                {
+                    continue;
+                }
+                if identity(paragraph).is_some_and(|id| !owned.contains(id)) {
+                    paragraph.attributes.retain(|attribute| {
+                        attribute.name.namespace_uri.is_some()
+                            || !attribute.name.local_name.eq_ignore_ascii_case("id")
+                    });
+                }
+            }
+        }
+    }
     let mut additions = Vec::new();
     let after_cards = after
         .cards

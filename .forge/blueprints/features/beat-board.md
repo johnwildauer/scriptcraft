@@ -60,6 +60,7 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Deleting the last card keeps the board. Undo restores the card and prior Card selection.
 - A surviving required reference to a deleted card, other than board Item edges, fails the save.
 - Paragraph identity registers only along the winning referenced path; ambiguous durable mappings are never resolved by vector position.
+- A Beat paragraph id shared with any other `Paragraph` element is not registered and imports as id-less (`crates/scriptcraft-fdx/src/beat_board.rs::colliding_paragraph_ids`); Save strips the unowned source id before ordinal binding, so set-based identity accounting never sees a shared id.
 - One collision-checked allocator reserves Body, Title and dual IDs before assigning card and paragraph stable IDs.
 - Beat content is excluded from screenplay layout, PDF, text export and print.
 - Highlight Background paints behind body spans before the selection underlay; it has no output support.

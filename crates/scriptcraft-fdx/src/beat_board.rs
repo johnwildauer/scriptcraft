@@ -11,7 +11,7 @@ use scriptcraft_model::{
     TextRun, DEFAULT_BOARD_HEIGHT, DEFAULT_BOARD_WIDTH, DEFAULT_CARD_HEIGHT, DEFAULT_CARD_WIDTH,
     MAX_BOARD_DIMENSION, MAX_CARD_HEIGHT, MAX_CARD_WIDTH, MIN_CARD_HEIGHT, MIN_CARD_WIDTH,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn children<'a>(
     parent: &'a RawElement,
@@ -75,6 +75,49 @@ pub(crate) fn paragraphs<'a>(
         .next()
         .map(|content| children(content, "Paragraph", ns).collect())
         .unwrap_or_default()
+}
+
+pub(crate) fn colliding_paragraph_ids(root: &RawElement) -> Result<BTreeSet<String>, FdxError> {
+    let ns = root.name.namespace_uri.as_deref();
+    let beat_ids = winning_items(root)?
+        .into_iter()
+        .flat_map(|(_, list_item)| paragraphs(list_item, ns))
+        .filter_map(raw_identity_attribute)
+        .collect::<BTreeSet<_>>();
+    if beat_ids.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    fn walk<'a>(
+        element: &'a RawElement,
+        beat_ids: &BTreeSet<&str>,
+        counts: &mut BTreeMap<&'a str, usize>,
+    ) {
+        if element.name.local_name == "Paragraph" {
+            let id = element
+                .attributes
+                .iter()
+                .find(|attribute| {
+                    attribute.name.namespace_uri.is_none()
+                        && attribute.name.local_name.eq_ignore_ascii_case("id")
+                })
+                .map(|attribute| attribute.value.as_str());
+            if let Some(id) = id.filter(|id| beat_ids.contains(id)) {
+                *counts.entry(id).or_default() += 1;
+            }
+        }
+        for node in &element.children {
+            if let RawNode::Element(child) = node {
+                walk(child, beat_ids, counts);
+            }
+        }
+    }
+    let mut counts = BTreeMap::new();
+    walk(root, &beat_ids, &mut counts);
+    Ok(counts
+        .into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(id, _)| id.to_owned())
+        .collect())
 }
 
 fn retained_children<'a>(
@@ -315,6 +358,7 @@ pub(crate) fn import(
             MIN_CARD_HEIGHT
         },
     );
+    let colliding = colliding_paragraph_ids(root)?;
     let mut allocator = project.stable_id_allocator().map_err(map_model_error)?;
     let mut cards = Vec::new();
     for (item, list_item) in items {
@@ -340,7 +384,9 @@ pub(crate) fn import(
             let text = runs.iter().map(|run| run.text.as_str()).collect();
             body.push(BeatParagraph {
                 id: paragraph_id,
-                foreign_id: retained_identity(paragraph).map(str::to_owned),
+                foreign_id: retained_identity(paragraph)
+                    .filter(|id| !colliding.contains(*id))
+                    .map(str::to_owned),
                 source_paragraph_ordinal: Some(ordinal),
                 text,
                 runs,

@@ -275,12 +275,15 @@ pub(crate) fn collect_identities(
     // Beat paragraphs remain opaque to screenplay reconciliation. Register only
     // the first Content of supported ListItems referenced by the winning board.
     let root_namespace = root.name.namespace_uri.as_deref();
+    let colliding = crate::beat_board::colliding_paragraph_ids(root)?;
     for (_, list_item) in crate::beat_board::winning_items(root)? {
         for paragraph in crate::beat_board::paragraphs(list_item, root_namespace) {
             if raw_identity_attribute_count(paragraph) > 1 {
                 return Err(FdxError::AmbiguousIdentity);
             }
-            if let Some(value) = raw_identity_attribute(paragraph) {
+            if let Some(value) =
+                raw_identity_attribute(paragraph).filter(|v| !colliding.contains(*v))
+            {
                 let identity = ForeignIdentity::new(ForeignIdDomain::Paragraph, value.to_owned())
                     .map_err(map_preservation_error)?;
                 definitions.push((

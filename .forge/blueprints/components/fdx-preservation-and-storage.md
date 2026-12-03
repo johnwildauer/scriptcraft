@@ -30,6 +30,7 @@
 - Body paragraphs with one unique bounded nonempty `Type` are managed with that exact open key; only `TitlePage/Content` paragraphs are managed titles. Other title structures stay opaque.
 - **Invariants — identity:** typed definitions and references come only from managed or explicitly supported contexts; ID-like values under opaque ancestry stay verbatim and reserved for collision-safe allocation.
 - Existing source IDs survive on surviving owners; new IDs use bounded collision-checked allocation. Split keeps the left ID, join/delete drops consumed owners, undo/redo restores snapshots.
+- Paragraph identities are unique per document in the registry; a Beat paragraph never co-owns one.
 - Raw references may orphan on explicit owner deletion; required board references stay strict. Session-local IDs, anchors and revisions are never serialized or used as equality evidence.
 - **Invariants — settings:** the Project's ordered element-definition registry is the only mutable settings authority; the retained tree is a projection through one winning anchor per exact label. Later duplicates stay retained and inert.
 - The reader completes the registry: winning source definitions, then first-use managed types, then missing required bases. Out-of-bound keys fail rather than truncate. Import duplicate diagnostics are bounded and carry only ordinals.

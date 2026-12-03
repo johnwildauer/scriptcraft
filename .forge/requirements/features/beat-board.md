@@ -47,6 +47,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 ### Persistence
 - **REQ-BEAT-025:** Save and Save As write the board, card titles, geometry, ordered paragraphs, formatting, color and view state. Cards reopen with their text, formatting, geometry and stacking. Generated Beat paragraphs are written with the recognised element's outline level and hide flag.
 - **REQ-BEAT-026:** Missing or unusable board size, card geometry and view state fall back to defaults and bounds on Open without rewriting the source.
+- **REQ-BEAT-035:** A Beat paragraph whose identifier is also carried by another paragraph in the file opens normally. The other paragraph keeps the identifier; on Save the Beat paragraph receives its own. Open alone changes nothing.
 
 ### Color and card menu
 - **REQ-BEAT-027:** Secondary-click on an unselected card, or on a non-text area of the selected card, selects the card and opens a menu: Send to Script, a separator, Cut, Copy, Paste, a separator, then color circles — None followed by the twelve palette colors. The current color is marked.
