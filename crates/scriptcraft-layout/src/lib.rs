@@ -29,7 +29,8 @@ mod title_page;
 mod wrap;
 
 pub use beat_board::{
-    BeatCardLayout, BeatCardMetrics, BEAT_BODY_PLACEHOLDER, BEAT_TITLE_PLACEHOLDER,
+    BeatCardLayout, BeatCardMetrics, BeatGoalIndicator, BEAT_BODY_PLACEHOLDER,
+    BEAT_TITLE_PLACEHOLDER,
 };
 pub use cache::LayoutCache;
 pub use geometry::{

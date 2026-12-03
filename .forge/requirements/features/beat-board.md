@@ -24,6 +24,7 @@ In scope: board view, card create/move/resize/edit/format, card color, card clip
 - **REQ-BEAT-010:** The first click on an unselected card selects and raises it without placing a caret. On the selected card, title and body enter text selection, margins move, and edges and corners resize. Unselected cards can be dragged immediately.
 - **REQ-BEAT-011:** Cards stack in a persistent order; selecting a card raises it. Card creation order is independent of stacking.
 - **REQ-BEAT-012:** Each card keeps its identity across text edits, moves, resizes and Save As.
+- **REQ-BEAT-036:** A card with a Story Map placement shows an italic `Goal: <start> - <end>` indicator in its top-right corner. The values are the ruler page labels at the block's start and end, in exact eighths with fraction glyphs. The indicator is not editable, is never saved content, and shortens the title's width. A card without a placement shows none.
 
 ### Text editing
 - **REQ-BEAT-013:** The title is single-line: Enter moves to the body, and pasted line breaks become spaces.

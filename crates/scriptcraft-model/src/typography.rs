@@ -108,17 +108,20 @@ pub struct ResolvedFaceMetrics {
     pub ascender: i32,
     pub descender: i32,
     pub line_gap: i32,
+    pub cap_height: i32,
     pub underline: ResolvedDecorationMetrics,
     pub strikethrough: ResolvedDecorationMetrics,
     pub scalar_advances: BTreeMap<char, ScalarAdvance>,
 }
 
 impl ResolvedFaceMetrics {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         units_per_em: u32,
         ascender: i32,
         descender: i32,
         line_gap: i32,
+        cap_height: i32,
         underline: ResolvedDecorationMetrics,
         strikethrough: ResolvedDecorationMetrics,
         scalar_advances: BTreeMap<char, ScalarAdvance>,
@@ -128,6 +131,7 @@ impl ResolvedFaceMetrics {
             ascender,
             descender,
             line_gap,
+            cap_height,
             underline,
             strikethrough,
             scalar_advances,
@@ -142,6 +146,7 @@ impl ResolvedFaceMetrics {
             || self.ascender.unsigned_abs() > MAX_METRIC_UNITS as u32
             || self.descender.unsigned_abs() > MAX_METRIC_UNITS as u32
             || self.line_gap.unsigned_abs() > MAX_METRIC_UNITS as u32
+            || self.cap_height.unsigned_abs() > MAX_METRIC_UNITS as u32
             || !valid_decoration_metrics(self.underline)
             || !valid_decoration_metrics(self.strikethrough)
             || self.ascender <= self.descender
@@ -175,6 +180,12 @@ impl ResolvedFaceMetrics {
         self.validate()?;
         validate_font_size(size)?;
         scale_signed_font_units(self.ascender, self.units_per_em, size)
+    }
+
+    pub fn scale_cap_height(&self, size: FixedPoint) -> Result<FixedPoint, ModelError> {
+        self.validate()?;
+        validate_font_size(size)?;
+        scale_signed_font_units(self.cap_height, self.units_per_em, size)
     }
 
     /// Scale the signed natural font-table descent into hundredths of a point.

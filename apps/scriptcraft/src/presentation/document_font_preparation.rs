@@ -354,7 +354,11 @@ fn project_font_signature(
     }
     // Beat geometry and viewport state do not participate in font identity.
     // Only the declared families and displayed scalar repertoire are relevant.
-    collect_text_scalars(&mut scalars, "Beat TitleBody…", false)?;
+    collect_text_scalars(
+        &mut scalars,
+        "Beat TitleBody…Goal: 0123456789-⅛¼⅜½⅝¾⅞",
+        false,
+    )?;
     for card in &project.beat_board().cards {
         collect_text_scalars(&mut scalars, &card.title, false)?;
         for paragraph in &card.paragraphs {
@@ -597,6 +601,11 @@ fn metrics_for_bytes_and_index(
     let ascender = finite_metric(font.ascent_unscaled())?;
     let descender = finite_metric(font.descent_unscaled())?;
     let line_gap = finite_metric(font.line_gap_unscaled())?;
+    let cap_height = parsed_face
+        .capital_height()
+        .map(i32::from)
+        .filter(|value| *value > 0)
+        .unwrap_or(ascender);
     let mut advances = BTreeMap::new();
     for scalar in scalars {
         let glyph = font.glyph_id(*scalar);
@@ -614,6 +623,7 @@ fn metrics_for_bytes_and_index(
         ascender,
         descender,
         line_gap.max(0),
+        cap_height,
         underline,
         strikethrough,
         advances,

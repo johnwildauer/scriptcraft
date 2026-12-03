@@ -292,6 +292,12 @@ pub(super) fn paint_card(
             );
         }
     }
+    if let Some(goal) = &layouts.card.goal {
+        let goal_painter = painter.with_clip_rect(card_clip);
+        for line in [&goal.label, &goal.range] {
+            success &= paint_line(&goal_painter, origin, line, zoom, palette, fonts, false);
+        }
+    }
     if body_clip.is_positive() {
         let is_placeholder = layouts.card.body_is_empty;
         let body = if is_placeholder {

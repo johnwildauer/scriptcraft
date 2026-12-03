@@ -9,11 +9,18 @@ use scriptcraft_model::{
     beat_board::{BeatCard, BoardFixed},
     formatting::{FixedPoint, ParagraphAlignment, ParagraphLeading, ParagraphSpacing},
     layout_inputs::DocumentLeading,
+    story_map::STORY_MAP_EIGHTHS_PER_PAGE,
     typography::{EffectiveTextStyle, FaceStyle},
 };
 
 pub const BEAT_TITLE_PLACEHOLDER: &str = "Beat Title";
 pub const BEAT_BODY_PLACEHOLDER: &str = "Body";
+const GOAL_LABEL: &str = "Goal:";
+const GOAL_LABEL_POINTS: i64 = 7;
+const GOAL_RANGE_POINTS: i64 = 11;
+const GOAL_LABEL_GAP: i64 = 300;
+const GOAL_TITLE_GAP: i64 = 800;
+const EIGHTH_GLYPHS: [&str; 8] = ["", "⅛", "¼", "⅜", "½", "⅝", "¾", "⅞"];
 
 /// Card-local dimensions, in unscaled logical points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,12 +56,17 @@ pub struct BeatTitleProjection {
     pub ellipsis: BeatDisplayOnlySpan,
 }
 
-/// Complete, unscaled card-local layout. Body line `element` and `source.element`
-/// are the paragraph index; all source offsets are paragraph-local UTF-8 bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeatGoalIndicator {
+    pub label: LayoutLine,
+    pub range: LayoutLine,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BeatCardLayout {
     pub title_rect: FixedRect,
     pub body_rect: FixedRect,
+    pub goal: Option<BeatGoalIndicator>,
     pub title: LayoutLine,
     pub truncated_title: Option<BeatTitleProjection>,
     pub body_lines: Vec<LayoutLine>,
@@ -92,14 +104,14 @@ impl BeatCardLayout {
             width: FixedPoint::from_raw(right - left),
             height: FixedPoint::from_raw(h),
         };
-        let title_rect = rect(top, title_bottom - top);
+        let mut title_rect = rect(top, title_bottom - top);
         let body_rect = rect(body_top, bottom - body_top);
 
         // Card leading is independent of the screenplay's DocumentLeading.
         let mut card_environment = environment.clone();
         card_environment.page.document_leading = DocumentLeading::Normal;
-        let title_style = base_style(&card_environment, true)?;
-        let body_style = base_style(&card_environment, false)?;
+        let title_style = base_style(&card_environment, true, false, 12)?;
+        let body_style = base_style(&card_environment, false, false, 12)?;
         let paragraph = EffectiveParagraph {
             left: title_rect.x,
             right: FixedPoint::from_raw(right),
@@ -113,6 +125,45 @@ impl BeatCardLayout {
             starts_new_page: false,
             pagination: PaginationPolicy::Ordinary,
         };
+
+        let (goal, reserved) = match card
+            .story_map_placement
+            .as_ref()
+            .and_then(|placement| Some((placement, placement.checked_end_eighths()?)))
+        {
+            Some((placement, end)) => {
+                let text = format!(
+                    "{} - {}",
+                    goal_position(placement.start_eighths),
+                    goal_position(end)
+                );
+                let (range, range_width) = goal_line(
+                    &text,
+                    GOAL_RANGE_POINTS,
+                    right,
+                    top,
+                    paragraph,
+                    &card_environment,
+                )?;
+                let (label, label_width) = goal_line(
+                    GOAL_LABEL,
+                    GOAL_LABEL_POINTS,
+                    right
+                        .saturating_sub(range_width)
+                        .saturating_sub(GOAL_LABEL_GAP),
+                    top,
+                    paragraph,
+                    &card_environment,
+                )?;
+                let reserved = label_width
+                    .saturating_add(GOAL_LABEL_GAP)
+                    .saturating_add(range_width)
+                    .saturating_add(GOAL_TITLE_GAP);
+                (Some(BeatGoalIndicator { label, range }), reserved)
+            }
+            None => (None, 0),
+        };
+        title_rect.width = FixedPoint::from_raw((right - left).saturating_sub(reserved).max(0));
 
         let mut title_scalars = wrap::project_resolved_display_scalars(
             &card.title,
@@ -235,6 +286,7 @@ impl BeatCardLayout {
         Ok(Self {
             title_rect,
             body_rect,
+            goal,
             title,
             truncated_title,
             body_lines,
@@ -287,21 +339,86 @@ fn board_dimension(value: BoardFixed) -> i64 {
     raw / 10 + if raw % 10 >= 5 { 1 } else { 0 }
 }
 
+fn goal_position(eighths: u64) -> String {
+    let shown = eighths.saturating_add(STORY_MAP_EIGHTHS_PER_PAGE);
+    format!(
+        "{}{}",
+        shown / STORY_MAP_EIGHTHS_PER_PAGE,
+        EIGHTH_GLYPHS[(shown % STORY_MAP_EIGHTHS_PER_PAGE) as usize]
+    )
+}
+
+fn goal_line(
+    text: &str,
+    points: i64,
+    right_edge: i64,
+    top: i64,
+    paragraph: EffectiveParagraph,
+    environment: &LayoutEnvironment,
+) -> Result<(LayoutLine, i64), LayoutError> {
+    let style = base_style(environment, false, true, points)?;
+    let scalars = wrap::project_resolved_display_scalars(
+        text,
+        0..text.len(),
+        &[],
+        &style,
+        &environment.fonts,
+    )?;
+    let width = scalars.iter().fold(0i64, |sum, scalar| {
+        sum.saturating_add(scalar.advance.raw().max(0))
+    });
+    let cap = environment
+        .fonts
+        .require_face(&style.resolved_font_id)?
+        .metrics
+        .scale_cap_height(style.size)?;
+    let wrapped = wrap::make_resolved_wrapped_line(
+        text,
+        0,
+        None,
+        EffectiveParagraph {
+            left: FixedPoint::from_raw(right_edge.saturating_sub(width)),
+            right: FixedPoint::from_raw(right_edge),
+            ..paragraph
+        },
+        &style,
+        environment,
+        &[],
+        &scalars,
+        ResolvedWrappedLine {
+            scalar_range: 0..scalars.len(),
+            source_range: 0..text.len(),
+            first_visual_line: true,
+            final_visual_line: true,
+            oversized: false,
+        },
+    )?;
+    let y = top
+        .saturating_sub(wrapped.vertical_metrics.baseline_offset.raw())
+        .saturating_add(cap.raw());
+    Ok((
+        ScreenplayLayout::make_line(0, wrapped, true, FixedPoint::from_raw(y)),
+        width,
+    ))
+}
+
 fn base_style(
     environment: &LayoutEnvironment,
     bold: bool,
+    italic: bool,
+    points: i64,
 ) -> Result<EffectiveTextStyle, LayoutError> {
     let face = environment
         .fonts
-        .resolve_face_id("Arial", FaceStyle::from_flags(bold, false), None)?
+        .resolve_face_id("Arial", FaceStyle::from_flags(bold, italic), None)?
         .clone();
     Ok(EffectiveTextStyle::new(
         "Arial",
         None,
         face,
-        FixedPoint::from_points(12),
+        FixedPoint::from_points(points),
         bold,
-        false,
+        italic,
         false,
         false,
         false,
