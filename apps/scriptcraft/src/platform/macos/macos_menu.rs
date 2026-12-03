@@ -7,9 +7,9 @@
 use crate::chrome::dynamic_controls::{DynamicElementMenuProjection, ElementChoicesSnapshot};
 use crate::chrome::formatting_menu::FormattingMenuProjection;
 use crate::chrome::menu_items::{
-    activation_for_action, command_for_action, menu_item_is_checked, menu_item_label,
-    DynamicSubmenuKind, MenuActivation, MenuEntrySpec, MenuItemBehavior, MenuItemSpec,
-    PlaceholderKind, ViewMenuProjection, MENU_CATALOG, ZOOM_STEP_ITEMS,
+    activation_for_action, menu_item_is_checked, menu_item_label, DynamicSubmenuKind,
+    MenuActivation, MenuEntrySpec, MenuItemBehavior, MenuItemSpec, PlaceholderKind,
+    ViewMenuProjection, MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use crate::chrome::shortcuts::{LogicalShortcut, ShortcutKey};
 use crate::commands::AppCommandAvailability;

@@ -252,7 +252,7 @@ impl Colors {
 }
 
 impl Tokens {
-    pub(crate) fn new(appearance: ResolvedAppearance, typeface: Typeface) -> Self {
+    pub(crate) fn new(appearance: ResolvedAppearance) -> Self {
         let neutral = neutral_ramp(appearance);
         let colors = colors(appearance, &neutral);
         let shadow = |offset: [i8; 2], blur: u8| Shadow {
@@ -311,7 +311,7 @@ impl Tokens {
                 normal: 0.14,
                 slow: 0.22,
             },
-            typeface,
+            typeface: Typeface::chrome(),
             icon_weight: MaterialIconWeight::W300,
         }
     }

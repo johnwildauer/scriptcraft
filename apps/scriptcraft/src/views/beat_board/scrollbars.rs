@@ -4,7 +4,6 @@ use super::geometry::{clamp_origin, pixels, scale, ViewportGeometry};
 use crate::chrome::theme::EditorScrollbarPalette;
 use eframe::egui::{self, Pos2, Rect, Vec2};
 use scriptcraft_fdx::BeatBoardViewState;
-use scriptcraft_model::{BeatPoint, BoardFixed};
 use std::time::{Duration, Instant};
 
 const THICKNESS: f32 = 10.0;
@@ -223,15 +222,6 @@ fn pointer_in(axis: AxisGeometry, viewport: Rect, pointer: Pos2) -> bool {
 
 fn with_alpha(color: egui::Color32, alpha: u8) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
-}
-
-fn fixed_origin(value: f64) -> BoardFixed {
-    let raw = (value.max(0.0) * BoardFixed::SCALE as f64).floor();
-    BoardFixed::from_milli_pixels(if raw.is_finite() {
-        raw.min(i64::MAX as f64) as i64
-    } else {
-        0
-    })
 }
 
 fn update_origin(

@@ -21,10 +21,6 @@ impl WheelZoomAdapter {
         self.owned_middle_button_down = false;
     }
 
-    pub(super) fn middle_button_down(&self) -> bool {
-        self.middle_button_down
-    }
-
     /// Removes matched vertical zoom-wheel events and returns only valid
     /// multiplicative factors. State transitions are processed in event order.
     pub(crate) fn adapt_events(

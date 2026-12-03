@@ -264,7 +264,6 @@ pub(crate) fn handle(
     geometry: &TimelineGeometry,
     view: &mut StoryMapViewState,
     state: &mut StoryMapScrollbarState,
-    palette: EditorScrollbarPalette,
 ) -> bool {
     let ctx = ui.ctx();
     let (

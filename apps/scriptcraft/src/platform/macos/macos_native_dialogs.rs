@@ -49,7 +49,6 @@ pub(crate) enum NativeOperationOutcome {
 pub(crate) enum NativePanelResponse {
     Accepted,
     Cancelled,
-    Unavailable,
     Failed,
 }
 
@@ -512,9 +511,7 @@ impl CompletedNativeOperation {
                     None => NativeFilePanelSelection::Failed,
                 }
             }
-            NativeOperationOutcome::Panel(
-                NativePanelResponse::Unavailable | NativePanelResponse::Failed,
-            )
+            NativeOperationOutcome::Panel(NativePanelResponse::Failed)
             | NativeOperationOutcome::PrintDelivered(_) => NativeFilePanelSelection::Failed,
         };
         Some((*continuation, result, pdf_snapshot.take()))

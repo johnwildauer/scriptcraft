@@ -1,6 +1,6 @@
 use super::kit::{self, ButtonKind};
 use super::theme::ResolvedAppearance;
-use super::tokens::{neutral_ramp, Tokens, Typeface};
+use super::tokens::{neutral_ramp, Tokens};
 use crate::presentation::material_font::{self, icons, MaterialIcon};
 use eframe::egui;
 
@@ -137,7 +137,7 @@ fn text_panel(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn show_contents(ui: &mut egui::Ui, state: &mut GalleryState) {
-    let tokens = Tokens::new(state.appearance, Typeface::chrome());
+    let tokens = Tokens::new(state.appearance);
     *ui.visuals_mut() = if tokens.is_dark() {
         egui::Visuals::dark()
     } else {

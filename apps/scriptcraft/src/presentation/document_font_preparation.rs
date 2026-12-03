@@ -43,7 +43,6 @@ pub(crate) struct PreparedDocumentFonts {
     pub(super) egui_data_keys: BTreeMap<ResolvedFontId, String>,
     pub(super) face_bytes: BTreeMap<ResolvedFontId, Arc<[u8]>>,
     pub(super) face_indices: BTreeMap<ResolvedFontId, u32>,
-    pub(crate) fallback_faces: BTreeSet<(String, ResolvedFaceStyle)>,
 }
 
 impl PreparedDocumentFonts {
@@ -117,7 +116,6 @@ impl DocumentFontPreparation {
         let mut face_indices = BTreeMap::new();
         let mut family_names = BTreeMap::new();
         let mut data_keys = BTreeMap::new();
-        let mut fallback_faces = BTreeSet::new();
         let bundled = super::document_font::courier_prime_faces();
         let mut bundled_ids = [None, None, None, None];
         for style in ResolvedFaceStyle::ALL {
@@ -169,8 +167,8 @@ impl DocumentFontPreparation {
                             &mut bytes_read,
                         )?
                     };
-                    let (candidate, used_generic) = match exact {
-                        Some(face) => (Some(face), false),
+                    let candidate = match exact {
+                        Some(face) => Some(face),
                         None => match selection {
                             FamilySelection::Sans | FamilySelection::Serif => {
                                 let mut fallback = None;
@@ -189,15 +187,12 @@ impl DocumentFontPreparation {
                                         break;
                                     }
                                 }
-                                (fallback, true)
+                                fallback
                             }
-                            FamilySelection::Courier => (None, false),
+                            FamilySelection::Courier => None,
                         },
                     };
                     if let Some(candidate) = candidate {
-                        if used_generic {
-                            fallback_faces.insert((family.clone(), style));
-                        }
                         selected[index] = Some(insert_resolved_face(
                             &mut faces,
                             &mut face_bytes,
@@ -221,7 +216,6 @@ impl DocumentFontPreparation {
                     if selected[index].is_some() {
                         continue;
                     }
-                    fallback_faces.insert((family.clone(), style));
                     selected[index] =
                         Some(bundled_ids[index].clone().ok_or_else(|| {
                             FontPreparationError::bounded("bundled-face-missing")
@@ -268,7 +262,6 @@ impl DocumentFontPreparation {
             egui_data_keys: data_keys,
             face_bytes,
             face_indices,
-            fallback_faces,
         };
         if self.prepared_cache.len() >= MAX_PREPARED_ENVIRONMENTS {
             self.prepared_cache.clear();

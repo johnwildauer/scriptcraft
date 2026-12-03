@@ -81,7 +81,6 @@ fn compose_resolved_title_pages(
             );
         }
         for line in lines {
-            let line_leading = line.vertical_metrics.leading.raw();
             let content_bottom = FixedPoint::from_points(i64::from(
                 layout
                     .inputs

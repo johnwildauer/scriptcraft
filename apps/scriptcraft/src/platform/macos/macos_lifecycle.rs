@@ -40,7 +40,6 @@ struct NativeQuitHandlerIvars {
 
 // SAFETY: The Objective-C subclass is created and retained on the main thread;
 // its ivars are thread-safe request state and an egui repaint handle.
-#[allow(unsafe_code)]
 define_class!(
     #[unsafe(super = NSObject)]
     #[thread_kind = MainThreadOnly]

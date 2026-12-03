@@ -354,15 +354,7 @@ pub(crate) fn compose_navigation(
     if primary_pressed_on_navigation_row || scrollbars.consumes_pointer() {
         auto_scroll.cancel();
     }
-    let consumed = scrollbar::handle(
-        ui,
-        strip.rect,
-        track,
-        &timeline,
-        view,
-        scrollbars,
-        palette_scrollbar,
-    );
+    let consumed = scrollbar::handle(ui, strip.rect, track, &timeline, view, scrollbars);
     if consumed {
         auto_scroll.cancel();
     }

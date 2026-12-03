@@ -2,7 +2,7 @@
 
 use super::{geometry::CardRegions, state::ScriptNoteWorkspaceState};
 use eframe::egui::{Pos2, Rect};
-use scriptcraft_layout::{Caret, ScriptNoteLayout};
+use scriptcraft_layout::ScriptNoteLayout;
 use scriptcraft_session::editing::{ScriptNoteField, ScriptNoteTextPosition};
 
 pub(crate) fn selection_at(

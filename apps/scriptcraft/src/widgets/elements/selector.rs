@@ -37,10 +37,6 @@ pub(crate) fn send_close(ctx: &egui::Context) {
     close_viewport(ctx, viewport_id());
 }
 
-pub(crate) fn send_focus(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Focus);
-}
-
 /// A deferred selector interaction. None of these intents loads or constructs a template.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TemplateSelectorIntent {

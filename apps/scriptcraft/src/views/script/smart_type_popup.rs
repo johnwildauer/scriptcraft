@@ -162,7 +162,6 @@ enum PopupEditOperation {
     Delete {
         before_component: String,
     },
-    UndoRedo,
 }
 
 /// Opaque bounded pre-edit evidence; never contains a Project or Body snapshot.
@@ -759,7 +758,6 @@ impl ScriptCraftApp {
                 }
                 return;
             }
-            PopupEditOperation::UndoRedo => false,
         };
         if !insertion_contributes {
             return;

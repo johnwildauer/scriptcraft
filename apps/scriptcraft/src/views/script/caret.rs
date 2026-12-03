@@ -156,7 +156,7 @@ impl ScriptCraftApp {
         frame_projections: &[Option<Vec<Option<presentation_geometry::PresentationLine<'_>>>>],
         scale: f32,
     ) -> Option<CaretPresentation> {
-        let resolve_caret = caret_page_index.is_some_and(|page_index| {
+        let resolve_caret = caret_page_index.is_some_and(|_| {
             reveal_intent == RevealIntent::Conditional || selection.anchor == selection.focus
         });
         if !resolve_caret {

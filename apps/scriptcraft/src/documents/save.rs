@@ -273,7 +273,7 @@ impl ScriptCraftApp {
         ));
     }
 
-    pub(crate) fn save_as_native(&mut self, ctx: &egui::Context) -> SaveOutcome {
+    pub(crate) fn save_as_native(&mut self, _ctx: &egui::Context) -> SaveOutcome {
         #[cfg(target_os = "macos")]
         {
             use crate::platform::macos::macos_native_dialogs::{

@@ -1,6 +1,6 @@
 use crate::{app::ScriptCraftApp, widgets::elements::state::TemplateSelectorMode};
 use scriptcraft_commands::{
-    builtin_template_id, execute_editor_command_on_surface, Command, CommandOrigin, CommandOutcome,
+    builtin_template_id, execute_editor_command_on_surface, Command, CommandOutcome,
     CommandRejection, EditorSurface,
 };
 use scriptcraft_session::editing::ApplyTemplateError;

@@ -372,7 +372,7 @@ fn paint_zoom_slider_knob(
         return;
     }
 
-    // Match egui 0.34's horizontal Circle handle geometry: the center range is
+    // Horizontal Circle handle geometry: the center range is
     // inset by handle_radius, while interaction expansion affects the painted
     // circle radius but not the value-to-position mapping.
     let handle_radius = response.rect.height() / 2.5;
@@ -433,7 +433,6 @@ fn zoom_presets_button(
         ui.make_persistent_id("status-page-zoom-presets"),
         Sense::click(),
     );
-    // .on_hover_text(format!("Page Zoom"));
     let accessible_name = format!("{} presets, currently {percentage_label}", policy.label);
     let (response, text_color) = paint_status_hover_control(ui, response, hover_rect);
     let button_response = interactive_response(ui, response, &accessible_name);

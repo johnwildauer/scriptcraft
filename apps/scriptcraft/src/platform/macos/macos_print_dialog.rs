@@ -160,9 +160,7 @@ pub(crate) fn complete_print_panel(
             snapshot: resources.snapshot,
             _accessory_controller: resources.accessory_controller,
         }),
-        NativePanelResponse::Unavailable | NativePanelResponse::Failed => {
-            PrintPanelCompletion::Failed
-        }
+        NativePanelResponse::Failed => PrintPanelCompletion::Failed,
     }
 }
 
@@ -316,7 +314,6 @@ struct AccessoryIvars {
 
 // SAFETY: This subclass is main-thread-confined; all ivars contain retained
 // AppKit objects and it has no custom Drop behavior.
-#[allow(unsafe_code)]
 define_class!(
     #[unsafe(super = NSViewController)]
     #[thread_kind = MainThreadOnly]
@@ -402,7 +399,6 @@ struct PrintOperationCompletionIvars {
 
 // SAFETY: The delegate is created and retained on the AppKit main thread. Its
 // callback only forwards the primitive success value to the bounded sink.
-#[allow(unsafe_code)]
 define_class!(
     #[unsafe(super = objc2_foundation::NSObject)]
     #[thread_kind = MainThreadOnly]

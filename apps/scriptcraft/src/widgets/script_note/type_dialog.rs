@@ -88,7 +88,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
         return None;
     }
     let position = position(&app.script_note_workspace);
-    let mut builder = egui::ViewportBuilder::default()
+    let builder = egui::ViewportBuilder::default()
         .with_title("New ScriptNote Type")
         .with_inner_size(DIALOG_SIZE)
         .with_min_inner_size(DIALOG_SIZE)
@@ -157,10 +157,6 @@ pub(crate) fn show(app: &mut ScriptCraftApp, root_ctx: &egui::Context) -> Option
             ui.style().text_styles[&egui::TextStyle::Body].clone(),
             ui.visuals().text_color(),
         );
-        // ui.put(
-        //     label_rect,
-        //     egui::Label::new("Enter Type:").halign(egui::Align::Min),
-        // );
         let input_rect = Rect::from_min_size(
             Pos2::new(content_left, label_rect.bottom() + 4.0),
             Vec2::new(content_width, INPUT_HEIGHT),

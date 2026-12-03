@@ -46,10 +46,7 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
     app.theme_palette = theme_palette;
     let appearance = theme::resolved_appearance(app.appearance_mode, resolved_theme);
     if app.tokens.appearance != appearance {
-        app.tokens = crate::chrome::tokens::Tokens::new(
-            appearance,
-            crate::chrome::tokens::Typeface::chrome(),
-        );
+        app.tokens = crate::chrome::tokens::Tokens::new(appearance);
     }
 
     if app.menu_policy.renders_in_window() {

@@ -69,8 +69,6 @@ struct PopupPlacement {
     body: Rect,
     anchor: Rect,
     notch_base_center: f32,
-    area_origin: Pos2,
-    area_size: Vec2,
 }
 
 struct PreviewPaintOp {
@@ -368,8 +366,6 @@ impl StoryMapPreviewState {
             body,
             anchor,
             notch_base_center,
-            area_origin,
-            area_size,
         };
         self.placement = Some(placement);
 

@@ -53,7 +53,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, root_ctx: &egui::Context) {
         viewport_builder(&app.native_title),
         |ui, class| {
             if !accepts_viewport_class(class) {
-                // egui 0.34 deliberately falls back to an embedded Window when
+                // Falls back to an embedded Window when
                 // the renderer/backend cannot create another native viewport.
                 // Do not render any editor content in that callback.
                 app.title_viewport_unsupported = true;

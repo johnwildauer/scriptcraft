@@ -11,7 +11,7 @@ use super::menu_items::{
     MENU_CATALOG, ZOOM_STEP_ITEMS,
 };
 use super::shortcuts::{key_letter_or_digit_label, shortcut_matches, ShortcutPlatform};
-use crate::commands::{command_for_id, AppCommandAvailability, CommandInvocation};
+use crate::commands::{AppCommandAvailability, CommandInvocation};
 use eframe::egui;
 use scriptcraft_commands::{
     Command, CommandId, CommandOrigin, EditorSurface, ElementTypeValue, ScriptViewMode, ZoomPercent,
@@ -214,22 +214,6 @@ impl RuntimeMenuPolicy {
         Ok(Self { backend })
     }
 
-    pub(crate) const fn for_current_target() -> Self {
-        let host = if cfg!(target_os = "macos") {
-            MenuHostPlatform::MacOS
-        } else if cfg!(windows) {
-            MenuHostPlatform::Windows
-        } else {
-            MenuHostPlatform::Other
-        };
-        match Self::resolve(host, MenuPlatformChoice::Auto) {
-            Ok(policy) => policy,
-            Err(_) => Self {
-                backend: MenuBackend::None,
-            },
-        }
-    }
-
     pub(crate) const fn renders_in_window(self) -> bool {
         matches!(self.backend, MenuBackend::InWindow)
     }
@@ -392,17 +376,9 @@ impl PendingDesktopCommands {
         }
     }
 
-    pub(super) fn enqueue_id(&mut self, id: CommandId, origin: CommandOrigin) {
-        if let Some(command) = command_for_id(id) {
-            self.enqueue(CommandInvocation::new(command, origin));
-        }
-    }
-
     /// Detaches queued commands in activation order for the application to
     /// dispatch; commands enqueued afterward remain for the next handoff.
-    pub(super) fn take_pending(
-        &mut self,
-    ) -> std::collections::vec_deque::IntoIter<PendingDesktopAction> {
+    fn take_pending(&mut self) -> std::collections::vec_deque::IntoIter<PendingDesktopAction> {
         std::mem::take(&mut self.pending).into_iter()
     }
 }
@@ -820,8 +796,7 @@ pub(crate) fn show_menu_bar(
                             && egui::Popup::is_id_open(ui.ctx(), active_popup_id)
                     })
                 {
-                    // MenuBar/MenuButton only open on click in egui 0.34.3. Switch
-                    // only when another catalog popup is already open; Popup
+                    // Switch only when another catalog popup is already open; Popup
                     // memory closes that popup and preserves normal menu handling.
                     egui::Popup::open_id(ui.ctx(), popup_id);
                     active_top_level_popup_id = Some(popup_id);

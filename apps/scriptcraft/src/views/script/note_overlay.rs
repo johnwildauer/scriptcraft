@@ -28,7 +28,6 @@ pub(super) struct NoteLineKey {
 #[derive(Debug, Clone)]
 pub(super) struct NoteMarkerGeometry {
     pub(super) line_key: NoteLineKey,
-    pub(super) glyph_rect: Rect,
     pub(super) hit_rect: Rect,
     pub(super) baseline: f32,
     pub(super) marker_left: f32,
@@ -121,15 +120,9 @@ pub(super) fn project_visible_markers(
                 Pos2::new(right, baseline),
             );
             let hit_rect = marker_hit_rect.intersect(editor_clip);
-            let glyph_size = MARKER_SIZE * scale;
-            let glyph_rect = Rect::from_min_max(
-                Pos2::new(right - glyph_size, baseline - glyph_size),
-                Pos2::new(right, baseline),
-            );
             let first = notes.first()?;
             Some(NoteMarkerGeometry {
                 line_key,
-                glyph_rect,
                 hit_rect,
                 baseline,
                 marker_left: marker_hit_rect.left(),
@@ -198,11 +191,6 @@ pub(super) fn paint_markers(
 
         if marker.note_ids.len() > 1 {
             let count = marker.note_ids.len().to_string();
-            // let hover_scale = if is_hovered {
-            //     MARKER_HOVER_SIZE/MARKER_SIZE
-            // } else {
-            //     1.0
-            // };
             marker_painter.text(
                 icon_center,
                 Align2::CENTER_CENTER,

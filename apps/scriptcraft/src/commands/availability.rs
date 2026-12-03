@@ -233,10 +233,6 @@ impl ScriptCraftApp {
         self.app_command_projection().availability
     }
 
-    pub(crate) fn dual_dialogue_menu_should_say_undual(&mut self) -> bool {
-        self.app_command_projection().say_undual
-    }
-
     /// Dispatch always observes current gates. Most commands do not consume the
     /// dual-dialogue target, so their fresh availability check need not perform
     /// that target resolution and candidate scan.

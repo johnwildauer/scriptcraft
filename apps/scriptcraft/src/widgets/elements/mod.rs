@@ -7,7 +7,6 @@ pub(crate) mod summary;
 use crate::{app::ScriptCraftApp, commands::CommandInvocation};
 use eframe::egui;
 use scriptcraft_commands::{builtin_template_value, Command, CommandOrigin};
-use state::ElementsTab;
 
 /// Focuses the currently topmost native Elements viewport without repeatedly
 /// raising a viewport that already owns native focus.

@@ -131,7 +131,6 @@ struct NativeOpenDocumentsHandlerIvars {
 
 // SAFETY: This Objective-C subclass is created and retained on the main thread.
 // Its only ivar is the thread-safe, bounded inbox handle.
-#[allow(unsafe_code)]
 define_class!(
     #[unsafe(super = NSObject)]
     #[thread_kind = MainThreadOnly]
@@ -175,7 +174,6 @@ struct OpenDocumentsLaunchObserverIvars {
 // SAFETY: The observer is created and retained on the main thread, and its
 // will-finish-launching callback only re-registers the retained main-thread
 // Apple-event target after AppKit setup and before Finder's launch event.
-#[allow(unsafe_code)]
 define_class!(
     #[unsafe(super = NSObject)]
     #[thread_kind = MainThreadOnly]

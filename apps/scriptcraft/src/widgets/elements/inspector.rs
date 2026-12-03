@@ -22,10 +22,6 @@ pub(crate) fn send_close(ctx: &egui::Context) {
     close_viewport(ctx, viewport_id());
 }
 
-pub(crate) fn send_focus(ctx: &egui::Context) {
-    ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Focus);
-}
-
 /// Deferred inspector presentation and command intents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ElementsWindowIntent {

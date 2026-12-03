@@ -895,7 +895,7 @@ impl ScriptCraftApp {
             // before paint/reveal widgets and leave the shared context intact.
             ui.spacing_mut().item_spacing.y = 0.0;
         }
-        for (page_index, page) in layout.pages.iter().enumerate() {
+        for page in layout.pages.iter() {
             let policy = presented_page_policy(
                 presentation_mode,
                 layout.inputs.paper_height as f32,

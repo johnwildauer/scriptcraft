@@ -26,10 +26,6 @@ impl CommandInvocation {
     pub(crate) const fn command(&self) -> &Command {
         &self.command
     }
-
-    pub(crate) const fn origin(&self) -> CommandOrigin {
-        self.origin
-    }
 }
 
 /// Static menu, toolbar, and native application-menu IDs map to shared commands,
@@ -506,20 +502,6 @@ impl ScriptCraftApp {
         }
     }
 
-    fn dispatch_command_inner(
-        &mut self,
-        command: Command,
-        ctx: &egui::Context,
-    ) -> DesktopCommandOutcome {
-        self.dispatch_command_inner_with_pdf_handlers(
-            command,
-            ctx,
-            |app| app.export_pdf(),
-            |app, options| app.export_pdf_with_options(options),
-            |app| app.open_print_panel(),
-        )
-    }
-
     fn dispatch_command_inner_with_pdf_handlers(
         &mut self,
         command: Command,
@@ -594,7 +576,6 @@ impl ScriptCraftApp {
             | Command::EditorTextInsert { .. }
             | Command::EditorTextPaste { .. }
             | Command::EditorDeleteBackward
-            | Command::EditDelete
             | Command::EditorParagraphEnter
             | Command::EditorParagraphTab
             | Command::BeatBoardTextEdit { .. }
@@ -610,7 +591,6 @@ impl ScriptCraftApp {
             | Command::StoryMapBeatPlacementSet { .. }
             | Command::StoryMapTargetSet { .. }
             | Command::BeatBoardSelectionSet { .. }
-            | Command::BeatBoardTextEdit { .. }
             | Command::BeatBoardNavigation { .. }
             | Command::BeatBoardStyleToggle { .. }
             | Command::BeatBoardStyleClear
@@ -621,7 +601,6 @@ impl ScriptCraftApp {
             | Command::ScriptNoteDelete { .. }
             | Command::ScriptNotePropertiesSet { .. }
             | Command::ScriptNoteSelectionSet { .. }
-            | Command::ScriptNoteTextEdit { .. }
             | Command::ScriptNoteTextNavigate { .. }
             | Command::ScriptNoteStyleToggle { .. }
             | Command::ScriptNoteStyleClear { .. }
@@ -681,9 +660,6 @@ impl ScriptCraftApp {
             Command::EditFindOpen => {
                 self.open_find_bar(ctx);
                 DesktopCommandOutcome::EffectDispatched
-            }
-            other => {
-                DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
             }
         }
     }

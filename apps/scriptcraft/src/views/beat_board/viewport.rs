@@ -5,7 +5,7 @@ use super::{
     BeatTextState,
 };
 use crate::presentation::geometry::finite_rect;
-use crate::views::beat_drag::{BeatDragCoordinator, BeatDragSource};
+use crate::views::beat_drag::BeatDragCoordinator;
 use crate::{
     app::spelling::{SpellingContextTarget, SpellingRuntime},
     chrome::theme::ScriptWorkspacePalette,

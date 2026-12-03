@@ -11,7 +11,7 @@ use scriptcraft_session::editing::{
     StoryMapTargetOutcome, StoryMapTargetRejection,
 };
 
-use crate::{Command, CommandId, EditorSurface, PointerPhase, PositionError, SelectionError};
+use crate::{Command, CommandId, EditorSurface, PositionError, SelectionError};
 
 /// Result of applying a semantic editor command.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,6 @@
 use eframe::egui::{self, Color32};
 
-use super::tokens::{Tokens, Typeface};
+use super::tokens::Tokens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum AppearanceMode {
@@ -120,7 +120,6 @@ pub(crate) struct StoryMapPalette {
     pub(crate) strip_background: Color32,
     pub(crate) lane_background: Color32,
     pub(crate) label_background: Color32,
-    pub(crate) label_foreground: Color32,
     pub(crate) text_foreground: Color32,
     pub(crate) separator: Color32,
     pub(crate) ruler_mark: Color32,
@@ -248,7 +247,7 @@ pub(crate) struct ApplicationPalette {
 
 impl ApplicationPalette {
     pub(crate) fn for_appearance(appearance: ResolvedAppearance) -> Self {
-        Self::from_tokens(&Tokens::new(appearance, Typeface::chrome()))
+        Self::from_tokens(&Tokens::new(appearance))
     }
 
     fn from_tokens(t: &Tokens) -> Self {
@@ -357,7 +356,6 @@ impl ApplicationPalette {
                 strip_background: c.workspace,
                 lane_background: story_map_lane_background,
                 label_background: c.workspace,
-                label_foreground: page.text,
                 text_foreground: page.text,
                 separator: story_map_separator,
                 ruler_mark: page.subdued_text,
@@ -525,17 +523,6 @@ pub(crate) fn configure_appearance(
     let system_theme = ctx
         .system_theme()
         .unwrap_or_else(|| ctx.options(|options| options.fallback_theme));
-    let (resolved_theme, applied, palette, _) =
-        configure_appearance_for_theme(ctx, mode, currently_applied, system_theme);
-    (resolved_theme, applied, palette)
-}
-
-fn configure_appearance_for_theme(
-    ctx: &egui::Context,
-    mode: AppearanceMode,
-    currently_applied: AppliedAppearance,
-    system_theme: egui::Theme,
-) -> (egui::Theme, AppliedAppearance, ApplicationPalette, bool) {
     let resolved_theme = match mode {
         AppearanceMode::System => system_theme,
         AppearanceMode::Day => egui::Theme::Light,
@@ -559,5 +546,5 @@ fn configure_appearance_for_theme(
         ctx.set_theme(mode.theme_preference());
     }
 
-    (resolved_theme, applied, palette, installed)
+    (resolved_theme, applied, palette)
 }

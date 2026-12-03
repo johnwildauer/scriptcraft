@@ -3,7 +3,6 @@
 use super::print;
 use crate::app::ScriptCraftApp;
 use crate::presentation::document_font::PreparedDocumentFonts;
-use eframe::egui;
 use scriptcraft_commands::PdfExportOptions;
 use scriptcraft_export as exports;
 use scriptcraft_layout::LayoutEnvironment;
@@ -66,7 +65,7 @@ enum PdfExportAdapterError {
     Picker(PdfExportPickerFailure),
     Path,
     Export(exports::ExportError),
-    Write(scriptcraft_session::persistence::PersistenceError),
+    Write,
 }
 
 #[derive(Debug)]
@@ -95,7 +94,7 @@ fn export_pdf_to_selected_path(
         return Err(PdfExportAdapterError::Path);
     }
     let export = build_pdf(options).map_err(PdfExportAdapterError::Export)?;
-    persistence::write(&path, &export.bytes).map_err(PdfExportAdapterError::Write)?;
+    persistence::write(&path, &export.bytes).map_err(|_| PdfExportAdapterError::Write)?;
     Ok(Some(export.typography))
 }
 
@@ -339,7 +338,7 @@ impl ScriptCraftApp {
             Err(PdfExportAdapterError::Path) => self.show_error(
                 "PDF_EXPORT_PATH_REJECTED: selected path is not valid UTF-8; screenplay unchanged",
             ),
-            Err(PdfExportAdapterError::Write(_)) => self.show_error(
+            Err(PdfExportAdapterError::Write) => self.show_error(
                 "PDF_EXPORT_WRITE_FAILED: filesystem write failed; screenplay unchanged; export output may be incomplete",
             ),
             Err(PdfExportAdapterError::Export(exports::ExportError::Layout(error))) => {

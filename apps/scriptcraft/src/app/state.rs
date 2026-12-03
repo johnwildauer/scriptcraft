@@ -5,7 +5,7 @@ use super::startup::StartupDocumentInput;
 use crate::documents::save::fresh_document_title_for_builtin_template;
 #[cfg(target_os = "macos")]
 use crate::platform::macos::{
-    macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents, macos_print_dialog,
+    macos_lifecycle, macos_menu, macos_native_dialogs, macos_open_documents,
 };
 use crate::settings::{SettingsStore, SmartTypePreferences};
 use crate::views::script::zoom_scroll::{ViewportCenterAnchor, ViewportPageTracker};
@@ -31,7 +31,7 @@ use eframe::egui;
 use scriptcraft_commands::{Command, DiagnosticMessage, EditorSurface, ScriptViewMode};
 use scriptcraft_layout::LayoutCache;
 use scriptcraft_model::{
-    cast_list::CAST_LIST_REFRESH_QUIET_DELAY, Project, SmartTypeCategory, SmartTypeIdentity,
+    cast_list::CAST_LIST_REFRESH_QUIET_DELAY, SmartTypeCategory, SmartTypeIdentity,
     SmartTypeSettings, StableId,
 };
 use scriptcraft_session::editing::{
@@ -544,10 +544,7 @@ impl ScriptCraftApp {
             theme_palette: theme::ApplicationPalette::for_appearance(
                 theme::ResolvedAppearance::Day,
             ),
-            tokens: crate::chrome::tokens::Tokens::new(
-                theme::ResolvedAppearance::Day,
-                crate::chrome::tokens::Typeface::chrome(),
-            ),
+            tokens: crate::chrome::tokens::Tokens::new(theme::ResolvedAppearance::Day),
             gallery: None,
             command_palette: Default::default(),
             preferences: Default::default(),
