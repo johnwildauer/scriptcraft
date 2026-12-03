@@ -707,6 +707,7 @@ pub struct EffectiveTextStyle {
     pub all_caps: bool,
     pub hidden_text: bool,
     pub color: EffectiveTextColor,
+    pub background: Option<[u8; 3]>,
 }
 
 impl EffectiveTextStyle {
@@ -743,6 +744,7 @@ impl EffectiveTextStyle {
             all_caps,
             hidden_text,
             color,
+            background: None,
         })
     }
 }

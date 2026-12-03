@@ -1294,6 +1294,67 @@ pub(crate) fn menu_separator(ui: &mut egui::Ui, t: &Tokens) {
     );
 }
 
+const MENU_SWATCH_RADIUS: f32 = 7.0;
+
+pub(crate) fn menu_swatch_grid(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    swatches: &[Option<egui::Color32>],
+    selected: Option<usize>,
+    columns: usize,
+) -> Option<usize> {
+    let columns = columns.max(1);
+    let mut clicked = None;
+    for (row_index, row) in swatches.chunks(columns).enumerate() {
+        ui.horizontal(|ui| {
+            ui.add_space(t.space.sm);
+            for (column, swatch) in row.iter().enumerate() {
+                let (rect, response) = ui
+                    .allocate_exact_size(egui::vec2(t.size.row, t.size.row), egui::Sense::click());
+                let look = resolve_look(ui, &response);
+                let index = row_index * columns + column;
+                let center = rect.center();
+                let painter = ui.painter();
+                match swatch {
+                    Some(color) => {
+                        painter.circle_filled(center, MENU_SWATCH_RADIUS, *color);
+                    }
+                    None => {
+                        painter.circle_stroke(
+                            center,
+                            MENU_SWATCH_RADIUS - 0.5 * t.stroke.thick,
+                            egui::Stroke::new(t.stroke.thick, t.colors.text_weak),
+                        );
+                        let offset = 0.7 * MENU_SWATCH_RADIUS;
+                        painter.line_segment(
+                            [
+                                center + egui::vec2(-offset, offset),
+                                center + egui::vec2(offset, -offset),
+                            ],
+                            egui::Stroke::new(t.stroke.thick, t.colors.danger),
+                        );
+                    }
+                }
+                let ring = if Some(index) == selected {
+                    Some(egui::Stroke::new(t.stroke.thick, t.colors.accent))
+                } else if look.enabled && look.hovered {
+                    Some(egui::Stroke::new(t.stroke.thin, t.colors.border_hover))
+                } else {
+                    None
+                };
+                if let Some(stroke) = ring {
+                    painter.circle_stroke(center, MENU_SWATCH_RADIUS + 3.0, stroke);
+                }
+                if response.clicked() {
+                    clicked = Some(index);
+                }
+            }
+            ui.add_space(t.space.sm);
+        });
+    }
+    clicked
+}
+
 pub(crate) fn submenu<R>(
     ui: &mut egui::Ui,
     t: &Tokens,

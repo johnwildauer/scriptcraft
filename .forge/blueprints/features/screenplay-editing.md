@@ -49,7 +49,7 @@ The painter draws dots and pilcrows for Editor-purpose layouts on a surface whos
 ## Feature rules
 - Widgets send typed commands only; canonical text, display transformation, and transient input state stay separate.
 - Exact-label capabilities alone give Scene Heading, Character, Transition, Dialogue, and Parenthetical semantics; arbitrary and case-variant labels get none and `PaginateAs` is layout-only.
-- Highlight is the run Background attribute: saved, part of run equivalence, excluded from typography, layout, paint, and every output.
+- Highlight is the run Background attribute: saved, part of run equivalence. Layout resolves it to `EffectiveTextStyle::background`; `presentation/span_paint.rs::paint_line_highlights` paints it per span before selection and glyphs. Excluded from PDF, print and text output.
 - Project owns SmartType lists, separators, and suppression; Session owns learning and publication; desktop owns popup and draft.
 - Popup, draft, ranking, and extraction state is transient and never saved content.
 - Master-off dismisses the popup, cancels deadlines, and gates Session work before any scan; stored lists and suppression stay. Re-enable schedules one bounded catch-up; explicit Rebuild stays allowed.
@@ -63,5 +63,5 @@ The painter draws dots and pilcrows for Editor-purpose layouts on a surface whos
 
 ## Decisions
 - Return/Tab and guidance share one pure decision — guidance cannot promise what execution refuses.
-- Highlight is stored but not rendered — color and highlight stay independent without a render policy.
+- Highlight paints its exact color with no contrast adjustment — text color stays the writer's choice.
 - Lists changes commit as one document transaction before global options — a rejected document change leaves options unapplied.

@@ -3,7 +3,7 @@
 ## Purpose
 The Beat Board is a separate root view: a finite spatial workspace of independent cards. Writers plan on it without changing the screenplay or its title page.
 
-In scope: board view, card create/move/resize/edit/format, card deletion and its persistence on Save. Story Map placement is in [story-map.md](story-map.md). Toolbar, menu and status chrome are in [desktop-workspace.md](desktop-workspace.md).
+In scope: board view, card create/move/resize/edit/format, card color, card clipboard, card context menu, card deletion and its persistence on Save. Story Map placement is in [story-map.md](story-map.md). Toolbar, menu and status chrome are in [desktop-workspace.md](desktop-workspace.md).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ In scope: board view, card create/move/resize/edit/format, card deletion and its
 - **REQ-BEAT-006:** The first valid Beat board in a file is the one presented. Later duplicate Beat boards stay inert on Open and are removed on the next Save or Save As; other boards and their items are preserved. Open alone never dirties the document.
 
 ### Cards
-- **REQ-BEAT-007:** Each card has a plain single-line title, a rectangle and a body of one or more rich-text paragraphs. An empty title or body shows a placeholder that is never saved content.
+- **REQ-BEAT-007:** Each card has a plain single-line title, a rectangle, an optional color and a body of one or more rich-text paragraphs. An empty title or body shows a placeholder that is never saved content.
 - **REQ-BEAT-008:** The writer can create a card by double-clicking the board or with Insert › New Beat. A new card has a default size and snaps to the 20-pixel grid.
 - **REQ-BEAT-009:** The writer can move a card by dragging it, and resize it from edges and corners. Results snap to 20 pixels, stay within minimum and maximum card sizes, and stay inside the board.
   - *Accept:* Given a drag in progress, when the writer presses Escape, then the card returns to its prior geometry with no edit.
@@ -28,14 +28,14 @@ In scope: board view, card create/move/resize/edit/format, card deletion and its
 ### Text editing
 - **REQ-BEAT-013:** The title is single-line: Enter moves to the body, and pasted line breaks become spaces.
 - **REQ-BEAT-014:** The body supports multiple paragraphs, split and join, cross-paragraph selection, word and paragraph selection by multi-click, and visual-line keyboard navigation. Tab and control characters are not inserted.
-- **REQ-BEAT-015:** Copy, Cut, Paste, Delete and Select All act on Beat text only while Beat text has focus. Cut changes the document only after the clipboard write succeeds. IME composition is shown without being saved until committed.
+- **REQ-BEAT-015:** Copy, Cut, Paste, Delete and Select All act on Beat text while Beat text has focus. With a card selected and no text focus, Copy and Cut take the whole card and Paste adds a copy of the last copied card. Cut changes the document only after the clipboard write succeeds. IME composition is shown without being saved until committed.
 - **REQ-BEAT-016:** Long titles scroll horizontally with the caret. Overflowing bodies scroll vertically with the wheel before the board pans, and caret movement reveals the caret.
 - **REQ-BEAT-017:** Every committed text or geometry change is one undoable edit. Undo and redo restore text, selection and geometry together; no-op and failed edits change nothing.
 
 ### Formatting
 - **REQ-BEAT-018:** The writer can apply Style, Font, Size, Color and Highlight to a focused body selection through the shared formatting controls. Title, card-only and empty selections disable them; screenplay-only formatting is unavailable.
 - **REQ-BEAT-019:** Style toggles use all-on/all-off over the selected range. At a collapsed caret, a format change applies to following typing and is not a document edit.
-- **REQ-BEAT-020:** Highlight is saved and editable but not painted on cards or output.
+- **REQ-BEAT-020:** Highlight paints as a solid rectangle of its exact color behind card body text. It is not part of any output.
 
 ### Deletion
 - **REQ-BEAT-021:** The writer can delete the selected card with Backspace or Delete, or Edit › Delete. This works for imported cards and cards created and deleted before first save, and the last card may be deleted.
@@ -45,12 +45,17 @@ In scope: board view, card create/move/resize/edit/format, card deletion and its
 - **REQ-BEAT-024:** If a deleted card cannot be removed safely because surviving content still requires it, the save fails. The destination and the live document are unchanged.
 
 ### Persistence
-- **REQ-BEAT-025:** Save and Save As write the board, card titles, geometry, ordered paragraphs, formatting and view state. Cards reopen with their text, formatting, geometry and stacking.
+- **REQ-BEAT-025:** Save and Save As write the board, card titles, geometry, ordered paragraphs, formatting, color and view state. Cards reopen with their text, formatting, geometry and stacking.
 - **REQ-BEAT-026:** Missing or unusable board size, card geometry and view state fall back to defaults and bounds on Open without rewriting the source.
+
+### Color and card menu
+- **REQ-BEAT-027:** Secondary-click on an unselected card, or on a non-text area of the selected card, selects the card and opens a menu: Cut, Copy, Paste, a separator, then color circles — None followed by the twelve palette colors. The current color is marked.
+- **REQ-BEAT-028:** Choosing a color fills the whole card with that exact color as one undoable edit; None removes it. Text colors are not adjusted. A color outside the palette read from a file is kept and painted.
+- **REQ-BEAT-029:** Paste adds a new card with the copied title, body, formatting, size and color, offset one grid step down-right from the copied card and kept inside the board, on top and selected, as one undoable edit. The copy has no Story Map placement. Paste is refused when the system clipboard no longer holds the copied card's text.
 
 ## Non-goals
 - Editing non-Beat items, other outlining views, and board export.
-- Rendering Highlight on cards.
+- Custom colors, multi-card selection, Align, Send to Script.
 
 ## Constraints
 - Beat editing is independent of screenplay element behavior and page layout.

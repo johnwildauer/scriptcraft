@@ -4,6 +4,7 @@ use super::{
     pointer::BeatInteraction,
     BeatTextState,
 };
+use crate::chrome::kit;
 use crate::presentation::geometry::finite_rect;
 use crate::views::beat_drag::BeatDragCoordinator;
 use crate::{
@@ -12,9 +13,10 @@ use crate::{
     presentation::document_font::PreparedDocumentFonts,
 };
 use eframe::egui::{self, Color32, Pos2, Rect};
-use scriptcraft_commands::Command;
+use scriptcraft_commands::{BeatCardIdValue, Command, InlineColorValue};
 use scriptcraft_fdx::BeatBoardViewState;
 use scriptcraft_layout::{BeatCardMetrics, LayoutEnvironment};
+use scriptcraft_model::formatted_text::InlineColor;
 use scriptcraft_model::BeatBoard;
 use scriptcraft_session::editing::BeatSelection;
 use std::sync::Arc;
@@ -116,6 +118,8 @@ pub(crate) fn show(
     coordinator: &mut BeatDragCoordinator,
     enabled: bool,
     card_delete_keyboard_enabled: bool,
+    t: &crate::chrome::tokens::Tokens,
+    clipboard_enabled: [bool; 3],
 ) -> (bool, Vec<Command>, bool, Option<SpellingContextTarget>) {
     let mut success = true;
     let spelling_popup_was_open = text_state.spelling_popup_open;
@@ -289,6 +293,9 @@ pub(crate) fn show(
                     match cache.get_or_build(card, environment, fonts, BeatCardMetrics::default()) {
                         Ok(layouts) => {
                             super::text_input::reveal(&layouts.card, selection, text_state);
+                            paint::paint_card_highlights(
+                                &painter, geometry, card, layouts, text_state,
+                            );
                             super::text_paint::paint(
                                 &painter,
                                 geometry,
@@ -354,6 +361,9 @@ pub(crate) fn show(
                                 BeatCardMetrics::default(),
                             ) {
                                 Ok(layouts) => {
+                                    paint::paint_card_highlights(
+                                        &painter, geometry, &card, layouts, text_state,
+                                    );
                                     success &= paint::paint_card(
                                         &painter,
                                         geometry,
@@ -454,8 +464,97 @@ pub(crate) fn show(
             text_state.blur();
         }
     }
+    if enabled
+        && !gesture_owns_input
+        && !scrollbar_consumed
+        && !coordinator.external_engaged()
+        && response.secondary_clicked()
+    {
+        interaction.menu_card = if text_state.spelling_context_target.is_none() {
+            ui.ctx()
+                .input(|input| input.pointer.interact_pos())
+                .and_then(|pos| super::pointer::card_menu_target(board, geometry, selection, pos))
+        } else {
+            None
+        };
+        if let Some(card) = interaction.menu_card.clone() {
+            if !matches!(selection, BeatSelection::Card { card: selected } if *selected == card) {
+                commands.push(Command::BeatBoardCardActivate {
+                    card: BeatCardIdValue::from_core(card),
+                });
+            }
+            if let Some(id) = text_state.viewport_id {
+                ui.ctx().memory_mut(|memory| memory.surrender_focus(id));
+            }
+            text_state.blur();
+        }
+    }
+    if let Some(card_id) = interaction.menu_card.clone() {
+        if let Some(card) = board.cards.iter().find(|card| card.id == card_id) {
+            let selected_swatch = match card.color.as_deref() {
+                None => Some(0),
+                Some(value) => InlineColor::from_normalized_fdx_value(value).and_then(|color| {
+                    InlineColor::MENU_PALETTE
+                        .iter()
+                        .position(|entry| *entry == color)
+                        .map(|index| index + 1)
+                }),
+            };
+            let swatches = std::iter::once(None)
+                .chain(InlineColor::MENU_PALETTE.iter().map(|color| {
+                    let [r, g, b] = color.rgb8();
+                    Some(Color32::from_rgb(r, g, b))
+                }))
+                .collect::<Vec<_>>();
+            let mut chosen = None;
+            let open = kit::context_menu(t, &response, |ui| {
+                for (label, command, row_enabled) in [
+                    ("Cut", Command::EditCut, clipboard_enabled[0]),
+                    ("Copy", Command::EditCopy, clipboard_enabled[1]),
+                    ("Paste", Command::EditPaste, clipboard_enabled[2]),
+                ] {
+                    if ui
+                        .add_enabled_ui(row_enabled, |ui| {
+                            kit::menu_row(ui, t, kit::MenuRow::new(label))
+                        })
+                        .inner
+                        .clicked()
+                    {
+                        chosen = Some(command);
+                        ui.close();
+                    }
+                }
+                kit::menu_separator(ui, t);
+                if let Some(index) = kit::menu_swatch_grid(ui, t, &swatches, selected_swatch, 7) {
+                    let color = match index.checked_sub(1) {
+                        None => Some(InlineColorValue::ElementDefault),
+                        Some(palette_index) => InlineColor::MENU_PALETTE
+                            .get(palette_index)
+                            .map(|color| InlineColorValue::from_core(*color)),
+                    };
+                    if let Some(color) = color {
+                        chosen = Some(Command::BeatBoardCardColorSet {
+                            card: BeatCardIdValue::from_core(card_id.clone()),
+                            color,
+                        });
+                        ui.close();
+                    }
+                }
+            })
+            .is_some();
+            if let Some(command) = chosen {
+                commands.push(command);
+                interaction.menu_card = None;
+            } else if !open {
+                interaction.menu_card = None;
+            }
+        } else {
+            interaction.menu_card = None;
+        }
+    }
     if commands.is_empty()
         && card_delete_keyboard_enabled
+        && interaction.menu_card.is_none()
         && !text_state.focused()
         && matches!(selection, BeatSelection::Card { .. })
         && !scrollbar_consumed

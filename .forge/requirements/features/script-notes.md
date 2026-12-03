@@ -36,6 +36,7 @@ ScriptNotes are annotations anchored to ranges or points in the screenplay Body.
 - **REQ-NOTE-020:** The system shows one fixed-size, nonresizable native card for the open note, independent of screenplay zoom. It opens to the right of the marker when it fits on the monitor, else to the left, else wherever there is more room.
 - **REQ-NOTE-021:** The card's top bar shows WriterName and the modified time as MM/DD/YYYY HH:MM AM/PM. Empty fields show subdued placeholders that never enter document data.
 - **REQ-NOTE-022:** Title is plain single-line text. Body is rich text with clipboard, IME, independent selection, and a scrollbar when content overflows.
+- **REQ-NOTE-040:** Highlight on note body text paints as a solid rectangle of its exact color behind the text.
 - **REQ-NOTE-023:** A focused card owns its input. Screenplay shortcuts and IME routing do not consume it, and shared Undo/Redo applies to note content.
 - **REQ-NOTE-024:** The Trash icon is the only way to delete a note and turns full red on hover or press. Backspace and Delete never delete a note.
 - **REQ-NOTE-025:** The card follows its marker through scrolling and zoom while the marker's line is visible. It closes on outside click, application focus loss, a hidden anchor line, note deletion, document activation, or higher-priority Title, Beat, modal, replacement, migration, or native-output ownership.

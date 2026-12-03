@@ -25,6 +25,7 @@ pub(crate) struct GalleryState {
     check_a: bool,
     check_b: bool,
     slider_value: f32,
+    swatch: usize,
 }
 
 impl GalleryState {
@@ -53,6 +54,7 @@ impl GalleryState {
             check_a: true,
             check_b: false,
             slider_value: 2.0,
+            swatch: 0,
         }
     }
 }
@@ -538,6 +540,21 @@ fn components(ui: &mut egui::Ui, t: &Tokens, state: &mut GalleryState) {
             if kit::menu_row(ui, t, row).clicked() {
                 state.last_action = label.to_owned();
             }
+        }
+        kit::menu_separator(ui, t);
+        let swatches = std::iter::once(None)
+            .chain(
+                scriptcraft_model::formatted_text::InlineColor::MENU_PALETTE
+                    .iter()
+                    .map(|color| {
+                        let [red, green, blue] = color.rgb8();
+                        Some(egui::Color32::from_rgb(red, green, blue))
+                    }),
+            )
+            .collect::<Vec<_>>();
+        if let Some(index) = kit::menu_swatch_grid(ui, t, &swatches, Some(state.swatch), 7) {
+            state.swatch = index;
+            state.last_action = format!("Swatch {index}");
         }
     });
     ui.add_space(t.space.lg);

@@ -1,11 +1,11 @@
 use super::{
-    Appearance, BeatCardIdValue, BeatNavigationValue, BeatPointValue, BeatRectValue,
-    BeatSelectionValue, BeatTextEditValue, BuiltinTemplateValue, DiagnosticMessage,
+    Appearance, BeatCardContentValue, BeatCardIdValue, BeatNavigationValue, BeatPointValue,
+    BeatRectValue, BeatSelectionValue, BeatTextEditValue, BuiltinTemplateValue, DiagnosticMessage,
     DialogueContinuationSettingsSetValue, DocumentPath, EditorSurface, ElementTypeValue,
-    HorizontalDirection, IgnoredWordValue, ImportResolution, LineEdge, ParagraphAlignmentValue,
-    ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase, Position,
-    RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection, SprintTimerMode,
-    StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
+    HorizontalDirection, IgnoredWordValue, ImportResolution, InlineColorValue, LineEdge,
+    ParagraphAlignmentValue, ParagraphFormattingPatchValue, PdfExportOptions, PointerPhase,
+    Position, RunFormattingPatchValue, ScriptNoteTimestampValue, ScriptViewMode, Selection,
+    SprintTimerMode, StoryMapLaneIdValue, StoryMapLengthEighthsValue, StoryMapStartEighthsValue,
     StoryMapTargetPagesValue, TitleTextStyle, VerticalDirection, ZoomFactor, ZoomPercent,
 };
 
@@ -85,6 +85,8 @@ pub enum CommandId {
     BeatBoardStyleClear,
     BeatBoardRunFormattingSet,
     BeatBoardCardDelete,
+    BeatBoardCardColorSet,
+    BeatBoardCardPaste,
     FileExportFountain,
     ScriptNoteCreate,
     ScriptNoteDelete,
@@ -287,6 +289,14 @@ pub enum Command {
     BeatBoardCardDelete {
         card: BeatCardIdValue,
     },
+    BeatBoardCardColorSet {
+        card: BeatCardIdValue,
+        color: InlineColorValue,
+    },
+    BeatBoardCardPaste {
+        card: BeatCardContentValue,
+        rect: BeatRectValue,
+    },
     ScriptNoteCreate {
         input: super::ScriptNoteCreateValue,
     },
@@ -444,6 +454,8 @@ impl Command {
             Self::BeatBoardStyleClear => CommandId::BeatBoardStyleClear,
             Self::BeatBoardRunFormattingSet { .. } => CommandId::BeatBoardRunFormattingSet,
             Self::BeatBoardCardDelete { .. } => CommandId::BeatBoardCardDelete,
+            Self::BeatBoardCardColorSet { .. } => CommandId::BeatBoardCardColorSet,
+            Self::BeatBoardCardPaste { .. } => CommandId::BeatBoardCardPaste,
             Self::ScriptNoteCreate { .. } => CommandId::ScriptNoteCreate,
             Self::ScriptNoteDelete { .. } => CommandId::ScriptNoteDelete,
             Self::ScriptNotePropertiesSet { .. } => CommandId::ScriptNotePropertiesSet,

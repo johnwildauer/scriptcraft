@@ -6,7 +6,7 @@ use super::rich_paragraph::{
 use super::{EditError, EditingSession};
 use scriptcraft_model::formatted_text::{
     clear_supported_styles_over_ranges, project_style_at_caret,
-    set_inline_run_formatting_for_range, toggle_style_over_ranges, FormattedTextError,
+    set_inline_run_formatting_for_range, toggle_style_over_ranges, FormattedTextError, InlineColor,
     InlineRunFormattingPatch, RunBoundaryAffinity, RunStyle, RunStyleEdit, RunStyleFlags,
     RunStyleRange,
 };
@@ -775,6 +775,7 @@ impl EditingSession {
             id: card_id.clone(),
             foreign_id: foreign_id.clone(),
             title: String::new(),
+            color: None,
             paragraphs: vec![BeatParagraph {
                 id: paragraph_id,
                 foreign_id: Some(foreign_paragraph.clone()),
@@ -797,6 +798,79 @@ impl EditingSession {
             &foreign_id,
             &foreign_paragraph,
         )?;
+        order_graph(&mut candidate, &board);
+        candidate.replace_beat_board(board)?;
+        self.publish_beat(candidate, BeatSelection::Card { card: card_id })
+    }
+
+    pub fn paste_beat_card(&mut self, source: &BeatCard, rect: BeatRect) -> Result<(), EditError> {
+        let mut board = self.project.beat_board().clone();
+        if !valid_rect(rect, &board) || source.paragraphs.is_empty() {
+            return Err(EditError::InvalidElement);
+        }
+        let mut ids = BeatParagraphIdAllocators::new(&self.project)?;
+        let card_id = ids.stable.allocate("beat-card")?;
+        if board.foreign_id.is_none() {
+            board.foreign_id = Some(
+                ids.durable
+                    .allocate()
+                    .map_err(|_| EditError::InvalidElement)?,
+            );
+        }
+        let foreign_id = ids
+            .durable
+            .allocate()
+            .map_err(|_| EditError::InvalidElement)?;
+        let defaults = paragraph_defaults();
+        let mut paragraphs = Vec::with_capacity(source.paragraphs.len());
+        let mut allocated = Vec::with_capacity(source.paragraphs.len());
+        for paragraph in &source.paragraphs {
+            let (id, foreign) = ids.allocate()?;
+            allocated.push(foreign.clone());
+            let mut direct_settings = paragraph.direct_settings.clone();
+            let settings = &mut direct_settings.paragraph;
+            settings.alignment = settings.alignment.or(defaults.paragraph.alignment);
+            settings.first_indent = settings.first_indent.or(defaults.paragraph.first_indent);
+            settings.left_indent = settings.left_indent.or(defaults.paragraph.left_indent);
+            settings.right_indent = settings.right_indent.or(defaults.paragraph.right_indent);
+            settings.leading = settings.leading.or(defaults.paragraph.leading);
+            settings.space_before = settings.space_before.or(defaults.paragraph.space_before);
+            settings.spacing = settings.spacing.or(defaults.paragraph.spacing);
+            direct_settings.starts_new_page =
+                direct_settings.starts_new_page.or(defaults.starts_new_page);
+            paragraphs.push(BeatParagraph {
+                id,
+                foreign_id: Some(foreign),
+                source_paragraph_ordinal: None,
+                text: paragraph.text.clone(),
+                runs: paragraph.runs.clone(),
+                direct_settings,
+            });
+        }
+        board.cards.push(BeatCard {
+            id: card_id.clone(),
+            foreign_id: foreign_id.clone(),
+            title: source.title.clone(),
+            color: source.color.clone(),
+            paragraphs,
+            rect,
+            story_map_placement: None,
+        });
+        board.card_creation_order.push(card_id.clone());
+        let mut candidate = self.project.clone();
+        let (first, rest) = allocated.split_first().ok_or(EditError::InvalidElement)?;
+        register_new_graph(
+            &mut candidate,
+            board
+                .foreign_id
+                .as_deref()
+                .ok_or(EditError::InvalidElement)?,
+            &foreign_id,
+            first,
+        )?;
+        for id in rest {
+            register_paragraph(&mut candidate, id)?;
+        }
         order_graph(&mut candidate, &board);
         candidate.replace_beat_board(board)?;
         self.publish_beat(candidate, BeatSelection::Card { card: card_id })
@@ -832,6 +906,23 @@ impl EditingSession {
         remove_deleted_card_graph(&mut candidate, board.foreign_id.as_deref(), &deleted)?;
         candidate.replace_beat_board(board)?;
         self.publish_beat(candidate, BeatSelection::None)
+    }
+
+    pub fn set_beat_card_color(
+        &mut self,
+        card: StableId,
+        color: Option<InlineColor>,
+    ) -> Result<(), EditError> {
+        let mut board = self.project.beat_board().clone();
+        let item = board
+            .cards
+            .iter_mut()
+            .find(|item| item.id == card)
+            .ok_or(EditError::InvalidSelection)?;
+        item.color = color.map(|color| color.fdx_value().to_owned());
+        let mut candidate = self.project.clone();
+        candidate.replace_beat_board(board)?;
+        self.publish_beat(candidate, BeatSelection::Card { card })
     }
 
     pub fn set_beat_card_geometry(

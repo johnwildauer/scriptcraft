@@ -121,15 +121,15 @@ fn generated_card(
     card: &BeatCard,
     names: &RunNames,
 ) -> Result<PreservedElement, FdxError> {
-    let mut item = new_lineage_element(
-        parent,
-        "ListItem",
-        vec![
-            ("Type".into(), "Beat".into()),
-            ("Id".into(), card.foreign_id.clone()),
-            ("Title".into(), card.title.clone()),
-        ],
-    );
+    let mut attributes = vec![
+        ("Type".into(), "Beat".into()),
+        ("Id".into(), card.foreign_id.clone()),
+        ("Title".into(), card.title.clone()),
+    ];
+    if let Some(color) = &card.color {
+        attributes.push(("Color".into(), color.clone()));
+    }
+    let mut item = new_lineage_element(parent, "ListItem", attributes);
     item.source_type = Some("Beat".to_owned());
     let mut content = new_lineage_element(&item.name, "Content", Vec::new());
     for paragraph in &card.paragraphs {
@@ -1351,6 +1351,10 @@ fn reconcile_card(
     names: &RunNames,
 ) -> Result<(), FdxError> {
     set_attribute(source, "Title", card.title.clone())?;
+    match &card.color {
+        Some(color) => set_attribute(source, "Color", color.clone())?,
+        None => crate::tree::remove_unique_attribute(source, "Color", FdxError::AmbiguousIdentity)?,
+    }
     if child_index(source, "Content").is_none() {
         source
             .children

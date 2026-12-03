@@ -7,7 +7,9 @@ use super::{
 use crate::{
     chrome::theme::PagePalette,
     presentation::{
-        document_font::PreparedDocumentFonts, geometry, span_paint::resolve_span_paint,
+        document_font::PreparedDocumentFonts,
+        geometry,
+        span_paint::{paint_line_highlights, resolve_span_paint},
     },
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -15,7 +17,10 @@ use scriptcraft_layout::{
     BeatCardLayout, BeatCardMetrics, FixedRect, LayoutEnvironment, LayoutError, LayoutLine,
     BEAT_BODY_PLACEHOLDER, BEAT_TITLE_PLACEHOLDER,
 };
-use scriptcraft_model::{BeatBoard, BeatCard, BeatParagraph, BoardFixed, StableId};
+use scriptcraft_model::{
+    typography::{parse_effective_text_color, EffectiveTextColor},
+    BeatBoard, BeatCard, BeatParagraph, BoardFixed, StableId,
+};
 use std::collections::{BTreeSet, HashMap};
 
 const CARD_BORDER_WIDTH: f32 = 1.0;
@@ -40,7 +45,13 @@ pub(super) fn paint_card_frame(
     selected: bool,
 ) {
     let rect = card_rect(geometry, card);
-    painter.rect_filled(rect, 0.0, palette.paper);
+    let fill = match parse_effective_text_color(card.color.as_deref()) {
+        EffectiveTextColor::ExplicitRgb8 { red, green, blue } => {
+            Color32::from_rgb(red, green, blue)
+        }
+        _ => palette.paper,
+    };
+    painter.rect_filled(rect, 0.0, fill);
     let stroke = if selected {
         Stroke::new(SELECTED_BORDER_WIDTH, SELECTED_BORDER_COLOR)
     } else {
@@ -296,6 +307,48 @@ pub(super) fn paint_card(
         }
     }
     success
+}
+
+pub(super) fn paint_card_highlights(
+    painter: &egui::Painter,
+    geometry: ViewportGeometry,
+    card: &BeatCard,
+    layouts: &CardLayouts,
+    text_state: &BeatTextState,
+) {
+    if layouts.card.body_is_empty {
+        return;
+    }
+    let rect = card_rect(geometry, card);
+    let origin = rect.min;
+    let zoom = scale(geometry.view) as f32;
+    let body_clip = painter.clip_rect().intersect(rect).intersect(local_rect(
+        origin,
+        layouts.card.body_rect,
+        zoom,
+    ));
+    if !body_clip.is_positive() {
+        return;
+    }
+    let active_body = text_state.focused()
+        && text_state.field.as_ref().is_some_and(|(id, field)| {
+            id == &card.id && *field == scriptcraft_session::editing::BeatTextField::Body
+        });
+    let line_origin = origin
+        - egui::vec2(
+            0.0,
+            if active_body {
+                text_state.body_offset * zoom
+            } else {
+                0.0
+            },
+        );
+    let body_painter = painter.with_clip_rect(body_clip);
+    for line in layouts.card.body_lines.iter() {
+        if let Ok(projection) = geometry::project_line(line, zoom) {
+            paint_line_highlights(&body_painter, &projection, line_origin);
+        }
+    }
 }
 
 pub(crate) struct CardLayouts {

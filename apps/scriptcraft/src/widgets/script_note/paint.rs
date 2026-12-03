@@ -5,7 +5,9 @@ use crate::app::spelling::SpellingRuntime;
 use crate::{
     chrome::theme::PagePalette,
     presentation::{
-        document_font::PreparedDocumentFonts, geometry, span_paint::resolve_span_paint,
+        document_font::PreparedDocumentFonts,
+        geometry,
+        span_paint::{paint_line_highlights, resolve_span_paint},
     },
 };
 use eframe::egui::{self, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, StrokeKind};
@@ -47,6 +49,18 @@ pub(crate) fn paint(
         ],
         Stroke::new(1.0, palette.note_internal_separator),
     );
+    if !layout.body_is_empty {
+        let body_painter = card.with_clip_rect(regions.body);
+        for line in &layout.body_lines {
+            if let Ok(projection) = geometry::project_line(line, 1.0) {
+                paint_line_highlights(
+                    &body_painter,
+                    &projection,
+                    Pos2::new(0.0, -state.body_offset),
+                );
+            }
+        }
+    }
     super::text_paint::paint_selection(
         painter, regions, layout, note_id, selection, state, palette,
     );

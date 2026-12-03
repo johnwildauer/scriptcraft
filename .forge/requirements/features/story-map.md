@@ -26,6 +26,7 @@ Cards are owned by [beat-board.md](beat-board.md). The visibility preference is 
 - **REQ-MAP-012:** If a result cannot fit within the target, the whole operation is rejected with no placement changed. A successful result is one undoable edit.
 - **REQ-MAP-013:** Escape, focus loss or pointer loss cancels a drag with no edit.
 - **REQ-MAP-014:** Deleting a card removes its placement and keeps lanes and unrelated content.
+- **REQ-MAP-026:** A placed Beat block is filled with its card's color when the card has one; otherwise it uses the theme fill.
 
 ### Timeline and ruler
 - **REQ-MAP-015:** Placed Beats, scene blocks and the ruler share one timeline transform. The timeline can extend past the target when the script runs longer, but placements stay bounded by the target.

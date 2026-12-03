@@ -22,7 +22,9 @@ use crate::{
     presentation::{
         document_font::PreparedDocumentFonts,
         geometry as presentation_geometry,
-        span_paint::{neutral_resolved_font, resolve_span_paint, ResolvedSpanPaint},
+        span_paint::{
+            neutral_resolved_font, paint_line_highlights, resolve_span_paint, ResolvedSpanPaint,
+        },
         spelling_wave,
     },
     views::script::zoom_scroll::PresentedPage,
@@ -510,6 +512,7 @@ impl ScriptCraftApp {
             line_box_height,
             glyph_clip,
         } = *line_paint;
+        paint_line_highlights(line_painter, projection, page_origin);
         for ((projected, resolved), (underline_rect, strikethrough_rect)) in projection
             .spans
             .iter()

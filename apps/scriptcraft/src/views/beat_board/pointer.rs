@@ -39,6 +39,7 @@ struct Press {
 pub(crate) struct BeatInteraction {
     press: Option<Press>,
     scrollbars: ScrollbarInteraction,
+    pub(super) menu_card: Option<StableId>,
 }
 
 fn card_rect(rect: BeatRect) -> [f64; 4] {
@@ -182,6 +183,21 @@ fn hit(
         ));
     }
     None
+}
+
+pub(super) fn card_menu_target(
+    board: &BeatBoard,
+    geometry: ViewportGeometry,
+    selection: &BeatSelection,
+    pos: Pos2,
+) -> Option<StableId> {
+    if !geometry.clip.contains(pos) || !geometry.board_screen_rect().contains(pos) {
+        return None;
+    }
+    match hit(board, geometry, selection, pos)? {
+        (_, Mode::Text) => None,
+        (card, _) => Some(card),
+    }
 }
 
 fn cursor(mode: Mode) -> egui::CursorIcon {

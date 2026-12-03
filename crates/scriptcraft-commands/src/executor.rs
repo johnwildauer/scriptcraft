@@ -250,6 +250,12 @@ pub fn execute_editor_command_on_surface(
             activate,
         } => session.set_beat_card_geometry(card.as_core().clone(), rect.to_core(), *activate),
         Command::BeatBoardCardDelete { card } => session.delete_beat_card(card.as_core().clone()),
+        Command::BeatBoardCardColorSet { card, color } => {
+            session.set_beat_card_color(card.as_core().clone(), color.as_core())
+        }
+        Command::BeatBoardCardPaste { card, rect } => {
+            session.paste_beat_card(card.as_core(), rect.to_core())
+        }
         Command::BeatBoardSelectionSet { selection } => {
             session.set_beat_selection(match selection {
                 value => match crate::beat_selection_to_core(value) {

@@ -107,6 +107,8 @@ impl ScriptCraftApp {
             | Command::BeatBoardTextEdit { .. }
             | Command::BeatBoardNavigation { .. }
             | Command::BeatBoardCardDelete { .. }
+            | Command::BeatBoardCardColorSet { .. }
+            | Command::BeatBoardCardPaste { .. }
             | Command::StoryMapBeatPlacementSet { .. }
             | Command::StoryMapTargetSet { .. }
             | Command::BeatBoardStyleToggle { .. }
@@ -386,6 +388,8 @@ impl ScriptCraftApp {
                 | Command::BeatBoardCardActivate { .. }
                 | Command::BeatBoardCardGeometrySet { .. }
                 | Command::BeatBoardCardDelete { .. }
+                | Command::BeatBoardCardColorSet { .. }
+                | Command::BeatBoardCardPaste { .. }
                 | Command::BeatBoardSelectionSet { .. }
                 | Command::BeatBoardTextEdit { .. }
                 | Command::BeatBoardNavigation { .. }

@@ -243,6 +243,7 @@ impl ScriptCraftApp {
                     | Command::ScriptNoteDelete { .. }
                     | Command::BeatBoardCardCreate { .. }
                     | Command::BeatBoardCardDelete { .. }
+                    | Command::BeatBoardCardPaste { .. }
                     | Command::FormatTemplateApply { .. }
                     | Command::FileSave
                     | Command::FileSaveAs { .. }
@@ -588,6 +589,8 @@ impl ScriptCraftApp {
             | Command::BeatBoardCardActivate { .. }
             | Command::BeatBoardCardGeometrySet { .. }
             | Command::BeatBoardCardDelete { .. }
+            | Command::BeatBoardCardColorSet { .. }
+            | Command::BeatBoardCardPaste { .. }
             | Command::StoryMapBeatPlacementSet { .. }
             | Command::StoryMapTargetSet { .. }
             | Command::BeatBoardSelectionSet { .. }

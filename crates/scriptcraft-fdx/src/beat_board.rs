@@ -366,6 +366,7 @@ pub(crate) fn import(
             title: retained_attribute(list_item, "Title")
                 .unwrap_or("")
                 .to_owned(),
+            color: retained_attribute(list_item, "Color").map(str::to_owned),
             paragraphs: body,
             rect: rectangle(item, width, height),
             story_map_placement: None,

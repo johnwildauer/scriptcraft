@@ -16,6 +16,7 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - `crates/scriptcraft-layout/src/beat_board.rs` — card-local title/body layouts.
 - `apps/scriptcraft/src/views/beat_board/` — geometry, paint, pointer, scrollbars, text adapter.
 - `apps/scriptcraft/src/views/beat_drag.rs` — drag previews.
+- `apps/scriptcraft/src/commands/clipboard.rs` — card clipboard held in `ScriptCraftApp::beat_card_clipboard`.
 
 ## Flow
 - Open: FDX import projects the winning board and view state; unusable geometry falls back to bounds (REQ-BEAT-006, REQ-BEAT-026).
@@ -25,6 +26,9 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Text: pointer and keyboard map through card layout to selection commands; edits, paste and IME commits go through text-edit commands (REQ-BEAT-013–REQ-BEAT-016).
 - Format: shared Format menu and toolbar dispatch adapt to Beat style/run commands only for a focused Body selection (REQ-BEAT-018–REQ-BEAT-020).
 - Delete: Backspace/Delete on a Card selection emits shared EditDelete once; the dispatcher routes it to the card-delete command (REQ-BEAT-021, REQ-BEAT-022).
+- Color: the card menu issues a color command; the session stores the FDX color spelling on the card (REQ-BEAT-028).
+- Card clipboard: shared Edit Cut/Copy/Paste route to the card path when the Beat root has no text focus; Copy holds the card in app state and writes its plain text to the system clipboard; Paste issues a paste command with the held card and a computed rectangle (REQ-BEAT-015, REQ-BEAT-029).
+- Menu: secondary-click resolves the spatial hit; any hit other than the selected card's text region activates the card and opens the kit context menu (REQ-BEAT-027).
 - Save: writer reconciles managed XML, removes deleted cards and their board Items, then verifies before publishing (REQ-BEAT-023–REQ-BEAT-025).
 
 ## Feature rules
@@ -49,7 +53,10 @@ Requirements: [features/beat-board.md](../../requirements/features/beat-board.md
 - Paragraph identity registers only along the winning referenced path; ambiguous durable mappings are never resolved by vector position.
 - One collision-checked allocator reserves Body, Title and dual IDs before assigning card and paragraph stable IDs.
 - Beat content is excluded from screenplay layout, PDF, text export and print.
-- Highlight Background is saved run data with no card paint or output support.
+- Highlight Background paints behind body spans before the selection underlay; it has no output support.
+- Card color is the raw `ListItem` `Color` spelling; absent means no color. Save sets or removes only that attribute.
+- A pasted card allocates card and paragraph identities from one allocator, registers its graph like a created card, appends to creation order, and fills all direct paragraph settings — generated paragraphs must be complete to save.
+- The card menu and the spelling menu share the viewport response and never open together: spelling owns the selected card's text region.
 
 ## Decisions
 - Overlay scrollbars live in the cancellable `BeatInteraction` and write only view state — keeps pan off the command path and out of history.

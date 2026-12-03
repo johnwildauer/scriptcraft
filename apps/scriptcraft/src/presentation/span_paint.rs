@@ -1,7 +1,10 @@
 //! Shared resolved font and color policy for document span painting.
 
-use crate::{chrome::theme, presentation::document_font};
-use eframe::egui::{Color32, FontFamily, FontId, Ui};
+use crate::{
+    chrome::theme,
+    presentation::{document_font, geometry::PresentationLine},
+};
+use eframe::egui::{Color32, FontFamily, FontId, Painter, Pos2, Rect, Ui};
 use scriptcraft_model::typography::{EffectiveTextColor, EffectiveTextStyle};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,4 +79,31 @@ pub(crate) fn resolve_span_paint(
         color,
         unsupported_color,
     })
+}
+
+pub(crate) fn paint_line_highlights(
+    painter: &Painter,
+    projection: &PresentationLine<'_>,
+    origin: Pos2,
+) {
+    let top = origin.y + projection.line_box_top;
+    for span in &projection.spans {
+        let Some([red, green, blue]) = span.core.resolved_text_style.background else {
+            continue;
+        };
+        let (Some(first), Some(last)) = (
+            span.display_boundary_offsets.first(),
+            span.display_boundary_offsets.last(),
+        ) else {
+            continue;
+        };
+        let left = origin.x + span.origin_x;
+        let rect = Rect::from_min_max(
+            Pos2::new(left + first, top),
+            Pos2::new(left + last, top + projection.line_box_height),
+        );
+        if rect.is_positive() {
+            painter.rect_filled(rect, 0.0, Color32::from_rgb(red, green, blue));
+        }
+    }
 }

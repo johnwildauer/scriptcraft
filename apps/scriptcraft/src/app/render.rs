@@ -64,6 +64,11 @@ impl ScriptCraftApp {
                 ime_event_in_frame,
             );
         let document_identity = self.session.project().layout_identity().clone();
+        let beat_clipboard_enabled = [
+            command_availability.is_enabled(scriptcraft_commands::CommandId::EditCut),
+            command_availability.is_enabled(scriptcraft_commands::CommandId::EditCopy),
+            command_availability.is_enabled(scriptcraft_commands::CommandId::EditPaste),
+        ];
         let (success, command, beat_auto_scroll_owns_input, spelling_action) =
             crate::views::beat_board::show(
                 ui,
@@ -83,6 +88,8 @@ impl ScriptCraftApp {
                 &mut self.beat_drag_coordinator,
                 available,
                 card_delete_keyboard_enabled,
+                &self.tokens,
+                beat_clipboard_enabled,
             );
         for command in command {
             self.dispatch_command(

@@ -7,7 +7,7 @@ Owns every colour, scale and typeface the application chrome uses, and the kit o
 - `apps/scriptcraft/src/chrome/theme_specs.rs` — `ThemeSpec`: one function per appearance holding its 12-step neutral ramp, semantic `Colors`, page, beat and ruler palettes and Story Map lane colours.
 - `apps/scriptcraft/src/chrome/tokens.rs` — `Tokens` per appearance: ramp and `Colors` from the spec, plus spacing, radius, type, size, stroke, shadow and motion scales; chrome typeface.
 - `apps/scriptcraft/src/chrome/theme.rs` — appearance resolution, surface palettes, the one writer of `egui::Visuals`.
-- `apps/scriptcraft/src/chrome/kit.rs` — token-styled controls: button, icon button, toolbar item, toolbar group, toolbar select, list row, text field, segmented control, menu (with context menu, rows, separator, submenu), popover, modal, checkbox, slider, form row, section header, dialog frame, well, footer, text.
+- `apps/scriptcraft/src/chrome/kit.rs` — token-styled controls: button, icon button, toolbar item, toolbar group, toolbar select, list row, text field, segmented control, menu (with context menu, rows, separator, submenu, menu swatch grid), popover, modal, checkbox, slider, form row, section header, dialog frame, well, footer, text.
 - `apps/scriptcraft/src/chrome/gallery.rs` — `--gallery` window: token sheet and every kit control in every state.
 - Entry points: `ThemeSpec::for_appearance`, `Tokens::new`, `Typeface::register`, `Typeface::chrome`, `theme::configure_appearance`, `theme::resolved_appearance`, `ApplicationPalette::for_appearance`.
 

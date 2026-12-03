@@ -30,7 +30,7 @@
 - **Invariants:** A split keeps the exact key. Join requires exact key equality. Generic Type changes and definition remapping alter Type only; an explicit Body Type change clears direct paragraph formatting (REQ-EDIT-024).
 - **Invariants:** Direct paragraph overrides use bounded `ParagraphLeading` (Very Tight, Regular, Tight, Loose) and `ParagraphSpacing`; absence inherits the definition. The first field edit starts from the full definition baseline (REQ-EDIT-023, REQ-LAYOUT-017).
 - **Invariants:** `TextRun` keeps ordered raw name/value attributes. Normalization drops empty runs, preserves text, is idempotent, and merges adjacent runs by Style set, semantic Size, and retained other attributes (REQ-EDIT-022, REQ-LAYOUT-018).
-- **Invariants:** Color and Background are independent durable run attributes. Background blocks merges but is not typography.
+- **Invariants:** Color and Background are independent durable run attributes. Background blocks merges; it resolves to `EffectiveTextStyle::background` for paint and never affects measurement.
 - **Invariants:** `Project` owns a validated `DocumentPageLayout`. Page layout participates in equality, dirty, and history. `Project::session_layout_inputs` is the only derivation consumed by session/layout.
 - **Invariants:** Preservation is part of `Project` value and equality; ephemeral preservation indexes are excluded. Body owners are shared immutable values with copy-on-write mutation.
 - **Invariants:** The definition registry is the sole authority for definition values. Each source-backed definition has at most one winning anchor; duplicate settings nodes stay retained but inert. See [FDX preservation and storage](fdx-preservation-and-storage.md).

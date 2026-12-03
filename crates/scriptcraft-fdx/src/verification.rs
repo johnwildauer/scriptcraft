@@ -498,6 +498,7 @@ pub fn same_beat_board_projection(left: &Project, right: &Project) -> bool {
         && left.cards.iter().zip(&right.cards).all(|(left, right)| {
             left.foreign_id == right.foreign_id
                 && left.title == right.title
+                && left.color == right.color
                 && left.rect == right.rect
                 && left.story_map_placement == right.story_map_placement
                 && left.paragraphs.len() == right.paragraphs.len()

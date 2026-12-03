@@ -35,7 +35,7 @@ Keyboard, pointer, and menu paths produce the same canonical content. Pagination
 - **REQ-EDIT-018:** Font, Size, Color, and Highlight apply to exactly the selected ranges, including across paragraphs, as one undoable edit that changes only the requested attribute.
 - **REQ-EDIT-019:** At a collapsed caret, formatting sets a transient typing patch for later insertion. Moving the caret clears it, and it is never saved or recorded in history.
 - **REQ-EDIT-020:** Element Default removes the direct Font, Size, or Color to restore definition inheritance; Color None removes only Color; Highlight None removes only Highlight; Plain Text clears only the five Style flags.
-- **REQ-EDIT-021:** Highlight is independent of Color and is preserved on save but not rendered or exported. Adjacent runs with different Highlight stay separate.
+- **REQ-EDIT-021:** Highlight is independent of Color and is preserved on save. On screen it paints as a solid rectangle of its exact color behind the text, under selection; text color is unchanged. It is not exported. Adjacent runs with different Highlight stay separate.
 - **REQ-EDIT-022:** The system normalizes runs identically in Body and Title Page: no empty runs, exact text kept, and equivalent adjacent runs merged. Normalization is idempotent.
   - Unknown style tokens and run attributes are kept. Invalid Size stays source-owned. All Caps is display only.
 - **REQ-EDIT-023:** The first direct paragraph-format edit (Alignment, Spacing, Space Before, Leading) captures the complete definition baseline and changes only the requested field. Later edits keep earlier custom fields.

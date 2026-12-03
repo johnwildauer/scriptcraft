@@ -147,10 +147,23 @@ fn resolve_display_run_style(
         InlineSizeProjection::Inherited | InlineSizeProjection::Invalid { .. } => base.size,
     };
     let mut color = base.source_color.clone();
+    let mut background = None;
     for attribute in &run.attributes {
         match attribute.name.as_str() {
             "Font" if !attribute.value.is_empty() => family.clone_from(&attribute.value),
             "Color" => color = Some(attribute.value.clone()),
+            "Background" => {
+                background = match scriptcraft_model::typography::parse_effective_text_color(Some(
+                    &attribute.value,
+                )) {
+                    scriptcraft_model::typography::EffectiveTextColor::ExplicitRgb8 {
+                        red,
+                        green,
+                        blue,
+                    } => Some([red, green, blue]),
+                    _ => None,
+                }
+            }
             _ => {}
         }
     }
@@ -161,7 +174,7 @@ fn resolve_display_run_style(
     let face_id = fonts
         .resolve_face_id(&family, requested_style, preferred_style)?
         .clone();
-    let style = ResolvedTextStyle::new(
+    let mut style = ResolvedTextStyle::new(
         family,
         color,
         face_id,
@@ -172,6 +185,7 @@ fn resolve_display_run_style(
         base.all_caps || flags.all_caps,
         base.hidden_text,
     )?;
+    style.background = background;
     Ok((style, flags.strikethrough))
 }
 

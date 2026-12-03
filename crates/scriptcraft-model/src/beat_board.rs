@@ -108,6 +108,7 @@ pub struct BeatCard {
     pub id: StableId,
     pub foreign_id: String,
     pub title: String,
+    pub color: Option<String>,
     pub paragraphs: Vec<BeatParagraph>,
     pub rect: BeatRect,
     /// Optional Story Map PageGoal placement for this same ListItem/card.

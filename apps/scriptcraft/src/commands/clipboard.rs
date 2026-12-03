@@ -1,11 +1,15 @@
 use crate::app::ScriptCraftApp;
 use eframe::egui;
 use scriptcraft_commands::{
-    Command, CommandOutcome, CommandRejection, EditorSurface, ScriptNoteTextEditValue,
-    ScriptNoteTextOperationValue, ScriptNoteTimestampValue,
+    BeatCardContentValue, BeatCardIdValue, BeatRectValue, Command, CommandOutcome,
+    CommandRejection, EditorSurface, ScriptNoteTextEditValue, ScriptNoteTextOperationValue,
+    ScriptNoteTimestampValue,
 };
-use scriptcraft_model::Project;
-use scriptcraft_session::editing::Selection;
+use scriptcraft_model::{
+    BeatBoard, BeatRect, BoardFixed, Project, BOARD_SNAP_INCREMENT, MAX_CARD_HEIGHT,
+    MAX_CARD_WIDTH, MIN_CARD_HEIGHT, MIN_CARD_WIDTH,
+};
+use scriptcraft_session::editing::{BeatSelection, Selection};
 
 use super::DesktopCommandOutcome;
 
@@ -28,6 +32,12 @@ impl ScriptCraftApp {
             && self.beat_text.focused()
         {
             return self.dispatch_beat_clipboard_command(command, ctx);
+        }
+        if self.root_document_view == crate::app::RootDocumentView::BeatBoard
+            && self.active_editor_surface() == EditorSurface::Body
+            && !self.title_view_state_swapped
+        {
+            return self.dispatch_beat_card_clipboard_command(command, ctx);
         }
         match command {
             Command::EditCopy => {
@@ -292,8 +302,134 @@ impl ScriptCraftApp {
         }
     }
 
+    fn dispatch_beat_card_clipboard_command(
+        &mut self,
+        command: Command,
+        ctx: &egui::Context,
+    ) -> DesktopCommandOutcome {
+        match command {
+            Command::EditCopy | Command::EditCut => {
+                let selected = match self.session.beat_selection() {
+                    BeatSelection::Card { card } => self
+                        .session
+                        .project()
+                        .beat_board()
+                        .cards
+                        .iter()
+                        .find(|candidate| candidate.id == *card)
+                        .cloned(),
+                    _ => None,
+                };
+                let Some(card) = selected else {
+                    self.set_clipboard_notice(
+                        "Clipboard action unavailable: no Beat card selection; document unchanged",
+                    );
+                    ctx.request_repaint();
+                    return DesktopCommandOutcome::EffectDispatched;
+                };
+                let id = card.id.clone();
+                let text = std::iter::once(card.title.as_str())
+                    .chain(card.paragraphs.iter().map(|p| p.text.as_str()))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                match DesktopClipboard::write_text(&text) {
+                    Err(ClipboardAccessError::Unavailable) => {
+                        self.set_clipboard_notice("Clipboard write failed; Beat card unchanged");
+                        ctx.request_repaint();
+                        DesktopCommandOutcome::EffectDispatched
+                    }
+                    Ok(()) => {
+                        self.beat_card_clipboard = Some((card, text));
+                        if matches!(command, Command::EditCut) {
+                            let result = self.dispatch_internal_command(
+                                Command::BeatBoardCardDelete {
+                                    card: BeatCardIdValue::from_core(id),
+                                },
+                                ctx,
+                            );
+                            if matches!(
+                                result,
+                                DesktopCommandOutcome::Editor(
+                                    CommandOutcome::Changed | CommandOutcome::NoOp
+                                )
+                            ) {
+                                self.clear_error();
+                            }
+                            result
+                        } else {
+                            self.clear_error();
+                            ctx.request_repaint();
+                            DesktopCommandOutcome::EffectDispatched
+                        }
+                    }
+                }
+            }
+            Command::EditPaste => {
+                let Some((held, text)) = self.beat_card_clipboard.clone() else {
+                    self.set_clipboard_notice(
+                        "Paste unavailable: no copied Beat card; document unchanged",
+                    );
+                    ctx.request_repaint();
+                    return DesktopCommandOutcome::EffectDispatched;
+                };
+                let current = DesktopClipboard::read_text()
+                    .is_ok_and(|current| current.replace("\r\n", "\n") == text);
+                if !current {
+                    self.beat_card_clipboard = None;
+                    self.set_clipboard_notice(
+                        "Paste unavailable: clipboard no longer holds the copied Beat card; document unchanged",
+                    );
+                    ctx.request_repaint();
+                    return DesktopCommandOutcome::EffectDispatched;
+                }
+                let rect = beat_card_paste_rect(held.rect, self.session.project().beat_board());
+                let result = self.dispatch_internal_command(
+                    Command::BeatBoardCardPaste {
+                        card: BeatCardContentValue::from_core(held),
+                        rect: BeatRectValue::from_core(rect),
+                    },
+                    ctx,
+                );
+                if matches!(
+                    result,
+                    DesktopCommandOutcome::Editor(CommandOutcome::Changed)
+                ) {
+                    if let Some((held, _)) = self.beat_card_clipboard.as_mut() {
+                        held.rect = rect;
+                    }
+                    self.clear_error();
+                }
+                result
+            }
+            other => {
+                DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
+            }
+        }
+    }
+
     fn set_clipboard_notice(&mut self, message: &str) {
         self.show_error(message);
+    }
+}
+
+fn beat_card_paste_rect(source: BeatRect, board: &BeatBoard) -> BeatRect {
+    let step = BOARD_SNAP_INCREMENT.raw();
+    let snap = |value: i64| (value.max(0) + step / 2) / step * step;
+    let grid = |value: i64| value.max(0) / step * step;
+    let (board_width, board_height) = (grid(board.width.raw()), grid(board.height.raw()));
+    let width = snap(source.width.raw())
+        .clamp(MIN_CARD_WIDTH.raw(), MAX_CARD_WIDTH.raw())
+        .min(board_width);
+    let height = snap(source.height.raw())
+        .clamp(MIN_CARD_HEIGHT.raw(), MAX_CARD_HEIGHT.raw())
+        .min(board_height);
+    let left = (snap(source.left.raw()) + step).clamp(0, (board_width - width).max(0));
+    let top = (snap(source.top.raw()) + step).clamp(0, (board_height - height).max(0));
+    BeatRect {
+        left: BoardFixed::from_milli_pixels(left),
+        top: BoardFixed::from_milli_pixels(top),
+        width: BoardFixed::from_milli_pixels(width),
+        height: BoardFixed::from_milli_pixels(height),
     }
 }
 

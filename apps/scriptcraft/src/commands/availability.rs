@@ -82,6 +82,7 @@ struct AppCommandProjectionKey {
     body_surface_focused: bool,
     title_view_state_swapped: bool,
     beat_text_focused: bool,
+    beat_card_clipboard_held: bool,
     script_note_text_focused: bool,
     title_surface_focused: bool,
     invisibles_visible: bool,
@@ -170,6 +171,7 @@ impl ScriptCraftApp {
             body_surface_focused: self.view.surface_focused,
             title_view_state_swapped: self.title_view_state_swapped,
             beat_text_focused: self.beat_text.focused(),
+            beat_card_clipboard_held: self.beat_card_clipboard.is_some(),
             script_note_text_focused: self.script_note_workspace.focused
                 && self.script_note_workspace.viewport_focused
                 && self.session.script_note_selection_is_valid()
@@ -536,7 +538,7 @@ impl ScriptCraftApp {
             }
             _ => (false, false),
         };
-        let beat_card_delete = self.root_document_view == RootDocumentView::BeatBoard
+        let beat_card_surface = self.root_document_view == RootDocumentView::BeatBoard
             && self.active_editor_surface == EditorSurface::Body
             && !self.title_view_state_swapped
             && !self.beat_text.focused()
@@ -544,12 +546,14 @@ impl ScriptCraftApp {
             && !self.element_windows.owns_input()
             && !migration_pending
             && !replacement_pending
-            && !native_output_active
+            && !native_output_active;
+        let beat_card_delete = beat_card_surface
             && self.session.beat_selection_is_valid()
             && matches!(
                 self.session.beat_selection(),
                 scriptcraft_session::editing::BeatSelection::Card { .. }
             );
+        let beat_card_paste = beat_card_surface && self.beat_card_clipboard.is_some();
         let dialogue_alt_target = self.session.dialogue_alt_target();
         let dialogue_alt_controls_available = self.root_document_view == RootDocumentView::Script
             && self.active_editor_surface == EditorSurface::Body
@@ -607,6 +611,8 @@ impl ScriptCraftApp {
                 note_has_range
             } else if beat_text_focus {
                 beat_has_range
+            } else if beat_card_delete {
+                true
             } else {
                 editor_available
                     && !migration_pending
@@ -617,6 +623,8 @@ impl ScriptCraftApp {
                 note_has_range
             } else if beat_text_focus {
                 beat_has_range
+            } else if beat_card_delete {
+                true
             } else {
                 editor_available
                     && !migration_pending
@@ -628,6 +636,8 @@ impl ScriptCraftApp {
                 true
             } else if beat_text_focus {
                 beat_has_text
+            } else if beat_card_paste {
+                true
             } else {
                 editor_available && !migration_pending && !replacement_pending
             },
@@ -895,7 +905,9 @@ impl AppCommandAvailability {
             | CommandId::BeatBoardCardGeometrySet
             | CommandId::BeatBoardSelectionSet
             | CommandId::BeatBoardTextEdit
-            | CommandId::BeatBoardNavigation => self.beat_available,
+            | CommandId::BeatBoardNavigation
+            | CommandId::BeatBoardCardColorSet
+            | CommandId::BeatBoardCardPaste => self.beat_available,
             CommandId::BeatBoardCardDelete => self.beat_card_delete,
             CommandId::StoryMapBeatPlacementSet => self.story_map_placement,
             // Target edits are root- and selection-independent; global modal,
