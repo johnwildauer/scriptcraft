@@ -740,16 +740,23 @@ pub(crate) fn list_row(
     if response.clicked() {
         response.request_focus();
     }
-    if response.gained_focus()
-        && matches!(
-            response.focused_via(),
-            Some(egui::FocusDirection::Up | egui::FocusDirection::Down)
-        )
-    {
-        response
-            .flags
-            .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
-        response.scroll_to_me(None);
+    let focus_key = egui::Id::unique("scriptcraft-kit-list-row-focus");
+    let previous = ui.data(|d| d.get_temp::<egui::Id>(focus_key));
+    if response.has_focus() {
+        if previous != Some(response.id) {
+            ui.data_mut(|d| d.insert_temp(focus_key, response.id));
+            if matches!(
+                response.focused_via(),
+                Some(egui::FocusDirection::Up | egui::FocusDirection::Down)
+            ) {
+                response
+                    .flags
+                    .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+                response.scroll_to_me(None);
+            }
+        }
+    } else if previous == Some(response.id) {
+        ui.data_mut(|d| d.remove::<egui::Id>(focus_key));
     }
     let look = resolve_look(ui, &response);
     response.widget_info(|| {

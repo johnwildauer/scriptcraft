@@ -215,8 +215,6 @@ impl ScriptCraftApp {
                 draft.entry.clear();
                 draft.error = None;
                 draft.report = None;
-                draft.focus = SmartTypeListsFocus::Entry;
-                draft.focus_request = Some(SmartTypeListsFocus::Entry);
             }
             ListsWindowAction::SelectEntry(identity) => {
                 if draft.updated_settings.list(draft.category).availability()

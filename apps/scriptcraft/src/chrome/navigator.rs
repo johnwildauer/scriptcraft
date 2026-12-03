@@ -16,7 +16,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
     let caret_element = app.session.selection().focus.element;
     let last_current = app.navigator.last_current;
 
-    let mut clicked: Option<usize> = None;
+    let mut clicked: Option<(usize, egui::Id)> = None;
     let mut close = false;
     let mut current: Option<usize> = None;
 
@@ -79,7 +79,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
                             row.scroll_to_me(None);
                         }
                         if row.clicked() {
-                            clicked = Some(scene.element_index);
+                            clicked = Some((scene.element_index, row.id));
                         }
                     }
                 });
@@ -94,7 +94,7 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
 
     app.navigator.last_current = current;
 
-    if let Some(element) = clicked {
+    if let Some((element, row_id)) = clicked {
         if let Ok(selection) = scriptcraft_commands::Selection::from_core(
             scriptcraft_model::Selection::caret(scriptcraft_model::Position { element, offset: 0 }),
         ) {
@@ -109,7 +109,9 @@ pub(crate) fn show(app: &mut ScriptCraftApp, ui: &mut egui::Ui) {
                 &ctx,
             );
         }
-        app.restore_editor_focus(&ctx);
+        if !ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
+            ctx.memory_mut(|memory| memory.request_focus(row_id));
+        }
     }
 
     if close {

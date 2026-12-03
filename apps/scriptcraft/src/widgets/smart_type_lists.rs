@@ -52,7 +52,7 @@ pub(crate) fn viewport_id() -> egui::ViewportId {
 
 fn viewport_builder() -> egui::ViewportBuilder {
     egui::ViewportBuilder::default()
-        .with_title("SmartType Lists/Options")
+        .with_title("SmartType")
         .with_inner_size(WINDOW_SIZE)
         .with_min_inner_size(MIN_WINDOW_SIZE)
         .with_resizable(true)
