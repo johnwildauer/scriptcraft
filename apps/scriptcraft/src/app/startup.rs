@@ -243,7 +243,8 @@ pub(crate) fn menu_platform_argument(choice: menu::MenuPlatformChoice) -> OsStri
 fn native_options(initial_title: &str) -> Result<eframe::NativeOptions, String> {
     let window_state = scriptcraft_fdx::WindowState::DEFAULT;
     let icon = runtime_icon::egui_icon()?;
-    let options = eframe::NativeOptions {
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+    let mut options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(initial_title)
             .with_icon(std::sync::Arc::new(icon))

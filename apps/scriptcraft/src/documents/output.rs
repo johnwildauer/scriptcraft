@@ -598,7 +598,7 @@ impl ScriptCraftApp {
     /// eframe loop. The current frame is the sole source of the owner HWND.
     pub(crate) fn update_windows_print_session(
         &mut self,
-        ui: &mut egui::Ui,
+        ui: &mut eframe::egui::Ui,
         frame: &eframe::Frame,
     ) {
         let ctx = ui.ctx().clone();
@@ -667,7 +667,7 @@ impl ScriptCraftApp {
         }
     }
 
-    fn finish_windows_print_session(&mut self, ctx: &egui::Context) {
+    fn finish_windows_print_session(&mut self, ctx: &eframe::egui::Context) {
         self.windows_print_session = None;
         self.windows_print_preparation = None;
         self.native_output_modal_active = false;
