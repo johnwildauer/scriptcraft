@@ -5,15 +5,17 @@ use crate::chrome::kit::{self, TextKind};
 use crate::chrome::tokens::Tokens;
 use crate::chrome::{status_bar, theme};
 use crate::presentation::close_viewport;
-use crate::presentation::material_font::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
+use crate::presentation::material_font::icons::{
+    ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_KEYBOARD_ARROW_DOWN, ICON_KEYBOARD_ARROW_UP,
+};
 use crate::settings::STATS_TIMEOUT_CHOICES;
 use crate::stats::aggregate::{
-    bucket_label, bucket_name, bucketize, chart_value, civil_from_days, daily_totals, day_label,
-    format_value, goal_value, heat_levels, hour_label, local_start, month_name, peak_days,
-    peak_days_label, peak_hours, peak_hours_label, range_edges, range_title, ridge_slices,
-    shift_anchor, streaks, weekday, Metric, Range, DAY, HOUR,
+    active_goal, bucket_label, bucket_name, bucketize, chart_value, daily_totals, day_label,
+    format_value, goal_text, goal_value, heat_levels, peak_days, peak_days_label, peak_hours,
+    peak_hours_label, range_edges, range_title, ridge_slices, shift_anchor, slice_label, streaks,
+    weekday, Metric, Range, DAY, HOUR,
 };
-use crate::stats::{unix_now, Snapshot, StatsRequest};
+use crate::stats::{unix_now, GoalRow, Snapshot, StatsRequest};
 use eframe::egui;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -24,26 +26,37 @@ const MIN_WINDOW_SIZE: [f32; 2] = [640.0, 620.0];
 const REFRESH: Duration = Duration::from_secs(5);
 
 const METRICS: [Metric; 3] = [Metric::Words, Metric::Pages, Metric::Time];
-const RANGES: [Range; 4] = [Range::Day, Range::Week, Range::Month, Range::Year];
+const RANGES: [Range; 5] = [
+    Range::Hour,
+    Range::Day,
+    Range::Week,
+    Range::Month,
+    Range::Year,
+];
 const RIDGE_SLICES: usize = 12;
 const SCROLL_STEP: f32 = 40.0;
 
-type RidgeKey = (u64, Metric, bool, i64);
+type RidgeKey = (u64, Metric, Range, i64);
 
 #[derive(Debug, Default)]
 pub(crate) struct WindowState {
     pub(crate) metric: Metric,
     pub(crate) range: Range,
-    pub(crate) anchor_day: Option<i64>,
+    pub(crate) anchor: Option<i64>,
     pub(crate) ridge: bool,
-    pub(crate) hourly: bool,
-    pub(crate) focus_hour: Option<i64>,
     pub(crate) scroll: f32,
     pub(crate) ridge_cache: Option<(RidgeKey, Vec<Vec<f64>>)>,
     pub(crate) last_request: Option<std::time::Instant>,
     pub(crate) computed: Option<Computed>,
-    pub(crate) goals: Option<[[String; 4]; 3]>,
-    pub(crate) goals_invalid: bool,
+    pub(crate) goals: Option<GoalsDraft>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct GoalsDraft {
+    values: [String; 3],
+    frequency: [usize; 3],
+    hours: bool,
+    invalid: bool,
 }
 
 #[derive(Debug)]
@@ -77,6 +90,7 @@ pub(crate) struct ViewInput<'a> {
     pub(crate) timeout_minutes: u32,
     pub(crate) notice: Option<&'a str>,
     pub(crate) today: i64,
+    pub(crate) now_hour: i64,
 }
 
 pub(crate) fn viewport_id() -> egui::ViewportId {
@@ -102,12 +116,14 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     let snapshot = Arc::clone(&app.writing_stats.snapshot);
     let notice = app.writing_stats.notice.clone();
     let timeout_minutes = app.settings_store.stats_timeout_minutes();
-    let today = (unix_now() + snapshot.gmt_offset).div_euclid(DAY);
+    let now_hour = (unix_now() + snapshot.gmt_offset).div_euclid(HOUR);
+    let today = now_hour.div_euclid(24);
     let view = ViewInput {
         snapshot: &snapshot,
         timeout_minutes,
         notice: notice.as_deref(),
         today,
+        now_hour,
     };
     let (intents, applied) = show_window(
         ctx,
@@ -169,7 +185,8 @@ pub(crate) fn show_window(
             child_ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         let close = child_ctx.input(|input| {
-            input.viewport().close_requested() || input.key_pressed(egui::Key::Escape)
+            input.viewport().close_requested()
+                || (window.goals.is_none() && input.key_pressed(egui::Key::Escape))
         });
         if close {
             intents.push(Intent::Close);
@@ -193,10 +210,6 @@ fn content(
     view: &ViewInput<'_>,
     intents: &mut Vec<Intent>,
 ) {
-    if window.goals.is_some() {
-        goals_page(ui, window, t, view, intents);
-        return;
-    }
     kit::text(ui, t, TextKind::Title, "Writing Stats");
     ui.add_space(t.space.md);
     refresh(window, view);
@@ -205,6 +218,7 @@ fn content(
     heat(ui, window, t, view);
     ui.add_space(t.space.md);
     controls(ui, window, t, view);
+    keys(ui, window, view);
     refresh(window, view);
     if window.ridge {
         ensure_ridge(window, view);
@@ -221,43 +235,31 @@ fn content(
         ui.add_space(t.space.md);
     }
     footer(ui, window, t, view, intents);
+    if window.goals.is_some() {
+        goals_dialog(ui.ctx(), window, t, view, intents);
+    }
 }
 
 fn anchor_of(window: &WindowState, view: &ViewInput<'_>) -> i64 {
-    window.anchor_day.unwrap_or(view.today).min(view.today)
+    window.anchor.unwrap_or(view.now_hour).min(view.now_hour)
 }
 
-fn focus_of(window: &WindowState, view: &ViewInput<'_>) -> i64 {
-    if !window.hourly {
-        return anchor_of(window, view);
-    }
-    window
-        .focus_hour
-        .or_else(|| {
-            let last = view.snapshot.sessions.last()?;
-            Some(local_start(last).div_euclid(HOUR))
-        })
-        .unwrap_or(view.today * 24 + 12)
-        .min(view.today * 24 + 23)
+fn step(window: &mut WindowState, view: &ViewInput<'_>, step: i64) {
+    let shifted = shift_anchor(window.range, anchor_of(window, view), step);
+    window.anchor = Some(shifted.min(view.now_hour));
 }
 
-fn step_focus(window: &mut WindowState, view: &ViewInput<'_>, step: i64) {
-    let focus = focus_of(window, view);
-    if window.hourly {
-        let hour = (focus + step).min(view.today * 24 + 23);
-        window.focus_hour = Some(hour);
-        window.anchor_day = Some(hour.div_euclid(24));
-    } else {
-        window.anchor_day = Some((focus + step).min(view.today));
-    }
+fn zoom(window: &mut WindowState, step: i64) {
+    let at = RANGES.iter().position(|r| *r == window.range).unwrap_or(0) as i64;
+    window.range = RANGES[(at + step).clamp(0, RANGES.len() as i64 - 1) as usize];
 }
 
 fn ensure_ridge(window: &mut WindowState, view: &ViewInput<'_>) {
     let key = (
         view.snapshot.generation,
         window.metric,
-        window.hourly,
-        focus_of(window, view),
+        window.range,
+        anchor_of(window, view),
     );
     if window.ridge_cache.as_ref().is_some_and(|(k, _)| *k == key) {
         return;
@@ -273,7 +275,7 @@ fn refresh(window: &mut WindowState, view: &ViewInput<'_>) {
         window.metric,
         window.range,
         anchor,
-        view.today,
+        view.now_hour,
     );
     if window.computed.as_ref().is_some_and(|c| c.key == key) {
         return;
@@ -281,7 +283,7 @@ fn refresh(window: &mut WindowState, view: &ViewInput<'_>) {
     let sessions = &view.snapshot.sessions;
     let edges = range_edges(window.range, anchor);
     let totals = daily_totals(sessions, window.metric);
-    let end = (anchor + 182).min(view.today);
+    let end = (anchor.div_euclid(24) + 182).min(view.today);
     let heat_first_day = end - weekday(end) - 52 * 7;
     window.computed = Some(Computed {
         key,
@@ -318,22 +320,13 @@ fn cards(ui: &mut egui::Ui, window: &WindowState, t: &Tokens) {
 }
 
 fn heat(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &ViewInput<'_>) {
-    let focus = focus_of(window, view);
+    let anchor = anchor_of(window, view);
     let Some(c) = window.computed.as_ref() else {
         return;
     };
-    let selected = if window.ridge {
-        let day = if window.hourly {
-            focus.div_euclid(24)
-        } else {
-            focus
-        };
-        day..day + 1
-    } else {
-        match (c.edges.first(), c.edges.last()) {
-            (Some(&first), Some(&last)) => first.div_euclid(DAY)..last.div_euclid(DAY),
-            _ => 0..0,
-        }
+    let selected = match (c.edges.first(), c.edges.last()) {
+        (Some(&first), Some(&last)) => first.div_euclid(DAY)..(last - 1).div_euclid(DAY) + 1,
+        _ => 0..0,
     };
     let (response, hovered) = charts::heat_map(
         ui,
@@ -351,22 +344,18 @@ fn heat(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &ViewInpu
     let total = c.totals.get(&day).copied().unwrap_or(0.0);
     let text = format!("{}: {}", day_label(day), format_value(window.metric, total));
     if response.clicked() {
-        window.anchor_day = Some(day);
-        if window.ridge {
-            window.focus_hour = Some(day * 24 + 12);
-        }
+        window.anchor = Some(day * 24 + anchor.rem_euclid(24));
     }
     response.on_hover_text_at_pointer(text);
 }
 
 fn controls(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &ViewInput<'_>) {
-    let anchor = anchor_of(window, view);
     let today_shown =
         window
             .computed
             .as_ref()
             .is_some_and(|c| match (c.edges.first(), c.edges.last()) {
-                (Some(&first), Some(&last)) => (first..last).contains(&(view.today * DAY)),
+                (Some(&first), Some(&last)) => (first..last).contains(&(view.now_hour * HOUR)),
                 _ => false,
             });
     ui.horizontal(|ui| {
@@ -391,95 +380,84 @@ fn controls(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &View
             window.ridge = ridge == 1;
             ui.ctx().request_repaint();
         }
-        if window.ridge {
-            let mut hourly = usize::from(window.hourly);
-            if kit::segmented(ui, t, "Stats level", &["Days", "Hours"], &mut hourly).changed() {
-                window.hourly = hourly == 1;
-                ui.ctx().request_repaint();
-            }
-        } else {
-            let mut range = RANGES.iter().position(|r| *r == window.range).unwrap_or(0);
-            if kit::segmented(
-                ui,
-                t,
-                "Stats range",
-                &["Day", "Week", "Month", "Year"],
-                &mut range,
-            )
-            .changed()
-            {
-                window.range = RANGES[range];
-                ui.ctx().request_repaint();
-            }
-        }
-        if kit::icon_button(ui, t, ICON_CHEVRON_LEFT, "Previous period", false).clicked() {
-            if window.ridge {
-                step_focus(window, view, -1);
-            } else {
-                window.anchor_day = Some(shift_anchor(window.range, anchor, -1));
-            }
+    });
+    ui.horizontal(|ui| {
+        let mut range = RANGES.iter().position(|r| *r == window.range).unwrap_or(0);
+        if kit::segmented(
+            ui,
+            t,
+            "Stats range",
+            &["Hour", "Day", "Week", "Month", "Year"],
+            &mut range,
+        )
+        .changed()
+        {
+            window.range = RANGES[range];
             ui.ctx().request_repaint();
         }
-        ui.add_enabled_ui(window.ridge || !today_shown, |ui| {
+        if kit::icon_button(ui, t, ICON_CHEVRON_LEFT, "Previous period", false).clicked() {
+            step(window, view, -1);
+            ui.ctx().request_repaint();
+        }
+        ui.add_enabled_ui(!today_shown, |ui| {
             if kit::icon_button(ui, t, ICON_CHEVRON_RIGHT, "Next period", false).clicked() {
-                if window.ridge {
-                    step_focus(window, view, 1);
-                } else {
-                    window.anchor_day = Some(shift_anchor(window.range, anchor, 1).min(view.today));
-                }
+                step(window, view, 1);
+                ui.ctx().request_repaint();
+            }
+        });
+        ui.add_enabled_ui(window.range != Range::Year, |ui| {
+            if kit::icon_button(ui, t, ICON_KEYBOARD_ARROW_UP, "Wider range", false).clicked() {
+                zoom(window, 1);
+                ui.ctx().request_repaint();
+            }
+        });
+        ui.add_enabled_ui(window.range != Range::Hour, |ui| {
+            if kit::icon_button(ui, t, ICON_KEYBOARD_ARROW_DOWN, "Narrower range", false).clicked()
+            {
+                zoom(window, -1);
                 ui.ctx().request_repaint();
             }
         });
     });
 }
 
-fn ridge_total(ui: &mut egui::Ui, window: &WindowState, t: &Tokens, view: &ViewInput<'_>) {
-    let Some((_, slices)) = window.ridge_cache.as_ref() else {
+fn keys(ui: &egui::Ui, window: &mut WindowState, view: &ViewInput<'_>) {
+    if window.goals.is_some() || ui.memory(|m| m.focused().is_some()) {
         return;
-    };
-    let focus = focus_of(window, view);
-    let sum: f64 = slices.first().map_or(0.0, |s| s.iter().sum());
-    let title = if window.hourly {
-        format!(
-            "{}, {} – {}",
-            day_label(focus.div_euclid(24)),
-            hour_label(focus.rem_euclid(24)),
-            hour_label((focus + 1).rem_euclid(24))
-        )
+    }
+    let pressed = |k| ui.input(|i| i.key_pressed(k));
+    if pressed(egui::Key::ArrowLeft) {
+        step(window, view, -1);
+    } else if pressed(egui::Key::ArrowRight) {
+        step(window, view, 1);
+    } else if pressed(egui::Key::ArrowUp) {
+        zoom(window, 1);
+    } else if pressed(egui::Key::ArrowDown) {
+        zoom(window, -1);
     } else {
-        day_label(focus)
-    };
-    kit::text(ui, t, TextKind::Note, "TOTAL");
-    kit::text(ui, t, TextKind::Title, &format_value(window.metric, sum));
-    kit::text(ui, t, TextKind::Note, &title);
+        return;
+    }
+    ui.ctx().request_repaint();
 }
 
 fn total(ui: &mut egui::Ui, window: &WindowState, t: &Tokens, view: &ViewInput<'_>) {
-    if window.ridge {
-        ridge_total(ui, window, t, view);
-        return;
-    }
     let Some(c) = window.computed.as_ref() else {
         return;
     };
     kit::text(ui, t, TextKind::Note, "TOTAL");
     let sum: f64 = c.buckets.iter().sum();
     kit::text(ui, t, TextKind::Title, &format_value(window.metric, sum));
-    if let Some(goal) = goal_value(
-        &view.snapshot.goals,
-        window.metric,
-        frequency_of(window.range),
-    ) {
-        kit::text(
-            ui,
-            t,
-            TextKind::Note,
-            &format!(
+    if let Some(goal) = active_goal(&view.snapshot.goals, window.metric) {
+        let text = if frequency_of(window.range) == Some(goal.frequency) {
+            format!(
                 "Goal: {} of {}",
                 format_value(window.metric, sum),
-                format_value(window.metric, goal)
-            ),
-        );
+                format_value(window.metric, goal.value)
+            )
+        } else {
+            format!("Goal: {}", goal_text(window.metric, &goal))
+        };
+        kit::text(ui, t, TextKind::Note, &text);
     }
     kit::text(
         ui,
@@ -489,12 +467,13 @@ fn total(ui: &mut egui::Ui, window: &WindowState, t: &Tokens, view: &ViewInput<'
     );
 }
 
-fn frequency_of(range: Range) -> i64 {
+fn frequency_of(range: Range) -> Option<i64> {
     match range {
-        Range::Day => 0,
-        Range::Week => 1,
-        Range::Month => 2,
-        Range::Year => 3,
+        Range::Hour => None,
+        Range::Day => Some(0),
+        Range::Week => Some(1),
+        Range::Month => Some(2),
+        Range::Year => Some(3),
     }
 }
 
@@ -509,35 +488,20 @@ fn ridge_chart(
         ui.allocate_space(egui::vec2(ui.available_width(), chart_height));
         return;
     };
-    let (metric, hourly) = (window.metric, window.hourly);
-    let focus = focus_of(window, view);
+    let (metric, range) = (window.metric, window.range);
+    let anchor = anchor_of(window, view);
     let values: Vec<Vec<f64>> = slices
         .iter()
         .map(|s| s.iter().map(|v| chart_value(metric, *v)).collect())
         .collect();
     let slice_labels: Vec<String> = (0..slices.len() as i64)
-        .map(|k| {
-            if hourly {
-                hour_label((focus - k).rem_euclid(24))
-            } else {
-                let (_, month, day) = civil_from_days(focus - k);
-                format!("{} {day}", month_name(month))
-            }
-        })
+        .map(|k| slice_label(range, shift_anchor(range, anchor, -k)))
         .collect();
-    let axis_labels: Vec<(f32, String)> = if hourly {
-        [(0.0, ":00"), (0.25, ":15"), (0.5, ":30"), (0.75, ":45")]
-    } else {
-        [
-            (0.0, "12 AM"),
-            (0.25, "6 AM"),
-            (0.5, "12 PM"),
-            (0.75, "6 PM"),
-        ]
-    }
-    .into_iter()
-    .map(|(x, s)| (x, s.to_string()))
-    .collect();
+    let len = slices.first().map_or(0, Vec::len);
+    let axis_labels: Vec<(f32, String)> = (0..len)
+        .map(|i| (i as f32 / (len - 1).max(1) as f32, bucket_label(range, i)))
+        .filter(|(_, s)| !s.is_empty())
+        .collect();
     let response = charts::ridgeline(
         ui,
         t,
@@ -548,25 +512,21 @@ fn ridge_chart(
             axis_labels: &axis_labels,
         },
     );
-    if response.hovered() {
+    scroll(ui, window, view, response.hovered());
+}
+
+fn scroll(ui: &egui::Ui, window: &mut WindowState, view: &ViewInput<'_>, hovered: bool) {
+    if hovered {
         let delta = ui.input(|i| i.smooth_scroll_delta);
         window.scroll += delta.x + delta.y;
         while window.scroll.abs() >= SCROLL_STEP {
             let sign = window.scroll.signum();
-            step_focus(window, view, sign as i64);
+            step(window, view, sign as i64);
             window.scroll -= sign * SCROLL_STEP;
             ui.ctx().request_repaint();
         }
     } else {
         window.scroll = 0.0;
-    }
-    if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
-        step_focus(window, view, -1);
-        ui.ctx().request_repaint();
-    }
-    if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
-        step_focus(window, view, 1);
-        ui.ctx().request_repaint();
     }
 }
 
@@ -591,7 +551,7 @@ fn chart(
         .map(|i| bucket_label(range, i))
         .collect();
     let goal_frequency = match range {
-        Range::Day => None,
+        Range::Hour | Range::Day => None,
         Range::Week | Range::Month => Some(0),
         Range::Year => Some(2),
     };
@@ -608,6 +568,7 @@ fn chart(
             goal,
         },
     );
+    let over = response.hovered();
     if let Some(i) = hovered {
         response.on_hover_text_at_pointer(format!(
             "{}: {}",
@@ -615,102 +576,155 @@ fn chart(
             format_value(metric, c.buckets[i])
         ));
     }
+    scroll(ui, window, view, over);
 }
 
-fn goals_page(
-    ui: &mut egui::Ui,
+fn number_text(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{value:.0}")
+    } else {
+        value.to_string()
+    }
+}
+
+fn goals_draft(goals: &[GoalRow]) -> GoalsDraft {
+    let mut draft = GoalsDraft::default();
+    for (goal_type, metric) in METRICS.into_iter().enumerate() {
+        let Some(goal) = active_goal(goals, metric) else {
+            continue;
+        };
+        draft.frequency[goal_type] = goal.frequency.clamp(0, 3) as usize;
+        draft.values[goal_type] = if goal_type == 2 {
+            draft.hours = goal.value % 3600.0 == 0.0;
+            number_text(goal.value / if draft.hours { 3600.0 } else { 60.0 })
+        } else {
+            number_text(goal.value)
+        };
+    }
+    draft
+}
+
+fn goals_dialog(
+    ctx: &egui::Context,
     window: &mut WindowState,
     t: &Tokens,
     view: &ViewInput<'_>,
     intents: &mut Vec<Intent>,
 ) {
-    let Some(draft) = window.goals.as_mut() else {
+    let Some(mut draft) = window.goals.take() else {
         return;
     };
-    kit::text(ui, t, TextKind::Title, "Goals");
-    kit::text(
-        ui,
+    let (mut done, mut cancel) = (false, false);
+    let response = kit::modal(
+        ctx,
         t,
-        TextKind::Note,
-        "Leave a field empty for no goal. Time goals are in minutes.",
-    );
-    ui.add_space(t.space.md);
-    egui::Grid::new("writing-stats-goals").show(ui, |ui| {
-        ui.label("");
-        for name in ["Daily", "Weekly", "Monthly", "Yearly"] {
-            ui.label(name);
-        }
-        ui.end_row();
-        for (goal_type, (label, row)) in ["Words", "Pages", "Time"]
-            .iter()
-            .zip(draft.iter_mut())
-            .enumerate()
-        {
-            ui.label(*label);
-            for (frequency, cell) in row.iter_mut().enumerate() {
-                kit::text_field(
-                    ui,
-                    t,
-                    &format!("goal-{goal_type}-{frequency}"),
-                    cell,
-                    "",
-                    96.0,
-                );
+        egui::Id::unique("writing-stats-goals"),
+        None,
+        |ui| {
+            ui.set_width(380.0);
+            ui.vertical_centered(|ui| kit::text(ui, t, TextKind::Strong, "Writing Goals"));
+            ui.add_space(t.space.md);
+            for goal_type in [1usize, 0, 2] {
+                kit::well(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        kit::text_field(
+                            ui,
+                            t,
+                            &format!("goal-value-{goal_type}"),
+                            &mut draft.values[goal_type],
+                            "#",
+                            72.0,
+                        );
+                        match goal_type {
+                            0 => {
+                                kit::text(ui, t, TextKind::Body, "words");
+                            }
+                            1 => {
+                                kit::text(ui, t, TextKind::Body, "pages");
+                            }
+                            _ => {
+                                let unit = if draft.hours { "Hours" } else { "Minutes" };
+                                if let Some(i) = kit::select_menu(
+                                    ui,
+                                    t,
+                                    "goal-time-unit",
+                                    unit,
+                                    &["Minutes", "Hours"],
+                                    110.0,
+                                ) {
+                                    draft.hours = i == 1;
+                                }
+                            }
+                        }
+                        kit::text(ui, t, TextKind::Body, "/");
+                        let options = ["Day", "Week", "Month", "Year"];
+                        if let Some(i) = kit::select_menu(
+                            ui,
+                            t,
+                            &format!("goal-frequency-{goal_type}"),
+                            options[draft.frequency[goal_type]],
+                            &options,
+                            120.0,
+                        ) {
+                            draft.frequency[goal_type] = i;
+                        }
+                    });
+                });
+                ui.add_space(t.space.sm);
             }
-            ui.end_row();
-        }
-    });
-    if window.goals_invalid {
-        ui.add_space(t.space.md);
-        kit::text(ui, t, TextKind::Danger, "Goals must be positive numbers.");
-    }
-    ui.add_space(t.space.md);
-    let (done, cancel) = kit::footer(ui, t, |ui| {
-        let done = kit::button(ui, t, kit::ButtonKind::Primary, None, "Done").clicked();
-        let cancel = kit::button(ui, t, kit::ButtonKind::Secondary, None, "Cancel").clicked();
-        (done, cancel)
-    });
-    if cancel {
-        window.goals = None;
+            if draft.invalid {
+                kit::text(ui, t, TextKind::Danger, "Goals must be positive numbers.");
+                ui.add_space(t.space.sm);
+            }
+            kit::footer(ui, t, |ui| {
+                done = kit::button(ui, t, kit::ButtonKind::Primary, None, "OK").clicked();
+                cancel = kit::button(ui, t, kit::ButtonKind::Secondary, None, "Cancel").clicked();
+            });
+        },
+    );
+    if cancel || response.should_close() {
         return;
     }
     if !done {
+        window.goals = Some(draft);
         return;
     }
-    let mut parsed = Vec::new();
-    for (goal_type, row) in draft.iter().enumerate() {
-        for (frequency, cell) in row.iter().enumerate() {
-            let cell = cell.trim();
-            let value = if cell.is_empty() {
-                None
-            } else {
-                match cell.parse::<f64>() {
-                    Ok(v) if v.is_finite() && v > 0.0 => Some(v),
-                    _ => {
-                        window.goals_invalid = true;
-                        return;
-                    }
-                }
-            };
-            parsed.push((goal_type as i64, frequency as i64, value));
+    let mut parsed = [None; 3];
+    for (goal_type, slot) in parsed.iter_mut().enumerate() {
+        let text = draft.values[goal_type].trim();
+        if text.is_empty() {
+            continue;
+        }
+        match text.parse::<f64>() {
+            Ok(v) if v.is_finite() && v > 0.0 => {
+                let scale = match (goal_type, draft.hours) {
+                    (2, true) => 3600.0,
+                    (2, false) => 60.0,
+                    _ => 1.0,
+                };
+                *slot = Some(v * scale);
+            }
+            _ => {
+                draft.invalid = true;
+                window.goals = Some(draft);
+                return;
+            }
         }
     }
-    for (goal_type, frequency, value) in parsed {
-        let current = view
-            .snapshot
-            .goals
-            .iter()
-            .find(|g| g.goal_type == goal_type && g.frequency == frequency)
-            .map(|g| g.value);
-        if current != value {
+    for (goal_type, value) in parsed.into_iter().enumerate() {
+        let frequency = draft.frequency[goal_type] as i64;
+        let unchanged = match active_goal(&view.snapshot.goals, METRICS[goal_type]) {
+            Some(g) => value == Some(g.value) && frequency == g.frequency,
+            None => value.is_none(),
+        };
+        if !unchanged {
             intents.push(Intent::SetGoal {
-                goal_type,
+                goal_type: goal_type as i64,
                 frequency,
                 value,
             });
         }
     }
-    window.goals = None;
     window.last_request = None;
 }
 
@@ -737,21 +751,7 @@ fn footer(
         kit::text(ui, t, TextKind::Body, "minutes");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if kit::button(ui, t, kit::ButtonKind::Secondary, None, "Set Goals").clicked() {
-                let mut draft: [[String; 4]; 3] = Default::default();
-                for g in &view.snapshot.goals {
-                    if let Some(cell) = draft
-                        .get_mut(g.goal_type as usize)
-                        .and_then(|row| row.get_mut(g.frequency as usize))
-                    {
-                        *cell = if g.value.fract() == 0.0 {
-                            format!("{:.0}", g.value)
-                        } else {
-                            g.value.to_string()
-                        };
-                    }
-                }
-                window.goals = Some(draft);
-                window.goals_invalid = false;
+                window.goals = Some(goals_draft(&view.snapshot.goals));
             }
             if kit::button(ui, t, kit::ButtonKind::Secondary, None, "Export...").clicked() {
                 intents.push(Intent::Export);

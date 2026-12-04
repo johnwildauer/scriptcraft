@@ -282,6 +282,7 @@ pub(crate) mod icons {
     pub(crate) const ICON_FORMAT_UNDERLINED: MaterialIcon = MaterialIcon::new("\u{e249}");
     pub(crate) const ICON_GRID_VIEW: MaterialIcon = MaterialIcon::new("\u{e9b0}");
     pub(crate) const ICON_KEYBOARD_ARROW_DOWN: MaterialIcon = MaterialIcon::new("\u{e313}");
+    pub(crate) const ICON_KEYBOARD_ARROW_UP: MaterialIcon = MaterialIcon::new("\u{e316}");
     pub(crate) const ICON_LEADERBOARD: MaterialIcon = MaterialIcon::new("\u{f20c}");
     pub(crate) const ICON_LIST_2: MaterialIcon = MaterialIcon::new("\u{FFECA}");
     pub(crate) const ICON_LOCATION_SEARCHING: MaterialIcon = MaterialIcon::new("\u{e1b7}");

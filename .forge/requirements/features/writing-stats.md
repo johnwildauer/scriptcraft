@@ -19,14 +19,14 @@ A writer sees how much and when they write: words, pages and time per day, week,
 - **REQ-STATS-009:** Tools → Writing Stats and the toolbar Stats item open the window; a second activation brings it forward. Writing continues in the main window while it is open, and it updates as sessions are recorded.
 - **REQ-STATS-010:** The window follows the app appearance.
 - **REQ-STATS-011:** Cards show current streak, longest streak, peak weekdays and peak hours. A streak day has words or pages added; a streak still counts when today is empty and yesterday was not.
-- **REQ-STATS-012:** The writer picks Words, Pages or Time and Day, Week, Month or Year, and steps to earlier or later periods. The chart shows one bar per hour, day or month with the period total and date.
+- **REQ-STATS-012:** The writer picks Words, Pages or Time and Hour, Day, Week, Month or Year. Left and Right step to the earlier or later period; Up and Down move one range out or in; each exists as a button and as an arrow key. The chart shows one bar per minute, hour, day or month with the period total and date.
 - **REQ-STATS-013:** Hours and days are those of the place where the writing was recorded. Weeks start on Sunday.
 - **REQ-STATS-014:** A heat map of 53 weeks shades each day by the selected metric, outlines the shown period, and jumps to a clicked day.
-- **REQ-STATS-015:** The Ridge chart stacks the focus day (by hour) or hour (by minute) in front of the periods before it; scrolling or the arrow keys move the focus.
+- **REQ-STATS-015:** The Ridge chart draws the shown period in front of the eleven periods before it, at every range. Range, arrows, total and heat-map outline behave as in the bar chart; scrolling over either chart steps the period.
 
 ### Goals
-- **REQ-STATS-016:** Set Goals holds one optional goal per metric and per day, week, month and year. Time goals are in minutes.
-- **REQ-STATS-017:** The period total shows progress against the matching goal; Week and Month charts draw the daily goal, Year the monthly goal.
+- **REQ-STATS-016:** Writing Goals holds one optional goal each for pages, words and time. Each has a value and a Day, Week, Month or Year frequency; time is entered in minutes or hours.
+- **REQ-STATS-017:** When the shown range matches a goal's frequency the period total shows progress against it; otherwise it states the goal. Week and Month charts draw a daily goal, Year a monthly goal.
 
 ### Import and export
 - **REQ-STATS-018:** Import merges a chosen Final Draft `productivity.db` into the log. Rows already present and sessions without edits are skipped. The chosen file is only read.

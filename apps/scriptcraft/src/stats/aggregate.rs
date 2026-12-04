@@ -15,6 +15,7 @@ pub(crate) enum Metric {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum Range {
+    Hour,
     #[default]
     Day,
     Week,
@@ -60,15 +61,17 @@ pub(crate) fn metric_value(row: &SessionRow, metric: Metric) -> f64 {
     }
 }
 
-pub(crate) fn range_edges(range: Range, anchor_day: i64) -> Vec<i64> {
+pub(crate) fn range_edges(range: Range, anchor: i64) -> Vec<i64> {
+    let day = anchor.div_euclid(24);
     match range {
-        Range::Day => (0..=24).map(|h| anchor_day * DAY + h * HOUR).collect(),
+        Range::Hour => (0..=60).map(|m| anchor * HOUR + m * 60).collect(),
+        Range::Day => (0..=24).map(|h| day * DAY + h * HOUR).collect(),
         Range::Week => {
-            let first = anchor_day - weekday(anchor_day);
+            let first = day - weekday(day);
             (0..=7).map(|d| (first + d) * DAY).collect()
         }
         Range::Month => {
-            let (y, m, _) = civil_from_days(anchor_day);
+            let (y, m, _) = civil_from_days(day);
             let first = days_from_civil(y, m, 1);
             let next = if m == 12 {
                 days_from_civil(y + 1, 1, 1)
@@ -78,7 +81,7 @@ pub(crate) fn range_edges(range: Range, anchor_day: i64) -> Vec<i64> {
             (first..=next).map(|d| d * DAY).collect()
         }
         Range::Year => {
-            let (y, _, _) = civil_from_days(anchor_day);
+            let (y, _, _) = civil_from_days(day);
             (1..=12)
                 .map(|m| days_from_civil(y, m, 1) * DAY)
                 .chain(std::iter::once(days_from_civil(y + 1, 1, 1) * DAY))
@@ -87,18 +90,21 @@ pub(crate) fn range_edges(range: Range, anchor_day: i64) -> Vec<i64> {
     }
 }
 
-pub(crate) fn shift_anchor(range: Range, anchor_day: i64, step: i64) -> i64 {
+pub(crate) fn shift_anchor(range: Range, anchor: i64, step: i64) -> i64 {
+    let day = anchor.div_euclid(24);
+    let hour = anchor.rem_euclid(24);
     match range {
-        Range::Day => anchor_day + step,
-        Range::Week => anchor_day + 7 * step,
+        Range::Hour => anchor + step,
+        Range::Day => anchor + 24 * step,
+        Range::Week => anchor + 168 * step,
         Range::Month => {
-            let (y, m, d) = civil_from_days(anchor_day);
+            let (y, m, d) = civil_from_days(day);
             let index = y * 12 + (m - 1) + step;
-            days_from_civil(index.div_euclid(12), index.rem_euclid(12) + 1, d.min(28))
+            days_from_civil(index.div_euclid(12), index.rem_euclid(12) + 1, d.min(28)) * 24 + hour
         }
         Range::Year => {
-            let (y, m, d) = civil_from_days(anchor_day);
-            days_from_civil(y + step, m, d.min(28))
+            let (y, m, d) = civil_from_days(day);
+            days_from_civil(y + step, m, d.min(28)) * 24 + hour
         }
     }
 }
@@ -131,19 +137,17 @@ pub(crate) fn bucketize(sessions: &[SessionRow], metric: Metric, edges: &[i64]) 
 pub(crate) fn ridge_slices(
     sessions: &[SessionRow],
     metric: Metric,
-    hourly: bool,
-    focus: i64,
+    range: Range,
+    anchor: i64,
     count: usize,
 ) -> Vec<Vec<f64>> {
     (0..count as i64)
         .map(|k| {
-            let index = focus - k;
-            let edges: Vec<i64> = if hourly {
-                (0..=60).map(|m| index * HOUR + m * 60).collect()
-            } else {
-                (0..=24).map(|h| index * DAY + h * HOUR).collect()
-            };
+            let edges = range_edges(range, shift_anchor(range, anchor, -k));
             let raw = bucketize(sessions, metric, &edges);
+            if raw.len() < 24 {
+                return raw;
+            }
             raw.iter()
                 .enumerate()
                 .map(|(i, &v)| {
@@ -260,20 +264,33 @@ pub(crate) fn heat_levels(totals: &BTreeMap<i64, f64>, first_day: i64, days: usi
         .collect()
 }
 
-pub(crate) fn goal_value(goals: &[GoalRow], metric: Metric, frequency: i64) -> Option<f64> {
+pub(crate) fn active_goal(goals: &[GoalRow], metric: Metric) -> Option<GoalRow> {
     let goal_type = match metric {
         Metric::Words => 0,
         Metric::Pages => 1,
         Metric::Time => 2,
     };
-    let row = goals
+    goals
         .iter()
-        .find(|g| g.goal_type == goal_type && g.frequency == frequency)?;
-    Some(if metric == Metric::Time {
-        row.value * 60.0
-    } else {
-        row.value
-    })
+        .rev()
+        .find(|g| g.goal_type == goal_type)
+        .copied()
+}
+
+pub(crate) fn goal_value(goals: &[GoalRow], metric: Metric, frequency: i64) -> Option<f64> {
+    active_goal(goals, metric)
+        .filter(|g| g.frequency == frequency)
+        .map(|g| g.value)
+}
+
+pub(crate) fn goal_text(metric: Metric, goal: &GoalRow) -> String {
+    let unit = match goal.frequency {
+        0 => "day",
+        1 => "week",
+        2 => "month",
+        _ => "year",
+    };
+    format!("{} / {unit}", format_value(metric, goal.value))
 }
 
 pub(crate) fn chart_value(metric: Metric, value: f64) -> f64 {
@@ -332,11 +349,13 @@ pub(crate) fn day_label(day: i64) -> String {
     )
 }
 
-pub(crate) fn range_title(range: Range, anchor_day: i64) -> String {
+pub(crate) fn range_title(range: Range, anchor: i64) -> String {
+    let day = anchor.div_euclid(24);
     match range {
-        Range::Day => day_label(anchor_day),
+        Range::Hour => format!("{}, {}", day_label(day), hour_span(anchor.rem_euclid(24))),
+        Range::Day => day_label(day),
         Range::Week => {
-            let first = anchor_day - weekday(anchor_day);
+            let first = day - weekday(day);
             let (_, fm, fd) = civil_from_days(first);
             let (y, m, d) = civil_from_days(first + 6);
             format!(
@@ -346,15 +365,37 @@ pub(crate) fn range_title(range: Range, anchor_day: i64) -> String {
             )
         }
         Range::Month => {
-            let (y, m, _) = civil_from_days(anchor_day);
+            let (y, m, _) = civil_from_days(day);
             format!("{} {y}", name(&MONTHS, m - 1))
         }
-        Range::Year => civil_from_days(anchor_day).0.to_string(),
+        Range::Year => civil_from_days(day).0.to_string(),
+    }
+}
+
+pub(crate) fn slice_label(range: Range, anchor: i64) -> String {
+    let day = anchor.div_euclid(24);
+    match range {
+        Range::Hour => hour_label(anchor.rem_euclid(24)),
+        Range::Day | Range::Week => {
+            let day = if range == Range::Week {
+                day - weekday(day)
+            } else {
+                day
+            };
+            let (_, m, d) = civil_from_days(day);
+            format!("{} {d}", name(&MONTHS, m - 1))
+        }
+        Range::Month => {
+            let (y, m, _) = civil_from_days(day);
+            format!("{} {y}", name(&MONTHS, m - 1))
+        }
+        Range::Year => civil_from_days(day).0.to_string(),
     }
 }
 
 pub(crate) fn bucket_label(range: Range, index: usize) -> String {
     match (range, index) {
+        (Range::Hour, 0 | 15 | 30 | 45) => format!(":{index:02}"),
         (Range::Day, 0 | 6 | 12 | 18) => hour_label(index as i64),
         (Range::Week, _) => name(&WEEKDAYS, index as i64).to_owned(),
         (Range::Month, 0 | 7 | 14 | 21 | 28) => (index + 1).to_string(),
@@ -368,6 +409,16 @@ pub(crate) fn bucket_name(range: Range, edges: &[i64], index: usize) -> String {
         return String::new();
     };
     match range {
+        Range::Hour => {
+            let hour = edge.rem_euclid(DAY) / HOUR;
+            let minute = edge.rem_euclid(HOUR) / 60;
+            let h12 = match hour % 12 {
+                0 => 12,
+                h => h,
+            };
+            let suffix = if hour < 12 { "AM" } else { "PM" };
+            format!("{h12}:{minute:02} {suffix}")
+        }
         Range::Day => {
             let hour = edge.rem_euclid(DAY) / HOUR;
             format!("{} – {}", hour_label(hour), hour_label(hour + 1))

@@ -250,8 +250,8 @@ impl Worker {
             if end.is_none()
                 && exists(
                     &tx,
-                    "FROM productivity_goals WHERE GoalTypeId = ?1 AND GoalFrequencyId = ?2 AND EndDate IS NULL",
-                    rusqlite::params![goal_type, frequency],
+                    "FROM productivity_goals WHERE GoalTypeId = ?1 AND EndDate IS NULL",
+                    rusqlite::params![goal_type],
                 )
                 .map_err(error)?
             {
@@ -342,8 +342,8 @@ impl Worker {
         let offset = gmt_offset(&self.db);
         let tx = self.db.transaction()?;
         tx.execute(
-            "UPDATE productivity_goals SET EndDate = ?1 WHERE GoalTypeId = ?2 AND GoalFrequencyId = ?3 AND EndDate IS NULL",
-            rusqlite::params![now, goal_type, frequency],
+            "UPDATE productivity_goals SET EndDate = ?1 WHERE GoalTypeId = ?2 AND EndDate IS NULL",
+            rusqlite::params![now, goal_type],
         )?;
         if let Some(value) = value {
             tx.execute(
@@ -382,7 +382,7 @@ impl Worker {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let goals = self
             .db
-            .prepare("SELECT GoalTypeId, GoalFrequencyId, GoalValue FROM productivity_goals WHERE EndDate IS NULL")?
+            .prepare("SELECT GoalTypeId, GoalFrequencyId, GoalValue FROM productivity_goals WHERE EndDate IS NULL ORDER BY StartDate, GoalId")?
             .query_map([], |row| {
                 Ok(GoalRow {
                     goal_type: row.get(0)?,

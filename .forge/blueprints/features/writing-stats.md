@@ -28,6 +28,9 @@ Requirements: [features/writing-stats.md](../../requirements/features/writing-st
 - A session's first write inserts the row; later writes with the same token update it.
 - `DocumentIndex` is the `documents` rowid of the project's first Document-domain foreign identity, or 0.
 - Nothing aggregates while painting; one response per chart, hit-testing by pointer position.
+- At most one `productivity_goals` row per `GoalTypeId` has `EndDate` NULL; a change closes it and inserts a new row.
+- Time `GoalValue` is seconds, as Final Draft writes it; the dialog shows hours when the value is a whole number of hours.
+- The window anchor is a local hour index; every range derives its edges, title and ridge slices from it.
 
 ## Decisions
 - Final Draft's schema unchanged — history moves in and out with plain file copies.
@@ -36,3 +39,4 @@ Requirements: [features/writing-stats.md](../../requirements/features/writing-st
 - Local time as recorded — Final Draft's UTC hour buckets misplace peaks.
 - Sampling instead of per-keystroke diffing — word and page counts are whole-document values; a 5 s sample bounds the cost.
 - Sessions spread uniformly for minute slices — the format holds no finer data.
+- One range and anchor for Bars and Ridge — the two charts are views of the same period, so navigation, totals and goals need one code path.
