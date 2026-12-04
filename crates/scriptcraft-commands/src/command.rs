@@ -95,6 +95,7 @@ pub enum CommandId {
     BeatBoardCardColorSet,
     BeatBoardCardPaste,
     FileExportFountain,
+    FileImportWritingStats,
     ScriptNoteCreate,
     ScriptNoteDelete,
     ScriptNotePropertiesSet,
@@ -149,6 +150,7 @@ pub enum Command {
     },
     FileSaveAsPdf,
     FileExportFountain,
+    FileImportWritingStats,
     FilePrint,
     FileImportResolve {
         resolution: ImportResolution,
@@ -420,6 +422,7 @@ impl Command {
             Self::FileSaveAs { .. } => CommandId::FileSaveAs,
             Self::FileSaveAsPdf => CommandId::FileSaveAsPdf,
             Self::FileExportFountain => CommandId::FileExportFountain,
+            Self::FileImportWritingStats => CommandId::FileImportWritingStats,
             Self::FilePrint => CommandId::FilePrint,
             Self::FileImportResolve { .. } => CommandId::FileImportResolve,
             Self::EditUndo => CommandId::EditUndo,

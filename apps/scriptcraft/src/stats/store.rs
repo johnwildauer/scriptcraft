@@ -168,22 +168,7 @@ impl Worker {
             .map_err(error)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(error)?;
-        let goals = source
-            .prepare("SELECT GMTOffset, EndDate, GoalValue, StartDate, GoalFrequencyId, GoalTypeId FROM productivity_goals")
-            .map_err(error)?
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, Option<i64>>(1)?,
-                    row.get::<_, f64>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                ))
-            })
-            .map_err(error)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(error)?;
+        let goals = last_per_type(&active_goals(&source).map_err(error)?);
         drop(source);
 
         let tx = self.db.transaction().map_err(error)?;
@@ -237,53 +222,12 @@ impl Worker {
                 .map_err(error)?;
             }
         }
-        for (offset, end, value, start, frequency, goal_type) in &goals {
-            let found = exists(
-                &tx,
-                "FROM productivity_goals WHERE StartDate = ?1 AND GoalTypeId = ?2 AND GoalFrequencyId = ?3 AND GoalValue = ?4 AND EndDate IS ?5",
-                rusqlite::params![start, goal_type, frequency, value, end],
-            )
-            .map_err(error)?;
-            if found {
-                continue;
-            }
-            if end.is_none()
-                && exists(
-                    &tx,
-                    "FROM productivity_goals WHERE GoalTypeId = ?1 AND EndDate IS NULL",
-                    rusqlite::params![goal_type],
-                )
-                .map_err(error)?
-            {
-                continue;
-            }
-            tx.execute(
-                "INSERT INTO productivity_goals(GMTOffset, EndDate, GoalValue, StartDate, GoalFrequencyId, GoalTypeId) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![offset, end, value, start, frequency, goal_type],
-            )
-            .map_err(error)?;
-        }
         tx.commit().map_err(error)?;
+        if !goals.is_empty() && !exists(&self.db, "FROM productivity_goals", []).map_err(error)? {
+            self.set_goals(&goals, unix_now()).map_err(error)?;
+        }
         self.writes += 1;
         Ok(added)
-    }
-
-    fn export(&self, path: &Path) -> Result<(), String> {
-        let tmp = path.with_extension("db.tmp");
-        let _ = std::fs::remove_file(&tmp);
-        let result = tmp
-            .to_str()
-            .ok_or_else(|| "path is not valid UTF-8".to_owned())
-            .and_then(|text| {
-                self.db
-                    .execute("VACUUM INTO ?1", rusqlite::params![text])
-                    .map_err(|error| error.to_string())
-            })
-            .and_then(|_| std::fs::rename(&tmp, path).map_err(|error| error.to_string()));
-        if result.is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
-        result
     }
 
     fn write_session(&mut self, write: &SessionWrite) -> rusqlite::Result<()> {
@@ -332,26 +276,41 @@ impl Worker {
         Ok(())
     }
 
-    fn set_goal(
-        &mut self,
-        goal_type: i64,
-        frequency: i64,
-        value: Option<f64>,
-        now: i64,
-    ) -> rusqlite::Result<()> {
+    fn set_goals(&mut self, goals: &[GoalRow], now: i64) -> rusqlite::Result<()> {
         let offset = gmt_offset(&self.db);
         let tx = self.db.transaction()?;
-        tx.execute(
-            "UPDATE productivity_goals SET EndDate = ?1 WHERE GoalTypeId = ?2 AND EndDate IS NULL",
-            rusqlite::params![now, goal_type],
-        )?;
-        if let Some(value) = value {
+        tx.execute("DELETE FROM productivity_goals", [])?;
+        for goal in goals
+            .iter()
+            .filter(|goal| (0..=2).contains(&goal.goal_type))
+        {
             tx.execute(
-                "INSERT INTO productivity_goals(GMTOffset, GoalValue, StartDate, GoalFrequencyId, GoalTypeId) VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![offset, value, now, frequency, goal_type],
+                "INSERT OR REPLACE INTO productivity_goals(GMTOffset, GoalValue, StartDate, GoalFrequencyId, GoalTypeId, GoalId) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![
+                    offset,
+                    goal.value,
+                    now,
+                    goal.frequency,
+                    goal.goal_type,
+                    goal.goal_type + 1
+                ],
             )?;
         }
         tx.commit()
+    }
+
+    fn normalise_goals(&mut self, now: i64) -> rusqlite::Result<()> {
+        let count = |sql: &str| self.db.query_row(sql, [], |row| row.get::<_, i64>(0));
+        let shaped = count(
+            "SELECT count(*) FROM productivity_goals WHERE EndDate IS NULL AND GoalId = GoalTypeId + 1",
+        )?;
+        let total = count("SELECT count(*) FROM productivity_goals")?;
+        let starts = count("SELECT count(DISTINCT StartDate) FROM productivity_goals")?;
+        if shaped != total || starts > 1 {
+            let goals = last_per_type(&active_goals(&self.db)?);
+            self.set_goals(&goals, now)?;
+        }
+        Ok(())
     }
 
     fn snapshot(&mut self) -> rusqlite::Result<()> {
@@ -380,17 +339,7 @@ impl Worker {
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let goals = self
-            .db
-            .prepare("SELECT GoalTypeId, GoalFrequencyId, GoalValue FROM productivity_goals WHERE EndDate IS NULL ORDER BY StartDate, GoalId")?
-            .query_map([], |row| {
-                Ok(GoalRow {
-                    goal_type: row.get(0)?,
-                    frequency: row.get(1)?,
-                    value: row.get(2)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let goals = active_goals(&self.db)?;
         self.generation += 1;
         let _ = self.events.send(StatsEvent::Snapshot(Arc::new(Snapshot {
             generation: self.generation,
@@ -423,7 +372,7 @@ impl Worker {
         )
         .map_err(|error| error.to_string())?;
         let app_session = db.last_insert_rowid();
-        Ok(Self {
+        let mut worker = Self {
             db,
             events,
             app_session,
@@ -432,8 +381,29 @@ impl Worker {
             writes: 0,
             sent: None,
             generation: 0,
-        })
+        };
+        report(worker.normalise_goals(unix_now()));
+        Ok(worker)
     }
+}
+
+fn active_goals(db: &Connection) -> rusqlite::Result<Vec<GoalRow>> {
+    db.prepare("SELECT GoalTypeId, GoalFrequencyId, GoalValue FROM productivity_goals WHERE EndDate IS NULL ORDER BY StartDate, GoalId")?
+        .query_map([], |row| {
+            Ok(GoalRow {
+                goal_type: row.get(0)?,
+                frequency: row.get(1)?,
+                value: row.get(2)?,
+            })
+        })?
+        .collect()
+}
+
+fn last_per_type(goals: &[GoalRow]) -> Vec<GoalRow> {
+    (0..=2)
+        .filter_map(|goal_type| goals.iter().rfind(|goal| goal.goal_type == goal_type))
+        .copied()
+        .collect()
 }
 
 fn worker(
@@ -479,13 +449,8 @@ fn worker(
                 state.writes += u64::from(result.is_ok());
                 report(result);
             }
-            StatsRequest::SetGoal {
-                goal_type,
-                frequency,
-                value,
-                now,
-            } => {
-                let result = state.set_goal(goal_type, frequency, value, now);
+            StatsRequest::SetGoals { goals, now } => {
+                let result = state.set_goals(&goals, now);
                 state.writes += u64::from(result.is_ok());
                 report(result);
             }
@@ -493,10 +458,6 @@ fn worker(
             StatsRequest::Import(path) => {
                 let result = state.import(&path);
                 let _ = state.events.send(StatsEvent::Imported(result));
-            }
-            StatsRequest::Export(path) => {
-                let result = state.export(&path);
-                let _ = state.events.send(StatsEvent::Exported(result));
             }
         }
     }

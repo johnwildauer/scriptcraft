@@ -84,12 +84,8 @@ impl ScriptCraftApp {
                 self.writing_stats.notice = None;
                 self.writing_stats.store.send(crate::stats::StatsRequest::Import(destination));
             }
-            (NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Accepted { destination, .. }) => {
-                self.writing_stats.notice = None;
-                self.writing_stats.store.send(crate::stats::StatsRequest::Export(destination));
-            }
-            (NativeFilePanelContinuation::StatsImport | NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Cancelled) => {}
-            (NativeFilePanelContinuation::StatsImport | NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Failed) => {
+            (NativeFilePanelContinuation::StatsImport, NativeFilePanelSelection::Cancelled) => {}
+            (NativeFilePanelContinuation::StatsImport, NativeFilePanelSelection::Failed) => {
                 self.writing_stats.notice = Some("The file could not be selected.".to_owned());
             }
             (NativeFilePanelContinuation::PdfExport, NativeFilePanelSelection::Accepted { destination, include_title_page }) => {

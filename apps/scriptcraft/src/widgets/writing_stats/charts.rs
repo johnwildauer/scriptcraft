@@ -266,7 +266,8 @@ pub(crate) fn ridgeline(
         };
         painter.add(egui::Shape::line(points, egui::Stroke::new(width, curve)));
 
-        if n > 8 && k % 2 != 0 {
+        let label_step = n.div_ceil(8).max(1);
+        if k % label_step != 0 {
             continue;
         }
         if let Some(label) = ridge.slice_labels.get(k).filter(|l| !l.is_empty()) {

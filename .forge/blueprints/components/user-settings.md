@@ -25,7 +25,7 @@ Owns durable app-wide preferences: location, load, recovery, schema, and debounc
   - Reset restores all defaults and queues a snapshot even if already default; memory-only when persistence is unavailable.
   - There is no shutdown flush: recent changes may be lost on exit. Concurrent processes do not merge; last completed save wins.
 - **Interfaces:**
-  - `schema_version` (1), `theme`, `template` (stable built-in ID string), `scroll_sensitivity`, `show_ruler`, `show_story_map`, `show_navigator`, `spell_checking_enabled`, `stats_timeout_minutes`, six `smart_type_*` booleans, `toolbar`, `title_page_toolbar` (ordered ID string lists).
+  - `schema_version` (1), `theme`, `template` (stable built-in ID string), `scroll_sensitivity`, `show_ruler`, `show_story_map`, `show_navigator`, `spell_checking_enabled`, `stats_timeout_minutes`, `stats_ridge_slices`, six `smart_type_*` booleans, `toolbar`, `title_page_toolbar` (ordered ID string lists).
   - Defaults live in `Settings::default`; wrong field types or non-string toolbar members trigger whole-file recovery.
   - Template validation and loading belong to `crates/scriptcraft-fdx/src/builtin_templates.rs::BuiltinTemplateId`; the effective template is `SettingsStore::effective_template`.
   - Toolbar ID resolution belongs to the toolbar item catalog in `apps/scriptcraft/src/chrome/toolbar_items.rs`; settings carry no labels, commands, or widget state.

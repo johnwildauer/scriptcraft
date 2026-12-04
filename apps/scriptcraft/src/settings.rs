@@ -18,6 +18,7 @@ const SAVE_DEBOUNCE: Duration = Duration::from_millis(350);
 const BACKUP_CANDIDATES: u32 = 1_000;
 const TEMP_FILE_CANDIDATES: u32 = 1_000;
 pub(crate) const STATS_TIMEOUT_CHOICES: [u32; 6] = [3, 5, 10, 15, 30, 60];
+pub(crate) const STATS_RIDGE_SLICE_CHOICES: [u32; 6] = [4, 8, 12, 16, 24, 36];
 
 const DEFAULT_TOOLBAR_IDS: &[&str] = &[
     "flexible-space",
@@ -79,6 +80,7 @@ pub(crate) struct Settings {
     /// Application-wide native spelling preference. Missing values remain enabled.
     pub(crate) spell_checking_enabled: bool,
     pub(crate) stats_timeout_minutes: u32,
+    pub(crate) stats_ridge_slices: u32,
     pub(crate) toolbar: Vec<String>,
     pub(crate) title_page_toolbar: Vec<String>,
 }
@@ -101,6 +103,7 @@ impl Default for Settings {
             smart_type_character_extension_tab: false,
             spell_checking_enabled: true,
             stats_timeout_minutes: 3,
+            stats_ridge_slices: 12,
             toolbar: default_toolbar_ids(),
             title_page_toolbar: default_title_page_toolbar_ids(),
         }
@@ -307,6 +310,19 @@ impl SettingsStore {
 
     pub(crate) fn set_stats_timeout_minutes(&mut self, minutes: u32) -> bool {
         self.update(minutes, |s| &mut s.stats_timeout_minutes)
+    }
+
+    pub(crate) fn stats_ridge_slices(&self) -> u32 {
+        let slices = self.settings.stats_ridge_slices;
+        if STATS_RIDGE_SLICE_CHOICES.contains(&slices) {
+            slices
+        } else {
+            12
+        }
+    }
+
+    pub(crate) fn set_stats_ridge_slices(&mut self, slices: u32) -> bool {
+        self.update(slices, |s| &mut s.stats_ridge_slices)
     }
 
     pub(crate) fn smart_type_preferences(&self) -> SmartTypePreferences {

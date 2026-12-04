@@ -54,15 +54,12 @@ pub(crate) enum StatsRequest {
         end: i64,
         actual_seconds: i64,
     },
-    SetGoal {
-        goal_type: i64,
-        frequency: i64,
-        value: Option<f64>,
+    SetGoals {
+        goals: Vec<GoalRow>,
         now: i64,
     },
     Snapshot,
     Import(PathBuf),
-    Export(PathBuf),
     Shutdown {
         now: i64,
     },
@@ -72,7 +69,6 @@ pub(crate) enum StatsRequest {
 pub(crate) enum StatsEvent {
     Snapshot(Arc<Snapshot>),
     Imported(Result<usize, String>),
-    Exported(Result<(), String>),
 }
 
 pub(crate) fn unix_now() -> i64 {
@@ -245,6 +241,27 @@ pub(crate) struct WritingStats {
     pub(crate) sprint: Option<i64>,
 }
 
+fn final_draft_stats_file() -> Option<(String, PathBuf)> {
+    let root = directories::BaseDirs::new()?.data_dir().join("Final Draft");
+    std::fs::read_dir(root)
+        .ok()?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("Final Draft") {
+                return None;
+            }
+            let path = entry.path().join("Data").join("productivity.db");
+            let modified = std::fs::metadata(&path).ok()?;
+            if !modified.is_file() {
+                return None;
+            }
+            Some((modified.modified().ok()?, name, path))
+        })
+        .max_by_key(|(modified, _, _)| *modified)
+        .map(|(_, name, path)| (name, path))
+}
+
 impl WritingStats {
     pub(crate) fn start() -> Self {
         Self {
@@ -290,12 +307,6 @@ impl crate::app::ScriptCraftApp {
                 }
                 StatsEvent::Imported(Err(error)) => {
                     self.writing_stats.notice = Some(format!("Import failed: {error}"));
-                }
-                StatsEvent::Exported(Ok(())) => {
-                    self.writing_stats.notice = Some("Export complete.".to_owned());
-                }
-                StatsEvent::Exported(Err(error)) => {
-                    self.writing_stats.notice = Some(format!("Export failed: {error}"));
                 }
             }
         }
@@ -393,35 +404,25 @@ impl crate::app::ScriptCraftApp {
         }
     }
 
-    pub(crate) fn stats_export_native(&mut self) {
-        #[cfg(target_os = "macos")]
-        {
-            use crate::platform::macos::macos_native_dialogs::{
-                NativeFilePanelContinuation, NativeFilePanelRequest,
-            };
-            if self
-                .native_operation_coordinator
-                .present_file_panel(NativeFilePanelRequest {
-                    continuation: NativeFilePanelContinuation::StatsExport,
-                    title: "Export Writing Stats",
-                    default_filename: "productivity.db",
-                    allowed_extensions: &["db"],
-                    include_title_page: false,
-                })
-                .is_err()
-            {
-                self.writing_stats.notice =
-                    Some("The file panel could not be presented.".to_owned());
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Writing stats database", &["db"])
-            .set_file_name("productivity.db")
-            .save_file()
-        {
-            self.writing_stats.notice = None;
-            self.writing_stats.store.send(StatsRequest::Export(path));
+    pub(crate) fn stats_import_from_final_draft(&mut self, ctx: &eframe::egui::Context) {
+        self.writing_stats.notice = None;
+        self.writing_stats_window
+            .get_or_insert_with(Default::default);
+        self.writing_stats_focus_requested = true;
+        ctx.request_repaint();
+        let Some((name, path)) = final_draft_stats_file() else {
+            self.stats_import_native();
+            return;
+        };
+        let answer = rfd::MessageDialog::new()
+            .set_title("Import Writing Stats")
+            .set_description(format!(
+                "Import your writing history from {name}?\n\nSessions already in ScriptCraft are skipped. Final Draft's file is not changed."
+            ))
+            .set_buttons(rfd::MessageButtons::OkCancel)
+            .show();
+        if answer == rfd::MessageDialogResult::Ok {
+            self.writing_stats.store.send(StatsRequest::Import(path));
         }
     }
 

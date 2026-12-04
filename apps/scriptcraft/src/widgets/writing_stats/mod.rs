@@ -8,7 +8,7 @@ use crate::presentation::close_viewport;
 use crate::presentation::material_font::icons::{
     ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_KEYBOARD_ARROW_DOWN, ICON_KEYBOARD_ARROW_UP,
 };
-use crate::settings::STATS_TIMEOUT_CHOICES;
+use crate::settings::{STATS_RIDGE_SLICE_CHOICES, STATS_TIMEOUT_CHOICES};
 use crate::stats::aggregate::{
     active_goal, bucket_label, bucket_name, bucketize, chart_value, daily_totals, day_label,
     format_value, goal_text, goal_value, heat_levels, peak_bucket, peak_days, peak_days_label,
@@ -33,10 +33,9 @@ const RANGES: [Range; 5] = [
     Range::Month,
     Range::Year,
 ];
-const RIDGE_SLICES: usize = 12;
 const SCROLL_STEP: f32 = 40.0;
 
-type RidgeKey = (u64, Metric, Range, i64);
+type RidgeKey = (u64, Metric, Range, i64, usize);
 
 #[derive(Debug, Default)]
 pub(crate) struct WindowState {
@@ -77,18 +76,14 @@ pub(crate) struct Computed {
 pub(crate) enum Intent {
     Close,
     SetTimeout(u32),
-    Import,
-    Export,
-    SetGoal {
-        goal_type: i64,
-        frequency: i64,
-        value: Option<f64>,
-    },
+    SetRidgeSlices(u32),
+    SetGoals(Vec<GoalRow>),
 }
 
 pub(crate) struct ViewInput<'a> {
     pub(crate) snapshot: &'a Snapshot,
     pub(crate) timeout_minutes: u32,
+    pub(crate) ridge_slices: usize,
     pub(crate) notice: Option<&'a str>,
     pub(crate) today: i64,
     pub(crate) now_hour: i64,
@@ -122,6 +117,7 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
     let view = ViewInput {
         snapshot: &snapshot,
         timeout_minutes,
+        ridge_slices: app.settings_store.stats_ridge_slices() as usize,
         notice: notice.as_deref(),
         today,
         now_hour,
@@ -150,18 +146,13 @@ pub(crate) fn show_if_open(app: &mut ScriptCraftApp, ctx: &egui::Context) {
             Intent::SetTimeout(minutes) => {
                 app.settings_store.set_stats_timeout_minutes(minutes);
             }
-            Intent::SetGoal {
-                goal_type,
-                frequency,
-                value,
-            } => app.writing_stats.store.send(StatsRequest::SetGoal {
-                goal_type,
-                frequency,
-                value,
+            Intent::SetRidgeSlices(slices) => {
+                app.settings_store.set_stats_ridge_slices(slices);
+            }
+            Intent::SetGoals(goals) => app.writing_stats.store.send(StatsRequest::SetGoals {
+                goals,
                 now: unix_now(),
             }),
-            Intent::Import => app.stats_import_native(),
-            Intent::Export => app.stats_export_native(),
         }
     }
 }
@@ -218,7 +209,7 @@ fn content(
     ui.add_space(t.space.md);
     heat(ui, window, t, view);
     ui.add_space(t.space.md);
-    controls(ui, window, t, view);
+    controls(ui, window, t, view, intents);
     keys(ui, window, view);
     refresh(window, view);
     if window.ridge {
@@ -261,11 +252,12 @@ fn ensure_ridge(window: &mut WindowState, view: &ViewInput<'_>) {
         window.metric,
         window.range,
         anchor_of(window, view),
+        view.ridge_slices,
     );
     if window.ridge_cache.as_ref().is_some_and(|(k, _)| *k == key) {
         return;
     }
-    let slices = ridge_slices(&view.snapshot.sessions, key.1, key.2, key.3, RIDGE_SLICES);
+    let slices = ridge_slices(&view.snapshot.sessions, key.1, key.2, key.3, key.4);
     window.ridge_cache = Some((key, slices));
 }
 
@@ -350,7 +342,13 @@ fn heat(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &ViewInpu
     response.on_hover_text_at_pointer(text);
 }
 
-fn controls(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &ViewInput<'_>) {
+fn controls(
+    ui: &mut egui::Ui,
+    window: &mut WindowState,
+    t: &Tokens,
+    view: &ViewInput<'_>,
+    intents: &mut Vec<Intent>,
+) {
     let today_shown =
         window
             .computed
@@ -380,6 +378,20 @@ fn controls(ui: &mut egui::Ui, window: &mut WindowState, t: &Tokens, view: &View
         if kit::segmented(ui, t, "Stats chart", &["Bars", "Ridge"], &mut ridge).changed() {
             window.ridge = ridge == 1;
             ui.ctx().request_repaint();
+        }
+        if window.ridge {
+            kit::text(ui, t, TextKind::Body, "Slices");
+            let picked = kit::select_menu(
+                ui,
+                t,
+                "Stats slices",
+                &view.ridge_slices.to_string(),
+                &["4", "8", "12", "16", "24", "36"],
+                64.0,
+            );
+            if let Some(index) = picked {
+                intents.push(Intent::SetRidgeSlices(STATS_RIDGE_SLICE_CHOICES[index]));
+            }
         }
     });
     ui.horizontal(|ui| {
@@ -725,19 +737,23 @@ fn goals_dialog(
             }
         }
     }
-    for (goal_type, value) in parsed.into_iter().enumerate() {
-        let frequency = draft.frequency[goal_type] as i64;
-        let unchanged = match active_goal(&view.snapshot.goals, METRICS[goal_type]) {
-            Some(g) => value == Some(g.value) && frequency == g.frequency,
-            None => value.is_none(),
-        };
-        if !unchanged {
-            intents.push(Intent::SetGoal {
+    let wanted: Vec<GoalRow> = parsed
+        .into_iter()
+        .enumerate()
+        .filter_map(|(goal_type, value)| {
+            Some(GoalRow {
                 goal_type: goal_type as i64,
-                frequency,
-                value,
-            });
-        }
+                frequency: draft.frequency[goal_type] as i64,
+                value: value?,
+            })
+        })
+        .collect();
+    let current: Vec<GoalRow> = METRICS
+        .iter()
+        .filter_map(|metric| active_goal(&view.snapshot.goals, *metric))
+        .collect();
+    if wanted != current {
+        intents.push(Intent::SetGoals(wanted));
     }
     window.last_request = None;
 }
@@ -766,12 +782,6 @@ fn footer(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if kit::button(ui, t, kit::ButtonKind::Secondary, None, "Set Goals").clicked() {
                 window.goals = Some(goals_draft(&view.snapshot.goals));
-            }
-            if kit::button(ui, t, kit::ButtonKind::Secondary, None, "Export...").clicked() {
-                intents.push(Intent::Export);
-            }
-            if kit::button(ui, t, kit::ButtonKind::Secondary, None, "Import...").clicked() {
-                intents.push(Intent::Import);
             }
         });
     });

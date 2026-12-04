@@ -33,7 +33,6 @@ pub(crate) enum NativeOperationKind {
     SaveAs,
     FountainExport,
     StatsImport,
-    StatsExport,
     PdfExport,
     PdfExportWithOptions,
     PrintPanel,
@@ -60,7 +59,6 @@ pub(crate) enum NativeFilePanelContinuation {
     SaveAs,
     FountainExport,
     StatsImport,
-    StatsExport,
     PdfExport,
     PdfExportWithOptions(PdfExportOptions),
 }
@@ -272,7 +270,6 @@ impl NativeOperationCoordinator {
             NativeFilePanelContinuation::SaveAs => NativeOperationKind::SaveAs,
             NativeFilePanelContinuation::FountainExport => NativeOperationKind::FountainExport,
             NativeFilePanelContinuation::StatsImport => NativeOperationKind::StatsImport,
-            NativeFilePanelContinuation::StatsExport => NativeOperationKind::StatsExport,
             NativeFilePanelContinuation::PdfExport => NativeOperationKind::PdfExport,
             NativeFilePanelContinuation::PdfExportWithOptions(_) => {
                 NativeOperationKind::PdfExportWithOptions

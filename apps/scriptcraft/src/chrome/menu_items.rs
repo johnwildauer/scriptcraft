@@ -563,6 +563,15 @@ const FILE_ENTRIES: &[MenuEntrySpec] = &[
         CommandId::FileSaveAsPdf,
     ),
     MenuEntrySpec::Submenu(&EXPORT_MENU),
+    command_item(
+        "file.import-writing-stats",
+        "Import Writing Stats from Final Draft...",
+        "Import Writing Stats from Final Draft",
+        None,
+        None,
+        None,
+        CommandId::FileImportWritingStats,
+    ),
     placeholder(
         "file.backup",
         "Backup...",

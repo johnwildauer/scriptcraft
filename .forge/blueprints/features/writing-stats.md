@@ -6,7 +6,7 @@ Requirements: [features/writing-stats.md](../../requirements/features/writing-st
 - [User Settings](../components/user-settings.md) — `stats_timeout_minutes`
 - [Chrome Design System](../components/chrome-design-system.md) — `Tokens` for every chart colour
 - [Layout and Pagination](../components/layout-and-pagination.md) — `crates/scriptcraft-layout/src/story_map.rs::body_page_extent`
-- `apps/scriptcraft/src/stats/store.rs::StatsStore` — worker thread owning the SQLite connection; schema, writes, snapshot, import, export
+- `apps/scriptcraft/src/stats/store.rs::StatsStore` — worker thread owning the SQLite connection; schema, writes, snapshot, import
 - `apps/scriptcraft/src/stats/mod.rs::Tracker` — session state machine on the app thread
 - `apps/scriptcraft/src/stats/mod.rs::WritingStats` — store, tracker, latest snapshot; `ScriptCraftApp::stats_tick`, `stats_note_edit`, `stats_document_replaced`, `stats_shutdown`
 - `apps/scriptcraft/src/stats/aggregate.rs` — pure bucketing, streaks, peaks, heat levels, ridge slices
@@ -17,8 +17,8 @@ Requirements: [features/writing-stats.md](../../requirements/features/writing-st
 - Exit (REQ-STATS-002, 008): eframe `on_exit` → `stats_shutdown` finishes the session and sprint, then waits for the worker.
 - Sprint (REQ-STATS-007): `stats_tick` watches `SprintTimer::sprint_progress` and sends start and end.
 - View (REQ-STATS-009–015): the window asks for a snapshot every 5 s; the worker replies only when the file, its own writes or the GMT offset changed; aggregates are rebuilt when the snapshot generation or the selection changes.
-- Goals (REQ-STATS-016–017): `Intent::SetGoal` → `StatsRequest::SetGoal`.
-- Import / export (REQ-STATS-018–019): `stats_import_native` / `stats_export_native` pick a path → `StatsRequest::Import` / `Export` → `StatsEvent` → notice in the window.
+- Goals (REQ-STATS-016–017): `Intent::SetGoals` → `StatsRequest::SetGoals`.
+- Import (REQ-STATS-018): `commands/dispatch.rs` routes `Command::FileImportWritingStats` to `ScriptCraftApp::stats_import_from_final_draft` → `StatsRequest::Import` → `StatsEvent::Imported` → notice in the window.
 
 ## Feature rules
 - The file is `ProjectDirs("com","ScriptCraft","ScriptCraft").data_dir()/productivity.db` with Final Draft's `db_version` 2 tables verbatim and the default journal mode.
@@ -28,13 +28,13 @@ Requirements: [features/writing-stats.md](../../requirements/features/writing-st
 - A session's first write inserts the row; later writes with the same token update it.
 - `DocumentIndex` is the `documents` rowid of the project's first Document-domain foreign identity, or 0.
 - Nothing aggregates while painting; one response per chart, hit-testing by pointer position.
-- At most one `productivity_goals` row per `GoalTypeId` has `EndDate` NULL; a change closes it and inserts a new row.
+- `productivity_goals` holds at most one row per `GoalTypeId`, with `GoalId = GoalTypeId + 1`, `EndDate` NULL and one shared `StartDate`; every change rewrites the table, and legacy rows are normalised when the store opens.
 - Time `GoalValue` is seconds, as Final Draft writes it; the dialog shows hours when the value is a whole number of hours.
 - The window anchor is a local hour index; every range derives its edges, title and ridge slices from it.
 - Chart scale is `stats/aggregate.rs::peak_bucket` for the metric and range, cached per snapshot generation; it never depends on the anchor.
 
 ## Decisions
-- Final Draft's schema unchanged — history moves in and out with plain file copies.
+- Final Draft's schema unchanged — history moves in through the import.
 - Edits only, with the idle tail — matches how Final Draft stores a session while leaving out its edit-free sessions.
 - Top-of-hour split — Final Draft does it, and hourly charts need no proportional guess for most sessions.
 - Local time as recorded — Final Draft's UTC hour buckets misplace peaks.

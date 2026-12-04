@@ -22,20 +22,20 @@ A writer sees how much and when they write: words, pages and time per day, week,
 - **REQ-STATS-012:** The writer picks Words, Pages or Time and Hour, Day, Week, Month or Year. Left and Right step to the earlier or later period; Up and Down move one range out or in; each exists as a button and as an arrow key. The chart shows one bar per minute, hour, day or month with the period total and date.
 - **REQ-STATS-013:** Hours and days are those of the place where the writing was recorded. Weeks start on Sunday.
 - **REQ-STATS-014:** A heat map of 53 weeks shades each day by the selected metric, outlines the shown period, and jumps to a clicked day.
-- **REQ-STATS-015:** The Ridge chart draws the shown period in front of the eleven periods before it, at every range. Range, arrows, total and heat-map outline behave as in the bar chart; scrolling over either chart steps the period.
+- **REQ-STATS-015:** The Ridge chart draws the shown period in front of the periods before it, at every range. The number of periods drawn, including the shown one, is 4, 8, 12, 16, 24 or 36, default 12, chosen in the window and kept in global settings. Range, arrows, total and heat-map outline behave as in the bar chart; scrolling over either chart steps the period.
 - **REQ-STATS-020:** The value scale of both charts is fixed for a metric and range at the largest bar anywhere in the log, so heights stay comparable while stepping through history.
 
 ### Goals
-- **REQ-STATS-016:** Writing Goals holds one optional goal each for pages, words and time. Each has a value and a Day, Week, Month or Year frequency; time is entered in minutes or hours.
+- **REQ-STATS-016:** Writing Goals holds one optional goal each for pages, words and time. Each has a value and a Day, Week, Month or Year frequency; time is entered in minutes or hours. Goals are stored one row per metric, as Final Draft stores them.
 - **REQ-STATS-017:** When the shown range matches a goal's frequency the period total shows progress against it; otherwise it states the goal. Week and Month charts draw a daily goal, Year a monthly goal.
 
-### Import and export
-- **REQ-STATS-018:** Import merges a chosen Final Draft `productivity.db` into the log. Rows already present and sessions without edits are skipped. The chosen file is only read.
-- **REQ-STATS-019:** Export writes a complete copy of the log in the same format.
+### Import
+- **REQ-STATS-018:** File → Import Writing Stats from Final Draft finds Final Draft's stats file, asks for confirmation and merges it into the log, then shows the result in the Writing Stats window. A file picker appears when no file is found. Rows already present and sessions without edits are skipped; goals are taken only when the log has none. The source file is only read.
+- **REQ-STATS-019:** The log file is itself a Final Draft stats file; there is no export action.
 
 ## Non-goals
 - Per-document statistics, timezone re-projection, editing recorded sessions.
-- A promise that Final Draft accepts an exported file.
+- A promise that Final Draft accepts the log file.
 
 ## Constraints
 - The log is one file per user, shared by every open document.

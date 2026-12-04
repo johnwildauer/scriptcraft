@@ -41,6 +41,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         CommandId::FileSaveAsRequest => Command::FileSaveAsRequest,
         CommandId::FileSaveAsPdf => Command::FileSaveAsPdf,
         CommandId::FileExportFountain => Command::FileExportFountain,
+        CommandId::FileImportWritingStats => Command::FileImportWritingStats,
         CommandId::ViewInvisiblesToggle => Command::ViewInvisiblesToggle,
         CommandId::ViewRulerToggle => Command::ViewRulerToggle,
         CommandId::ViewOutlineEditorToggle => Command::ViewOutlineEditorToggle,
@@ -564,6 +565,10 @@ impl ScriptCraftApp {
         }
 
         match command {
+            Command::FileImportWritingStats => {
+                self.stats_import_from_final_draft(ctx);
+                DesktopCommandOutcome::EffectDispatched
+            }
             Command::UiStatusSet { message } => {
                 self.diagnostic_message = message;
                 ctx.request_repaint();
