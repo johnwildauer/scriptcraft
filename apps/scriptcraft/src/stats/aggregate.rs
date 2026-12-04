@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{GoalRow, SessionRow};
 
@@ -59,6 +59,32 @@ pub(crate) fn metric_value(row: &SessionRow, metric: Metric) -> f64 {
         Metric::Pages => row.pages_added,
         Metric::Time => (row.end - row.start).max(0) as f64,
     }
+}
+
+pub(crate) fn peak_bucket(sessions: &[SessionRow], metric: Metric, range: Range) -> f64 {
+    let width = match range {
+        Range::Hour => 60,
+        Range::Day => HOUR,
+        Range::Week | Range::Month | Range::Year => DAY,
+    };
+    let mut totals: HashMap<i64, f64> = HashMap::new();
+    for row in sessions {
+        let start = local_start(row);
+        let end = (row.end + row.gmt_offset).max(start);
+        let value = metric_value(row, metric);
+        if range == Range::Year {
+            let (year, month, _) = civil_from_days(start.div_euclid(DAY));
+            *totals.entry(year * 12 + month).or_default() += value;
+        } else if end == start {
+            *totals.entry(start.div_euclid(width)).or_default() += value;
+        } else {
+            for b in start.div_euclid(width)..=(end - 1).div_euclid(width) {
+                let overlap = end.min((b + 1) * width) - start.max(b * width);
+                *totals.entry(b).or_default() += value * overlap as f64 / (end - start) as f64;
+            }
+        }
+    }
+    totals.into_values().fold(0.0, f64::max)
 }
 
 pub(crate) fn range_edges(range: Range, anchor: i64) -> Vec<i64> {

@@ -23,6 +23,7 @@ A writer sees how much and when they write: words, pages and time per day, week,
 - **REQ-STATS-013:** Hours and days are those of the place where the writing was recorded. Weeks start on Sunday.
 - **REQ-STATS-014:** A heat map of 53 weeks shades each day by the selected metric, outlines the shown period, and jumps to a clicked day.
 - **REQ-STATS-015:** The Ridge chart draws the shown period in front of the eleven periods before it, at every range. Range, arrows, total and heat-map outline behave as in the bar chart; scrolling over either chart steps the period.
+- **REQ-STATS-020:** The value scale of both charts is fixed for a metric and range at the largest bar anywhere in the log, so heights stay comparable while stepping through history.
 
 ### Goals
 - **REQ-STATS-016:** Writing Goals holds one optional goal each for pages, words and time. Each has a value and a Day, Week, Month or Year frequency; time is entered in minutes or hours.

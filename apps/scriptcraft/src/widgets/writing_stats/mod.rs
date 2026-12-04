@@ -11,9 +11,9 @@ use crate::presentation::material_font::icons::{
 use crate::settings::STATS_TIMEOUT_CHOICES;
 use crate::stats::aggregate::{
     active_goal, bucket_label, bucket_name, bucketize, chart_value, daily_totals, day_label,
-    format_value, goal_text, goal_value, heat_levels, peak_days, peak_days_label, peak_hours,
-    peak_hours_label, range_edges, range_title, ridge_slices, shift_anchor, slice_label, streaks,
-    weekday, Metric, Range, DAY, HOUR,
+    format_value, goal_text, goal_value, heat_levels, peak_bucket, peak_days, peak_days_label,
+    peak_hours, peak_hours_label, range_edges, range_title, ridge_slices, shift_anchor,
+    slice_label, streaks, weekday, Metric, Range, DAY, HOUR,
 };
 use crate::stats::{unix_now, GoalRow, Snapshot, StatsRequest};
 use eframe::egui;
@@ -48,6 +48,7 @@ pub(crate) struct WindowState {
     pub(crate) ridge_cache: Option<(RidgeKey, Vec<Vec<f64>>)>,
     pub(crate) last_request: Option<std::time::Instant>,
     pub(crate) computed: Option<Computed>,
+    pub(crate) peak: Option<((u64, Metric, Range), f64)>,
     pub(crate) goals: Option<GoalsDraft>,
 }
 
@@ -477,6 +478,15 @@ fn frequency_of(range: Range) -> Option<i64> {
     }
 }
 
+fn peak_of(window: &mut WindowState, view: &ViewInput<'_>) -> f64 {
+    let key = (view.snapshot.generation, window.metric, window.range);
+    if window.peak.as_ref().is_none_or(|(k, _)| *k != key) {
+        let value = peak_bucket(&view.snapshot.sessions, key.1, key.2);
+        window.peak = Some((key, value));
+    }
+    window.peak.as_ref().map_or(0.0, |(_, v)| *v)
+}
+
 fn ridge_chart(
     ui: &mut egui::Ui,
     window: &mut WindowState,
@@ -484,6 +494,7 @@ fn ridge_chart(
     view: &ViewInput<'_>,
     chart_height: f32,
 ) {
+    let max = chart_value(window.metric, peak_of(window, view));
     let Some((_, slices)) = window.ridge_cache.as_ref() else {
         ui.allocate_space(egui::vec2(ui.available_width(), chart_height));
         return;
@@ -510,6 +521,7 @@ fn ridge_chart(
             slices: &values,
             slice_labels: &slice_labels,
             axis_labels: &axis_labels,
+            max,
         },
     );
     scroll(ui, window, view, response.hovered());
@@ -541,6 +553,7 @@ fn chart(
         ridge_chart(ui, window, t, view, chart_height);
         return;
     }
+    let max = chart_value(window.metric, peak_of(window, view));
     let Some(c) = window.computed.as_ref() else {
         ui.allocate_space(egui::vec2(ui.available_width(), chart_height));
         return;
@@ -566,6 +579,7 @@ fn chart(
             values: &values,
             labels: &labels,
             goal,
+            max,
         },
     );
     let over = response.hovered();

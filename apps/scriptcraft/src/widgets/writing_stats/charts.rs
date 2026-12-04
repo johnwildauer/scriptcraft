@@ -6,6 +6,7 @@ pub(crate) struct Bars<'a> {
     pub(crate) values: &'a [f64],
     pub(crate) labels: &'a [String],
     pub(crate) goal: Option<f64>,
+    pub(crate) max: f64,
 }
 
 fn nice_ceil(max: f64) -> f64 {
@@ -150,6 +151,7 @@ pub(crate) struct Ridge<'a> {
     pub(crate) slices: &'a [Vec<f64>],
     pub(crate) slice_labels: &'a [String],
     pub(crate) axis_labels: &'a [(f32, String)],
+    pub(crate) max: f64,
 }
 
 pub(crate) fn ridgeline(
@@ -203,7 +205,13 @@ pub(crate) fn ridgeline(
     let dy = inner.height() * 0.55 / steps;
     let w = inner.width() - dx * (n - 1) as f32;
     let h = inner.height() - dy * (n - 1) as f32;
-    let max = ridge.slices.iter().flatten().copied().fold(0.0, f64::max);
+    let max = ridge
+        .slices
+        .iter()
+        .flatten()
+        .copied()
+        .fold(0.0, f64::max)
+        .max(ridge.max);
     let scale = if max <= 0.0 { 1.0 } else { max };
 
     let origin_of =
@@ -318,6 +326,7 @@ pub(crate) fn bars(
         .iter()
         .copied()
         .chain(bars.goal)
+        .chain([bars.max])
         .fold(0.0, f64::max);
     let nice_max = nice_ceil(max);
 
