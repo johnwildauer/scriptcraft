@@ -6,7 +6,7 @@ A writer's app-wide preferences persist across launches and stay separate from a
 ## Requirements
 
 ### Scope and persistence
-- **REQ-SET-001:** The system keeps global preferences separate from documents: appearance, default new-document template, scroll speed, toolbar composition, view toggles (including ruler), SmartType toggles, spell-check enable, Story Map visibility, and Navigator visibility.
+- **REQ-SET-001:** The system keeps global preferences separate from documents: appearance, default new-document template, scroll speed, toolbar composition, view toggles (including ruler), SmartType toggles, spell-check enable, Writing Stats timeout, Story Map visibility, and Navigator visibility.
 - **REQ-SET-002:** The system saves real preference changes automatically, with no Save action or confirmation dialog.
 - **REQ-SET-003:** Preference changes do not dirty the document or alter undo/history, layout, or exports. Document Undo does not undo them.
 - **REQ-SET-004:** Preference changes that match the current value cause no write.

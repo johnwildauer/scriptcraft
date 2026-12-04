@@ -15,7 +15,7 @@ The workspace chrome around the editing surfaces: menus, toolbars, status bar, S
 - **REQ-WORK-006:** A standalone Beat Board toolbar item toggles between the Beat Board root and the Script root. It follows Views in the default main toolbar.
 - **REQ-WORK-007:** The Elements control shows the exact element type of the focused Body paragraph. Its list shows every current document element type in registry order with exact labels. It never invents a selection when none resolves.
   - Choosing a type changes the focused paragraph once; the document is untouched if the change is rejected.
-- **REQ-WORK-054:** A toolbar item responds to hover, press and keyboard focus over its whole area, icon and caption. Items that represent a current state (script view, Beat Board, Navigator, text style, alignment) show it.
+- **REQ-WORK-054:** A toolbar item responds to hover, press and keyboard focus over its whole area, icon and caption. Items that represent a current state (script view, Beat Board, Navigator, Stats, text style, alignment) show it.
 - **REQ-WORK-008:** On macOS the OS-owned window header sits above the toolbar. The toolbar aligns flush with the Script View. Toolbar controls use the arrow cursor; the editing surface uses the text cursor.
 
 ### Window title

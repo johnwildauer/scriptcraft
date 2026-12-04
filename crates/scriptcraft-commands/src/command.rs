@@ -62,6 +62,7 @@ pub enum CommandId {
     ToolsSprintTimerResume,
     ToolsSprintTimerReset,
     ToolsSprintTimerEnd,
+    ToolsWritingStatsOpen,
     UiStatusSet,
     EditorDualDialogueToggle,
     EditorStyleClear,
@@ -247,6 +248,7 @@ pub enum Command {
     ToolsSprintTimerResume,
     ToolsSprintTimerReset,
     ToolsSprintTimerEnd,
+    ToolsWritingStatsOpen,
     UiStatusSet {
         message: Option<DiagnosticMessage>,
     },
@@ -460,6 +462,7 @@ impl Command {
             Self::ToolsSprintTimerResume => CommandId::ToolsSprintTimerResume,
             Self::ToolsSprintTimerReset => CommandId::ToolsSprintTimerReset,
             Self::ToolsSprintTimerEnd => CommandId::ToolsSprintTimerEnd,
+            Self::ToolsWritingStatsOpen => CommandId::ToolsWritingStatsOpen,
             Self::UiStatusSet { .. } => CommandId::UiStatusSet,
             Self::EditorDualDialogueToggle => CommandId::EditorDualDialogueToggle,
             Self::EditorStyleClear { .. } => CommandId::EditorStyleClear,

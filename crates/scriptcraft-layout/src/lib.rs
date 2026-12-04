@@ -45,6 +45,6 @@ pub use script_note::{
 };
 pub use scriptcraft_model::layout_inputs::DocumentLeading;
 pub use story_map::{
-    measure_scene_preview, project_story_map, SceneProjection, StoryMapPreviewLayout,
-    StoryMapPreviewMetrics, StoryMapProjection, StoryMapProjectionError,
+    body_page_extent, measure_scene_preview, project_story_map, SceneProjection,
+    StoryMapPreviewLayout, StoryMapPreviewMetrics, StoryMapProjection, StoryMapProjectionError,
 };

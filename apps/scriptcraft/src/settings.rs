@@ -17,6 +17,7 @@ const SETTINGS_SCHEMA_VERSION: u32 = 1;
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(350);
 const BACKUP_CANDIDATES: u32 = 1_000;
 const TEMP_FILE_CANDIDATES: u32 = 1_000;
+pub(crate) const STATS_TIMEOUT_CHOICES: [u32; 6] = [3, 5, 10, 15, 30, 60];
 
 const DEFAULT_TOOLBAR_IDS: &[&str] = &[
     "flexible-space",
@@ -77,6 +78,7 @@ pub(crate) struct Settings {
     pub(crate) smart_type_character_extension_tab: bool,
     /// Application-wide native spelling preference. Missing values remain enabled.
     pub(crate) spell_checking_enabled: bool,
+    pub(crate) stats_timeout_minutes: u32,
     pub(crate) toolbar: Vec<String>,
     pub(crate) title_page_toolbar: Vec<String>,
 }
@@ -98,6 +100,7 @@ impl Default for Settings {
             smart_type_sort_characters_by_dialogue_count: true,
             smart_type_character_extension_tab: false,
             spell_checking_enabled: true,
+            stats_timeout_minutes: 3,
             toolbar: default_toolbar_ids(),
             title_page_toolbar: default_title_page_toolbar_ids(),
         }
@@ -291,6 +294,19 @@ impl SettingsStore {
     /// settings snapshot channel. This is never a document/history mutation.
     pub(crate) fn set_spell_checking_enabled(&mut self, enabled: bool) -> bool {
         self.update(enabled, |s| &mut s.spell_checking_enabled)
+    }
+
+    pub(crate) fn stats_timeout_minutes(&self) -> u32 {
+        let minutes = self.settings.stats_timeout_minutes;
+        if STATS_TIMEOUT_CHOICES.contains(&minutes) {
+            minutes
+        } else {
+            3
+        }
+    }
+
+    pub(crate) fn set_stats_timeout_minutes(&mut self, minutes: u32) -> bool {
+        self.update(minutes, |s| &mut s.stats_timeout_minutes)
     }
 
     pub(crate) fn smart_type_preferences(&self) -> SmartTypePreferences {

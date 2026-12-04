@@ -384,15 +384,12 @@ const EXPORT_TEXT_ITEM: ToolbarItemSpec = ToolbarItemSpec {
     enablement: EnablementPolicy::Disabled,
     layout: ToolbarLayoutPolicy::Measured,
 };
-const STATS_ITEM: ToolbarItemSpec = ToolbarItemSpec {
-    id: "stats",
-    label: "Stats",
-    accessibility_name: "Stats",
-    graphic: ToolbarGraphic::Icon(IconSpec::new(ICON_LEADERBOARD)),
-    behavior: ToolbarBehavior::None,
-    enablement: EnablementPolicy::Disabled,
-    layout: ToolbarLayoutPolicy::Measured,
-};
+const STATS_ITEM: ToolbarItemSpec = action(
+    "stats",
+    "Stats",
+    ICON_LEADERBOARD,
+    CommandId::ToolsWritingStatsOpen,
+);
 const NAVIGATOR_ITEM: ToolbarItemSpec = action(
     "navigator",
     "Navigator",

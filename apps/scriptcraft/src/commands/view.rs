@@ -177,6 +177,13 @@ impl ScriptCraftApp {
                 self.toggle_preferences(ctx);
                 DesktopCommandOutcome::EffectDispatched
             }
+            Command::ToolsWritingStatsOpen => {
+                self.writing_stats_window
+                    .get_or_insert_with(Default::default);
+                self.writing_stats_focus_requested = true;
+                ctx.request_repaint();
+                DesktopCommandOutcome::EffectDispatched
+            }
             other => {
                 DesktopCommandOutcome::Rejected(CommandRejection::UnsupportedCommand(other.id()))
             }

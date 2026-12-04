@@ -39,6 +39,7 @@ Internal dependency direction (production edges, acyclic):
 - Save: detached candidate → write → reread → compare → publish or rebase.
 - Export and print consume Print layout plus a resolved font payload built in `apps/scriptcraft/src/documents/output.rs`, not by `ScriptCraftApp`.
 - Global settings are a separate store outside Project, session, FDX, layout, and export state.
+- Writing statistics are a separate SQLite store owned by one worker thread (`apps/scriptcraft/src/stats/store.rs`), outside Project, session, FDX, layout, export, and settings.
 
 ## Cross-cutting rules
 - Dependency graph is acyclic; no reverse edges.
@@ -62,5 +63,6 @@ Internal dependency direction (production edges, acyclic):
 - Alt dialogue, dual dialogue → [alt-dialogue](features/alt-dialogue.md), [dual-dialogue](features/dual-dialogue.md).
 - Beat board, story map → [beat-board](features/beat-board.md), [story-map](features/story-map.md).
 - Script notes, spelling → [script-notes](features/script-notes.md), [spelling](features/spelling.md).
+- Writing stats → [writing-stats](features/writing-stats.md).
 - Editing, page layout, title page → [screenplay-editing](features/screenplay-editing.md), [page-layout](features/page-layout.md), [title-page-editing](features/title-page-editing.md).
 - Workspace chrome, document lifecycle, export/print → [desktop-workspace](features/desktop-workspace.md), [native-document-lifecycle](features/native-document-lifecycle.md), [exports-and-print](features/exports-and-print.md).

@@ -25,11 +25,12 @@ Owns durable app-wide preferences: location, load, recovery, schema, and debounc
   - Reset restores all defaults and queues a snapshot even if already default; memory-only when persistence is unavailable.
   - There is no shutdown flush: recent changes may be lost on exit. Concurrent processes do not merge; last completed save wins.
 - **Interfaces:**
-  - `schema_version` (1), `theme`, `template` (stable built-in ID string), `scroll_sensitivity`, `show_ruler`, `show_story_map`, `show_navigator`, `spell_checking_enabled`, six `smart_type_*` booleans, `toolbar`, `title_page_toolbar` (ordered ID string lists).
+  - `schema_version` (1), `theme`, `template` (stable built-in ID string), `scroll_sensitivity`, `show_ruler`, `show_story_map`, `show_navigator`, `spell_checking_enabled`, `stats_timeout_minutes`, six `smart_type_*` booleans, `toolbar`, `title_page_toolbar` (ordered ID string lists).
   - Defaults live in `Settings::default`; wrong field types or non-string toolbar members trigger whole-file recovery.
   - Template validation and loading belong to `crates/scriptcraft-fdx/src/builtin_templates.rs::BuiltinTemplateId`; the effective template is `SettingsStore::effective_template`.
   - Toolbar ID resolution belongs to the toolbar item catalog in `apps/scriptcraft/src/chrome/toolbar_items.rs`; settings carry no labels, commands, or widget state.
   - A supplied document path or explicit New from Template ID outranks the saved template; the saved template changes after a successful New from Template spawn or a Preferences choice.
+  - `SettingsStore::stats_timeout_minutes` returns 3 for any stored value outside 3, 5, 10, 15, 30, 60.
   - `SettingsStore::set_scroll_sensitivity` stores the raw multiplier; `SettingsStore::scroll_sensitivity` still falls back to the default for a non-finite or non-positive value.
   - `--reset-settings` at startup calls `SettingsStore::reset_to_defaults`; Lists/Options SmartType Reset only stages values until OK.
 - **Must not:** Own egui policy, item definitions, or template content; use an async runtime, locks, file watchers, or live broadcast; block the UI thread on writes.

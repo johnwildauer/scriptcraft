@@ -32,6 +32,8 @@ pub(crate) enum NativeOperationKind {
     Open,
     SaveAs,
     FountainExport,
+    StatsImport,
+    StatsExport,
     PdfExport,
     PdfExportWithOptions,
     PrintPanel,
@@ -57,6 +59,8 @@ pub(crate) enum NativeFilePanelContinuation {
     Open,
     SaveAs,
     FountainExport,
+    StatsImport,
+    StatsExport,
     PdfExport,
     PdfExportWithOptions(PdfExportOptions),
 }
@@ -217,7 +221,11 @@ impl NativeOperationCoordinator {
             return Err(NativeOperationStartError::OwnerUnavailable);
         };
 
-        let panel = if request.continuation == NativeFilePanelContinuation::Open {
+        let open_panel = matches!(
+            request.continuation,
+            NativeFilePanelContinuation::Open | NativeFilePanelContinuation::StatsImport
+        );
+        let panel = if open_panel {
             let panel = NSOpenPanel::openPanel(main_thread);
             panel.setCanChooseDirectories(false);
             panel.setCanChooseFiles(true);
@@ -229,7 +237,7 @@ impl NativeOperationCoordinator {
         let title = NSString::from_str(request.title);
         panel.setTitle(Some(&title));
         let default_filename = NSString::from_str(request.default_filename);
-        if request.continuation != NativeFilePanelContinuation::Open {
+        if !open_panel {
             panel.setNameFieldStringValue(&default_filename);
         }
         if matches!(
@@ -263,6 +271,8 @@ impl NativeOperationCoordinator {
             NativeFilePanelContinuation::Open => NativeOperationKind::Open,
             NativeFilePanelContinuation::SaveAs => NativeOperationKind::SaveAs,
             NativeFilePanelContinuation::FountainExport => NativeOperationKind::FountainExport,
+            NativeFilePanelContinuation::StatsImport => NativeOperationKind::StatsImport,
+            NativeFilePanelContinuation::StatsExport => NativeOperationKind::StatsExport,
             NativeFilePanelContinuation::PdfExport => NativeOperationKind::PdfExport,
             NativeFilePanelContinuation::PdfExportWithOptions(_) => {
                 NativeOperationKind::PdfExportWithOptions

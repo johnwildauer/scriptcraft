@@ -14,6 +14,7 @@ mod documents;
 mod platform;
 mod presentation;
 mod settings;
+mod stats;
 mod views;
 mod widgets;
 use documents::lifecycle::show_native_lifecycle_error;

@@ -159,6 +159,44 @@ impl SprintTimer {
         }
     }
 
+    pub(crate) fn sprint_progress(&self, now: Duration) -> Option<(Option<i64>, i64)> {
+        let seconds = |duration: Duration| i64::try_from(duration.as_secs()).unwrap_or(i64::MAX);
+        let (goal, active) = match self.state {
+            TimerState::CountdownRunning {
+                deadline, minutes, ..
+            } => {
+                let goal = i64::from(minutes) * 60;
+                (Some(goal), goal - seconds(deadline.saturating_sub(now)))
+            }
+            TimerState::CountdownPaused {
+                remaining, minutes, ..
+            } => {
+                let goal = i64::from(minutes) * 60;
+                (Some(goal), goal - seconds(remaining))
+            }
+            TimerState::StopwatchRunning {
+                started_at,
+                accumulated,
+            } => (
+                None,
+                seconds(accumulated.saturating_add(now.saturating_sub(started_at))),
+            ),
+            TimerState::StopwatchPaused { elapsed } => (None, seconds(elapsed)),
+            _ => return None,
+        };
+        Some((goal, active.max(0)))
+    }
+
+    pub(crate) fn completed_seconds(&self) -> Option<i64> {
+        match self.state {
+            TimerState::CountdownCompleted { minutes, .. } => Some(i64::from(minutes) * 60),
+            TimerState::StopwatchCompleted { elapsed } => {
+                Some(i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn countdown_display(&self, now: Duration) -> String {
         let remaining = self.remaining(now).unwrap_or_else(|| match self.state {
             TimerState::CountdownCompleted { .. } => Duration::ZERO,

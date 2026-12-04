@@ -1647,12 +1647,14 @@ const TOOLS_ENTRIES: &[MenuEntrySpec] = &[
         ITEM,
         None,
     ),
-    placeholder(
+    command_item(
         "tools.writing-stats",
         "Writing Stats...",
-        "Writing Stats (disabled placeholder)",
-        ITEM,
+        "Writing Stats",
         None,
+        None,
+        None,
+        CommandId::ToolsWritingStatsOpen,
     ),
 ];
 

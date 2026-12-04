@@ -83,6 +83,9 @@ impl ScriptCraftApp {
             ToolbarBehavior::Action(CommandId::ViewNavigatorToggle) => {
                 self.settings_store.navigator_visible()
             }
+            ToolbarBehavior::Action(CommandId::ToolsWritingStatsOpen) => {
+                self.writing_stats_window.is_some()
+            }
             _ => false,
         }
     }

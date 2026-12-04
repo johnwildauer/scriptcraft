@@ -644,6 +644,7 @@ impl ScriptCraftApp {
         self.view.surface_focused = false;
         self.discard_smart_type_jobs_and_pause();
         self.session = replacement;
+        self.stats_document_replaced();
         self.smart_type_lists_native_close_pending = self.smart_type_lists_open;
         self.smart_type_lists_open = false;
         self.smart_type_lists_draft = None;

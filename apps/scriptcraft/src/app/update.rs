@@ -381,6 +381,10 @@ fn show_application_panels(app: &mut ScriptCraftApp, ui: &mut egui::Ui) -> egui:
 }
 
 impl eframe::App for ScriptCraftApp {
+    fn on_exit(&mut self) {
+        self.stats_shutdown();
+    }
+
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         if self.root_document_view == RootDocumentView::BeatBoard {
             self.theme_palette
@@ -1449,6 +1453,7 @@ impl ScriptCraftApp {
         }
         let timer_now = self.timer_now();
         self.reconcile_sprint_timer(timer_now);
+        self.stats_tick(&ctx);
         if replacement_close_continuation {
             // The authorized Close is delivered at the next root-update
             // boundary. Keep this intervening frame noninteractive.
@@ -1486,12 +1491,14 @@ impl ScriptCraftApp {
                 crate::widgets::spelling_window::show_if_open(self, &ctx);
                 crate::widgets::dialogue_continuation_settings::show_if_open(self, &ctx);
                 crate::widgets::macros::show_if_open(self, &ctx);
+                crate::widgets::writing_stats::show_if_open(self, &ctx);
                 crate::chrome::gallery::show_if_open(&mut self.gallery, &ctx);
                 crate::chrome::command_palette::show_if_open(self, &ctx);
                 crate::chrome::preferences::show_if_open(self, &ctx);
             }
         }
         if root_close_allowed {
+            self.writing_stats_window = None;
             self.spelling.retire_document();
             self.reset_body_auto_scroll();
             self.script_note_workspace.reset_document_activation();

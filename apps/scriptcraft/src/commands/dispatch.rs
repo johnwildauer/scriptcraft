@@ -140,6 +140,7 @@ pub(crate) fn command_for_id(id: CommandId) -> Option<Command> {
         },
         CommandId::ViewCommandPaletteToggle => Command::ViewCommandPaletteToggle,
         CommandId::ApplicationPreferencesToggle => Command::ApplicationPreferencesToggle,
+        CommandId::ToolsWritingStatsOpen => Command::ToolsWritingStatsOpen,
         CommandId::EditFindOpen => Command::EditFindOpen,
         _ => return None,
     })
@@ -157,6 +158,25 @@ pub(crate) enum DesktopCommandOutcome {
     Editor(CommandOutcome),
     Unavailable(super::DesktopUnavailableReason),
     Rejected(CommandRejection),
+}
+
+fn counts_as_writing(command: &Command) -> bool {
+    !matches!(
+        command,
+        Command::FileSave
+            | Command::FileSaveAs { .. }
+            | Command::FormatElementsSet { .. }
+            | Command::FormatTemplateApply { .. }
+            | Command::DocumentDialogueBreaksSet { .. }
+            | Command::DocumentMacrosSet { .. }
+            | Command::DocumentIgnoredWordAdd { .. }
+            | Command::DocumentIgnoredWordDelete { .. }
+            | Command::DocumentSmartTypeClose
+            | Command::StoryMapTargetSet { .. }
+            | Command::BeatBoardCardGeometrySet { .. }
+            | Command::BeatBoardCardColorSet { .. }
+            | Command::ScriptNotePropertiesSet { .. }
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,6 +198,7 @@ impl ScriptCraftApp {
         let command = invocation.command().clone();
         let before_mutation_token = self.session.mutation_token();
         let before_document_identity = self.session.project().layout_identity().clone();
+        let before_revision = self.session.revision();
         let observes_text = matches!(
             &command,
             Command::EditorTextInsert { .. }
@@ -222,6 +243,14 @@ impl ScriptCraftApp {
             |app, options| app.export_pdf_with_options(options),
             |app| app.open_print_panel(),
         );
+        if std::sync::Arc::ptr_eq(
+            &before_document_identity,
+            self.session.project().layout_identity(),
+        ) && self.session.revision() > before_revision
+            && counts_as_writing(&command)
+        {
+            self.stats_note_edit();
+        }
         if !std::sync::Arc::ptr_eq(
             &before_document_identity,
             self.session.project().layout_identity(),
@@ -666,7 +695,8 @@ impl ScriptCraftApp {
             | Command::ViewAppearanceSet { .. }
             | Command::ViewFocusModeToggle
             | Command::ViewCommandPaletteToggle
-            | Command::ApplicationPreferencesToggle) => self.dispatch_view_command(command, ctx),
+            | Command::ApplicationPreferencesToggle
+            | Command::ToolsWritingStatsOpen) => self.dispatch_view_command(command, ctx),
             command @ (Command::ToolsSprintTimerTogglePopup
             | Command::ToolsSprintTimerClosePopup
             | Command::ToolsSprintTimerSetMode { .. }

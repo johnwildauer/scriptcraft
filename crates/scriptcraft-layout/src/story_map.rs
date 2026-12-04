@@ -321,28 +321,7 @@ pub enum StoryMapProjectionError {
     InvalidGeometry,
 }
 
-/// Derives the complete projection from Project and one already-built canonical
-/// Body layout. It does not build, modify, or paginate the layout.
-pub fn project_story_map(
-    project: &Project,
-    body_focus: Position,
-    layout: &ScreenplayLayout,
-) -> Result<StoryMapProjection, StoryMapProjectionError> {
-    if layout.composition != LayoutComposition::BodyEditor || layout.inputs.paper_height == 0 {
-        return Err(StoryMapProjectionError::InvalidLayout);
-    }
-    let scene_indexes = project
-        .elements
-        .iter()
-        .enumerate()
-        .filter_map(|(index, owner)| {
-            project
-                .element_semantics(&owner.element_type)
-                .is_some_and(|semantics| semantics.capabilities().scene_boundary)
-                .then_some(index)
-        })
-        .collect::<Vec<_>>();
-
+pub fn body_page_extent(layout: &ScreenplayLayout) -> Result<Option<f64>, StoryMapProjectionError> {
     let final_line = layout.last_body_line();
     let final_body_line_bottom = final_line
         .map(|located| {
@@ -395,10 +374,35 @@ pub fn project_story_map(
             }
             Ok::<_, StoryMapProjectionError>(maximum)
         })?;
-    let final_body_line_bottom = match (final_body_line_bottom, generated_body_bottom) {
+    Ok(match (final_body_line_bottom, generated_body_bottom) {
         (Some(source), Some(generated)) => Some(source.max(generated)),
         (source, generated) => source.or(generated),
-    };
+    })
+}
+
+/// Derives the complete projection from Project and one already-built canonical
+/// Body layout. It does not build, modify, or paginate the layout.
+pub fn project_story_map(
+    project: &Project,
+    body_focus: Position,
+    layout: &ScreenplayLayout,
+) -> Result<StoryMapProjection, StoryMapProjectionError> {
+    if layout.composition != LayoutComposition::BodyEditor || layout.inputs.paper_height == 0 {
+        return Err(StoryMapProjectionError::InvalidLayout);
+    }
+    let scene_indexes = project
+        .elements
+        .iter()
+        .enumerate()
+        .filter_map(|(index, owner)| {
+            project
+                .element_semantics(&owner.element_type)
+                .is_some_and(|semantics| semantics.capabilities().scene_boundary)
+                .then_some(index)
+        })
+        .collect::<Vec<_>>();
+
+    let final_body_line_bottom = body_page_extent(layout)?;
     if !scene_indexes.is_empty() && final_body_line_bottom.is_none() {
         return Err(StoryMapProjectionError::InvalidGeometry);
     }

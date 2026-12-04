@@ -34,5 +34,6 @@ It gives the writer a clear path from draft to shareable copy.
 - [Story Map](features/story-map.md) — board view of story structure.
 - [ScriptNotes](features/script-notes.md) — private annotations that never enter screenplay output.
 - [Spelling](features/spelling.md) — spell checking while writing.
+- [Writing Stats](features/writing-stats.md) — writing activity log, goals, and history charts.
 - [Fountain conversion](features/fountain-conversion.md) — bring Fountain text into ScriptCraft.
 - [macOS packaging](features/macos-packaging.md) — macOS app distribution.

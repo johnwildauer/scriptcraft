@@ -42,6 +42,7 @@ pub(crate) enum AppearanceContext {
     Spelling,
     DialogueContinuation,
     Macros,
+    WritingStats,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -54,6 +55,7 @@ pub(crate) struct AppearanceApplications {
     spelling: AppliedAppearance,
     dialogue_continuation: AppliedAppearance,
     macros: AppliedAppearance,
+    writing_stats: AppliedAppearance,
 }
 
 impl AppearanceApplications {
@@ -67,6 +69,7 @@ impl AppearanceApplications {
             AppearanceContext::Spelling => self.spelling,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation,
             AppearanceContext::Macros => self.macros,
+            AppearanceContext::WritingStats => self.writing_stats,
         }
     }
 
@@ -80,6 +83,7 @@ impl AppearanceApplications {
             AppearanceContext::Spelling => self.spelling = applied,
             AppearanceContext::DialogueContinuation => self.dialogue_continuation = applied,
             AppearanceContext::Macros => self.macros = applied,
+            AppearanceContext::WritingStats => self.writing_stats = applied,
         }
     }
 

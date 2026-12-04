@@ -80,6 +80,18 @@ impl ScriptCraftApp {
             (NativeFilePanelContinuation::FountainExport, NativeFilePanelSelection::Failed) => self.show_error(
                 "FOUNTAIN_EXPORT_PICKER_FAILED: destination selection failed; screenplay unchanged",
             ),
+            (NativeFilePanelContinuation::StatsImport, NativeFilePanelSelection::Accepted { destination, .. }) => {
+                self.writing_stats.notice = None;
+                self.writing_stats.store.send(crate::stats::StatsRequest::Import(destination));
+            }
+            (NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Accepted { destination, .. }) => {
+                self.writing_stats.notice = None;
+                self.writing_stats.store.send(crate::stats::StatsRequest::Export(destination));
+            }
+            (NativeFilePanelContinuation::StatsImport | NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Cancelled) => {}
+            (NativeFilePanelContinuation::StatsImport | NativeFilePanelContinuation::StatsExport, NativeFilePanelSelection::Failed) => {
+                self.writing_stats.notice = Some("The file could not be selected.".to_owned());
+            }
             (NativeFilePanelContinuation::PdfExport, NativeFilePanelSelection::Accepted { destination, include_title_page }) => {
                 if let Some(include_title_page) = include_title_page {
                     let picker_result = PdfExportPickerResult::Accept {
